@@ -66,6 +66,15 @@ async function createTabs() {
     
     tabsContainer.innerHTML = tabsHtml;
     tabContents.innerHTML = contentsHtml;
+
+    let sidebar = document.getElementById('desktop-sidebar');
+    if (!sidebar) {
+        sidebar = document.createElement('nav');
+        sidebar.id = 'desktop-sidebar';
+        sidebar.className = 'desktop-sidebar';
+        document.body.prepend(sidebar);
+    }
+    sidebar.innerHTML = generateDesktopSidebar();
     
     document.querySelectorAll('.tab').forEach(tab => {
         tab.addEventListener('click', () => switchTab(tab.dataset.room));
@@ -141,15 +150,6 @@ function getCurrentRoomId() {
     return activeTab ? activeTab.dataset.room : null;
 }
 
-
-function showDesktopConfig() {
-    const popup = document.getElementById('config-popup-desktop');
-    popup.style.display = 'block';
-}
-
-function hideDesktopConfig() {
-    document.getElementById('config-popup-desktop').style.display = 'none';
-}
 
 
 function generateRoomTab(room, savedTab) {
@@ -363,100 +363,39 @@ function updateServicesList(servicesList, services) {
     }).join('');
 }
 
+// Settings shown as the phone's settings tab and as the desktop sidebar
+const SETTINGS_ITEMS = [
+    { icon: 'fa-list', label: 'Devices', action: 'showDefaultRoomDevices()' },
+    { icon: 'fa-object-group', label: 'Groups', action: 'showGroupManagement()' },
+    { icon: 'fa-home', label: 'Rooms', action: 'showRoomManagement()' },
+    { icon: 'fa-temperature-half', label: 'Temperature & Humidity', action: 'showAllTempHistory()' },
+    { icon: 'fa-temperature-half', label: 'Sensors', action: 'showThermometerManagement()' },
+    { icon: 'fa-gamepad', label: 'Remotes', action: 'showRemoteManagement()' },
+    { icon: 'fa-gears', label: 'Services', action: 'showServicesManagement()' },
+    { icon: 'fa-user', label: 'Users', action: 'showUserManagement()' },
+    { icon: 'fa-right-from-bracket', label: 'Logout', action: "window.location.href='logout.php'" }
+];
+
 function generateConfigContent() {
     return `<div class="tab-content" data-room="config">
         <h2 class="room-header">
             <span><i class="fas fa-cog"></i> Configuration</span>
         </h2>
         <div class="config-content">
-            <button class="config-button" onclick="showDefaultRoomDevices()">
-                <i class="fas fa-xl fa-list"></i>
-                <span>Devices</span>
-            </button>
-            <button class="config-button" onclick="showGroupManagement()">
-                <i class="fas fa-xl fa-object-group"></i>
-                <span>Groups</span>
-            </button>
-            <button class="config-button" onclick="showRoomManagement()">
-                <i class="fas fa-xl fa-home"></i>
-                <span>Rooms</span>
-            </button>
-            <button class="config-button" onclick="showAllTempHistory()">
-                <i class="fas fa-xl fa-temperature-half"></i>
-                <span>Temperature & Humidity</span>
-            </button>
-            <button class="config-button" onclick="showThermometerManagement()">
-                <i class="fas fa-xl fa-temperature-half"></i>
-                <span>Sensors</span>
-            </button>
-            <button onclick="showRemoteManagement()" class="config-button">
-                <i class="fas fa-xl fa-gamepad"></i>
-                <span>Remotes</span>
-            </button>
-            <button onclick="showServicesManagement()" class="config-button">
-                <i class="fas fa-xl fa-gears"></i>
-                <span>Services</span>
-            </button>
-            <button onclick="showUserManagement()" class="config-button">
-                <i class="fas fa-xl fa-user"></i>
-                <span>Users</span>
-            </button>
-            <button onclick="window.location.href='logout.php'" class="config-button">
-                <i class="fas fa-xl fa-right-from-bracket"></i>
-                <span>Logout</span>
-            </button>
+            ${SETTINGS_ITEMS.map(item => `
+            <button class="config-button" onclick="${item.action}">
+                <i class="fas fa-xl ${item.icon}"></i>
+                <span>${item.label}</span>
+            </button>`).join('')}
         </div>
-    </div>
-    <div class="config-popup-desktop" id="config-popup-desktop">
-        <div class="config-content">
-            <h2 class="room-header">
-                <span><i class="fas fa-cog"></i> Configuration</span>
-                <button onclick="hideDesktopConfig()" class="close-btn">
-                    <i class="fas fa-times"></i>
-                </button>
-            </h2>
-            <div class="content">
-                <button onclick="showDefaultRoomDevices()" class="config-button">
-                    <i class="fas fa-xl fa-list"></i>
-                    <span>Devices</span>
-                </button>
-                <button onclick="showGroupManagement()" class="config-button">
-                    <i class="fas fa-xl fa-object-group"></i>
-                    <span>Groups</span>
-                </button>
-                <button onclick="showRoomManagement()" class="config-button">
-                    <i class="fas fa-xl fa-home"></i>
-                    <span>Rooms</span>
-                </button>
-                <button onclick="showAllTempHistory()" class="config-button">
-                    <i class="fas fa-xl fa-temperature-half"></i>
-                    <span>Temperature & Humidity</span>
-                </button>
-                <button onclick="showThermometerManagement()" class="config-button">
-                    <i class="fas fa-xl fa-temperature-half"></i>
-                    <span>Sensors</span>
-                </button>
-                <button onclick="showRemoteManagement()" class="config-button">
-                    <i class="fas fa-xl fa-gamepad"></i>
-                    <span>Remotes</span>
-                </button>
-                <button onclick="showServicesManagement()" class="config-button">
-                    <i class="fas fa-xl fa-gears"></i>
-                    <span>Services</span>
-                </button>
-                <button onclick="showUserManagement()" class="config-button">
-                    <i class="fas fa-xl fa-user"></i>
-                    <span>Users</span>
-                </button>
-                <button onclick="window.location.href='logout.php'" class="config-button">
-                    <i class="fas fa-xl fa-right-from-bracket"></i>
-                    <span>Logout</span>
-                </button>
-            </div>
-        </div>
-    </div>
-    <button onclick="showDesktopConfig()" class="desktop-config-btn config-button">
-        <i class="fas fa-cog"></i>
-        <span>Configuration</span>
-    </button>`;
+    </div>`;
+}
+
+function generateDesktopSidebar() {
+    return `<div class="desktop-sidebar-title">HomeIO</div>
+        ${SETTINGS_ITEMS.map(item => `
+        <button class="desktop-sidebar-item" onclick="${item.action}">
+            <i class="fas ${item.icon}"></i>
+            <span>${item.label}</span>
+        </button>`).join('')}`;
 }
