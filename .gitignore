@@ -29,3 +29,6 @@ config.php
 *update_repo.sh
 
 
+
+# Database dumps (contain home device data; repo is public)
+db_backup/
