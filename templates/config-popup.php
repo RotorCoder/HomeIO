@@ -19,6 +19,21 @@
                     <label>Preferred Name:</label>
                     <input type="text" id="config-preferred-name" style="width: 100%;">
                 </div>
+
+                <!-- Device icon override (not shown for groups) -->
+                <div class="form-group device-icon-setting">
+                    <label>Icon:</label>
+                    <div class="room-input-group">
+                        <button type="button" class="icon-preview" title="Choose icon" onclick="openIconPicker(this.nextElementSibling)">
+                            <i id="config-icon-preview" class="fa-solid fa-plug"></i>
+                        </button>
+                        <input type="text" id="config-icon" class="room-input" placeholder="Default">
+                        <button type="button" class="config-icon-reset" onclick="resetConfigIcon()">Default</button>
+                    </div>
+                    <label class="config-checkbox">
+                        <input type="checkbox" id="config-spin"> Spin icon when on
+                    </label>
+                </div>
         
                 <div class="form-group" style="display: flex; gap: 10px;">
                     <div style="flex: 1;">

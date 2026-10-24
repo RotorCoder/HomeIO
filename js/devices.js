@@ -1,23 +1,29 @@
 // js/devices.js
 
-function getDeviceIcon(deviceName, preferredPowerState = 'off') {
-    deviceName = deviceName.toLowerCase();
-    if (deviceName.includes('fan')) {
-        return `fa-solid fa-2x fa-fan${preferredPowerState === 'on' ? ' fa-spin' : ''}`;
-    } else if (deviceName.includes('tv') || deviceName.includes('glow')) {
-        return 'fa-solid fa-2x fa-tv';
-    } else if (deviceName.includes('light') || deviceName.includes('lamp')) {
-        return 'fa-solid fa-2x fa-lightbulb';
-    } else if (deviceName.includes('heater')) {
-        return 'fa-solid fa-2x fa-temperature-arrow-up';
-    } else if (deviceName.includes('filter')) {
-        return 'fa-solid fa-2x fa-head-side-mask';
-    } else if (deviceName.includes('dehumidifier')) {
-        return 'fa-solid fa-2x fa-droplet-slash';
-    } else if (deviceName.includes('humidifier')) {
-        return 'fa-solid fa-2x fa-droplet';
+// Default icon picked from the device name; a device's own icon setting overrides it
+function getDefaultDeviceIcon(deviceName) {
+    deviceName = (deviceName || '').toLowerCase();
+    if (deviceName.includes('fan')) return 'fa-fan';
+    if (deviceName.includes('tv') || deviceName.includes('glow')) return 'fa-tv';
+    if (deviceName.includes('light') || deviceName.includes('lamp')) return 'fa-lightbulb';
+    if (deviceName.includes('heater')) return 'fa-temperature-arrow-up';
+    if (deviceName.includes('filter')) return 'fa-head-side-mask';
+    if (deviceName.includes('dehumidifier')) return 'fa-droplet-slash';
+    if (deviceName.includes('humidifier')) return 'fa-droplet';
+    return 'fa-plug';
+}
+
+// spin_when_on is null until set in the device settings; by default only fans spin
+function iconSpinsWhenOn(device) {
+    if (device.spin_when_on !== null && device.spin_when_on !== undefined && device.spin_when_on !== '') {
+        return Number(device.spin_when_on) === 1;
     }
-    return 'fa-solid fa-2x fa-plug';
+    return (device.device_name || '').toLowerCase().includes('fan');
+}
+
+function getDeviceIcon(device, isOn = false) {
+    const icon = device.icon || getDefaultDeviceIcon(device.device_name);
+    return `fa-solid fa-2x ${icon}${isOn && iconSpinsWhenOn(device) ? ' fa-spin' : ''}`;
 }
 
 function handleDevicesUpdate(devices) {
@@ -182,7 +188,7 @@ function createDeviceCard(device, roomName = null) {
     const deviceClass = isOnline ? 'device-online' : 'device-offline';
     const preferredPowerState = device.preferredPowerState || 'off';
     const preferredBrightness = device.preferredBrightness;
-    const icon = getDeviceIcon(device.device_name, isOnline ? preferredPowerState : 'off');
+    const icon = getDeviceIcon(device, isOnline && preferredPowerState === 'on');
     const supportedCmds = JSON.parse(device.supportCmds || '[]') || [];
     
     const displayName = getDisplayName(
@@ -240,6 +246,7 @@ function createDeviceCard(device, roomName = null) {
         <div id="device-${deviceId}" 
             class="device-card ${deviceClass}" 
             data-supported-cmds='${device.supportCmds}'
+            data-spin="${iconSpinsWhenOn(device) ? 1 : 0}"
             data-model="${device.model}"
             data-full-device-name="${device.device_name}"
             ${device.isGroup ? `data-group-id="${device.device}"` : ''}
@@ -277,10 +284,9 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
             (device.preferredPowerState === 'on' ? '#16a34a' : '#92400e') : 
             '#6b7280';
         iconElement.style.color = iconColor;
-        // Fans spin only while online and on
-        if (iconElement.classList.contains('fa-fan')) {
-            iconElement.classList.toggle('fa-spin', !!device.online && device.preferredPowerState === 'on');
-        }
+        // Icons set to spin (fans by default) spin only while online and on
+        iconElement.classList.toggle('fa-spin',
+            deviceElement.dataset.spin === '1' && !!device.online && device.preferredPowerState === 'on');
     }
 
     const statusElement = deviceElement.querySelector('.device-status');

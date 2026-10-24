@@ -452,7 +452,7 @@ $app->get('/device-config', function (Request $request, Response $response) use 
             ));
         } else {
             // Get device configuration
-            $stmt = $pdo->prepare("SELECT low, medium, high, preferredColorTem, show_in_room, preferredName FROM devices WHERE device = ?");
+            $stmt = $pdo->prepare("SELECT low, medium, high, preferredColorTem, show_in_room, preferredName, icon, spin_when_on FROM devices WHERE device = ?");
             $stmt->execute([$deviceId]);
             $deviceConfig = $stmt->fetch(PDO::FETCH_ASSOC);
             
@@ -550,8 +550,18 @@ $app->post('/update-device-config', function (Request $request, Response $respon
             'preferredPowerState' => 'preferredPowerState',
             'preferredBrightness' => 'preferredBrightness',
             'preferredColorTem' => 'preferredColorTem',
-            'deviceGroup' => 'deviceGroup'
+            'deviceGroup' => 'deviceGroup',
+            'icon' => 'icon',
+            'spin_when_on' => 'spin_when_on'
         ];
+
+        // The icon ends up in a class attribute, so only accept a Font Awesome icon name (empty = default icon)
+        if (isset($data['icon']) && $data['icon'] !== '' && !preg_match('/^fa-[a-z0-9-]{1,60}$/', $data['icon'])) {
+            throw new Exception('Invalid icon name');
+        }
+        if (isset($data['spin_when_on']) && $data['spin_when_on'] !== '') {
+            $data['spin_when_on'] = $data['spin_when_on'] ? 1 : 0;
+        }
 
         foreach ($fieldMappings as $requestField => $dbField) {
             if (isset($data[$requestField])) {

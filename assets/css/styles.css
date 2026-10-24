@@ -2197,3 +2197,26 @@ button.icon-preview:hover {
 	color: #52514e;
 	padding: 2rem 0;
 }
+
+/* Device icon override in the edit popup */
+.config-icon-reset {
+	flex: none;
+	padding: .5rem .75rem;
+	border: 1px solid #d1d5db;
+	border-radius: 4px;
+	background: white;
+	cursor: pointer;
+}
+
+.config-checkbox {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+	margin-top: .6rem;
+	cursor: pointer;
+}
+
+.config-checkbox input {
+	width: 20px;
+	height: 20px;
+}

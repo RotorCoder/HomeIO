@@ -43,6 +43,20 @@ async function showConfigMenu(deviceId) {
         // Set preferred name
         setInputValue('config-preferred-name', configData.preferredName);
 
+        // Icon override and spin setting apply to devices only; groups keep their default icon
+        const isGroup = Boolean(deviceElement.dataset.groupId);
+        popup.querySelector('.device-icon-setting').style.display = isGroup ? 'none' : '';
+        if (!isGroup) {
+            const deviceName = deviceElement.dataset.fullDeviceName;
+            popup.dataset.defaultIcon = getDefaultDeviceIcon(deviceName);
+            const iconInput = document.getElementById('config-icon');
+            iconInput.value = configData.icon || '';
+            iconInput.placeholder = `Default (${popup.dataset.defaultIcon})`;
+            document.getElementById('config-spin').checked =
+                iconSpinsWhenOn({ spin_when_on: configData.spin_when_on, device_name: deviceName });
+            updateConfigIconPreview();
+        }
+
         // Only show settings the device supports (groups take their commands from their first member)
         const supportedCmds = JSON.parse(deviceElement.dataset.supportedCmds || '[]') || [];
         popup.querySelectorAll('.brightness-setting').forEach(field => {
@@ -122,6 +136,15 @@ async function saveDeviceConfig() {
             preferredColorTem: parseInt(formContainer.querySelector('input[id$="config-color-temp"]').value) || 0,
         };
 
+        if (!groupId) {
+            const icon = normalizeIconName(document.getElementById('config-icon').value);
+            if (icon && !/^fa-[a-z0-9-]+$/.test(icon)) {
+                throw new Error(`"${icon}" is not a Font Awesome icon name`);
+            }
+            config.icon = icon;
+            config.spin_when_on = document.getElementById('config-spin').checked ? 1 : 0;
+        }
+
         const configResponse = await apiFetch('update-device-config', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -140,6 +163,28 @@ async function saveDeviceConfig() {
         console.error('Configuration error:', error);
     }
 }
+
+// Accept "house", "fa-house" or "fa-solid fa-house"
+function normalizeIconName(value) {
+    const name = (value || '').trim().toLowerCase().split(/\s+/).pop();
+    if (!name) return '';
+    return name.startsWith('fa-') ? name : `fa-${name}`;
+}
+
+function updateConfigIconPreview() {
+    const popup = document.getElementById('config-popup');
+    const icon = normalizeIconName(document.getElementById('config-icon').value) || popup.dataset.defaultIcon || 'fa-plug';
+    document.getElementById('config-icon-preview').className = `fa-solid ${icon}`;
+}
+
+function resetConfigIcon() {
+    document.getElementById('config-icon').value = '';
+    updateConfigIconPreview();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('config-icon')?.addEventListener('input', updateConfigIconPreview);
+});
 
 function handleGroupActionChange() {
     const action = document.getElementById('config-group-action').value;
