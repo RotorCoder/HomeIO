@@ -47,12 +47,12 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/api-secure.js?v=20261024b"></script>
         <script src="js/ui.js?v=20261024b"></script>
         <script src="js/devices.js?v=20261024e"></script>
-        <script src="js/groups.js?v=20261024b"></script>
+        <script src="js/groups.js?v=20261024c"></script>
         <script src="js/config.js?v=20261024c"></script>
-        <script src="js/temperature.js?v=20261024"></script>
+        <script src="js/temperature.js?v=20261024b"></script>
         <script src="js/main.js"></script>
         <script src="js/rooms.js?v=20261024c"></script>
-        <script src="js/remote.js?v=20261024b"></script>
-        <script src="js/users.js"></script>
+        <script src="js/remote.js?v=20261024c"></script>
+        <script src="js/users.js?v=20261024b"></script>
     </body>
 </html>

@@ -724,7 +724,8 @@ async function loadThermometerList() {
 }
 
 function toggleThermometerCard(mac) {
-    document.querySelectorAll('.room-card').forEach(card => {
+    // Collapse the other thermometer cards only (forms and other popups' cards are .room-card too)
+    document.querySelectorAll('.room-card[data-mac]').forEach(card => {
         if (card.dataset.mac !== mac) {
             card.classList.remove('expanded');
             const content = card.querySelector('.room-card-content');

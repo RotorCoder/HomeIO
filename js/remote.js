@@ -99,8 +99,8 @@ function createButtonMappingHtml(mapping) {
 }
 
 function toggleRemoteCard(remoteName) {
-    // First remove expanded class from all cards
-    document.querySelectorAll('.room-card').forEach(card => {
+    // Collapse the other remote cards only (forms and other popups' cards are .room-card too)
+    document.querySelectorAll('.room-card[data-remote]').forEach(card => {
         if (card.dataset.remote !== remoteName) {
             card.classList.remove('expanded');
             const content = card.querySelector('.room-card-content');

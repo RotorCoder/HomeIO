@@ -34,8 +34,8 @@ function hideGroupDevicePicker() {
 function toggleGroupCard(groupId) {
     event.stopPropagation();
     
-    // First remove expanded class from all cards
-    document.querySelectorAll('.room-card').forEach(card => {
+    // Collapse the other group cards only (forms and other popups' cards are .room-card too)
+    document.querySelectorAll('.room-card[data-groups-group-id]').forEach(card => {
         if (card.dataset.groupsGroupId !== groupId.toString()) {
             card.classList.remove('expanded');
             // Reset any expanded content
@@ -95,9 +95,11 @@ function showNewGroupCard() {
     const nameInput = newGroupForm.querySelector('#new-group-name');
     if (nameInput) nameInput.value = '';
 
-    // Show the form
+    // Show the form, clearing any inline display:none left on its content by an older card toggle
     newGroupForm.style.display = 'block';
     newGroupForm.classList.add('expanded');
+    const formContent = newGroupForm.querySelector('.room-card-content');
+    if (formContent) formContent.style.display = '';
 
     // Add form to group list
     if (groupList) {

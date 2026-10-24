@@ -134,8 +134,8 @@ async function deleteUser(userId) {
 function toggleUserCard(userId) {
     event.stopPropagation();
     
-    // First remove expanded class from all cards
-    document.querySelectorAll('.room-card').forEach(card => {
+    // Collapse the other user cards only (forms and other popups' cards are .room-card too)
+    document.querySelectorAll('.room-card[data-user-id]').forEach(card => {
         if (card.dataset.userId !== userId.toString()) {
             card.classList.remove('expanded');
             const content = card.querySelector('.room-card-content');
