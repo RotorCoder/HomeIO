@@ -508,9 +508,9 @@ async function loadRoomList() {
                             <input type="text" class="room-input room-name" value="${room.room_name}" placeholder="Room Name">
                         </div>
                         <div class="room-input-group">
-                            <div class="icon-preview">
+                            <button type="button" class="icon-preview" title="Choose icon" onclick="openIconPicker(this.nextElementSibling)">
                                 <i class="fa-solid ${room.icon}"></i>
-                            </div>
+                            </button>
                             <input type="text" class="room-input room-icon" value="${room.icon}" placeholder="Icon Class">
                         </div>
                         <div class="room-buttons">
@@ -581,9 +581,9 @@ function showNewRoomCard() {
                     <input type="text" id="new-room-name" placeholder="Room Name" class="room-input">
                 </div>
                 <div class="room-input-group">
-                    <div class="icon-preview">
+                    <button type="button" class="icon-preview" title="Choose icon" onclick="openIconPicker(this.nextElementSibling)">
                         <i class="fa-solid fa-house"></i>
-                    </div>
+                    </button>
                     <input type="text" id="new-room-icon" placeholder="fa-house" class="room-input">
                 </div>
                 <div class="room-actions">

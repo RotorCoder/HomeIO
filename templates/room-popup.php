@@ -24,9 +24,9 @@
                         <input type="text" id="new-room-name" placeholder="Room Name" class="room-input">
                     </div>
                     <div class="room-input-group">
-                        <div class="icon-preview">
+                        <button type="button" class="icon-preview" title="Choose icon" onclick="openIconPicker(this.nextElementSibling)">
                             <i class="fa-solid fa-house"></i>
-                        </div>
+                        </button>
                         <input type="text" id="new-room-icon" placeholder="fa-house" class="room-input">
                     </div>
                     <div class="room-actions">
