@@ -164,7 +164,7 @@ function createDeviceCard(device) {
     const preferredPowerState = device.preferredPowerState || 'off';
     const preferredBrightness = device.preferredBrightness;
     const icon = getDeviceIcon(device.device_name, preferredPowerState);
-    const supportedCmds = JSON.parse(device.supportCmds || '[]');
+    const supportedCmds = JSON.parse(device.supportCmds || '[]') || [];
     
     // Don't split group names
     const displayName = device.isGroup ? device.device_name : (
@@ -247,7 +247,7 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
     if (!deviceElement) return;
 
     const device = {...deviceStates.get(deviceId), ...state};
-    const supportedCmds = JSON.parse(deviceElement.dataset.supportedCmds || '[]');
+    const supportedCmds = JSON.parse(deviceElement.dataset.supportedCmds || '[]') || [];  // 'null' when the DB value is NULL
     
     const iconElement = deviceElement.querySelector('.device-icon i');
     if (iconElement) {

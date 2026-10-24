@@ -356,7 +356,18 @@ class GoveeRoutes {
         }
         
         $result = json_decode($body, true);
-        return $result['data']['properties'] ?? null;
+        if (!isset($result['data']['properties']) || !is_array($result['data']['properties'])) {
+            return null;
+        }
+
+        // Govee returns properties as a list of single-key objects: [{"online":true},{"powerState":"on"},...]
+        $state = [];
+        foreach ($result['data']['properties'] as $property) {
+            if (is_array($property)) {
+                $state = array_merge($state, $property);
+            }
+        }
+        return $state;
     }
 
     public function getNextBatch($limit = 20) {
@@ -769,7 +780,7 @@ class GoveeRoutes {
             'retrievable' => 1,
             'supportCmds' => json_encode($supportCmds),  // Use the actual supportCmds
             'brand' => 'govee',
-            'online' => 1,  // Govee API only returns online devices
+            'online' => isset($state['online']) ? (filter_var($state['online'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0) : 1,
             'powerState' => $state['powerState'] ?? null,
             'brightness' => $state['brightness'] ?? null
         ];

@@ -122,14 +122,14 @@ class VeSyncRoutes {
         curl_close($curl);
         
         if ($httpCode !== 200) {
-            $this->log->error("VeSync login failed with HTTP code: $httpCode");
+            $this->log->logErrorMsg("VeSync login failed with HTTP code: $httpCode", false);
             return false;
         }
         
         $result = json_decode($response, true);
         
         if (!isset($result['result']) || !isset($result['result']['token']) || !isset($result['result']['accountID'])) {
-            $this->log->error("VeSync login response missing expected fields", ['response' => $response]);
+            $this->log->logErrorMsg("VeSync login response missing expected fields: " . substr($response, 0, 300), false);
             return false;
         }
         
@@ -142,7 +142,7 @@ class VeSyncRoutes {
 
     private function getDevices() {
         if (!isset($this->token) || !isset($this->account_id)) {
-            $this->log->error("Missing token or account_id. Login required.");
+            $this->log->logErrorMsg("Missing token or account_id. Login required.", false);
             return false;
         }
         
@@ -185,14 +185,14 @@ class VeSyncRoutes {
         curl_close($curl);
         
         if ($httpCode !== 200) {
-            $this->log->error("Failed to get devices with HTTP code: $httpCode", ['response' => $response]);
+            $this->log->logErrorMsg("Failed to get devices with HTTP code: $httpCode: " . substr($response, 0, 300), false);
             return false;
         }
         
         $result = json_decode($response, true);
         
         if (!isset($result['result']) || !isset($result['result']['list'])) {
-            $this->log->error("Device list response missing expected fields", ['response' => $response]);
+            $this->log->logErrorMsg("Device list response missing expected fields: " . substr($response, 0, 300), false);
             return false;
         }
         
@@ -212,7 +212,9 @@ class VeSyncRoutes {
             'retrievable' => 1,
             'brand' => 'vesync',
             'online' => isset($device['connectionStatus']) && $device['connectionStatus'] === 'online' ? 1 : 0, // Fixed: explicit 1/0 values
-            'powerState' => isset($device['deviceStatus']) ? $device['deviceStatus'] : 'off'
+            'powerState' => isset($device['deviceStatus']) ? $device['deviceStatus'] : 'off',
+            // The UI needs a command list to draw controls; every supported VeSync model can at least turn on/off
+            'supportCmds' => !empty($current['supportCmds']) ? $current['supportCmds'] : json_encode(['turn'])
         ];
         
         // Add device-specific properties
@@ -404,7 +406,18 @@ class VeSyncRoutes {
 
     private function processBatch($maxCommands = 5) {
         try {
-            // Login first if we need to process commands
+            // Only log in when there is work: the processor polls every 100ms, and a login per poll
+            // gets the account rate-limited by VeSync
+            $pdo = getDatabaseConnection($this->config);
+            $pending = $pdo->query("SELECT COUNT(*) FROM command_queue WHERE status = 'pending' AND brand = 'vesync'")->fetchColumn();
+            if ($pending == 0) {
+                return [
+                    'success' => true,
+                    'processed' => 0,
+                    'results' => []
+                ];
+            }
+
             if (!$this->login()) {
                 throw new Exception('Failed to login to VeSync API for command processing');
             }
@@ -494,6 +507,10 @@ class VeSyncRoutes {
                     
                 default:
                     throw new Exception('Unsupported device model: ' . $deviceModel);
+            }
+
+            if (!$result) {
+                throw new Exception('VeSync rejected the command (device may be offline)');
             }
     
             if ($result) {
