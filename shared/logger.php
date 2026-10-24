@@ -72,7 +72,10 @@ class logger {
 		if ($this->is_cli) {
             if(file_exists($this->pidfilename)) {
                 $pid = (int)trim(file_get_contents($this->pidfilename));
-                if(posix_kill($pid, 0)) {
+                // PIDs are reused after a reboot, so also check the process is this same script
+                $cmdline = @file_get_contents("/proc/$pid/cmdline");
+                if($pid > 0 && posix_kill($pid, 0) && $cmdline !== false
+                   && strpos($cmdline, basename($_SERVER['SCRIPT_FILENAME'])) !== false) {
                     $this->pidrunning = true;
                 }
             }
