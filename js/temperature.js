@@ -569,6 +569,22 @@ function getBatteryColor(level) {
     return '#e74c3c';
 }
 
+const SENSOR_STALE_MINUTES = 30;
+
+// Minutes since a MySQL DATETIME string, or null if it can't be parsed
+function minutesSince(value) {
+    if (!value) return null;
+    const time = new Date(String(value).replace(' ', 'T')).getTime();
+    return isNaN(time) ? null : Math.max(0, (Date.now() - time) / 60000);
+}
+
+function formatAge(minutes) {
+    if (minutes < 60) return Math.floor(minutes) + ' min';
+    if (minutes < 1440) return Math.floor(minutes / 60) + ' hr ' + Math.floor(minutes % 60) + ' min';
+    const days = Math.floor(minutes / 1440);
+    return days + (days === 1 ? ' day' : ' days');
+}
+
 function showThermometerManagement() {
     const popup = document.getElementById('thermometer-popup');
     popup.style.display = 'block';
@@ -612,13 +628,16 @@ async function loadThermometerList() {
         const thermometerCardsHtml = sortedThermometers.map(therm => {
             const displayName = therm.display_name || therm.name;
             const safeName = displayName.replace(/'/g, "\\'");
+            const age = minutesSince(therm.updated);
+            const stale = age === null || age >= SENSOR_STALE_MINUTES;
 
             return `
-                <div class="room-card" data-mac="${therm.mac}">
+                <div class="room-card ${stale ? 'sensor-stale' : ''}" data-mac="${therm.mac}">
                     <div class="room-card-header" onclick="toggleThermometerCard('${therm.mac}')">
                         <div class="room-card-header-content">
                             <i class="fas fa-temperature-half"></i>
                             <span>${displayName}</span>
+                            ${stale ? `<span class="sensor-stale-badge" title="No update in over ${SENSOR_STALE_MINUTES} minutes"><i class="fas fa-triangle-exclamation"></i> ${age === null ? 'No data' : formatAge(age) + ' ago'}</span>` : ''}
                         </div>
                         <div class="current-readings">
                             <span class="temperature">${therm.temp}°F</span>
@@ -647,7 +666,7 @@ async function loadThermometerList() {
                         <div class="device-info">
                             <small>Model: ${therm.model || 'Unknown'}</small><br>
                             <small>MAC: ${therm.mac}</small><br>
-                            <small>Last Update: ${new Date(therm.updated).toLocaleString()}</small>
+                            <small>Last Update: ${age === null ? 'Never' : new Date(String(therm.updated).replace(' ', 'T')).toLocaleString() + ' (' + formatAge(age) + ' ago)'}</small>
                         </div>
                         <div class="room-actions">
                             <button onclick="saveThermometer('${therm.mac}')" class="room-save-btn">
@@ -662,13 +681,27 @@ async function loadThermometerList() {
             `;
         }).join('');
 
+        const staleNames = sortedThermometers
+            .filter(therm => {
+                const age = minutesSince(therm.updated);
+                return age === null || age >= SENSOR_STALE_MINUTES;
+            })
+            .map(therm => escapeHtml(therm.display_name || therm.name));
+        const staleBanner = staleNames.length ? `
+            <div class="sensor-stale-banner">
+                <i class="fas fa-triangle-exclamation"></i>
+                <span>${staleNames.length === 1 ? '1 sensor has' : staleNames.length + ' sensors have'} not updated in the last ${SENSOR_STALE_MINUTES} minutes: <strong>${staleNames.join(', ')}</strong></span>
+            </div>
+        ` : '';
+
+        thermometerList.querySelectorAll('.sensor-stale-banner').forEach(el => el.remove());
         const addButton = thermometerList.querySelector('.add-room-btn');
         if (addButton) {
             const cards = thermometerList.querySelectorAll('.room-card');
             cards.forEach(card => card.remove());
-            addButton.insertAdjacentHTML('beforebegin', thermometerCardsHtml);
+            addButton.insertAdjacentHTML('beforebegin', staleBanner + thermometerCardsHtml);
         } else {
-            thermometerList.innerHTML = thermometerCardsHtml;
+            thermometerList.innerHTML = staleBanner + thermometerCardsHtml;
         }
 
         const style = document.createElement('style');

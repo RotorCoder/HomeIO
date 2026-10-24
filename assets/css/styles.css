@@ -2460,3 +2460,39 @@ button.icon-preview:hover {
     margin-top: 4px;
     color: #6b7280;
 }
+
+/* Sensors that have not reported recently */
+.sensor-stale-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    background: #fff3cd;
+    border: 1px solid #f0c36d;
+    border-radius: 8px;
+    color: #7a4d00;
+}
+
+.sensor-stale-banner i {
+    margin-top: 3px;
+}
+
+.room-card.sensor-stale {
+    border-left: 4px solid #e67e22;
+}
+
+.room-card.sensor-stale .current-readings {
+    opacity: .5;
+}
+
+.sensor-stale-badge {
+    margin-left: 8px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: #fdebd0;
+    color: #a04000;
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
