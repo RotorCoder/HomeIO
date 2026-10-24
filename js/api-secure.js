@@ -272,8 +272,9 @@ async function autoUpdate() {
                         const tempInfo = tempResponse.thermometers.map(therm => {
                             const displayName = therm.display_name || therm.name || 'Unknown Sensor';
                             return `<span class="room-temp-info" 
-                                       onclick="showTempHistory('${therm.mac}', '${displayName}')" 
-                                       title="${displayName}">
+                                       data-mac="${escapeHtml(therm.mac)}" data-name="${escapeHtml(displayName)}"
+                                       onclick="showTempHistory(this.dataset.mac, this.dataset.name)"
+                                       title="${escapeHtml(displayName)}">
                                 ${therm.temp}°F ${therm.humidity}%
                             </span>`;
                         }).join('');

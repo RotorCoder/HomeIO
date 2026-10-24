@@ -44,8 +44,8 @@ async function loadRemoteButtonMappings() {
         const remoteList = document.getElementById('remote-list');
         remoteList.innerHTML = Object.entries(remoteGroups)
             .map(([remoteName, mappings]) => `
-                <div class="room-card" data-remote="${remoteName}">
-                    <div class="room-card-header" onclick="toggleRemoteCard('${remoteName}')">
+                <div class="room-card" data-remote="${escapeHtml(remoteName)}">
+                    <div class="room-card-header" onclick="toggleRemoteCard(this.parentElement.dataset.remote)">
                         <div class="room-card-header-content">
                             <i class="fas fa-gamepad"></i>
                             <span>${remoteName}</span>
@@ -88,7 +88,7 @@ function createButtonMappingHtml(mapping) {
                 <span><h4>Button ${mapping.button_number}</h4></span>
                 <div class="button-target"> ${targetInfo} </div>
             
-                <button onclick="showButtonTargetPicker('${mapping.remote_name}', ${mapping.button_number})" 
+                <button data-remote="${escapeHtml(mapping.remote_name)}" onclick="showButtonTargetPicker(this.dataset.remote, ${mapping.button_number})" 
                         title="Configure">
                     <i class="fas fa-xl fa-cog"></i>
                 </button>
@@ -111,7 +111,7 @@ function toggleRemoteCard(remoteName) {
     });
     
     // Toggle the clicked card
-    const clickedCard = document.querySelector(`div[data-remote="${remoteName}"]`);
+    const clickedCard = document.querySelector(`div[data-remote="${CSS.escape(remoteName)}"]`);
     if (clickedCard) {
         clickedCard.classList.toggle('expanded');
         const content = clickedCard.querySelector('.room-card-content');

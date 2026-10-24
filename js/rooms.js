@@ -514,11 +514,11 @@ async function loadRoomList() {
                             <input type="text" class="room-input room-icon" value="${room.icon}" placeholder="Icon Class">
                         </div>
                         <div class="room-buttons">
-                            <button onclick="showRoomDevicePicker(${room.id}, '${room.room_name}')" class="devices-btn">
+                            <button data-name="${escapeHtml(room.room_name)}" onclick="showRoomDevicePicker(${room.id}, this.dataset.name)" class="devices-btn">
                                 <i class="fas fa-lightbulb"></i> Devices
                                 <span class="device-count">${deviceCount}</span>
                             </button>
-                            <button onclick="showGroupPicker(${room.id}, '${room.room_name}')" class="groups-btn">
+                            <button data-name="${escapeHtml(room.room_name)}" onclick="showGroupPicker(${room.id}, this.dataset.name)" class="groups-btn">
                                 <i class="fas fa-object-group"></i> Groups
                                 <span class="group-count">${deviceResponse.groups?.filter(g => 
                                     JSON.parse(g.rooms || '[]').includes(room.id)

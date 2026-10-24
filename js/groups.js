@@ -433,7 +433,7 @@ async function loadGroups() {
                         <input type="text" class="room-input group-name" value="${group.name}" placeholder="Group Name">
                     </div>
                     <div class="room-buttons">
-                        <button onclick="showGroupDevicePicker(${group.id}, '${group.name}')" class="devices-btn">
+                        <button data-name="${escapeHtml(group.name)}" onclick="showGroupDevicePicker(${group.id}, this.dataset.name)" class="devices-btn">
                             <i class="fas fa-lightbulb"></i> Devices
                             <span class="device-count">${JSON.parse(group.devices || '[]').length}</span>
                         </button>
