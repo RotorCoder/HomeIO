@@ -64,15 +64,13 @@ function handleDevicesUpdate(devices) {
     devices.forEach(device => {
         // Skip devices that will be shown in groups unless explicitly set to show_in_room
         if (!device.group_id || device.show_in_room === 1) {
-            const deviceHtml = createDeviceCard(device);
-            
             // Add device to all its assigned rooms
             if (device.room_ids) {
                 const roomIds = device.room_ids.split(',');
                 roomIds.forEach(roomId => {
                     const roomGrid = document.getElementById(`room-${roomId}-devices`);
                     if (roomGrid) {
-                        roomGrid.insertAdjacentHTML('beforeend', deviceHtml);
+                        roomGrid.insertAdjacentHTML('beforeend', createDeviceCard(device, getRoomName(roomId)));
                     }
                 });
             }
@@ -143,7 +141,7 @@ function handleDevicesUpdate(devices) {
             groupRooms.forEach(roomId => {
                 const roomGrid = document.getElementById(`room-${roomId}-devices`);
                 if (roomGrid) {
-                    const groupHtml = createDeviceCard(groupDevice);
+                    const groupHtml = createDeviceCard(groupDevice, getRoomName(roomId));
                     roomGrid.insertAdjacentHTML('beforeend', groupHtml);
                 }
             });
@@ -166,7 +164,20 @@ function nearestPreset(brightness, presets) {
         Math.abs(preset - level) < Math.abs(best - level) ? preset : best);
 }
 
-function createDeviceCard(device) {
+function getRoomName(roomId) {
+    const room = rooms.find(r => String(r.id) === String(roomId));
+    return room ? room.room_name : null;
+}
+
+// "Bedroom - Lights" shows as "Lights" inside the Bedroom; everywhere else keeps the full name
+function getDisplayName(name, roomName) {
+    if (!roomName) return name;
+    const escaped = roomName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = name.match(new RegExp(`^\\s*${escaped}\\s*[-–—:]\\s*(.+)$`, 'i'));
+    return match ? match[1] : name;
+}
+
+function createDeviceCard(device, roomName = null) {
     const isOnline = device.online ?? false;
     const deviceClass = isOnline ? 'device-online' : 'device-offline';
     const preferredPowerState = device.preferredPowerState || 'off';
@@ -174,9 +185,9 @@ function createDeviceCard(device) {
     const icon = getDeviceIcon(device.device_name, isOnline ? preferredPowerState : 'off');
     const supportedCmds = JSON.parse(device.supportCmds || '[]') || [];
     
-    // Don't split group names
-    const displayName = device.isGroup ? device.device_name : (
-        device.preferredName || (device.device_name.includes('-') ? device.device_name.split('-')[1].trim() : device.device_name)
+    const displayName = getDisplayName(
+        device.isGroup ? device.device_name : (device.preferredName || device.device_name),
+        roomName
     );
                     
     let controlButtons = '';
