@@ -360,7 +360,43 @@ function updateServicesList(servicesList, services) {
                 </div>
             </div>
         `;
-    }).join('');
+    }).join('') + `
+            <div class="service-card">
+                <div class="service-header">
+                    <div class="service-title">
+                        Linux Server
+                    </div>
+                </div>
+                <div class="service-actions">
+                    <button onclick="rebootHost()" class="service-btn stop-btn">
+                        <i class="fas fa-power-off"></i> Restart Server
+                    </button>
+                </div>
+            </div>
+        `;
+}
+
+async function rebootHost() {
+    if (!confirm('Restart the Linux server? HomeIO will be unavailable for a minute or two.')) return;
+    try {
+        const response = await apiFetch('reboot-host', { method: 'POST' });
+        if (!response.success) {
+            throw new Error(response.error || 'Failed to restart server');
+        }
+        const servicesList = document.getElementById('services-list');
+        if (servicesList) {
+            servicesList.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Server restarting. This page will reload when it is back...</div>';
+        }
+        // Wait for the host to go down, then poll until the app answers again
+        setTimeout(function poll() {
+            fetch(window.location.href, { cache: 'no-store' })
+                .then(r => r.ok ? window.location.reload() : setTimeout(poll, 5000))
+                .catch(() => setTimeout(poll, 5000));
+        }, 20000);
+    } catch (error) {
+        console.error('Error:', error);
+        showError(error.message);
+    }
 }
 
 // Settings shown as the phone's settings tab and as the desktop sidebar

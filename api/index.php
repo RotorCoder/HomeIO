@@ -1326,6 +1326,21 @@ $app->post('/control-service', function (Request $request, Response $response) u
     }
 });
 
+// Reboot the Linux host (admin only via api-proxy). The reboot is delayed
+// a few seconds so this response reaches the browser first.
+$app->post('/reboot-host', function (Request $request, Response $response) use ($log) {
+    try {
+        $log->logInfoMsg("Host reboot requested");
+        exec('(sleep 3; sudo -n /bin/systemctl reboot) > /dev/null 2>&1 &', $output, $returnVar);
+        if ($returnVar !== 0) {
+            throw new Exception('Failed to schedule reboot');
+        }
+        return sendSuccessResponse($response, ['message' => 'Server is restarting']);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
 // Get all users
 $app->get('/users', function (Request $request, Response $response) use ($config, $log) {
     try {

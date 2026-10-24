@@ -4,7 +4,7 @@
 require_once __DIR__ . '/auth.php';
 
 // Endpoints that change users or system services
-const ADMIN_ENDPOINTS = ['users', 'update-user', 'delete-user', 'control-service'];
+const ADMIN_ENDPOINTS = ['users', 'update-user', 'delete-user', 'control-service', 'reboot-host'];
 
 header('Content-Type: application/json');
 
