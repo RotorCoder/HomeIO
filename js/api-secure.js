@@ -107,58 +107,6 @@ async function refreshSession() {
     return false;
 }
 
-// Make sure this function is accessible (copied from login-session.js)
-function getStoredSession() {
-    // Check localStorage first, then sessionStorage
-    let username = localStorage.getItem('homeio_username') || sessionStorage.getItem('homeio_username');
-    let token = localStorage.getItem('homeio_token') || sessionStorage.getItem('homeio_token');
-    let loginTime = localStorage.getItem('homeio_login_time') || sessionStorage.getItem('homeio_login_time');
-    let refreshToken = getRefreshToken();
-    
-    if (!username || (!token && !refreshToken)) {
-        return null;
-    }
-    
-    // Optionally check session age (e.g., expire after 7 days)
-    const MAX_SESSION_AGE = 30 * 24 * 60 * 60 * 1000; // 30 days in milliseconds
-    if (loginTime && (Date.now() - parseInt(loginTime)) > MAX_SESSION_AGE) {
-        clearLoginSession();
-        return null;
-    }
-    
-    return {
-        username,
-        token,
-        refreshToken
-    };
-}
-
-// Also copy this function from login-session.js
-function getRefreshToken() {
-    const cookieString = document.cookie;
-    const cookies = cookieString.split(';');
-    
-    for (let i = 0; i < cookies.length; i++) {
-        const cookie = cookies[i].trim();
-        if (cookie.startsWith('homeio_refresh_token=')) {
-            return cookie.substring('homeio_refresh_token='.length, cookie.length);
-        }
-    }
-    
-    return null;
-}
-
-// And this one
-function storeLoginSession(username, token, rememberMe = false) {
-    // Choose storage type based on remember me option
-    const storage = rememberMe ? localStorage : sessionStorage;
-    
-    // Store login information
-    storage.setItem('homeio_username', username);
-    storage.setItem('homeio_token', token);
-    storage.setItem('homeio_login_time', Date.now());
-}
-
 async function fetchRooms() {
     try {
         const data = await apiFetch('rooms');

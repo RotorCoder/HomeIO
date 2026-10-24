@@ -1,6 +1,6 @@
 <?php
-// cleanup-sessions.php - Run this via cron daily
-require_once __DIR__ . '/config/config.php';
+// cleanup-sessions.php - Run nightly from /etc/cron.d/homeio-cleanup
+require_once __DIR__ . '/../config/config.php';
 
 try {
     $pdo = new PDO(
@@ -19,6 +19,11 @@ try {
     $stmt->execute();
     
     echo "Deleted " . $stmt->rowCount() . " expired sessions.\n";
+
+    // Failed logins only matter for the throttling window
+    $stmt = $pdo->prepare("DELETE FROM login_attempts WHERE attempted_at < NOW() - INTERVAL 1 DAY");
+    $stmt->execute();
+    echo "Deleted " . $stmt->rowCount() . " old failed login attempts.\n";
     
 } catch (PDOException $e) {
     echo "Error cleaning up sessions: " . $e->getMessage() . "\n";

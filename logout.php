@@ -76,10 +76,12 @@ authLogout();
         <a href="login.php" class="login-link">Log In Again</a>
     </div>
     
-    <script src="js/login-session.js"></script>
     <script>
-        // Clear login session from browser storage
-        clearLoginSession();
+        // Remove tokens the old login system kept in browser storage
+        ['homeio_username', 'homeio_token', 'homeio_login_time'].forEach(key => {
+            localStorage.removeItem(key);
+            sessionStorage.removeItem(key);
+        });
         
         // Redirect to login page after 3 seconds
         setTimeout(function() {
