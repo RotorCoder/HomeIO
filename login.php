@@ -7,6 +7,23 @@ session_start();
 
 // Redirect if already logged in
 if (isset($_SESSION['user_id'])) {
+    if ($rememberMe) {
+        $refreshToken = bin2hex(random_bytes(32));
+        $refreshStmt = $pdo->prepare("
+            UPDATE user_sessions SET refresh_token = ? 
+            WHERE user_id = ? AND token = ?
+        ");
+        $refreshStmt->execute([$refreshToken, $user['id'], $token]);
+        
+        setcookie('homeio_refresh_token', $refreshToken, [
+            'expires'  => time() + (30 * 24 * 60 * 60),
+            'path'     => '/',
+            'secure'   => true,
+            'httponly' => true,
+            'samesite' => 'Strict'
+        ]);
+    }
+    
     header('Location: index.php');
     exit;
 }

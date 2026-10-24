@@ -239,7 +239,7 @@ $app->post('/update-device-group', function (Request $request, Response $respons
             $stmt = $pdo->prepare("
                 INSERT INTO device_groups 
                 (name, model, devices, rooms) 
-                VALUES (?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?)
             ");
             
             $stmt->execute([
@@ -1147,7 +1147,7 @@ $app->get('/service-logs', function (Request $request, Response $response) use (
     }
 });
 
-$app->post('/control-service', function (Request $request, Response $response) {
+$app->post('/control-service', function (Request $request, Response $response) use ($log) {
     try {
         $data = json_decode($request->getBody()->getContents(), true);
         validateRequiredParams($data, ['service', 'action']);

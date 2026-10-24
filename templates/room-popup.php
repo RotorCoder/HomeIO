@@ -33,7 +33,7 @@
                         <button onclick="cancelNewRoom()" class="room-delete-btn">
                             <i class="fas fa-times"></i> Cancel
                         </button>
-                        <button onclick="addNewRoom()" class="room-save-btn">
+                        <button onclick="saveNewRoom()" class="room-save-btn">
                             <i class="fas fa-save"></i> Save
                         </button>
                     </div>

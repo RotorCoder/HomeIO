@@ -10,9 +10,11 @@ async function showTempHistory(mac, deviceName) {
 
 function hideHistoryPopup() {
     document.getElementById('history-popup').style.display = 'none';
+    
+    // Remove battery display so it doesn't duplicate next time
+    const batteryEl = document.getElementById('history-battery');
+    if (batteryEl) batteryEl.remove();
 }
-
-
 
 function toggleDataset(checkbox) {
     const chart = window.tempHistoryChart;
@@ -39,7 +41,10 @@ function toggleDataset(checkbox) {
 async function showAllTempHistory() {
     const popup = document.getElementById('all-temps-popup');
     popup.style.display = 'block';
-    await loadAllTempHistory();
+    await Promise.all([
+        loadAllTempHistory(),
+        loadThermometerList()
+    ]);
 }
 
 function hideAllTempsPopup() {
@@ -50,24 +55,17 @@ function calculateHourlyAverages(data, hours = 24) {
     const timeGroups = {};
     const interval = hours == 24 ? 15 : (hours == 720 ? 240 : 60);
     
-    console.error('Hours: ', hours);
-    console.error('Interval: ', interval);
-    
-    // First sort data by timestamp
     data.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
     
     data.forEach(record => {
         const date = new Date(record.timestamp);
-        // Round to nearest interval
         if (interval === 15) {
             const minutes = date.getMinutes();
             date.setMinutes(Math.floor(minutes / 15) * 15, 0, 0);
         } else if (interval === 240) {
-            // For 4-hour intervals, round to nearest 4 hours
             const hours = date.getHours();
             date.setHours(Math.floor(hours / 4) * 4, 0, 0, 0);
         } else {
-            // For hourly intervals
             date.setMinutes(0, 0, 0);
         }
         const timeKey = date.getTime();
@@ -80,22 +78,18 @@ function calculateHourlyAverages(data, hours = 24) {
             };
         }
         
-        // Group all readings within this time period
         timeGroups[timeKey].temps.push(parseFloat(record.temperature));
         timeGroups[timeKey].humidities.push(parseFloat(record.humidity));
     });
     
-    // Calculate averages for each time period
     const averagedData = Object.entries(timeGroups).map(([timestamp, data]) => ({
         timestamp: new Date(parseInt(timestamp)),
         temperature: data.temps.reduce((a, b) => a + b, 0) / data.temps.length,
         humidity: data.humidities.reduce((a, b) => a + b, 0) / data.humidities.length
     }));
 
-    // Sort by timestamp
     averagedData.sort((a, b) => a.timestamp - b.timestamp);
     
-    // Fill in missing intervals with null values
     if (averagedData.length > 1) {
         const filledData = [];
         const startTime = averagedData[0].timestamp;
@@ -113,7 +107,6 @@ function calculateHourlyAverages(data, hours = 24) {
                 });
             }
             
-            // Increment by interval
             if (interval === 15) {
                 time = new Date(time.setMinutes(time.getMinutes() + 15));
             } else if (interval === 240) {
@@ -139,6 +132,26 @@ async function loadTempHistory() {
         
         if (!data.success) {
             throw new Error(data.error || 'Failed to load temperature history');
+        }
+
+        // Update battery display
+        const thermResponse = await apiFetch('thermometer-list');
+        if (thermResponse.success) {
+            const therm = thermResponse.thermometers.find(t => t.mac === mac);
+            if (therm) {
+                let batteryEl = document.getElementById('history-battery');
+                if (!batteryEl) {
+                    batteryEl = document.createElement('div');
+                    batteryEl.id = 'history-battery';
+                    batteryEl.style.cssText = 'margin-left: auto; font-weight:500; font-size: 0.9rem;';
+                    const controls = document.querySelector('.history-controls');
+                    controls.style.display = 'flex';
+                    controls.style.alignItems = 'center';
+                    controls.appendChild(batteryEl);
+                }
+                batteryEl.style.color = getBatteryColor(therm.battery);
+                batteryEl.innerHTML = `Battery: ${therm.battery}% <i class="fas ${getBatteryIcon(therm.battery)}"></i>`;
+            }
         }
 
         function updateTable(chartInstance, historyData) {
@@ -177,7 +190,6 @@ async function loadTempHistory() {
             }).join('');
         }
 
-        // Calculate hourly averages from raw data
         const hourlyData = calculateHourlyAverages(data.history, hours);
 
         if (hourlyData.length === 0) {
@@ -193,7 +205,6 @@ async function loadTempHistory() {
             window.tempHistoryChart.destroy();
         }
 
-        // Generate color for temperature and humidity lines
         const hue = Math.floor(Math.random() * 360);
         const tempColor = `hsl(${hue}, 70%, 50%)`;
         const humidityColor = `hsl(${(hue + 120) % 360}, 70%, 50%)`;
@@ -257,9 +268,7 @@ async function loadTempHistory() {
                         callbacks: {
                             label: function(context) {
                                 let label = context.dataset.label || '';
-                                if (label) {
-                                    label += ': ';
-                                }
+                                if (label) label += ': ';
                                 if (context.parsed.y !== null) {
                                     label += context.parsed.y.toFixed(1) + (context.dataset.label === 'Temperature' ? '°F' : '%');
                                 }
@@ -269,9 +278,7 @@ async function loadTempHistory() {
                     },
                     legend: {
                         position: 'bottom',
-                        labels: {
-                            boxWidth: 12
-                        }
+                        labels: { boxWidth: 12 }
                     }
                 }
             }
@@ -299,7 +306,6 @@ async function loadAllTempHistory() {
         const canvas = document.getElementById('all-temps-chart');
         const ctx = canvas.getContext('2d');
 
-        // Group data by device and calculate hourly averages
         const deviceData = {};
         data.history.forEach(record => {
             if (!deviceData[record.device_name]) {
@@ -308,24 +314,19 @@ async function loadAllTempHistory() {
             deviceData[record.device_name].push(record);
         });
 
-        // Calculate hourly averages for each device
         const hourlyDeviceData = {};
         Object.entries(deviceData).forEach(([deviceName, records]) => {
             hourlyDeviceData[deviceName] = calculateHourlyAverages(records, hours);
         });
         
-        // Create datasets for the chart
         const datasets = [];
         Object.entries(hourlyDeviceData).forEach(([deviceName, records], index) => {
-            const hue = (index * 137.508) % 360; // Use golden angle approximation
+            const hue = (index * 137.508) % 360;
             const color = `hsl(${hue}, 70%, 50%)`;
 
             datasets.push({
                 label: `${deviceName} Temperature`,
-                data: records.map(record => ({
-                    x: record.timestamp,
-                    y: record.temperature
-                })),
+                data: records.map(record => ({ x: record.timestamp, y: record.temperature })),
                 borderColor: color,
                 tension: 0.3,
                 pointRadius: 2,
@@ -334,10 +335,7 @@ async function loadAllTempHistory() {
 
             datasets.push({
                 label: `${deviceName} Humidity`,
-                data: records.map(record => ({
-                    x: record.timestamp,
-                    y: record.humidity
-                })),
+                data: records.map(record => ({ x: record.timestamp, y: record.humidity })),
                 borderColor: color,
                 borderDash: [5, 5],
                 tension: 0.3,
@@ -356,24 +354,16 @@ async function loadAllTempHistory() {
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                interaction: {
-                    mode: 'nearest',
-                    intersect: false
-                },
+                interaction: { mode: 'nearest', intersect: false },
                 scales: {
                     x: {
                         type: 'time',
-                        time: {
-                            unit: hours === '24' ? 'hour' : 'day'
-                        },
+                        time: { unit: hours === '24' ? 'hour' : 'day' },
                         display: true
                     },
                     y: {
                         display: true,
-                        title: {
-                            display: true,
-                            text: 'Temperature (°F) / Humidity (%)'
-                        }
+                        title: { display: true, text: 'Temperature (°F) / Humidity (%)' }
                     }
                 },
                 plugins: {
@@ -383,9 +373,7 @@ async function loadAllTempHistory() {
                         callbacks: {
                             label: function(context) {
                                 let label = context.dataset.label || '';
-                                if (label) {
-                                    label += ': ';
-                                }
+                                if (label) label += ': ';
                                 if (context.parsed.y !== null) {
                                     label += context.parsed.y.toFixed(1) + (label.includes('Temperature') ? '°F' : '%');
                                 }
@@ -395,9 +383,7 @@ async function loadAllTempHistory() {
                     },
                     legend: {
                         position: 'bottom',
-                        labels: {
-                            boxWidth: 12
-                        }
+                        labels: { boxWidth: 12 }
                     }
                 }
             }
@@ -409,8 +395,19 @@ async function loadAllTempHistory() {
     }
 }
 
+function getBatteryIcon(level) {
+    if (level >= 75) return 'fa-battery-full';
+    if (level >= 50) return 'fa-battery-three-quarters';
+    if (level >= 25) return 'fa-battery-half';
+    if (level >= 10) return 'fa-battery-quarter';
+    return 'fa-battery-empty';
+}
 
-// Add to temperature.js
+function getBatteryColor(level) {
+    if (level >= 50) return '#27ae60';
+    if (level >= 25) return '#E67E22';
+    return '#e74c3c';
+}
 
 function showThermometerManagement() {
     const popup = document.getElementById('thermometer-popup');
@@ -422,12 +419,11 @@ function hideThermometerPopup() {
     document.getElementById('thermometer-popup').style.display = 'none';
 }
 
-// Update the click handler for the Sensors button
 document.addEventListener('DOMContentLoaded', () => {
     const sensorsButtons = document.querySelectorAll('button[onclick="showAllTempHistory()"].config-button');
     sensorsButtons.forEach(button => {
-        if (button.querySelector('i.fa-gamepad')) return; // Skip the remotes button
-        if (button.querySelector('i.fa-temperature-half')) return; // Skip the temperature button
+        if (button.querySelector('i.fa-gamepad')) return;
+        if (button.querySelector('i.fa-temperature-half')) return;
         button.onclick = () => showThermometerManagement();
     });
 });
@@ -447,9 +443,6 @@ async function loadThermometerList() {
             return;
         }
 
-        
-
-        // Sort thermometers by name
         const sortedThermometers = data.thermometers.sort((a, b) => {
             const nameA = a.display_name || a.name;
             const nameB = b.display_name || b.name;
@@ -457,24 +450,27 @@ async function loadThermometerList() {
         });
 
         const thermometerCardsHtml = sortedThermometers.map(therm => {
+            const displayName = therm.display_name || therm.name;
+            const safeName = displayName.replace(/'/g, "\\'");
 
             return `
                 <div class="room-card" data-mac="${therm.mac}">
                     <div class="room-card-header" onclick="toggleThermometerCard('${therm.mac}')">
                         <div class="room-card-header-content">
                             <i class="fas fa-temperature-half"></i>
-                            <span>${therm.display_name || therm.name}</span>
+                            <span>${displayName}</span>
                         </div>
                         <div class="current-readings">
                             <span class="temperature">${therm.temp}°F</span>
                             <span class="humidity">${therm.humidity}%</span>
+                            <span class="battery" style="color:${getBatteryColor(therm.battery)}">${therm.battery}%<i class="fas ${getBatteryIcon(therm.battery)}" style="margin-left:3px"></i></span>
                         </div>
                     </div>
                     <div class="room-card-content">
                         Name
                         <div class="room-input-group">
                             <input type="text" class="room-input thermometer-name" 
-                                   value="${therm.display_name || ''}" 
+                                   value="${displayName}" 
                                    placeholder="Display Name">
                         </div>
                         Room
@@ -497,7 +493,7 @@ async function loadThermometerList() {
                             <button onclick="saveThermometer('${therm.mac}')" class="room-save-btn">
                                 <i class="fas fa-save"></i> Save
                             </button>
-                            <button onclick="showTempHistory('${therm.mac}', '${therm.display_name || therm.name}')" class="history-btn">
+                            <button onclick="showTempHistory('${therm.mac}', '${safeName}')" class="history-btn">
                                 <i class="fas fa-chart-line"></i> History
                             </button>
                         </div>
@@ -506,46 +502,44 @@ async function loadThermometerList() {
             `;
         }).join('');
 
-        // Add the cards BEFORE any existing buttons
         const addButton = thermometerList.querySelector('.add-room-btn');
         if (addButton) {
-            // Remove existing cards while preserving the button
             const cards = thermometerList.querySelectorAll('.room-card');
             cards.forEach(card => card.remove());
-            
-            // Insert new cards before the button
             addButton.insertAdjacentHTML('beforebegin', thermometerCardsHtml);
         } else {
-            // If no button exists, just set the innerHTML
             thermometerList.innerHTML = thermometerCardsHtml;
         }
 
-        // Add the necessary CSS
         const style = document.createElement('style');
         style.textContent = `
             .current-readings {
                 display: flex;
-                gap: 1rem;
                 align-items: center;
                 margin-left: auto;
                 padding-right: 1rem;
             }
-            
             .current-readings.no-data {
                 color: #6b7280;
                 font-style: italic;
             }
-
             .current-readings .temperature {
+                width: 52px;
+                text-align: right;
                 color: #E67E22;
                 font-weight: 500;
             }
-
             .current-readings .humidity {
+                width: 44px;
+                text-align: right;
                 color: #3498DB;
                 font-weight: 500;
             }
-
+            .current-readings .battery {
+                width: 68px;
+                text-align: right;
+                font-weight: 500;
+            }
             .history-btn {
                 padding: 0.5rem 1rem;
                 background: #3498DB;
@@ -557,7 +551,6 @@ async function loadThermometerList() {
                 align-items: center;
                 gap: 0.5rem;
             }
-
             .history-btn:hover {
                 background: #2980B9;
             }
@@ -571,25 +564,20 @@ async function loadThermometerList() {
 }
 
 function toggleThermometerCard(mac) {
-    // First remove expanded class from all cards
     document.querySelectorAll('.room-card').forEach(card => {
         if (card.dataset.mac !== mac) {
             card.classList.remove('expanded');
             const content = card.querySelector('.room-card-content');
-            if (content) {
-                content.style.display = 'none';
-            }
+            if (content) content.style.display = 'none';
         }
     });
     
-    // Toggle the clicked card
     const clickedCard = document.querySelector(`div[data-mac="${mac}"]`);
     if (clickedCard) {
-        clickedCard.classList.toggle('expanded');
         const content = clickedCard.querySelector('.room-card-content');
-        if (content) {
-            content.style.display = clickedCard.classList.contains('expanded') ? 'block' : 'none';
-        }
+        const isExpanded = content && content.style.display === 'block';
+        clickedCard.classList.toggle('expanded', !isExpanded);
+        if (content) content.style.display = isExpanded ? 'none' : 'block';
     }
 }
 
@@ -603,9 +591,7 @@ async function saveThermometer(mac) {
     try {
         const response = await apiFetch('update-thermometer', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 mac: mac,
                 display_name: displayName,
@@ -617,7 +603,6 @@ async function saveThermometer(mac) {
             throw new Error(response.error || 'Failed to update thermometer');
         }
 
-        // Reload all necessary data
         await Promise.all([
             loadThermometerList(),
             loadInitialData()
@@ -627,49 +612,4 @@ async function saveThermometer(mac) {
         console.error('Error saving thermometer:', error);
         showError('Failed to save thermometer: ' + error.message);
     }
-}
-
-async function saveThermometer(mac) {
-    const card = document.querySelector(`div[data-mac="${mac}"]`);
-    if (!card) return;
-
-    const displayName = card.querySelector('.thermometer-name').value;
-    const room = card.querySelector('.thermometer-room').value;
-
-    try {
-        const response = await apiFetch('update-thermometer', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-                mac: mac,
-                display_name: displayName,
-                room: room
-            })
-        });
-        
-        if (!response.success) {
-            throw new Error(response.error || 'Failed to update thermometer');
-        }
-
-        // Reload all necessary data
-        await Promise.all([
-            loadThermometerList(),
-            loadInitialData()
-        ]);
-
-    } catch (error) {
-        console.error('Error saving thermometer:', error);
-        showError('Failed to save thermometer: ' + error.message);
-    }
-}
-
-async function showAllTempHistory() {
-    const popup = document.getElementById('all-temps-popup');
-    popup.style.display = 'block';
-    await Promise.all([
-        loadAllTempHistory(),
-        loadThermometerList()
-    ]);
 }

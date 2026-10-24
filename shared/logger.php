@@ -81,6 +81,7 @@ class logger {
                 $pid = getmypid();
                 file_put_contents($this->pidfilename, $pid);
             } else {
+                $exec_time = round(microtime(true) - $this->start_time, 2);
                 $this->logInfoMsg("Ending execution at ".date("Y-m-d H:i:s")." after ".$exec_time." seconds");
                 exit();
             }
@@ -98,7 +99,7 @@ class logger {
         $subject = "LDAP update notification from application: ".strtoupper($this->config['appname']);
         
         $this->logMsg($fullmsg, 'ldap_user_changes');
-        if ($email) mailMsg($subject, $fullmsg);
+        if ($email) $this->mailMsg($subject, $fullmsg);
         
         if ($this->is_cli && $this->config['mode'] == "dev") {
             echo "".$fullmsg."<br>\n";
@@ -114,7 +115,7 @@ class logger {
         $subject = "SQL update notification from application: ".strtoupper($this->config['appname']);
         
         $this->logMsg($fullmsg, 'sql_user_changes');
-        if ($email) mailMsg($subject, $fullmsg);
+        if ($email) $this->mailMsg($subject, $fullmsg);
         
         if ($this->is_cli && $this->config['mode'] == "dev") {
             echo "".$fullmsg."<br>\n";
@@ -126,7 +127,7 @@ class logger {
         $subject = "Info Notification from application: ".strtoupper($this->config['appname']);
         
         $this->logMsg($fullmsg);
-        if ($email) mailMsg($subject, $fullmsg);
+        if ($email) $this->mailMsg($subject, $fullmsg);
         
         if ($this->is_cli && $this->config['mode'] == "dev") {
             echo "".$fullmsg."<br>\n";
