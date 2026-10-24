@@ -409,6 +409,7 @@ const SETTINGS_ITEMS = [
     { icon: 'fa-gamepad', label: 'Remotes', action: 'showRemoteManagement()' },
     { icon: 'fa-gears', label: 'Services', action: 'showServicesManagement()' },
     { icon: 'fa-user', label: 'Users', action: 'showUserManagement()' },
+    { icon: 'fa-shield-halved', label: 'Login History', action: 'showLoginHistory()' },
     { icon: 'fa-right-from-bracket', label: 'Logout', action: "window.location.href='logout.php'" }
 ];
 

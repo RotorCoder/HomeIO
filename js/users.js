@@ -226,3 +226,132 @@ async function loadUserList() {
         showError('Failed to load users: ' + error.message);
     }
 }
+
+// Login attempt history (admin only)
+const LOGIN_RESULT_LABELS = {
+    success: { label: 'Success', cls: 'login-result-success' },
+    bad_password: { label: 'Wrong password', cls: 'login-result-failed' },
+    unknown_user: { label: 'Unknown user', cls: 'login-result-unknown' },
+    blocked: { label: 'Blocked', cls: 'login-result-blocked' }
+};
+
+function showLoginHistory() {
+    const popup = document.createElement('div');
+    popup.className = 'popup-overlay';
+    popup.id = 'login-history-popup';
+    popup.innerHTML = `
+        <div class="popup-container">
+            <div class="popup-header">
+                <h3><i class="fas fa-shield-halved"></i> Login History</h3>
+                <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="popup-content">
+                <div class="login-history-ranges">
+                    ${[1, 7, 30, 90].map(d => `
+                        <button class="login-range-btn" data-days="${d}" onclick="loadLoginHistory(${d})">
+                            ${d === 1 ? '24 hours' : d + ' days'}
+                        </button>
+                    `).join('')}
+                </div>
+                <div id="login-history-body"></div>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(popup);
+    loadLoginHistory(7);
+}
+
+function isLocalIp(ip) {
+    return /^(192\.168\.|10\.|127\.|::1$)/.test(ip);
+}
+
+function shortUserAgent(ua) {
+    if (!ua) return '-';
+    const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' :
+                    /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' :
+                    /curl|python|wget|go-http|bot|scan/i.test(ua) ? 'Script/bot' : 'Other';
+    const os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' :
+               /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' :
+               /Linux/.test(ua) ? 'Linux' : '';
+    return os ? `${browser} on ${os}` : browser;
+}
+
+function ipLabel(ip) {
+    return `${escapeHtml(ip)}${isLocalIp(ip) ? ' <span class="login-ip-lan">LAN</span>' : ''}`;
+}
+
+async function loadLoginHistory(days) {
+    const body = document.getElementById('login-history-body');
+    if (!body) return;
+    document.querySelectorAll('.login-range-btn').forEach(btn =>
+        btn.classList.toggle('active', Number(btn.dataset.days) === days));
+    body.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading login history...</div>';
+
+    try {
+        const response = await apiFetch(`login-history?days=${days}`);
+        if (!response.success) {
+            throw new Error(response.error || 'Failed to load login history');
+        }
+        const s = response.summary;
+        const failed = s.bad_password + s.unknown_user;
+
+        const tiles = `
+            <div class="login-summary">
+                <div class="login-tile"><div class="login-tile-value">${s.success}</div><div>Successful</div></div>
+                <div class="login-tile ${failed ? 'login-tile-alert' : ''}"><div class="login-tile-value">${failed}</div><div>Failed</div></div>
+                <div class="login-tile ${s.blocked ? 'login-tile-alert' : ''}"><div class="login-tile-value">${s.blocked}</div><div>Blocked</div></div>
+                <div class="login-tile"><div class="login-tile-value">${s.unique_ips}</div><div>IP addresses</div></div>
+            </div>
+        `;
+
+        const topIps = response.top_ips.length ? `
+            <h4 class="login-section-title">Failed attempts by IP address</h4>
+            <div class="login-table-wrap">
+                <table class="login-table">
+                    <thead><tr><th>IP address</th><th>Failed</th><th>Succeeded</th><th>Usernames tried</th><th>Last attempt</th></tr></thead>
+                    <tbody>
+                        ${response.top_ips.map(row => `
+                            <tr>
+                                <td>${ipLabel(row.ip_address)}</td>
+                                <td>${row.failures}</td>
+                                <td>${row.successes}</td>
+                                <td>${escapeHtml(row.usernames || '')}</td>
+                                <td>${escapeHtml(row.last_seen)}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            </div>
+        ` : '<div class="login-all-clear"><i class="fas fa-circle-check"></i> No failed login attempts in this period.</div>';
+
+        const attempts = response.attempts.length ? `
+            <h4 class="login-section-title">All attempts${response.attempts.length === 500 ? ' (latest 500)' : ''}</h4>
+            <div class="login-table-wrap">
+                <table class="login-table">
+                    <thead><tr><th>Time</th><th>Result</th><th>Username</th><th>IP address</th><th>Browser</th></tr></thead>
+                    <tbody>
+                        ${response.attempts.map(row => {
+                            const result = LOGIN_RESULT_LABELS[row.result] || { label: row.result, cls: '' };
+                            return `
+                                <tr>
+                                    <td>${escapeHtml(row.attempted_at)}</td>
+                                    <td><span class="login-result ${result.cls}">${escapeHtml(result.label)}</span></td>
+                                    <td>${escapeHtml(row.username)}</td>
+                                    <td>${ipLabel(row.ip_address)}</td>
+                                    <td title="${escapeHtml(row.user_agent || '')}">${escapeHtml(shortUserAgent(row.user_agent))}</td>
+                                </tr>
+                            `;
+                        }).join('')}
+                    </tbody>
+                </table>
+            </div>
+        ` : '<div class="login-all-clear">No login attempts in this period.</div>';
+
+        body.innerHTML = tiles + topIps + attempts;
+    } catch (error) {
+        console.error('Error loading login history:', error);
+        body.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
+    }
+}

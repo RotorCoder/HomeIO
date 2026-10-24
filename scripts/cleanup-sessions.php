@@ -24,6 +24,11 @@ try {
     $stmt = $pdo->prepare("DELETE FROM login_attempts WHERE attempted_at < NOW() - INTERVAL 1 DAY");
     $stmt->execute();
     echo "Deleted " . $stmt->rowCount() . " old failed login attempts.\n";
+
+    // Login audit history is kept for 90 days
+    $stmt = $pdo->prepare("DELETE FROM login_history WHERE attempted_at < NOW() - INTERVAL 90 DAY");
+    $stmt->execute();
+    echo "Deleted " . $stmt->rowCount() . " old login history entries.\n";
     
 } catch (PDOException $e) {
     echo "Error cleaning up sessions: " . $e->getMessage() . "\n";

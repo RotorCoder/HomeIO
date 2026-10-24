@@ -192,12 +192,30 @@ function authClearFailedLogins($username, $ip) {
         ->execute([$username, $ip]);
 }
 
+// Permanent audit trail of every login attempt (purged after 90 days by cleanup-sessions.php).
+// Never let a logging failure block a login.
+function authLogHistory($username, $ip, $result) {
+    try {
+        authDb()->prepare("
+            INSERT INTO login_history (username, ip_address, result, user_agent) VALUES (?, ?, ?, ?)
+        ")->execute([
+            substr($username, 0, 50),
+            $ip,
+            $result,
+            substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 255)
+        ]);
+    } catch (PDOException $e) {
+        error_log('HomeIO login history error: ' . $e->getMessage());
+    }
+}
+
 // Check credentials; returns the user row or null. Throttles repeated failures.
 function authAttemptLogin($username, $password, &$error) {
     $ip = $_SERVER['REMOTE_ADDR'] ?? '';
 
     if (authTooManyFailedLogins($username, $ip)) {
         $error = 'Too many failed attempts. Try again in ' . FAILED_LOGIN_WINDOW_MINUTES . ' minutes.';
+        authLogHistory($username, $ip, 'blocked');
         return null;
     }
 
@@ -207,11 +225,13 @@ function authAttemptLogin($username, $password, &$error) {
 
     if (!$user || !password_verify($password, $user['password'])) {
         authRecordFailedLogin($username, $ip);
+        authLogHistory($username, $ip, $user ? 'bad_password' : 'unknown_user');
         $error = 'Invalid username or password';
         return null;
     }
 
     authClearFailedLogins($username, $ip);
+    authLogHistory($username, $ip, 'success');
     authDb()->prepare("UPDATE users SET last_login = NOW() WHERE id = ?")->execute([$user['id']]);
     unset($user['password']);
     return $user;

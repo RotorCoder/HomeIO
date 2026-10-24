@@ -1341,6 +1341,71 @@ $app->post('/reboot-host', function (Request $request, Response $response) use (
     }
 });
 
+// Login attempt history for the last N days (admin only via api-proxy)
+$app->get('/login-history', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $days = (int)($request->getQueryParams()['days'] ?? 7);
+        $days = max(1, min(90, $days));
+        $pdo = getDatabaseConnection($config);
+
+        $stmt = $pdo->prepare("
+            SELECT result, COUNT(*) AS count
+            FROM login_history
+            WHERE attempted_at > NOW() - INTERVAL ? DAY
+            GROUP BY result
+        ");
+        $stmt->execute([$days]);
+        $summary = ['success' => 0, 'bad_password' => 0, 'unknown_user' => 0, 'blocked' => 0];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $summary[$row['result']] = (int)$row['count'];
+        }
+
+        $stmt = $pdo->prepare("
+            SELECT COUNT(DISTINCT ip_address)
+            FROM login_history
+            WHERE attempted_at > NOW() - INTERVAL ? DAY
+        ");
+        $stmt->execute([$days]);
+        $summary['unique_ips'] = (int)$stmt->fetchColumn();
+
+        // IPs with failed or blocked attempts, worst first
+        $stmt = $pdo->prepare("
+            SELECT ip_address,
+                   SUM(result <> 'success') AS failures,
+                   SUM(result = 'success') AS successes,
+                   MAX(attempted_at) AS last_seen,
+                   SUBSTRING(GROUP_CONCAT(DISTINCT username ORDER BY username SEPARATOR ', '), 1, 200) AS usernames
+            FROM login_history
+            WHERE attempted_at > NOW() - INTERVAL ? DAY
+            GROUP BY ip_address
+            HAVING failures > 0
+            ORDER BY failures DESC, last_seen DESC
+            LIMIT 15
+        ");
+        $stmt->execute([$days]);
+        $topIps = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $stmt = $pdo->prepare("
+            SELECT attempted_at, username, ip_address, result, user_agent
+            FROM login_history
+            WHERE attempted_at > NOW() - INTERVAL ? DAY
+            ORDER BY attempted_at DESC, id DESC
+            LIMIT 500
+        ");
+        $stmt->execute([$days]);
+        $attempts = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        return sendSuccessResponse($response, [
+            'days' => $days,
+            'summary' => $summary,
+            'top_ips' => $topIps,
+            'attempts' => $attempts
+        ]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
 // Get all users
 $app->get('/users', function (Request $request, Response $response) use ($config, $log) {
     try {

@@ -2229,3 +2229,109 @@ button.icon-preview:hover {
 	width: 20px;
 	height: 20px;
 }
+
+/* Login history */
+.login-history-ranges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.login-range-btn {
+    padding: 6px 14px;
+    border: 1px solid #333;
+    border-radius: 16px;
+    background: #fff;
+    color: #333;
+    cursor: pointer;
+}
+
+.login-range-btn.active {
+    background: #333;
+    color: #fff;
+}
+
+.login-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.login-tile {
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    padding: 12px;
+    text-align: center;
+    color: #555;
+}
+
+.login-tile-value {
+    font-size: 1.6rem;
+    font-weight: 600;
+    color: #333;
+}
+
+.login-tile-alert .login-tile-value {
+    color: #c0392b;
+}
+
+.login-section-title {
+    margin: 16px 0 8px;
+}
+
+.login-table-wrap {
+    overflow-x: auto;
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+}
+
+.login-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+}
+
+.login-table th,
+.login-table td {
+    padding: 8px 10px;
+    text-align: left;
+    border-bottom: 1px solid #eee;
+    white-space: nowrap;
+}
+
+.login-table th {
+    background: #f5f5f5;
+    font-weight: 600;
+}
+
+.login-result {
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.login-result-success { background: #d4edda; color: #155724; }
+.login-result-failed { background: #f8d7da; color: #721c24; }
+.login-result-unknown { background: #fff3cd; color: #856404; }
+.login-result-blocked { background: #721c24; color: #fff; }
+
+.login-ip-lan {
+    margin-left: 4px;
+    padding: 1px 6px;
+    border-radius: 8px;
+    background: #e2e3e5;
+    color: #383d41;
+    font-size: 0.7rem;
+}
+
+.login-all-clear {
+    padding: 12px;
+    background: #fff;
+    border-radius: 8px;
+    color: #155724;
+}
