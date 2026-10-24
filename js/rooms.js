@@ -113,8 +113,8 @@ async function deleteRoom(roomId) {
 function toggleRoomCard(roomId) {
     event.stopPropagation();
     
-    // First remove expanded class from all cards
-    document.querySelectorAll('.room-card').forEach(card => {
+    // First remove expanded class from all room cards (not the new-room form, which is also a .room-card)
+    document.querySelectorAll('.room-card[data-room-id]').forEach(card => {
         if (card.dataset.roomId !== roomId.toString()) {
             card.classList.remove('expanded');
             // Reset any expanded content
@@ -604,9 +604,11 @@ function showNewRoomCard() {
     if (nameInput) nameInput.value = '';
     if (iconInput) iconInput.value = 'fa-house';
 
-    // Show the form
+    // Show the form, clearing any inline display:none left on its content by an older version of toggleRoomCard
     newRoomForm.style.display = 'block';
     newRoomForm.classList.add('expanded');
+    const formContent = newRoomForm.querySelector('.room-card-content');
+    if (formContent) formContent.style.display = '';
 
     // Add form to room list
     if (roomList) {
