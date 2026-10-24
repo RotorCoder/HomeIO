@@ -158,6 +158,14 @@ function handleDevicesUpdate(devices) {
     }
 }
 
+// The preset closest to the current brightness, so e.g. 60% highlights Medium (50) rather than nothing
+function nearestPreset(brightness, presets) {
+    const level = Number(brightness);
+    if (brightness === null || brightness === undefined || isNaN(level)) return null;
+    return presets.reduce((best, preset) =>
+        Math.abs(preset - level) < Math.abs(best - level) ? preset : best);
+}
+
 function createDeviceCard(device) {
     const isOnline = device.online ?? false;
     const deviceClass = isOnline ? 'device-online' : 'device-offline';
@@ -174,18 +182,21 @@ function createDeviceCard(device) {
     let controlButtons = '';
     if (isOnline) {
         if (supportedCmds.includes('brightness')) {
+            const activePreset = preferredPowerState === 'on'
+                ? nearestPreset(preferredBrightness, [device.low, device.medium, device.high].map(Number))
+                : null;
             controlButtons = `
                 <div class="device-controls">
                     <button onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'turn', 'off')" 
                             class="btn ${preferredPowerState === 'off' ? 'active' : ''}">Off</button>
                     <button onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'brightness', ${device.low})" 
-                            class="btn ${preferredPowerState === 'on' && preferredBrightness == device.low ? 'active' : ''}"
+                            class="btn ${activePreset === Number(device.low) ? 'active' : ''}"
                             data-brightness="${device.low}">Low</button>
                     <button onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'brightness', ${device.medium})" 
-                            class="btn ${preferredPowerState === 'on' && preferredBrightness == device.medium ? 'active' : ''}"
+                            class="btn ${activePreset === Number(device.medium) ? 'active' : ''}"
                             data-brightness="${device.medium}">Medium</button>
                     <button onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'brightness', ${device.high})" 
-                            class="btn ${preferredPowerState === 'on' && preferredBrightness == device.high ? 'active' : ''}"
+                            class="btn ${activePreset === Number(device.high) ? 'active' : ''}"
                             data-brightness="${device.high}">High</button>
                 </div>`;
         } else {
@@ -277,6 +288,10 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
     }
 
     const buttons = deviceElement.querySelectorAll('.device-controls .btn');
+    const presets = [...buttons].filter(b => b.dataset.brightness).map(b => parseInt(b.dataset.brightness));
+    const activePreset = device.preferredPowerState === 'on' && presets.length
+        ? nearestPreset(device.preferredBrightness, presets)
+        : null;
     buttons.forEach(button => {
         button.disabled = !device.online;
         
@@ -285,8 +300,7 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
                 button.classList.toggle('active', device.preferredPowerState === 'off');
             } else {
                 const brightnessValue = parseInt(button.dataset.brightness);
-                button.classList.toggle('active', 
-                    device.preferredPowerState === 'on' && device.preferredBrightness === brightnessValue);
+                button.classList.toggle('active', brightnessValue === activePreset);
             }
         } else if (button.classList.contains('toggle-btn')) {
             // Update the button text

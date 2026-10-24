@@ -367,10 +367,13 @@ $app->get('/device-config', function (Request $request, Response $response) use 
         
         $pdo = getDatabaseConnection($config);
         
-        // First check if this is a group ID
-        $groupStmt = $pdo->prepare("SELECT id FROM device_groups WHERE id = ?");
-        $groupStmt->execute([$deviceId]);
-        $isGroup = $groupStmt->fetch(PDO::FETCH_ASSOC);
+        // First check if this is a group ID (only all-digit IDs; MariaDB would cast "682a0c16-..." to 682)
+        $isGroup = false;
+        if (ctype_digit((string)$deviceId)) {
+            $groupStmt = $pdo->prepare("SELECT id FROM device_groups WHERE id = ?");
+            $groupStmt->execute([$deviceId]);
+            $isGroup = $groupStmt->fetch(PDO::FETCH_ASSOC);
+        }
         
         if ($isGroup) {
             // Handle group configuration
@@ -405,7 +408,7 @@ $app->get('/device-config', function (Request $request, Response $response) use 
                     'low' => $groupData['low'] ?? 25,
                     'medium' => $groupData['medium'] ?? 50,
                     'high' => $groupData['high'] ?? 100,
-                    'preferredColorTem' => $groupData['preferredColorTem'] ?? 3500,
+                    'preferredColorTem' => $groupData['preferredColorTem'],  // no default: saving would write it to every member
                     'preferredName' => $groupData['name'] ?? '',
                 ],
                 ['rooms' => $rooms ?? []]
@@ -443,12 +446,59 @@ $app->get('/device-config', function (Request $request, Response $response) use 
     }
 });
 
+// Group cards take their brightness presets from their member devices, so saving a group's
+// presets updates every member; name and rooms belong to the group itself
+function updateGroupConfig($pdo, $data, $response) {
+    if (!ctype_digit((string)$data['device'])) {
+        throw new Exception('Invalid group ID');
+    }
+    $groupId = (int)$data['device'];
+
+    $stmt = $pdo->prepare("SELECT devices FROM device_groups WHERE id = ?");
+    $stmt->execute([$groupId]);
+    $members = $stmt->fetchColumn();
+    if ($members === false) {
+        throw new Exception('Group not found');
+    }
+    $members = json_decode($members ?: '[]', true) ?: [];
+
+    $updates = [];
+    $params = [];
+    foreach (['low', 'medium', 'high', 'preferredColorTem'] as $field) {
+        if (isset($data[$field]) && (int)$data[$field] > 0) {
+            $updates[] = "$field = ?";
+            $params[] = (int)$data[$field];
+        }
+    }
+    if ($updates && $members) {
+        $placeholders = implode(',', array_fill(0, count($members), '?'));
+        $pdo->prepare("UPDATE devices SET " . implode(', ', $updates) . " WHERE device IN ($placeholders)")
+            ->execute(array_merge($params, $members));
+    }
+
+    $name = trim($data['preferredName'] ?? '');
+    if ($name !== '') {
+        $pdo->prepare("UPDATE device_groups SET name = ? WHERE id = ?")->execute([$name, $groupId]);
+    }
+
+    if (isset($data['rooms']) && is_array($data['rooms'])) {
+        $roomIds = array_values(array_unique(array_map('intval', $data['rooms'])));
+        $pdo->prepare("UPDATE device_groups SET rooms = ? WHERE id = ?")->execute([json_encode($roomIds), $groupId]);
+    }
+
+    return sendSuccessResponse($response, ['message' => 'Group updated successfully']);
+}
+
 $app->post('/update-device-config', function (Request $request, Response $response) use ($config) {
     try {
         $data = json_decode($request->getBody()->getContents(), true);
         validateRequiredParams($data, ['device']);
         
         $pdo = getDatabaseConnection($config);
+
+        if (!empty($data['isGroup'])) {
+            return updateGroupConfig($pdo, $data, $response);
+        }
 
         // Build update query dynamically based on provided fields
         $updates = [];

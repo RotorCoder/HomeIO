@@ -486,7 +486,8 @@ class HueRoutes {
             'brand' => 'hue',
             'online' => isset($device['status']) && isset($device['status']['reachable']) ? $device['status']['reachable'] : true,
             'powerState' => $device['on']['on'] ? 'on' : 'off',
-            'brightness' => isset($device['dimming']) ? round($device['dimming']['brightness']) : null,
+            // The bridge reports its lowest dim level as 0; the Hue app shows it as 1%
+            'brightness' => isset($device['dimming']) ? max(1, round($device['dimming']['brightness'])) : null,
             'colorTemp' => isset($device['color_temperature']) ? $device['color_temperature']['mirek'] : null
         ];
         

@@ -88,9 +88,8 @@ async function saveDeviceConfig() {
     const groupId = deviceElement?.dataset.groupId;
     
     try {
-        const formContainer = groupId ? 
-            document.getElementById('group-config-elements') : 
-            document.getElementById('regular-config-elements');
+        // Groups and devices share the same brightness/color fields
+        const formContainer = document.getElementById('regular-config-elements');
             
         // Get selected rooms
         const selectedRooms = Array.from(
@@ -104,6 +103,7 @@ async function saveDeviceConfig() {
 
         const config = {
             device: deviceId,
+            isGroup: Boolean(groupId),
             rooms: selectedRooms,
             groups: selectedGroups,
             preferredName: document.getElementById('config-preferred-name').value.trim(),
