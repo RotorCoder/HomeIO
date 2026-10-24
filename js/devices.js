@@ -163,7 +163,7 @@ function createDeviceCard(device) {
     const deviceClass = isOnline ? 'device-online' : 'device-offline';
     const preferredPowerState = device.preferredPowerState || 'off';
     const preferredBrightness = device.preferredBrightness;
-    const icon = getDeviceIcon(device.device_name, preferredPowerState);
+    const icon = getDeviceIcon(device.device_name, isOnline ? preferredPowerState : 'off');
     const supportedCmds = JSON.parse(device.supportCmds || '[]') || [];
     
     // Don't split group names
@@ -255,6 +255,10 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
             (device.preferredPowerState === 'on' ? '#16a34a' : '#92400e') : 
             '#6b7280';
         iconElement.style.color = iconColor;
+        // Fans spin only while online and on
+        if (iconElement.classList.contains('fa-fan')) {
+            iconElement.classList.toggle('fa-spin', !!device.online && device.preferredPowerState === 'on');
+        }
     }
 
     const statusElement = deviceElement.querySelector('.device-status');
