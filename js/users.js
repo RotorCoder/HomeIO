@@ -131,96 +131,69 @@ async function deleteUser(userId) {
     }
 }
 
-function toggleUserCard(userId) {
-    event.stopPropagation();
-    
-    // Collapse the other user cards only (forms and other popups' cards are .room-card too)
-    document.querySelectorAll('.room-card[data-user-id]').forEach(card => {
-        if (card.dataset.userId !== userId.toString()) {
-            card.classList.remove('expanded');
-            const content = card.querySelector('.room-card-content');
-            if (content) {
-                content.style.display = 'none';
-            }
-        }
-    });
-    
-    // Toggle the clicked card
-    const clickedCard = document.querySelector(`div[data-user-id="${userId}"]`);
-    if (clickedCard) {
-        clickedCard.classList.toggle('expanded');
-        const content = clickedCard.querySelector('.room-card-content');
-        if (content) {
-            content.style.display = clickedCard.classList.contains('expanded') ? 'block' : 'none';
-        }
-    }
+// "Oct 24, 2026, 12:37 PM" from a MySQL DATETIME string
+function formatUserDate(value) {
+    if (!value) return 'Never';
+    const date = new Date(value.replace(' ', 'T'));
+    if (isNaN(date)) return escapeHtml(value);
+    return date.toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function timeAgo(value) {
+    if (!value) return '';
+    const seconds = (Date.now() - new Date(value.replace(' ', 'T'))) / 1000;
+    if (isNaN(seconds) || seconds < 0) return '';
+    if (seconds < 60) return 'just now';
+    if (seconds < 3600) return Math.floor(seconds / 60) + ' min ago';
+    if (seconds < 86400) return Math.floor(seconds / 3600) + ' hr ago';
+    const days = Math.floor(seconds / 86400);
+    return days === 1 ? 'yesterday' : days + ' days ago';
 }
 
 async function loadUserList() {
+    const userList = document.getElementById('user-list');
+    if (!userList) {
+        console.error('User list element not found');
+        return;
+    }
+
     try {
         const response = await apiFetch('users');
         if (!response.success) {
             throw new Error(response.error || 'Failed to load users');
         }
-        
-        const userList = document.getElementById('user-list');
-        if (!userList) {
-            console.error('User list element not found');
-            return;
-        }
-        
-        // Sort users by username
+
         const sortedUsers = response.users.sort((a, b) => a.username.localeCompare(b.username));
-        
-        // Create HTML for user cards
-        const userCardsHtml = sortedUsers.map(user => `
-            <div class="room-card" 
-                 data-user-id="${user.id}" 
-                 data-username="${user.username}" 
-                 data-is-admin="${user.is_admin}">
-                <div class="room-card-header" onclick="toggleUserCard(${user.id})">
-                    <div class="room-card-header-content">
-                        <i class="fas fa-user"></i>
-                        <span>${user.username}</span>
-                        ${user.is_admin == 1 ? '<span class="admin-badge">Admin</span>' : ''}
+
+        userList.innerHTML = sortedUsers.map(user => {
+            const isAdmin = user.is_admin == 1;
+            const ago = timeAgo(user.last_login);
+            return `
+                <div class="user-card"
+                     data-user-id="${user.id}"
+                     data-username="${escapeHtml(user.username)}"
+                     data-is-admin="${user.is_admin}">
+                    <div class="user-card-header">
+                        <div class="user-avatar"><i class="fas ${isAdmin ? 'fa-user-shield' : 'fa-user'}"></i></div>
+                        <div class="user-name">${escapeHtml(user.username)}</div>
+                        <span class="user-role ${isAdmin ? 'user-role-admin' : ''}">${isAdmin ? 'Admin' : 'User'}</span>
                     </div>
-                </div>
-                <div class="room-card-content">
-                    <div class="user-details">
-                        <div><strong>Role:</strong> ${user.is_admin == 1 ? 'Administrator' : 'Regular User'}</div>
-                        <div><strong>Created:</strong> ${user.created_at || 'Unknown'}</div>
-                        <div><strong>Last Login:</strong> ${user.last_login || 'Never'}</div>
+                    <div class="user-meta">
+                        <div><span>Last login</span>${formatUserDate(user.last_login)}${ago ? ` <small>(${ago})</small>` : ''}</div>
+                        <div><span>Created</span>${formatUserDate(user.created_at)}</div>
                     </div>
-                    <div class="room-actions">
-                        <button onclick="deleteUser(${user.id})" class="room-delete-btn">
-                            <i class="fas fa-trash"></i> Delete
-                        </button>
+                    <div class="user-card-actions">
                         <button onclick="editUser(${user.id})" class="room-save-btn">
                             <i class="fas fa-edit"></i> Edit
                         </button>
+                        <button onclick="deleteUser(${user.id})" class="room-delete-btn">
+                            <i class="fas fa-trash"></i> Delete
+                        </button>
                     </div>
                 </div>
-            </div>
-        `).join('');
-        
-        // Add the "Add User" button after the user cards
-        const addButton = userList.querySelector('.add-room-btn');
-        if (addButton) {
-            // Remove existing cards while preserving the button
-            const cards = userList.querySelectorAll('.room-card');
-            cards.forEach(card => card.remove());
-            
-            // Insert new cards before the button
-            addButton.insertAdjacentHTML('beforebegin', userCardsHtml);
-        } else {
-            // Fallback if button not found
-            userList.innerHTML = userCardsHtml + `
-                <button onclick="showNewUserCard()" class="add-room-btn">
-                    <i class="fas fa-plus"></i> Add User
-                </button>
             `;
-        }
-        
+        }).join('');
+
     } catch (error) {
         console.error('Error loading users:', error);
         showError('Failed to load users: ' + error.message);

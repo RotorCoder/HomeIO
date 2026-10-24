@@ -2335,3 +2335,128 @@ button.icon-preview:hover {
     border-radius: 8px;
     color: #155724;
 }
+
+/* User management */
+.users-wrap {
+    max-width: 960px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.users-wrap .add-room-btn {
+    align-self: flex-start;
+}
+
+.users-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 10px;
+}
+
+.user-card {
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.user-card-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.user-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: #333;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.user-name {
+    font-weight: 600;
+    font-size: 1.1rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.user-role {
+    margin-left: auto;
+    padding: 3px 10px;
+    border-radius: 12px;
+    background: #e2e3e5;
+    color: #383d41;
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.user-role-admin {
+    background: #dbeafe;
+    color: #1d4ed8;
+}
+
+.user-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 0.9rem;
+    color: #333;
+}
+
+.user-meta span {
+    display: inline-block;
+    width: 80px;
+    color: #6b7280;
+}
+
+.user-meta small {
+    color: #6b7280;
+}
+
+.user-card-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.user-card-actions button {
+    flex: 1;
+}
+
+.user-form-card {
+    max-width: 480px;
+    margin: 0 auto;
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.user-form-card .form-group label {
+    margin-bottom: 4px;
+}
+
+.user-form-card .form-group input,
+.user-form-card .form-group select {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.user-form-card .form-text {
+    display: block;
+    margin-top: 4px;
+    color: #6b7280;
+}
