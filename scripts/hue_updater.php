@@ -14,6 +14,8 @@ try {
             curl_setopt_array($curl, [
                 CURLOPT_URL => "https://rotorcoder.com/homeio/api/update-hue-devices",
                 CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 10,
+                CURLOPT_TIMEOUT => 120,
                 CURLOPT_HTTPHEADER => [
                     'X-API-Key: ' . $config['homeio_api_key'],
                     'Content-Type: application/json'
