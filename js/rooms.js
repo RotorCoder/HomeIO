@@ -3,6 +3,7 @@
 let currentRoomDevices = new Set();
 let currentRoomGroups = new Set();
 let currentRoomId = null;
+let deviceRoomIds = new Map(); // device id -> room ids it belongs to
 
 function showRoomManagement() {
     const popup = document.getElementById('room-popup');
@@ -18,15 +19,15 @@ function hideRoomPopup() {
     document.getElementById('room-popup').style.display = 'none';
 }
 
-function showDevicePicker(roomId, roomName) {
+function showRoomDevicePicker(roomId, roomName) {
     currentRoomId = roomId;
     document.getElementById('device-picker-room-name').textContent = roomName;
-    document.getElementById('device-picker-popup').style.display = 'block';
-    loadDeviceList(roomId);
+    document.getElementById('room-device-picker-popup').style.display = 'block';
+    loadRoomDeviceList(roomId);
 }
 
-function hideDevicePicker() {
-    document.getElementById('device-picker-popup').style.display = 'none';
+function hideRoomDevicePicker() {
+    document.getElementById('room-device-picker-popup').style.display = 'none';
     currentRoomId = null;
     currentRoomDevices.clear();
 }
@@ -189,7 +190,7 @@ async function moveRoom(roomId, direction) {
     }
 }
 
-async function loadDeviceList(roomId) {
+async function loadRoomDeviceList(roomId) {
     try {
         const response = await apiFetch('all-devices');
         if (!response.success) {
@@ -198,6 +199,7 @@ async function loadDeviceList(roomId) {
 
         // Reset current room devices
         currentRoomDevices.clear();
+        deviceRoomIds.clear();
 
         // Group devices by type
         const deviceGroups = {
@@ -208,8 +210,11 @@ async function loadDeviceList(roomId) {
         };
 
         response.devices.forEach(device => {
+            const roomIds = device.room_ids ? device.room_ids.split(',').map(Number) : [];
+            deviceRoomIds.set(device.device, roomIds);
+
             // Check if device is assigned to current room
-            if (device.room_ids && device.room_ids.split(',').includes(roomId.toString())) {
+            if (roomIds.includes(Number(roomId))) {
                 currentRoomDevices.add(device.device);
             }
 
@@ -227,7 +232,7 @@ async function loadDeviceList(roomId) {
         });
 
         // Generate HTML for device picker
-        const deviceList = document.getElementById('device-picker-list');
+        const deviceList = document.getElementById('room-device-picker-list');
         deviceList.innerHTML = Object.entries(deviceGroups)
             .filter(([_, devices]) => devices.length > 0)
             .map(([groupName, devices]) => `
@@ -252,29 +257,35 @@ async function loadDeviceList(roomId) {
     }
 }
 
-async function saveDeviceSelection() {
+async function saveRoomDeviceSelection() {
     try {
-        // Get all selected devices
-        const selectedDevices = Array.from(
-            document.querySelectorAll('#device-picker-list input[type="checkbox"]:checked')
-        ).map(cb => cb.value);
+        // Only devices whose membership in this room changed need saving
+        const changed = Array.from(
+            document.querySelectorAll('#room-device-picker-list input[type="checkbox"]')
+        ).filter(cb => cb.checked !== currentRoomDevices.has(cb.value));
 
-        // Update each device's room assignment
-        for (const deviceId of selectedDevices) {
-            // Change this line to use update-device-config instead of update-device-details
+        for (const cb of changed) {
+            // Keep the device's other rooms; just add or remove this one
+            const rooms = new Set(deviceRoomIds.get(cb.value) || []);
+            if (cb.checked) {
+                rooms.add(Number(currentRoomId));
+            } else {
+                rooms.delete(Number(currentRoomId));
+            }
+
             await apiFetch('update-device-config', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                 },
                 body: JSON.stringify({
-                    device: deviceId,
-                    rooms: [currentRoomId]
+                    device: cb.value,
+                    rooms: [...rooms]
                 })
             });
         }
 
-        hideDevicePicker();
+        hideRoomDevicePicker();
         await loadRoomList();
         await loadInitialData();
 
@@ -503,7 +514,7 @@ async function loadRoomList() {
                             <input type="text" class="room-input room-icon" value="${room.icon}" placeholder="Icon Class">
                         </div>
                         <div class="room-buttons">
-                            <button onclick="showDevicePicker(${room.id}, '${room.room_name}')" class="devices-btn">
+                            <button onclick="showRoomDevicePicker(${room.id}, '${room.room_name}')" class="devices-btn">
                                 <i class="fas fa-lightbulb"></i> Devices
                                 <span class="device-count">${deviceCount}</span>
                             </button>

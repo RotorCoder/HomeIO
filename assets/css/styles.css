@@ -1331,7 +1331,8 @@ body {
     z-index: 1002;
 }
 
-#device-picker-popup {
+#room-device-picker-popup,
+#group-device-picker-popup {
     z-index: 1002;
 }
 
@@ -1824,4 +1825,230 @@ body {
     flex-direction: column;
     gap: 8px;
     margin-bottom: 16px;
+}
+/* All Temperature History popup */
+.at-wrap {
+	max-width: 960px;
+	margin: 0 auto;
+	padding: .5rem .25rem 1.5rem;
+	display: flex;
+	flex-direction: column;
+	gap: .75rem;
+	position: relative;
+}
+
+.at-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: .75rem;
+	flex-wrap: wrap;
+}
+
+.at-range {
+	display: inline-flex;
+	background: rgba(255, 255, 255, .6);
+	border-radius: 999px;
+	padding: 3px;
+	box-shadow: inset 0 0 0 1px rgba(11, 11, 11, .08);
+}
+
+.at-range button {
+	border: none;
+	background: none;
+	padding: .45rem .9rem;
+	border-radius: 999px;
+	font-size: .875rem;
+	font-weight: 500;
+	color: #52514e;
+	cursor: pointer;
+	transition: background .15s, color .15s;
+}
+
+.at-range button.active {
+	background: white;
+	color: #0b0b0b;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
+}
+
+.at-dashboard-link {
+	font-size: .875rem;
+	color: #1c5cab;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.at-dashboard-link:hover {
+	text-decoration: underline;
+}
+
+.at-sensors {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+	gap: .5rem;
+}
+
+.at-sensor {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: .15rem;
+	text-align: left;
+	background: white;
+	border: none;
+	border-radius: 10px;
+	padding: .6rem .75rem;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, .1), inset 3px 0 0 var(--sensor-color);
+	cursor: pointer;
+	color: #0b0b0b;
+	font: inherit;
+	transition: opacity .15s, box-shadow .15s;
+}
+
+.at-sensor:hover {
+	box-shadow: 0 2px 6px rgba(0, 0, 0, .15), inset 3px 0 0 var(--sensor-color);
+}
+
+.at-sensor.off {
+	opacity: .45;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, .06);
+}
+
+.at-sensor.off .at-swatch {
+	background: transparent;
+	border-color: #a3a29c;
+}
+
+.at-sensor-name {
+	display: flex;
+	align-items: center;
+	gap: .4rem;
+	font-size: .8rem;
+	font-weight: 500;
+	color: #52514e;
+	max-width: 100%;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.at-swatch {
+	flex: none;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: var(--sensor-color);
+	border: 2px solid var(--sensor-color);
+	box-sizing: border-box;
+}
+
+.at-swatch.dashed {
+	border-radius: 2px;
+	height: 4px;
+	width: 14px;
+	border: none;
+	background: repeating-linear-gradient(90deg, var(--sensor-color) 0 5px, transparent 5px 8px);
+}
+
+.at-sensor-temp {
+	font-size: 1.6rem;
+	font-weight: 600;
+	line-height: 1.15;
+	font-variant-numeric: tabular-nums;
+}
+
+.at-sensor-meta {
+	display: flex;
+	gap: .6rem;
+	font-size: .75rem;
+	color: #6b6a65;
+	font-variant-numeric: tabular-nums;
+}
+
+.at-sensor-meta .fa-droplet {
+	color: #2a78d6;
+}
+
+.at-sensor-range::before {
+	content: "Range ";
+	color: #8a8984;
+}
+
+.at-sensor.stale .at-sensor-temp {
+	color: #8a8984;
+}
+
+.at-sensor-stale {
+	color: #b45309;
+}
+
+.at-hint {
+	margin: -.25rem 0 0;
+	font-size: .75rem;
+	color: #52514e;
+}
+
+.at-chart-card {
+	background: white;
+	border-radius: 12px;
+	padding: .75rem .75rem .5rem;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, .1);
+}
+
+.at-chart-title {
+	font-size: .9rem;
+	font-weight: 600;
+	color: #0b0b0b;
+	margin: 0 0 .5rem .25rem;
+}
+
+.at-chart-title span {
+	font-weight: 400;
+	color: #6b6a65;
+}
+
+.at-chart {
+	position: relative;
+	width: 100%;
+}
+
+.at-chart-temp {
+	height: 300px;
+}
+
+.at-chart-humidity {
+	height: 200px;
+}
+
+.at-status {
+	position: absolute;
+	top: 5.5rem;
+	left: 50%;
+	transform: translateX(-50%);
+	background: rgba(11, 11, 11, .78);
+	color: white;
+	font-size: .85rem;
+	padding: .45rem .9rem;
+	border-radius: 999px;
+	pointer-events: none;
+}
+
+.at-wrap.loading .at-sensors,
+.at-wrap.loading .at-chart-card {
+	opacity: .5;
+	transition: opacity .2s;
+}
+
+@media (max-width: 600px) {
+	.at-sensors {
+		grid-template-columns: repeat(2, 1fr);
+	}
+
+	.at-chart-temp {
+		height: 240px;
+	}
+
+	.at-chart-humidity {
+		height: 170px;
+	}
 }

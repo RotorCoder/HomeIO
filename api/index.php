@@ -487,34 +487,37 @@ $app->post('/update-device-config', function (Request $request, Response $respon
             $stmt->execute($params);
         }
 
-        // Handle room assignments if provided
+        // Handle room assignments if provided: only touch rooms whose membership changes,
+        // so the device keeps its position in rooms it stays in
         if (isset($data['rooms']) && is_array($data['rooms'])) {
-            // First remove device from all rooms
-            $stmt = $pdo->prepare("
-                UPDATE rooms 
-                SET devices = JSON_REMOVE(
-                    devices, 
-                    REPLACE(JSON_SEARCH(devices, 'one', ?), '\"', '')
-                )
-                WHERE JSON_CONTAINS(devices, ?)
-            ");
-            $stmt->execute([$data['device'], json_encode($data['device'])]);
+            $roomIds = array_values(array_unique(array_map('intval', $data['rooms'])));
+            $deviceJson = json_encode($data['device']);
 
-            // Then add to selected rooms if any are selected
-            if (!empty($data['rooms'])) {
-                $placeholders = implode(',', array_fill(0, count($data['rooms']), '?'));
+            // Remove from rooms that are no longer selected
+            $sql = "
+                UPDATE rooms
+                SET devices = JSON_REMOVE(
+                    devices,
+                    JSON_UNQUOTE(JSON_SEARCH(devices, 'one', ?))
+                )
+                WHERE JSON_CONTAINS(devices, ?)";
+            $params = [$data['device'], $deviceJson];
+            if ($roomIds) {
+                $sql .= " AND id NOT IN (" . implode(',', array_fill(0, count($roomIds), '?')) . ")";
+                $params = array_merge($params, $roomIds);
+            }
+            $pdo->prepare($sql)->execute($params);
+
+            // Add to selected rooms that don't already contain it
+            if ($roomIds) {
+                $placeholders = implode(',', array_fill(0, count($roomIds), '?'));
                 $stmt = $pdo->prepare("
-                    UPDATE rooms 
-                    SET devices = JSON_ARRAY_APPEND(
-                        COALESCE(devices, JSON_ARRAY()),
-                        '$',
-                        ?
-                    )
+                    UPDATE rooms
+                    SET devices = JSON_ARRAY_APPEND(COALESCE(devices, JSON_ARRAY()), '$', ?)
                     WHERE id IN ($placeholders)
+                      AND NOT JSON_CONTAINS(COALESCE(devices, JSON_ARRAY()), ?)
                 ");
-                $params = [$data['device']];
-                $params = array_merge($params, $data['rooms']);
-                $stmt->execute($params);
+                $stmt->execute(array_merge([$data['device']], $roomIds, [$deviceJson]));
             }
         }
         
@@ -851,51 +854,70 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
     try {
         // Get hours parameter, default to 24 if not specified
         $hours = isset($request->getQueryParams()['hours']) ? (int)$request->getQueryParams()['hours'] : 24;
-        
-        // Validate hours parameter
-        if (!in_array($hours, [24, 168, 720])) {
+
+        // Each range maps to an averaging bucket so the response stays small (~100-200 points per sensor)
+        $bucketMinutes = [24 => 15, 168 => 60, 720 => 240];
+        if (!isset($bucketMinutes[$hours])) {
             throw new Exception('Invalid hours parameter');
         }
+        $bucketSeconds = $bucketMinutes[$hours] * 60;
 
         $pdo = getDatabaseConnection($config);
-        
-        // Get history for all thermometers with device names
-        $stmt = $pdo->prepare("
-            SELECT 
-                th.temperature,
-                th.humidity,
-                th.battery,
-                th.rssi,
-                DATE_FORMAT(th.timestamp, '%Y-%m-%d %H:%i') as timestamp,
-                COALESCE(t.display_name, t.name, d.device_name, th.mac) as device_name,
-                th.mac
-            FROM thermometer_history th
-            LEFT JOIN thermometers t ON th.mac = t.mac
-            LEFT JOIN devices d ON th.mac = d.device
-            WHERE th.timestamp >= DATE_SUB(NOW(), INTERVAL ? HOUR)
-            ORDER BY th.timestamp ASC
-        ");
-        
-        $stmt->execute([$hours]);
-        $history = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        // Format data for response
-        $formattedHistory = array_map(function($record) {
+        // An explicit MAC list lets MariaDB range-scan idx_mac_timestamp instead of reading the whole table
+        $macs = $pdo->query("SELECT DISTINCT mac FROM thermometer_history")->fetchAll(PDO::FETCH_COLUMN);
+        if (!$macs) {
+            return sendSuccessResponse($response, ['history' => [], 'sensors' => [], 'bucket_minutes' => $bucketMinutes[$hours]]);
+        }
+        $placeholders = implode(',', array_fill(0, count($macs), '?'));
+
+        $stmt = $pdo->prepare("
+            SELECT
+                b.mac,
+                COALESCE(t.display_name, t.name, d.device_name, b.mac) as device_name,
+                DATE_FORMAT(FROM_UNIXTIME(b.bucket * ?), '%Y-%m-%d %H:%i') as timestamp,
+                b.temperature,
+                b.humidity
+            FROM (
+                SELECT
+                    mac,
+                    FLOOR(UNIX_TIMESTAMP(timestamp) / ?) as bucket,
+                    ROUND(AVG(temperature), 1) as temperature,
+                    ROUND(AVG(humidity), 1) as humidity
+                FROM thermometer_history
+                WHERE mac IN ($placeholders)
+                  AND timestamp >= DATE_SUB(NOW(), INTERVAL ? HOUR)
+                GROUP BY mac, bucket
+            ) b
+            LEFT JOIN thermometers t ON b.mac = t.mac
+            LEFT JOIN devices d ON b.mac = d.device
+            ORDER BY b.bucket ASC
+        ");
+        $stmt->execute(array_merge([$bucketSeconds, $bucketSeconds], $macs, [$hours]));
+
+        $history = array_map(function($record) {
             return [
                 'device_name' => $record['device_name'],
                 'mac' => $record['mac'],
-                'temperature' => floatval($record['temperature']),
-                'humidity' => floatval($record['humidity']),
-                'battery' => intval($record['battery']),
-                'rssi' => intval($record['rssi']),
+                'temperature' => $record['temperature'] === null ? null : floatval($record['temperature']),
+                'humidity' => $record['humidity'] === null ? null : floatval($record['humidity']),
                 'timestamp' => $record['timestamp']
             ];
-        }, $history);
+        }, $stmt->fetchAll(PDO::FETCH_ASSOC));
+
+        // Latest reading per sensor for the summary cards
+        $sensors = $pdo->query("
+            SELECT mac, COALESCE(display_name, name) as name, temp, humidity, battery,
+                   DATE_FORMAT(updated, '%Y-%m-%d %H:%i') as updated
+            FROM thermometers
+        ")->fetchAll(PDO::FETCH_ASSOC);
 
         return sendSuccessResponse($response, [
-            'history' => $formattedHistory
+            'history' => $history,
+            'sensors' => $sensors,
+            'bucket_minutes' => $bucketMinutes[$hours]
         ]);
-        
+
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }

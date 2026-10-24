@@ -51,6 +51,20 @@ function hideAllTempsPopup() {
     document.getElementById('all-temps-popup').style.display = 'none';
 }
 
+document.addEventListener('DOMContentLoaded', () => {
+    const range = document.getElementById('all-temps-history-range');
+    if (!range) return;
+    range.addEventListener('click', event => {
+        const button = event.target.closest('button[data-hours]');
+        if (!button || button.classList.contains('active')) return;
+        range.querySelectorAll('button').forEach(b => {
+            b.classList.toggle('active', b === button);
+            b.setAttribute('aria-pressed', b === button);
+        });
+        loadAllTempHistory();
+    });
+});
+
 function calculateHourlyAverages(data, hours = 24) {
     const timeGroups = {};
     const interval = hours == 24 ? 15 : (hours == 720 ? 240 : 60);
@@ -292,107 +306,253 @@ async function loadTempHistory() {
     }
 }
 
+// Fixed sensor colors: indoor sensors take these slots in name order, Outside is drawn as a neutral dashed reference line
+const ALL_TEMPS_COLORS = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'];
+const ALL_TEMPS_OUTSIDE_COLOR = '#52514e';
+const ALL_TEMPS_EXTRA_COLOR = '#a3a29c';
+const ALL_TEMPS_STALE_MINUTES = 120;
+const allTempsHidden = new Set();
+let allTempsRequest = 0;
+
+function isOutsideSensor(name) {
+    return /outside|outdoor/i.test(name);
+}
+
+function parseLocalTimestamp(value) {
+    return value ? new Date(value.replace(' ', 'T')) : null;
+}
+
+function formatLastSeen(date) {
+    const minutes = Math.round((Date.now() - date) / 60000);
+    if (minutes < 60) return `${minutes} min ago`;
+    if (minutes < 48 * 60) return `${Math.round(minutes / 60)} h ago`;
+    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function escapeHtml(text) {
+    return String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function setAllTempsStatus(message) {
+    const status = document.getElementById('all-temps-status');
+    status.textContent = message || '';
+    status.style.display = message ? 'block' : 'none';
+}
+
 async function loadAllTempHistory() {
-    const hours = document.getElementById('all-temps-history-range').value;
-    
+    const activeRange = document.querySelector('#all-temps-history-range button.active');
+    const hours = activeRange ? activeRange.dataset.hours : '24';
+    const wrap = document.querySelector('#all-temps-popup .at-wrap');
+    const request = ++allTempsRequest;
+
+    wrap.classList.add('loading');
+    setAllTempsStatus(hours === '720' ? 'Loading 30 days of readings…' : 'Loading…');
+
     try {
-        const response = await apiFetch(`all-thermometer-history?hours=${hours}`);
-        const data = await response;
-        
+        const data = await apiFetch(`all-thermometer-history?hours=${hours}`);
+        if (request !== allTempsRequest) return;  // a newer range was picked while this one loaded
+
         if (!data.success) {
             throw new Error(data.error || 'Failed to load temperature history');
         }
 
-        const canvas = document.getElementById('all-temps-chart');
-        const ctx = canvas.getContext('2d');
+        const bucketMs = (data.bucket_minutes || 15) * 60000;
 
-        const deviceData = {};
+        // Group the averaged readings by sensor
+        const series = new Map();
         data.history.forEach(record => {
-            if (!deviceData[record.device_name]) {
-                deviceData[record.device_name] = [];
+            if (!series.has(record.mac)) {
+                series.set(record.mac, { mac: record.mac, name: record.device_name, points: [] });
             }
-            deviceData[record.device_name].push(record);
-        });
-
-        const hourlyDeviceData = {};
-        Object.entries(deviceData).forEach(([deviceName, records]) => {
-            hourlyDeviceData[deviceName] = calculateHourlyAverages(records, hours);
-        });
-        
-        const datasets = [];
-        Object.entries(hourlyDeviceData).forEach(([deviceName, records], index) => {
-            const hue = (index * 137.508) % 360;
-            const color = `hsl(${hue}, 70%, 50%)`;
-
-            datasets.push({
-                label: `${deviceName} Temperature`,
-                data: records.map(record => ({ x: record.timestamp, y: record.temperature })),
-                borderColor: color,
-                tension: 0.3,
-                pointRadius: 2,
-                spanGaps: true
-            });
-
-            datasets.push({
-                label: `${deviceName} Humidity`,
-                data: records.map(record => ({ x: record.timestamp, y: record.humidity })),
-                borderColor: color,
-                borderDash: [5, 5],
-                tension: 0.3,
-                pointRadius: 2,
-                spanGaps: true
+            series.get(record.mac).points.push({
+                x: parseLocalTimestamp(record.timestamp),
+                temperature: record.temperature,
+                humidity: record.humidity
             });
         });
 
-        if (window.allTempsChart) {
-            window.allTempsChart.destroy();
+        // Color follows the sensor, not its position in this range, so colors never shift between ranges
+        const latest = new Map((data.sensors || []).map(s => [s.mac, s]));
+        const allNames = [...new Set([
+            ...(data.sensors || []).map(s => s.name),
+            ...[...series.values()].map(s => s.name)
+        ])].filter(name => !isOutsideSensor(name)).sort((a, b) => a.localeCompare(b));
+
+        const sensors = [...series.values()].map(s => {
+            const current = latest.get(s.mac);
+            const outside = isOutsideSensor(s.name);
+            const slot = allNames.indexOf(s.name);
+            const temps = s.points.map(p => p.temperature).filter(v => v !== null);
+            const updated = current ? parseLocalTimestamp(current.updated) : s.points[s.points.length - 1].x;
+            return {
+                ...s,
+                outside,
+                color: outside ? ALL_TEMPS_OUTSIDE_COLOR : (ALL_TEMPS_COLORS[slot] || ALL_TEMPS_EXTRA_COLOR),
+                temp: current && current.temp !== null ? Number(current.temp) : temps[temps.length - 1],
+                humidity: current && current.humidity !== null ? Number(current.humidity) : s.points[s.points.length - 1].humidity,
+                min: temps.length ? Math.min(...temps) : null,
+                max: temps.length ? Math.max(...temps) : null,
+                updated,
+                stale: (Date.now() - updated) > ALL_TEMPS_STALE_MINUTES * 60000
+            };
+        }).sort((a, b) => (a.outside - b.outside) || a.name.localeCompare(b.name));
+
+        renderAllTempsSensors(sensors);
+
+        if (!sensors.length) {
+            destroyAllTempsCharts();
+            setAllTempsStatus('No readings in this time range.');
+            return;
         }
 
-        window.allTempsChart = new Chart(ctx, {
-            type: 'line',
-            data: { datasets },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                interaction: { mode: 'nearest', intersect: false },
-                scales: {
-                    x: {
-                        type: 'time',
-                        time: { unit: hours === '24' ? 'hour' : 'day' },
-                        display: true
+        window.allTempsChart = renderAllTempsChart('all-temps-chart', window.allTempsChart, sensors, 'temperature', '°F', hours, bucketMs);
+        window.allHumidityChart = renderAllTempsChart('all-humidity-chart', window.allHumidityChart, sensors, 'humidity', '%', hours, bucketMs);
+        setAllTempsStatus('');
+
+    } catch (error) {
+        if (request !== allTempsRequest) return;
+        console.error('Error loading temperature history:', error);
+        setAllTempsStatus('Could not load temperature history.');
+        showError('Failed to load temperature history: ' + error.message);
+    } finally {
+        if (request === allTempsRequest) wrap.classList.remove('loading');
+    }
+}
+
+function renderAllTempsSensors(sensors) {
+    const container = document.getElementById('all-temps-sensors');
+    container.innerHTML = sensors.map(s => {
+        const hidden = allTempsHidden.has(s.mac);
+        const range = s.min !== null ? `${Math.round(s.min)}–${Math.round(s.max)}°` : '';
+        const meta = s.stale
+            ? `<span class="at-sensor-stale"><i class="fas fa-circle-exclamation"></i> Last seen ${escapeHtml(formatLastSeen(s.updated))}</span>`
+            : `<span><i class="fas fa-droplet"></i> ${Math.round(s.humidity)}%</span><span class="at-sensor-range">${range}</span>`;
+        return `
+            <button type="button" class="at-sensor${hidden ? ' off' : ''}${s.stale ? ' stale' : ''}"
+                    data-mac="${escapeHtml(s.mac)}" aria-pressed="${!hidden}" style="--sensor-color: ${s.color}">
+                <span class="at-sensor-name"><span class="at-swatch${s.outside ? ' dashed' : ''}"></span>${escapeHtml(s.name)}</span>
+                <span class="at-sensor-temp">${Math.round(s.temp)}°</span>
+                <span class="at-sensor-meta">${meta}</span>
+            </button>`;
+    }).join('');
+
+    container.querySelectorAll('.at-sensor').forEach(card => {
+        card.addEventListener('click', () => toggleAllTempsSensor(card));
+    });
+}
+
+function toggleAllTempsSensor(card) {
+    const mac = card.dataset.mac;
+    const show = allTempsHidden.has(mac);
+    if (show) {
+        allTempsHidden.delete(mac);
+    } else {
+        allTempsHidden.add(mac);
+    }
+    card.classList.toggle('off', !show);
+    card.setAttribute('aria-pressed', show);
+
+    [window.allTempsChart, window.allHumidityChart].forEach(chart => {
+        if (!chart) return;
+        chart.data.datasets.forEach(ds => {
+            if (ds.mac === mac) ds.hidden = !show;
+        });
+        chart.update();
+    });
+}
+
+function destroyAllTempsCharts() {
+    ['allTempsChart', 'allHumidityChart'].forEach(key => {
+        if (window[key]) {
+            window[key].destroy();
+            window[key] = null;
+        }
+    });
+}
+
+function renderAllTempsChart(canvasId, existing, sensors, field, unit, hours, bucketMs) {
+    if (existing) existing.destroy();
+
+    const ink = '#52514e';
+    const grid = 'rgba(11, 11, 11, 0.07)';
+    const decimals = field === 'temperature' ? 1 : 0;
+
+    const datasets = sensors.map(s => ({
+        label: s.name,
+        mac: s.mac,
+        data: s.points.filter(p => p[field] !== null).map(p => ({ x: p.x, y: p[field] })),
+        borderColor: s.color,
+        backgroundColor: s.color,
+        borderWidth: s.outside ? 2.5 : 2,
+        borderDash: s.outside ? [6, 4] : [],
+        tension: 0.3,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        pointHoverBorderWidth: 2,
+        pointHoverBorderColor: '#ffffff',
+        spanGaps: bucketMs * 2.5,  // break the line when a sensor stops reporting
+        hidden: allTempsHidden.has(s.mac),
+        order: s.outside ? 1 : 0
+    }));
+
+    return new Chart(document.getElementById(canvasId).getContext('2d'), {
+        type: 'line',
+        data: { datasets },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: { duration: 300 },
+            // Buckets line up across sensors, so "nearest on x" returns every sensor at that time
+            interaction: { mode: 'nearest', axis: 'x', intersect: false },
+            layout: { padding: { top: 4, right: 4 } },
+            scales: {
+                x: {
+                    type: 'time',
+                    time: {
+                        unit: hours === '24' ? 'hour' : 'day',
+                        displayFormats: { hour: 'h a', day: 'MMM d' },
+                        tooltipFormat: hours === '24' ? 'EEE h:mm a' : 'EEE MMM d, h a'
                     },
-                    y: {
-                        display: true,
-                        title: { display: true, text: 'Temperature (°F) / Humidity (%)' }
-                    }
+                    grid: { display: false },
+                    border: { display: false },
+                    ticks: { color: ink, maxRotation: 0, autoSkipPadding: 16, font: { size: 11 } }
                 },
-                plugins: {
-                    tooltip: {
-                        mode: 'index',
-                        intersect: false,
-                        callbacks: {
-                            label: function(context) {
-                                let label = context.dataset.label || '';
-                                if (label) label += ': ';
-                                if (context.parsed.y !== null) {
-                                    label += context.parsed.y.toFixed(1) + (label.includes('Temperature') ? '°F' : '%');
-                                }
-                                return label;
-                            }
-                        }
-                    },
-                    legend: {
-                        position: 'bottom',
-                        labels: { boxWidth: 12 }
+                y: {
+                    grace: '5%',
+                    grid: { color: grid, drawBorder: false },
+                    ticks: {
+                        color: ink,
+                        maxTicksLimit: 6,
+                        font: { size: 11 },
+                        callback: value => `${value}${unit === '%' ? '%' : '°'}`
+                    }
+                }
+            },
+            plugins: {
+                legend: { display: false },  // the sensor cards above act as the legend
+                tooltip: {
+                    backgroundColor: 'rgba(255, 255, 255, 0.97)',
+                    titleColor: '#0b0b0b',
+                    bodyColor: '#0b0b0b',
+                    borderColor: 'rgba(11, 11, 11, 0.12)',
+                    borderWidth: 1,
+                    padding: 10,
+                    boxWidth: 10,
+                    boxHeight: 10,
+                    boxPadding: 4,
+                    usePointStyle: true,
+                    itemSort: (a, b) => b.parsed.y - a.parsed.y,
+                    callbacks: {
+                        label: context => ` ${context.dataset.label}  ${context.parsed.y.toFixed(decimals)}${unit}`,
+                        labelColor: context => ({
+                            borderColor: context.dataset.borderColor,
+                            backgroundColor: context.dataset.borderColor
+                        })
                     }
                 }
             }
-        });
-
-    } catch (error) {
-        console.error('Error loading temperature history:', error);
-        showError('Failed to load temperature history: ' + error.message);
-    }
+        }
+    });
 }
 
 function getBatteryIcon(level) {

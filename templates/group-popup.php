@@ -38,24 +38,24 @@
 </div>
 
 <!-- Device Picker Popup -->
-<div id="device-picker-popup" class="popup-overlay" style="display: none;">
+<div id="group-device-picker-popup" class="popup-overlay" style="display: none;">
     <div class="popup-container">
         <div class="popup-header">
             <h3>Select Devices for <span id="device-picker-group-name"></span></h3>
-            <button onclick="hideDevicePicker()" class="close-popup-btn">
+            <button onclick="hideGroupDevicePicker()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>
         </div>
         <div class="popup-content">
             <div class="device-list-container">
-                <div id="device-picker-list" class="device-picker-list">
+                <div id="group-device-picker-list" class="device-picker-list">
                     <!-- Devices will be populated here -->
                 </div>
             </div>
         </div>
         <div class="device-picker-buttons">
-            <button onclick="hideDevicePicker()" class="cancel-btn">Cancel</button>
-            <button onclick="saveDeviceSelection()" class="save-btn">Save Changes</button>
+            <button onclick="hideGroupDevicePicker()" class="cancel-btn">Cancel</button>
+            <button onclick="saveGroupDeviceSelection()" class="save-btn">Save Changes</button>
         </div>
     </div>
 </div>

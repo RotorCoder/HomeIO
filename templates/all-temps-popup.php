@@ -9,20 +9,36 @@
             </button>
         </div>
         <div class="popup-content">
-            <div class="external-link-container" style="margin-bottom: 15px; text-align: center;">
-                <a href="https://rotorcoder.com/homeio/temps.php" target="_blank" class="external-link">
-                    <i class="fas fa-external-link-alt"></i> Open Full Temperature Dashboard
-                </a>
-            </div>
-            <div class="history-controls">
-                <select id="all-temps-history-range" onchange="loadAllTempHistory()">
-                    <option value="24">Last 24 Hours</option>
-                    <option value="168">Last 7 Days</option>
-                    <option value="720">Last 30 Days</option>
-                </select>
-            </div>
-            <div class="chart-container" style="position: relative; height: 400px; width: 100%;">
-                <canvas id="all-temps-chart"></canvas>
+            <div class="at-wrap">
+                <div class="at-toolbar">
+                    <div class="at-range" id="all-temps-history-range" role="group" aria-label="Time range">
+                        <button type="button" data-hours="24" class="active" aria-pressed="true">24 hours</button>
+                        <button type="button" data-hours="168" aria-pressed="false">7 days</button>
+                        <button type="button" data-hours="720" aria-pressed="false">30 days</button>
+                    </div>
+                    <a href="temps.php" target="_blank" class="at-dashboard-link">
+                        <i class="fas fa-external-link-alt"></i> Full dashboard
+                    </a>
+                </div>
+
+                <div id="all-temps-sensors" class="at-sensors"></div>
+                <p class="at-hint">Tap a sensor to hide or show it on the charts.</p>
+
+                <div class="at-chart-card">
+                    <div class="at-chart-title">Temperature <span>°F</span></div>
+                    <div class="at-chart at-chart-temp">
+                        <canvas id="all-temps-chart"></canvas>
+                    </div>
+                </div>
+
+                <div class="at-chart-card">
+                    <div class="at-chart-title">Humidity <span>%</span></div>
+                    <div class="at-chart at-chart-humidity">
+                        <canvas id="all-humidity-chart"></canvas>
+                    </div>
+                </div>
+
+                <div id="all-temps-status" class="at-status" style="display: none;"></div>
             </div>
         </div>
     </div>

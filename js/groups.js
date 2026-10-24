@@ -17,16 +17,16 @@ function hideGroupPopup() {
     document.getElementById('group-popup').style.display = 'none';
 }
 
-function showDevicePicker(groupId, groupName) {
+function showGroupDevicePicker(groupId, groupName) {
     event.stopPropagation();
     currentGroupId = groupId;
     document.getElementById('device-picker-group-name').textContent = groupName;
-    document.getElementById('device-picker-popup').style.display = 'block';
-    loadDeviceList(groupId);
+    document.getElementById('group-device-picker-popup').style.display = 'block';
+    loadGroupDeviceList(groupId);
 }
 
-function hideDevicePicker() {
-    document.getElementById('device-picker-popup').style.display = 'none';
+function hideGroupDevicePicker() {
+    document.getElementById('group-device-picker-popup').style.display = 'none';
     currentGroupId = null;
     currentGroupDevices.clear();
 }
@@ -232,7 +232,7 @@ async function moveGroup(groupId, direction) {
     }
 }
 
-async function loadDeviceList(groupId) {
+async function loadGroupDeviceList(groupId) {
     try {
         const response = await apiFetch('all-devices');
         if (!response.success) {
@@ -251,7 +251,7 @@ async function loadDeviceList(groupId) {
 
         response.devices.forEach(device => {
             // Add device to currentGroupDevices if it's part of this group
-            if (device.group_id === groupId) {
+            if (String(device.group_id) === String(groupId)) {
                 currentGroupDevices.add(device.device);
             }
 
@@ -267,7 +267,7 @@ async function loadDeviceList(groupId) {
         });
 
         // Generate HTML for device picker
-        const deviceList = document.getElementById('device-picker-list');
+        const deviceList = document.getElementById('group-device-picker-list');
         deviceList.innerHTML = Object.entries(deviceGroups)
             .filter(([_, devices]) => devices.length > 0)
             .map(([groupName, devices]) => `
@@ -292,11 +292,11 @@ async function loadDeviceList(groupId) {
     }
 }
 
-async function saveDeviceSelection() {
+async function saveGroupDeviceSelection() {
     try {
         // Get all selected devices
         const selectedDevices = Array.from(
-            document.querySelectorAll('#device-picker-list input[type="checkbox"]:checked')
+            document.querySelectorAll('#group-device-picker-list input[type="checkbox"]:checked')
         ).map(cb => cb.value);
 
         // Get original group data first
@@ -305,7 +305,7 @@ async function saveDeviceSelection() {
             throw new Error('Failed to fetch group data');
         }
 
-        const currentGroup = response.groups.find(g => g.id === currentGroupId);
+        const currentGroup = response.groups.find(g => String(g.id) === String(currentGroupId));
         if (!currentGroup) {
             throw new Error('Group not found');
         }
@@ -325,7 +325,7 @@ async function saveDeviceSelection() {
             })
         });
 
-        hideDevicePicker();
+        hideGroupDevicePicker();
         await loadGroups();
         await loadInitialData();
 
@@ -433,7 +433,7 @@ async function loadGroups() {
                         <input type="text" class="room-input group-name" value="${group.name}" placeholder="Group Name">
                     </div>
                     <div class="room-buttons">
-                        <button onclick="showDevicePicker(${group.id}, '${group.name}')" class="devices-btn">
+                        <button onclick="showGroupDevicePicker(${group.id}, '${group.name}')" class="devices-btn">
                             <i class="fas fa-lightbulb"></i> Devices
                             <span class="device-count">${JSON.parse(group.devices || '[]').length}</span>
                         </button>
