@@ -49,19 +49,19 @@
 
                 <!-- Regular device settings -->
                 <div id="regular-config-elements">
-                    <div class="form-group">
+                    <div class="form-group brightness-setting">
                         <label>Low Brightness (%):</label>
                         <input type="number" id="config-low" min="1" max="100">
                     </div>
-                    <div class="form-group">
+                    <div class="form-group brightness-setting">
                         <label>Medium Brightness (%):</label>
                         <input type="number" id="config-medium" min="1" max="100">
                     </div>
-                    <div class="form-group">
+                    <div class="form-group brightness-setting">
                         <label>High Brightness (%):</label>
                         <input type="number" id="config-high" min="1" max="100">
                     </div>
-                    <div class="form-group">
+                    <div class="form-group color-temp-setting">
                         <label>Preferred Color Temperature:</label>
                         <input type="number" id="config-color-temp" min="2000" max="9000">
                     </div>

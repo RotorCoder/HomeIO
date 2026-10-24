@@ -43,6 +43,15 @@ async function showConfigMenu(deviceId) {
         // Set preferred name
         setInputValue('config-preferred-name', configData.preferredName);
 
+        // Only show settings the device supports (groups take their commands from their first member)
+        const supportedCmds = JSON.parse(deviceElement.dataset.supportedCmds || '[]') || [];
+        popup.querySelectorAll('.brightness-setting').forEach(field => {
+            field.style.display = supportedCmds.includes('brightness') ? '' : 'none';
+        });
+        popup.querySelectorAll('.color-temp-setting').forEach(field => {
+            field.style.display = supportedCmds.includes('colorTem') ? '' : 'none';
+        });
+
         // Set brightness values
         setInputValue('config-low', configData.low);
         setInputValue('config-medium', configData.medium);

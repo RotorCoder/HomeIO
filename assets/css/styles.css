@@ -1511,6 +1511,12 @@ body {
     background-color: #f9f9f9;
 }
 
+/* Show every room in the device edit popup instead of a scrolling box */
+#config-rooms {
+    max-height: none;
+    overflow-y: visible;
+}
+
 .checkbox-item input[type="checkbox"] {
     width: 25px;
     height: 25px;
