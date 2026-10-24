@@ -1,60 +1,8 @@
 <?php
 // logout.php
-session_start();
+require_once __DIR__ . '/auth.php';
 
-// Get the token from session
-$token = $_SESSION['token'] ?? null;
-
-// Invalidate the token in the database if it exists
-if ($token) {
-    require_once __DIR__ . '/config/config.php';
-    
-    try {
-        $pdo = new PDO(
-            "mysql:host={$config['db_config']['host']};dbname={$config['db_config']['dbname']};charset=utf8mb4",
-            $config['db_config']['user'],
-            $config['db_config']['password'],
-            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
-        );
-        
-        // Mark session as inactive
-        $stmt = $pdo->prepare("
-            UPDATE user_sessions 
-            SET is_active = 0 
-            WHERE token = ?
-        ");
-        $stmt->execute([$token]);
-    } catch (PDOException $e) {
-        // Log error but continue with logout
-        error_log('Error invalidating token: ' . $e->getMessage());
-    }
-}
-
-// Clear the session
-$_SESSION = array();
-
-// Destroy the session cookie
-if (ini_get("session.use_cookies")) {
-    $params = session_get_cookie_params();
-    setcookie(
-        session_name(),
-        '',
-        time() - 42000,
-        $params["path"],
-        $params["domain"],
-        $params["secure"],
-        $params["httponly"]
-    );
-}
-
-// Clear refresh token cookie if it exists
-setcookie('homeio_refresh_token', '', [
-    'expires' => time() - 3600,
-    'path' => '/'
-]);
-
-// Destroy the session
-session_destroy();
+authLogout();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -139,4 +87,4 @@ session_destroy();
         }, 3000);
     </script>
 </body>
-</html>
+</html>

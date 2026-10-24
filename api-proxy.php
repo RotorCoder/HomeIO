@@ -1,51 +1,31 @@
 <?php
 // api-proxy.php
-// This file serves as a proxy between the client and your APIs
+// Proxy between the logged-in browser and the HomeIO API; the API key never leaves the server
+require_once __DIR__ . '/auth.php';
 
-require_once __DIR__ . '/config/config.php';
+// Endpoints that change users or system services
+const ADMIN_ENDPOINTS = ['users', 'update-user', 'delete-user', 'control-service'];
 
-session_start();
-
-if (!isset($_SESSION['user_id'])) {
-    // Just create a fake user session
-    $_SESSION['user_id'] = 1;  // Assuming 1 is a valid user ID
-    $_SESSION['username'] = 'sjones';
-    $_SESSION['is_admin'] = 1;
-    $_SESSION['token'] = 'fixed-token';
-}
-
-// Check if user is logged in
-if (!isset($_SESSION['user_id'])) {
-    // Return JSON error response instead of redirecting
-    header('Content-Type: application/json');
-    http_response_code(401); // Unauthorized
-    echo json_encode([
-        'success' => false,
-        'error' => 'Authentication required'
-    ]);
-    exit;
-}
-
-// CORS headers to allow requests from your domain
-header('Access-Control-Allow-Origin: ' . (isset($_SERVER['HTTP_ORIGIN']) ? $_SERVER['HTTP_ORIGIN'] : '*'));
-header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type');
 header('Content-Type: application/json');
 
-// Handle preflight OPTIONS request
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    http_response_code(200);
+// Same-origin app: refuse cross-site requests outright
+$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+if ($origin !== '' && parse_url($origin, PHP_URL_HOST) !== $_SERVER['HTTP_HOST']) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'error' => 'Cross-origin request refused']);
     exit;
 }
 
-// Get the API endpoint from the URL
-$endpoint = isset($_GET['endpoint']) ? $_GET['endpoint'] : '';
-
-if (empty($endpoint)) {
+$endpoint = $_GET['endpoint'] ?? '';
+$endpointName = strtok($endpoint, '?');
+if ($endpointName === false || !preg_match('#^[a-z0-9-]+$#', $endpointName)) {
     http_response_code(400);
-    echo json_encode(['success' => false, 'error' => 'Missing endpoint parameter']);
+    echo json_encode(['success' => false, 'error' => 'Missing or invalid endpoint parameter']);
     exit;
 }
+
+authRequireApi(in_array($endpointName, ADMIN_ENDPOINTS, true));
+session_write_close(); // don't hold the session lock while waiting on the API
 
 // Construct the full API URL 
 $baseApiUrl = $config['api_url'];
@@ -95,4 +75,4 @@ curl_close($ch);
 
 // Return the response with the same status code
 http_response_code($httpCode);
-echo $response;
+echo $response;

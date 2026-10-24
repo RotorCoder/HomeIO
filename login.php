@@ -1,115 +1,36 @@
 <?php
 // login.php
-ini_set('session.cookie_secure', 1);
-ini_set('session.cookie_httponly', 1);
-ini_set('session.use_only_cookies', 1);
-session_start();
+require_once __DIR__ . '/auth.php';
 
-// Redirect if already logged in
-if (isset($_SESSION['user_id'])) {
-    if ($rememberMe) {
-        $refreshToken = bin2hex(random_bytes(32));
-        $refreshStmt = $pdo->prepare("
-            UPDATE user_sessions SET refresh_token = ? 
-            WHERE user_id = ? AND token = ?
-        ");
-        $refreshStmt->execute([$refreshToken, $user['id'], $token]);
-        
-        setcookie('homeio_refresh_token', $refreshToken, [
-            'expires'  => time() + (30 * 24 * 60 * 60),
-            'path'     => '/',
-            'secure'   => true,
-            'httponly' => true,
-            'samesite' => 'Strict'
-        ]);
-    }
-    
+// Already logged in (or restored from a remember-me cookie)
+if (authCurrentUser()) {
     header('Location: index.php');
     exit;
 }
 
 $error = '';
 
-// Process login form submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    require_once __DIR__ . '/config/config.php';
-    
-    $username = $_POST['username'] ?? '';
+    $username = trim($_POST['username'] ?? '');
     $password = $_POST['password'] ?? '';
     $rememberMe = isset($_POST['remember_me']);
-    
-    if (empty($username) || empty($password)) {
+
+    if ($username === '' || $password === '') {
         $error = 'Username and password are required';
     } else {
         try {
-            // Connect to database
-            $pdo = new PDO(
-                "mysql:host={$config['db_config']['host']};dbname={$config['db_config']['dbname']};charset=utf8mb4",
-                $config['db_config']['user'],
-                $config['db_config']['password'],
-                [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
-            );
-            
-            // Look up user
-            $stmt = $pdo->prepare("SELECT id, username, password, is_admin FROM users WHERE username = ?");
-            $stmt->execute([$username]);
-            $user = $stmt->fetch(PDO::FETCH_ASSOC);
-            
-            // Verify password
-            if ($user && password_verify($password, $user['password'])) {
-                // Set session variables
-                $_SESSION['user_id'] = $user['id'];
-                $_SESSION['username'] = $user['username'];
-                $_SESSION['is_admin'] = $user['is_admin'];
-                
-                // Generate basic token
-                $token = hash('sha256', $user['username'] . $_SERVER['HTTP_USER_AGENT']);
-                $_SESSION['token'] = $token;
-                
-                // Check if user_sessions table exists
-                try {
-                    $checkTableStmt = $pdo->query("SHOW TABLES LIKE 'user_sessions'");
-                    $tableExists = $checkTableStmt->rowCount() > 0;
-                    
-                    if ($tableExists) {
-                        // Only try to use the table if it exists
-                        // Set expiration based on remember me option
-                        $expiresAt = $rememberMe 
-                            ? date('Y-m-d H:i:s', strtotime('+30 days')) 
-                            : date('Y-m-d H:i:s', strtotime('+24 hours'));
-                        
-                        // Store session in database with simple query
-                        $sessionStmt = $pdo->prepare("
-                            INSERT INTO user_sessions 
-                            (user_id, token, refresh_token, user_agent, ip_address, created_at, expires_at, last_active_at)
-                            VALUES (?, ?, ?, ?, ?, NOW(), ?, NOW())
-                        ");
-                        $sessionStmt->execute([
-                            $user['id'],
-                            $token,
-                            $token, // use same token as refresh_token for simplicity
-                            $_SERVER['HTTP_USER_AGENT'],
-                            $_SERVER['REMOTE_ADDR'],
-                            $expiresAt
-                        ]);
-                    }
-                } catch (Exception $tableEx) {
-                    // Just continue if there's an issue with the sessions table
-                    // We don't want this to block the login process
+            $user = authAttemptLogin($username, $password, $error);
+            if ($user) {
+                authLoginUser($user);
+                if ($rememberMe) {
+                    authIssueRememberToken($user['id']);
                 }
-                
-                // Update last login time
-                $updateStmt = $pdo->prepare("UPDATE users SET last_login = NOW() WHERE id = ?");
-                $updateStmt->execute([$user['id']]);
-                
-                // Redirect to main page
                 header('Location: index.php');
                 exit;
-            } else {
-                $error = 'Invalid username or password';
             }
         } catch (PDOException $e) {
-            $error = 'Database error: ' . $e->getMessage();
+            error_log('HomeIO login error: ' . $e->getMessage());
+            $error = 'Login is temporarily unavailable';
         }
     }
 }
@@ -218,7 +139,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <h1><i class="fas fa-home"></i> HomeIO</h1>
         </div>
         <div class="error-message" id="error-message">
-            <?php echo $error; ?>
+            <?php echo htmlspecialchars($error); ?>
         </div>
         <form id="login-form" method="POST" action="login.php">
             <div class="input-group">
@@ -237,28 +158,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </form>
     </div>
     
-    <script src="js/login-session.js"></script>
-    <script>
-        // Wait for DOM to be fully loaded
-        document.addEventListener('DOMContentLoaded', function() {
-            // Process login session storage when the form is submitted
-            const loginForm = document.getElementById('login-form');
-            if (loginForm) {
-                loginForm.addEventListener('submit', function(e) {
-                    const username = document.getElementById('username').value;
-                    const rememberMe = document.getElementById('remember_me').checked;
-                    
-                    // Generate a simple token for client storage
-                    const token = btoa(username + ':' + navigator.userAgent);
-                    
-                    // Store in browser
-                    storeLoginSession(username, token, rememberMe);
-                });
-            }
-            
-            // Auto login attempt
-            attemptAutoLogin();
-        });
-    </script>
 </body>
-</html>
+</html>

@@ -1,13 +1,6 @@
 <?php
-// Start the session
-session_start();
-
-// Check if user is logged in
-if (!isset($_SESSION['user_id'])) {
-    // Redirect to login page
-    header('Location: login.php');
-    exit;
-}
+require_once __DIR__ . '/auth.php';
+authRequirePage();
 ?>
 
 <html lang="en">
@@ -839,4 +832,4 @@ if (!isset($_SESSION['user_id'])) {
         document.addEventListener('DOMContentLoaded', init);
     </script>
 </body>
-</html>
+</html>

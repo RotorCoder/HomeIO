@@ -1,92 +1,6 @@
 <?php
-// Start the session at the very beginning of the file
-session_start();
-
-if (!isset($_SESSION['user_id'])) {
-    // Just create a fake user session
-    $_SESSION['user_id'] = 1;  // Assuming 1 is a valid user ID
-    $_SESSION['username'] = 'sjones';
-    $_SESSION['is_admin'] = 1;
-    $_SESSION['token'] = 'fixed-token';
-}
-
-// Check if user is logged in via PHP session
-if (!isset($_SESSION['user_id'])) {
-    // Instead of immediately redirecting, check for stored tokens first
-    // and attempt session recovery
-    ?>
-    <!DOCTYPE html>
-    <html>
-    <head>
-        <title>Session Recovery</title>
-        <script src="js/login-session.js"></script>
-        <script>
-            // Attempt to recover session using stored tokens
-            async function attemptSessionRecovery() {
-                const session = getStoredSession();
-                if (!session) {
-                    // No stored session found, redirect to login
-                    window.location.href = 'login.php';
-                    return;
-                }
-                
-                try {
-                    // Try to verify the session
-                    const response = await fetch('verify-session.php', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                        },
-                        body: JSON.stringify({
-                            username: session.username,
-                            token: session.token,
-                            refresh_token: session.refreshToken
-                        }),
-                        credentials: 'same-origin' // Important: include credentials
-                    });
-                    
-                    if (!response.ok) {
-                        console.error('Session recovery HTTP error:', response.status);
-                        window.location.href = 'login.php';
-                        return;
-                    }
-                    
-                    const data = await response.json();
-                    
-                    if (data.success) {
-                        // Session verified, update token if needed
-                        if (data.new_token) {
-                            // Store in localStorage for persistence
-                            localStorage.setItem('homeio_username', session.username);
-                            localStorage.setItem('homeio_token', data.new_token);
-                            localStorage.setItem('homeio_login_time', Date.now());
-                        }
-                        // Reload the page to complete the session recovery
-                        window.location.reload();
-                    } else {
-                        // Session verification failed, redirect to login
-                        console.error('Session verification failed:', data.message);
-                        window.location.href = 'login.php';
-                    }
-                } catch (error) {
-                    console.error('Session recovery error:', error);
-                    window.location.href = 'login.php';
-                }
-            }
-            
-            // Try to recover the session immediately
-            attemptSessionRecovery();
-        </script>
-    </head>
-    <body>
-        <div style="text-align: center; margin-top: 100px;">
-            <p>Verifying your session...</p>
-        </div>
-    </body>
-    </html>
-    <?php
-    exit; // Stop further processing
-}
+require_once __DIR__ . '/auth.php';
+authRequirePage();
 
 // If we got here, the user is logged in
 header("Strict-Transport-Security: max-age=31536000; includeSubDomains; preload");
@@ -141,4 +55,4 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/remote.js"></script>
         <script src="js/users.js"></script>
     </body>
-</html>
+</html>
