@@ -203,30 +203,19 @@ async function deleteGroup(groupId) {
 
 async function moveGroup(groupId, direction) {
     event.stopPropagation();
-    
-    const currentCard = document.querySelector(`div[data-groups-group-id="${groupId}"]`);
-    if (!currentCard) return;
-
-    const allCards = Array.from(document.querySelectorAll('.room-card'))
-        .sort((a, b) => parseInt(a.dataset.tabOrder) - parseInt(b.dataset.tabOrder));
-    
-    const currentIndex = allCards.indexOf(currentCard);
-    const targetIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1;
-
-    if (targetIndex < 0 || targetIndex >= allCards.length) return;
 
     try {
-        // Get target card
-        const targetCard = allCards[targetIndex];
-        
-        // Update both groups' orders
-        await Promise.all([
-            updateGroupOrder(groupId, parseInt(targetCard.dataset.tabOrder)),
-            updateGroupOrder(targetCard.dataset.groupId, parseInt(currentCard.dataset.tabOrder))
-        ]);
+        const response = await apiFetch('move-group', {
+            method: 'POST',
+            body: JSON.stringify({ id: groupId, direction })
+        });
+        if (!response.success) {
+            throw new Error(response.error || 'Failed to move group');
+        }
 
-        // Reload groups to reflect changes
+        // Group order also sets the order of group cards in rooms
         await loadGroups();
+        loadInitialData();
 
     } catch (error) {
         console.error('Error moving group:', error);
@@ -378,24 +367,6 @@ async function saveNewGroup() {
     }
 }
 
-async function updateGroupOrder(groupId, newOrder) {
-    try {
-        const response = await apiFetch('update-device-group', {
-            method: 'POST',
-            body: JSON.stringify({
-                id: groupId,
-                tab_order: newOrder
-            })
-        });
-        
-        if (!response.success) {
-            throw new Error(response.error || 'Failed to update group order');
-        }
-    } catch (error) {
-        throw error;
-    }
-}
-
 async function loadGroups() {
     try {
         const response = await apiFetch('all-devices');
@@ -409,12 +380,12 @@ async function loadGroups() {
             return;
         }
 
-        // Sort groups by name
+        // Saved order first, name as a tie-breaker
         const sortedGroups = response.groups
-            .sort((a, b) => a.name.localeCompare(b.name));
+            .sort((a, b) => (a.tab_order - b.tab_order) || a.name.localeCompare(b.name));
 
         // Build the group cards HTML
-        const groupCardsHtml = sortedGroups.map(group => `
+        const groupCardsHtml = sortedGroups.map((group, index) => `
             <div class="room-card" data-groups-group-id="${group.id}">
                 <div class="room-card-header" onclick="toggleGroupCard(${group.id})">
                     <div class="room-card-header-content">
@@ -422,10 +393,10 @@ async function loadGroups() {
                         <span class="group-name">${group.name}</span>
                     </div>
                     <div class="room-order-buttons">
-                        <button onclick="moveGroup(${group.id}, 'up')" class="order-btn">
+                        <button onclick="moveGroup(${group.id}, 'up')" class="order-btn" ${index === 0 ? 'disabled' : ''}>
                             <i class="fas fa-arrow-up"></i>
                         </button>
-                        <button onclick="moveGroup(${group.id}, 'down')" class="order-btn">
+                        <button onclick="moveGroup(${group.id}, 'down')" class="order-btn" ${index === sortedGroups.length - 1 ? 'disabled' : ''}>
                             <i class="fas fa-arrow-down"></i>
                         </button>
                     </div>

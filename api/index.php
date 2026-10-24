@@ -236,10 +236,11 @@ $app->post('/update-device-group', function (Request $request, Response $respons
             // Create new group
             validateRequiredParams($data, ['name', 'model']);
             
+            // New groups go to the end of the list
             $stmt = $pdo->prepare("
                 INSERT INTO device_groups 
-                (name, model, devices, rooms) 
-                VALUES (?, ?, ?, ?)
+                (name, model, devices, rooms, tab_order) 
+                SELECT ?, ?, ?, ?, COALESCE(MAX(tab_order), 0) + 1 FROM device_groups
             ");
             
             $stmt->execute([
@@ -253,6 +254,42 @@ $app->post('/update-device-group', function (Request $request, Response $respons
         }
 
         return sendSuccessResponse($response, ['message' => 'Group updated successfully']);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+// Move a group one place up or down; renumbers every group so the order stays 1..n
+$app->post('/move-group', function (Request $request, Response $response) use ($config) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true);
+        validateRequiredParams($data, ['id', 'direction']);
+        if (!in_array($data['direction'], ['up', 'down'], true)) {
+            throw new Exception('Direction must be "up" or "down"');
+        }
+
+        $pdo = getDatabaseConnection($config);
+        $pdo->beginTransaction();
+
+        $ids = $pdo->query("SELECT id FROM device_groups ORDER BY tab_order, name FOR UPDATE")->fetchAll(PDO::FETCH_COLUMN);
+        $index = array_search((int)$data['id'], array_map('intval', $ids), true);
+        if ($index === false) {
+            $pdo->rollBack();
+            throw new Exception('Group not found');
+        }
+
+        $target = $data['direction'] === 'up' ? $index - 1 : $index + 1;
+        if ($target >= 0 && $target < count($ids)) {
+            [$ids[$index], $ids[$target]] = [$ids[$target], $ids[$index]];
+        }
+
+        $stmt = $pdo->prepare("UPDATE device_groups SET tab_order = ? WHERE id = ?");
+        foreach ($ids as $position => $id) {
+            $stmt->execute([$position + 1, $id]);
+        }
+        $pdo->commit();
+
+        return sendSuccessResponse($response, ['message' => 'Group moved']);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }
@@ -1002,7 +1039,7 @@ $app->get('/all-devices', function (Request $request, Response $response) use ($
             FROM device_groups g
             LEFT JOIN rooms r ON JSON_CONTAINS(r.devices, JSON_QUOTE(g.id))
             GROUP BY g.id
-            ORDER BY g.name
+            ORDER BY g.tab_order, g.name
         ");
         $stmt->execute();
         $groups = $stmt->fetchAll(PDO::FETCH_ASSOC);

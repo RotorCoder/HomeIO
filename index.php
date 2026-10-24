@@ -48,7 +48,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/api-secure.js?v=20261024b"></script>
         <script src="js/ui.js?v=20261024b"></script>
         <script src="js/devices.js?v=20261024e"></script>
-        <script src="js/groups.js?v=20261024c"></script>
+        <script src="js/groups.js?v=20261024d"></script>
         <script src="js/config.js?v=20261024c"></script>
         <script src="js/temperature.js?v=20261024b"></script>
         <script src="js/main.js"></script>
