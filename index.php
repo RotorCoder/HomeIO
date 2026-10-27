@@ -57,7 +57,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/main.js"></script>
         <script src="js/rooms.js?v=20261027b"></script>
         <script src="js/icon-picker.js?v=20261024"></script>
-        <script src="js/remote.js?v=20261027b"></script>
+        <script src="js/remote.js?v=20261027c"></script>
         <script src="js/users.js?v=20261024d"></script>
     </body>
 </html>

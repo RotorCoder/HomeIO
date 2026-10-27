@@ -366,8 +366,9 @@ try {
                         throw $e;
                     }
                 } else {
-                    // Mark unmapped buttons as executed (no action)
-                    markButtonExecuted($pdo, $button['id']);
+                    // Mark unmapped buttons as executed; target_type 'none' tells the history
+                    // view the button wasn't set up (older presses have no target recorded at all)
+                    markButtonExecuted($pdo, $button['id'], 'none');
 
                     $log->logInfoMsg("No mapping found for remote {$button['remote_name']} button {$button['button_number']}");
                 }

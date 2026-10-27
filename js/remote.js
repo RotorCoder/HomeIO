@@ -356,7 +356,7 @@ async function showRemoteHistory(remoteName) {
                           <span class="remote-history-action">${escapeHtml(action || 'No change')}</span>`;
             } else if (press.status !== 'executed') {
                 detail = `<span class="remote-history-action">${escapeHtml(press.status)}</span>`;
-            } else if ('command' in press) {
+            } else if (press.target_type === 'none') {
                 detail = '<span class="remote-history-none">Not set up, nothing happened</span>';
             } else {
                 detail = '<span class="remote-history-none">Action not recorded</span>';
