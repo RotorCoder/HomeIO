@@ -1,0 +1,100 @@
+<?php
+// Shared loop for the Govee, Hue and VeSync command processors.
+//
+// Waits for a wake-up on the brand's loopback UDP port (sent when a command is queued) or 100 ms, whichever
+// comes first, then checks the queue with one indexed query. Only when commands are pending does it call the
+// brand's process-*-commands API, reusing the HTTPS connection; it also calls it once a minute so stuck
+// "processing" commands still get reset.
+
+require_once __DIR__ . '/../shared/command_wake.php';
+
+const COMMAND_CHECK_SECONDS = 0.1;
+const COMMAND_HOUSEKEEPING_SECONDS = 60;
+
+function runCommandProcessor($config, $log, $brand, $label) {
+    $log->logInfoMsg("Starting $label command processor");
+
+    $wake = @stream_socket_server('udp://127.0.0.1:' . COMMAND_WAKE_PORTS[$brand], $errno, $errstr, STREAM_SERVER_BIND);
+    if ($wake) {
+        stream_set_blocking($wake, false);
+    } else {
+        $log->logErrorMsg("Wake-up port unavailable ($errstr); checking the queue every 100 ms only");
+    }
+
+    $pdo = null;
+    $pendingQuery = null;
+    $curl = null;
+    $lastBatch = 0;
+
+    while (true) {
+        try {
+            if (!$pdo) {
+                $db = $config['db_config'];
+                $pdo = new PDO(
+                    "mysql:host={$db['host']};dbname={$db['dbname']};charset=utf8mb4",
+                    $db['user'],
+                    $db['password'],
+                    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+                );
+                $pendingQuery = $pdo->prepare("SELECT 1 FROM command_queue WHERE status = 'pending' AND brand = ? LIMIT 1");
+            }
+
+            $pendingQuery->execute([$brand]);
+            $pending = (bool)$pendingQuery->fetchColumn();
+            $pendingQuery->closeCursor();
+
+            if ($pending || microtime(true) - $lastBatch >= COMMAND_HOUSEKEEPING_SECONDS) {
+                $lastBatch = microtime(true);
+                $curl = $curl ?: curl_init();  // kept open so batches reuse the HTTPS connection
+                curl_setopt_array($curl, [
+                    CURLOPT_URL => "https://rotorcoder.com/homeio/api/process-$brand-commands?max=5",
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_CONNECTTIMEOUT => 10,
+                    CURLOPT_TIMEOUT => 30,
+                    CURLOPT_HTTPHEADER => [
+                        'X-API-Key: ' . $config['homeio_api_key'],
+                        'Content-Type: application/json'
+                    ]
+                ]);
+                $response = curl_exec($curl);
+                $httpCode = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+
+                if ($httpCode === 200) {
+                    $result = json_decode($response, true);
+                    if (!empty($result['success']) && $result['processed'] > 0) {
+                        $log->logInfoMsg("Processed {$result['processed']} $label commands");
+                        continue;  // more may be waiting; check again straight away
+                    }
+                } else {
+                    $log->logErrorMsg("API request failed with code $httpCode: $response");
+                    curl_close($curl);
+                    $curl = null;
+                    sleep(1);
+                }
+            }
+
+            // Sleep until a wake-up arrives or the next check is due
+            if ($wake) {
+                $read = [$wake];
+                $write = $except = null;
+                if (@stream_select($read, $write, $except, 0, (int)(COMMAND_CHECK_SECONDS * 1000000))) {
+                    // Drain every queued wake-up; one queue check covers them all
+                    do {
+                        $data = @stream_socket_recvfrom($wake, 16);
+                    } while ($data !== false && $data !== '');
+                }
+            } else {
+                usleep((int)(COMMAND_CHECK_SECONDS * 1000000));
+            }
+
+        } catch (Throwable $e) {
+            $log->logErrorMsg("Error processing $label commands: " . $e->getMessage());
+            $pdo = null;
+            if ($curl) {
+                curl_close($curl);
+                $curl = null;
+            }
+            sleep(5);
+        }
+    }
+}

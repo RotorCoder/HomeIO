@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
+require_once __DIR__ . '/../shared/command_wake.php';
 
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 $dbConfig = $config['db_config'];
@@ -312,6 +313,7 @@ try {
                                         'device' => $deviceId
                                     ]);
                                 }
+                                wakeCommandProcessor();
                             } else {
                                 // Handle individual device command
                                 $stmt = $pdo->prepare("
@@ -344,6 +346,7 @@ try {
                                         json_encode($command),
                                         $device['brand']
                                     ]);
+                                    wakeCommandProcessor($device['brand']);
                                 }
                             }
 

@@ -11,6 +11,7 @@ require $config['sharedpath'].'/logger.php';
 require __DIR__ . '/govee.php';
 require __DIR__ . '/hue.php';
 require __DIR__ . '/vesync.php';
+require __DIR__ . '/../shared/command_wake.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 
@@ -756,6 +757,7 @@ $app->post('/update-device-state', function (Request $request, Response $respons
             }
         }
         
+        wakeCommandProcessor();  // brand comes from the devices table, so wake every processor
         return sendSuccessResponse($response, ['message' => 'Device state preferences updated successfully']);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
@@ -819,6 +821,7 @@ $app->post('/queue-command', function (Request $request, Response $response) use
         }
         
         
+        wakeCommandProcessor();  // brand comes from the devices table, so wake every processor
         return sendSuccessResponse($response, ['message' => 'Device command queued successfully']);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
@@ -845,6 +848,7 @@ $app->post('/send-command', function (Request $request, Response $response) use 
             'command' => json_encode($data['cmd']),
             'brand' => $data['brand']
         ]);
+        wakeCommandProcessor($data['brand']);
 
         return sendSuccessResponse($response, [
             'message' => 'Command queued successfully',
