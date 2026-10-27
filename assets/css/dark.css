@@ -7,17 +7,19 @@
 }
 
 html[data-theme="dark"] {
-	--d-bg: #0f172a;
-	--d-surface: #1e293b;
-	--d-surface-2: #273449;
-	--d-input: #0f172a;
-	--d-border: #334155;
-	--d-text: #e2e8f0;
-	--d-muted: #94a3b8;
-	--d-hover: #334155;
+	--d-bg: #181818;
+	--d-surface: #242424;
+	--d-surface-2: #2e2e2e;
+	--d-input: #1c1c1c;
+	--d-border: #3a3a3a;
+	--d-text: #e6e6e6;
+	--d-muted: #9e9e9e;
+	--d-hover: #383838;
+	--d-accent: #d4d4d4;
+	--d-accent-hover: #f0f0f0;
 	--icon-on: #4ade80;
 	--icon-off: #f59e0b;
-	--icon-offline: #64748b;
+	--icon-offline: #6e6e6e;
 	color-scheme: dark;
 }
 
@@ -243,8 +245,8 @@ html[data-theme="dark"] .user-role {
 }
 
 html[data-theme="dark"] .user-role-admin {
-	background: rgba(59, 130, 246, .2);
-	color: #93c5fd;
+	background: var(--d-text);
+	color: var(--d-bg);
 }
 
 /* Status colors on dark */
@@ -304,7 +306,7 @@ html[data-theme="dark"] .group-card .icon-preview {
 html[data-theme="dark"] .refresh-logs-btn:hover,
 html[data-theme="dark"] .restart-btn:hover:not(:disabled),
 html[data-theme="dark"] button.icon-preview:hover {
-	background: #3f4f66;
+	background: #474747;
 }
 
 html[data-theme="dark"] .device-controls .btn.active {
@@ -394,16 +396,89 @@ html[data-theme="dark"] .remote-title small {
 	color: var(--d-muted);
 }
 
-html[data-theme="dark"] .button-hold-tag {
-	background: rgba(139, 92, 246, .25);
-	color: #c4b5fd;
-}
-
+html[data-theme="dark"] .button-hold-tag,
 html[data-theme="dark"] .button-hue-tag {
-	background: rgba(245, 158, 11, .2);
-	color: #fcd34d;
+	background: var(--d-hover);
+	color: var(--d-text);
 }
 
 html[data-theme="dark"] .button-hue-conflict {
 	color: #fbbf24;
+}
+
+/* Greyscale accents: tabs, primary buttons and highlights that are blue or green in styles.css */
+html[data-theme="dark"] .tab {
+	background-color: var(--d-surface);
+	color: var(--d-muted);
+}
+
+html[data-theme="dark"] .tab:hover {
+	background-color: var(--d-hover);
+	color: var(--d-text);
+}
+
+html[data-theme="dark"] .tab.active {
+	background-color: var(--d-accent);
+	color: var(--d-bg);
+}
+
+html[data-theme="dark"] .save-btn,
+html[data-theme="dark"] .therm-table .save-btn,
+html[data-theme="dark"] .device-table .save-btn,
+html[data-theme="dark"] .config-device-card .save-btn,
+html[data-theme="dark"] .room-add-btn,
+html[data-theme="dark"] .room-save-btn,
+html[data-theme="dark"] .group-card .room-save-btn,
+html[data-theme="dark"] .groups-btn,
+html[data-theme="dark"] .add-room-btn,
+html[data-theme="dark"] .add-group-btn,
+html[data-theme="dark"] .save-changes,
+html[data-theme="dark"] .save-changes-btn,
+html[data-theme="dark"] .order-room-btn,
+html[data-theme="dark"] .group-save-btn,
+html[data-theme="dark"] .remote-history-btn,
+html[data-theme="dark"] .admin-badge {
+	background: var(--d-accent);
+	color: var(--d-bg);
+}
+
+html[data-theme="dark"] .save-btn:hover,
+html[data-theme="dark"] .therm-table .save-btn:hover,
+html[data-theme="dark"] .device-table .save-btn:hover,
+html[data-theme="dark"] .config-device-card .save-btn:hover,
+html[data-theme="dark"] .room-add-btn:hover,
+html[data-theme="dark"] .room-save-btn:hover,
+html[data-theme="dark"] .groups-btn:hover,
+html[data-theme="dark"] .add-room-btn:hover,
+html[data-theme="dark"] .add-group-btn:hover,
+html[data-theme="dark"] .save-changes:hover,
+html[data-theme="dark"] .save-changes-btn:hover,
+html[data-theme="dark"] .order-room-btn:hover,
+html[data-theme="dark"] .group-save-btn:hover,
+html[data-theme="dark"] .remote-history-btn:hover {
+	background: var(--d-accent-hover);
+}
+
+html[data-theme="dark"] .group-indicator {
+	background: var(--d-muted);
+}
+
+html[data-theme="dark"] .group-card-header i,
+html[data-theme="dark"] .at-dashboard-link,
+html[data-theme="dark"] .at-sensor-meta .fa-droplet {
+	color: var(--d-text);
+}
+
+html[data-theme="dark"] .group-input:focus {
+	outline-color: var(--d-muted);
+}
+
+html[data-theme="dark"] #new-room-form,
+html[data-theme="dark"] .icon-picker-item:hover,
+html[data-theme="dark"] .icon-picker-item.selected {
+	border-color: var(--d-muted);
+}
+
+html[data-theme="dark"] .icon-picker-item.selected {
+	background: var(--d-hover);
 }

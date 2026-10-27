@@ -20,7 +20,7 @@ $error_data = [
         'title' => 'Page Not Found',
         'message' => 'The page you requested could not be found.',
         'icon' => 'fa-question-circle',
-        'color' => '#3498db'
+        'color' => '#9e9e9e'
     ],
     500 => [
         'title' => 'Server Error',
@@ -42,7 +42,7 @@ $error = $error_data[$error_code];
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#0f172a">
+    <meta name="theme-color" content="#181818">
     <title><?php echo $error['title']; ?> - HomeIO</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous">
     <link rel="apple-touch-icon" sizes="180x180" href="/homeio/assets/images/apple-touch-icon.png">
@@ -59,8 +59,8 @@ $error = $error_data[$error_code];
         }
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: #0f172a;
-            color: #e2e8f0;
+            background-color: #181818;
+            color: #e6e6e6;
             display: flex;
             justify-content: center;
             align-items: center;
@@ -68,8 +68,8 @@ $error = $error_data[$error_code];
             padding: 1rem;
         }
         .error-container {
-            background-color: #1e293b;
-            border: 1px solid #334155;
+            background-color: #242424;
+            border: 1px solid #3a3a3a;
             border-radius: 8px;
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
             padding: 2rem;
@@ -84,24 +84,24 @@ $error = $error_data[$error_code];
         }
         .error-title {
             font-size: 2rem;
-            color: #e2e8f0;
+            color: #e6e6e6;
             margin-bottom: 1rem;
         }
         .error-code {
             font-size: 1.2rem;
-            color: #94a3b8;
+            color: #9e9e9e;
             margin-bottom: 1.5rem;
         }
         .error-message {
             font-size: 1.1rem;
-            color: #cbd5e1;
+            color: #c8c8c8;
             margin-bottom: 2rem;
             line-height: 1.5;
         }
         .back-link {
             display: inline-block;
-            background-color: #2563eb;
-            color: white;
+            background-color: #d4d4d4;
+            color: #181818;
             padding: 0.75rem 1.5rem;
             border-radius: 0.375rem;
             text-decoration: none;
@@ -109,7 +109,7 @@ $error = $error_data[$error_code];
             transition: background-color 0.2s;
         }
         .back-link:hover {
-            background-color: #1d4ed8;
+            background-color: #f0f0f0;
         }
         .links {
             margin-top: 1.5rem;
@@ -118,7 +118,7 @@ $error = $error_data[$error_code];
             gap: 1rem;
         }
         .links a {
-            color: #60a5fa;
+            color: #e6e6e6;
             text-decoration: none;
         }
         .links a:hover {

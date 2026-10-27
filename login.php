@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#0f172a">
+    <meta name="theme-color" content="#181818">
     <title>Login - HomeIO</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous">
     <link rel="apple-touch-icon" sizes="180x180" href="assets/images/apple-touch-icon.png">
@@ -58,8 +58,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: #0f172a;
-            color: #e2e8f0;
+            background-color: #181818;
+            color: #e6e6e6;
             display: flex;
             justify-content: center;
             align-items: center;
@@ -67,8 +67,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             padding: 1rem;
         }
         .login-container {
-            background-color: #1e293b;
-            border: 1px solid #334155;
+            background-color: #242424;
+            border: 1px solid #3a3a3a;
             border-radius: 8px;
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
             padding: 2rem;
@@ -81,7 +81,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         .logo h1 {
             font-size: 2rem;
-            color: #60a5fa;
+            color: #e6e6e6;
         }
         .error-message {
             background-color: rgba(220, 38, 38, .15);
@@ -104,30 +104,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         label {
             font-weight: 500;
-            color: #cbd5e1;
+            color: #c8c8c8;
         }
         input[type="text"],
         input[type="password"] {
             padding: 0.75rem;
-            border: 1px solid #334155;
+            border: 1px solid #3a3a3a;
             border-radius: 0.375rem;
             font-size: 1rem;
-            background-color: #0f172a;
-            color: #e2e8f0;
+            background-color: #181818;
+            color: #e6e6e6;
         }
         input[type="text"]:focus,
         input[type="password"]:focus {
             outline: none;
-            border-color: #60a5fa;
+            border-color: #9e9e9e;
         }
         /* Keep browser autofill from turning the fields white */
         input:-webkit-autofill {
-            -webkit-box-shadow: 0 0 0 1000px #0f172a inset;
-            -webkit-text-fill-color: #e2e8f0;
-            caret-color: #e2e8f0;
+            -webkit-box-shadow: 0 0 0 1000px #181818 inset;
+            -webkit-text-fill-color: #e6e6e6;
+            caret-color: #e6e6e6;
         }
         input[type="checkbox"] {
-            accent-color: #2563eb;
+            accent-color: #d4d4d4;
         }
         .remember-me {
             display: flex;
@@ -135,8 +135,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             gap: 0.5rem;
         }
         button {
-            background-color: #2563eb;
-            color: white;
+            background-color: #d4d4d4;
+            color: #181818;
             padding: 0.75rem;
             border: none;
             border-radius: 0.375rem;
@@ -146,12 +146,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             transition: background-color 0.2s;
         }
         button:hover {
-            background-color: #1d4ed8;
+            background-color: #f0f0f0;
         }
         .loading {
             text-align: center;
             padding: 1rem;
-            color: #94a3b8;
+            color: #9e9e9e;
         }
     </style>
 </head>

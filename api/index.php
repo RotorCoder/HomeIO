@@ -1127,15 +1127,44 @@ $app->get('/hue-remote-config', function (Request $request, Response $response) 
         };
 
         $names = [];
+        $remoteDevices = [];
         foreach (['device', 'room', 'zone', 'scene'] as $type) {
             foreach ($hue($type) as $item) {
                 $names[$item['id']] = $item['metadata']['name'] ?? $type;
+                // Product and button count for every Hue device with buttons (the remotes)
+                if ($type === 'device') {
+                    $buttons = count(array_filter($item['services'] ?? [], fn($s) => $s['rtype'] === 'button'));
+                    if ($buttons > 0) {
+                        $remoteDevices[substr($item['metadata']['name'] ?? 'Hue remote', 0, 20)] = [
+                            'id' => $item['id'],
+                            'product' => $item['product_data']['product_name'] ?? 'Hue remote',
+                            'buttons' => $buttons,
+                            'last_press' => null
+                        ];
+                    }
+                }
             }
         }
+        // Control ids, plus each remote's latest press as the bridge remembers it
+        // (covers presses from before HomeIO started listening)
         $controlIds = [];
+        $lastPress = [];
         foreach ($hue('button') as $button) {
             $controlIds[$button['id']] = (int)($button['metadata']['control_id'] ?? 0);
+            $owner = $button['owner']['rid'] ?? null;
+            $updated = $button['button']['button_report']['updated'] ?? null;
+            if ($owner && $updated && (!isset($lastPress[$owner]) || $updated > $lastPress[$owner])) {
+                $lastPress[$owner] = $updated;
+            }
         }
+        foreach ($remoteDevices as &$device) {
+            if (isset($lastPress[$device['id']])) {
+                // Bridge time is UTC; send local server time like the rest of the API
+                $device['last_press'] = date('Y-m-d H:i:s', strtotime($lastPress[$device['id']]));
+            }
+            unset($device['id']);
+        }
+        unset($device);
 
         $describeAction = function ($action) use ($names) {
             if (is_string($action)) {
@@ -1195,7 +1224,7 @@ $app->get('/hue-remote-config', function (Request $request, Response $response) 
             }
         }
 
-        return sendSuccessResponse($response, ['remotes' => (object)$result]);
+        return sendSuccessResponse($response, ['remotes' => (object)$result, 'devices' => (object)$remoteDevices]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }
@@ -1255,9 +1284,26 @@ $app->get('/remote-mappings', function (Request $request, Response $response) us
             // table not created yet
         }
 
+        // Last press and press count per remote; Hue presses are tagged "hue:" in raw_data
+        $stats = [];
+        $rows = $pdo->query("
+            SELECT remote_name, MAX(timestamp) AS last_seen, COUNT(*) AS presses,
+                   MAX(raw_data LIKE 'hue:%') AS is_hue
+            FROM remote_buttons
+            GROUP BY remote_name
+        ")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $row) {
+            $stats[$row['remote_name']] = [
+                'last_seen' => $row['last_seen'],
+                'presses' => (int)$row['presses'],
+                'is_hue' => (bool)$row['is_hue']
+            ];
+        }
+
         return sendSuccessResponse($response, [
             'mappings' => $mappings,
-            'names' => (object)$names
+            'names' => (object)$names,
+            'stats' => (object)$stats
         ]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);

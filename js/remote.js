@@ -43,9 +43,14 @@ async function loadRemoteButtonMappings() {
 
         // What the Hue app makes Hue remote buttons do; the screen still works if the bridge can't be reached
         hueRemoteActions = {};
+        hueRemoteDevices = {};
+        remoteStats = response.stats || {};
         try {
             const hue = await apiFetch('hue-remote-config');
-            if (hue.success) hueRemoteActions = hue.remotes || {};
+            if (hue.success) {
+                hueRemoteActions = hue.remotes || {};
+                hueRemoteDevices = hue.devices || {};
+            }
         } catch (e) {
             console.warn('Could not read Hue remote setup:', e);
         }
@@ -59,7 +64,11 @@ async function loadRemoteButtonMappings() {
             remoteGroups[mapping.remote_name].push(mapping);
         });
 
-        // Show every button the Hue app uses, even ones not pressed since HomeIO started listening
+        // List every Hue remote on the bridge, and every button the Hue app uses,
+        // even ones not pressed since HomeIO started listening
+        Object.keys(hueRemoteDevices).forEach(remoteName => {
+            remoteGroups[remoteName] = remoteGroups[remoteName] || [];
+        });
         Object.entries(hueRemoteActions).forEach(([remoteName, buttons]) => {
             const list = remoteGroups[remoteName] || (remoteGroups[remoteName] = []);
             Object.keys(buttons).forEach(number => {
@@ -79,9 +88,8 @@ async function loadRemoteButtonMappings() {
                             <i class="fas fa-gamepad"></i>
                             <span class="remote-title">
                                 ${escapeHtml(remoteDisplayNames[remoteName] || remoteName)}
-                                ${remoteDisplayNames[remoteName] ? `<small>${escapeHtml(remoteName)}</small>` : ''}
+                                <small>${escapeHtml(remoteDetails(remoteName, mappings))}</small>
                             </span>
-                            <span class="remote-button-count">${mappings.filter(m => m.mapped == 1 || hueAction(m)).length} of ${mappings.length} set</span>
                         </div>
                     </div>
                     <div class="room-card-content">
@@ -144,6 +152,36 @@ function describeButtonCommand(mapping) {
 }
 
 let hueRemoteActions = {};
+let hueRemoteDevices = {};
+let remoteStats = {};
+
+// Govee remote models, from the number in names like "GV5125615A"
+const GOVEE_REMOTE_BUTTONS = { '5122': 1, '5125': 6, '5126': 2 };
+
+// "GV5125615A · Govee H5125 · 6 buttons · Last press 5 days ago"
+function remoteDetails(remoteName, mappings) {
+    const parts = [];
+    if (remoteDisplayNames[remoteName]) parts.push(remoteName);
+
+    const hue = hueRemoteDevices[remoteName];
+    const govee = /^GV(\d{4})/.exec(remoteName);
+    const physical = new Set(mappings.map(m => m.button_number > HOLD_OFFSET ? m.button_number - HOLD_OFFSET : m.button_number));
+    if (hue) {
+        parts.push(hue.product.startsWith('Hue') ? hue.product : `Hue ${hue.product}`);
+        parts.push(`${hue.buttons} buttons`);
+    } else if (govee) {
+        parts.push(`Govee H${govee[1]}`);
+        const count = GOVEE_REMOTE_BUTTONS[govee[1]] || Math.max(0, ...physical);
+        parts.push(`${count} button${count === 1 ? '' : 's'}`);
+    } else if (remoteStats[remoteName]?.is_hue) {
+        parts.push('Hue');
+    }
+
+    // Latest of HomeIO's own record and, for Hue remotes, the bridge's
+    const lastSeen = [remoteStats[remoteName]?.last_seen, hue?.last_press].filter(Boolean).sort().pop();
+    parts.push(lastSeen ? `Last press ${timeAgo(lastSeen) || formatUserDate(lastSeen)}` : 'No presses yet');
+    return parts.join(' · ');
+}
 
 // The Hue app's action for this button, if it has one
 function hueAction(mapping) {
