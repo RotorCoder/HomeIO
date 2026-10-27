@@ -47,7 +47,7 @@ function runCommandProcessor($config, $log, $brand, $label) {
                 $lastBatch = microtime(true);
                 $curl = $curl ?: curl_init();  // kept open so batches reuse the connection
                 curl_setopt_array($curl, [
-                    CURLOPT_URL => $config['internal_api_url'] . "process-$brand-commands?max=5",
+                    CURLOPT_URL => $config['internal_api_url'] . "process-$brand-commands?max=20",
                     CURLOPT_RETURNTRANSFER => true,
                     CURLOPT_CONNECTTIMEOUT => 10,
                     CURLOPT_TIMEOUT => 30,

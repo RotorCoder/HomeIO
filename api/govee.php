@@ -164,41 +164,29 @@ class GoveeRoutes {
         return true;
     }
     
+    // Seconds until the limit that ran out resets, from the newest logged reply (0 if neither ran out).
+    // Only the exhausted limit counts: the daily reset is always hours away, so also waiting on it when just
+    // the per-minute limit ran out used to stall Govee commands until the next day.
     private function getWaitTime() {
-        $stmt = $this->pdo->query("
-            SELECT 
-                `API-RateLimit-Reset`,
-                `X-RateLimit-Reset`
+        $limits = $this->pdo->query("
+            SELECT `API-RateLimit-Remaining`, `API-RateLimit-Reset`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`
             FROM govee_api_calls
-            WHERE `API-RateLimit-Remaining` = 0 
-            OR `X-RateLimit-Remaining` = 0
-            ORDER BY `Date` DESC
+            ORDER BY id DESC
             LIMIT 1
-        ");
-        
-        $limits = $stmt->fetch(PDO::FETCH_ASSOC);
-        
+        ")->fetch(PDO::FETCH_ASSOC);
         if (!$limits) {
             return 0;
         }
-        
+
         $now = time();
         $waitTime = 0;
-        
-        if ($limits['API-RateLimit-Reset']) {
-            $resetTime = strtotime($limits['API-RateLimit-Reset']);
-            if ($resetTime > $now) {
+        foreach (['API-RateLimit', 'X-RateLimit'] as $limit) {
+            $remaining = $limits["$limit-Remaining"];
+            $resetTime = $limits["$limit-Reset"] ? strtotime($limits["$limit-Reset"]) : 0;
+            if ($remaining !== null && $remaining <= 0 && $resetTime > $now) {
                 $waitTime = max($waitTime, $resetTime - $now);
             }
         }
-        
-        if ($limits['X-RateLimit-Reset']) {
-            $resetTime = strtotime($limits['X-RateLimit-Reset']);
-            if ($resetTime > $now) {
-                $waitTime = max($waitTime, $resetTime - $now);
-            }
-        }
-        
         return $waitTime;
     }
 
@@ -206,10 +194,12 @@ class GoveeRoutes {
         $goveeInstance = $this;  // Store instance reference
     
         // Update Govee devices route
+        // ?new_only=1 fetches just the device list (one API call) and adds devices HomeIO doesn't have yet
         $this->app->get('/update-govee-devices', function (Request $request, Response $response) use ($goveeInstance) {
             try {
                 $timing = [];
-                $result = measureExecutionTime(function() use ($goveeInstance, &$timing) {
+                $newOnly = !empty($request->getQueryParams()['new_only']);
+                $result = measureExecutionTime(function() use ($goveeInstance, &$timing, $newOnly) {
                     // Initialize API timing measurement
                     $api_timing = measureExecutionTime(function() use ($goveeInstance) {
                         $goveeResponse = $goveeInstance->getDevices();
@@ -227,10 +217,12 @@ class GoveeRoutes {
                     $timing['devices'] = ['duration' => $api_timing['duration']];
                     
                     // Process each device
-                    $states_timing = measureExecutionTime(function() use ($api_timing, $goveeInstance) {
+                    $states_timing = measureExecutionTime(function() use ($api_timing, $goveeInstance, $newOnly) {
                         $updated_devices = array();
+                        $known = $newOnly ? $goveeInstance->pdo->query("SELECT device FROM devices WHERE brand = 'govee'")->fetchAll(PDO::FETCH_COLUMN) : [];
                         
                         foreach ($api_timing['result'] as $device) {
+                            if ($newOnly && in_array($device['device'], $known, true)) continue;
                             $updated_devices[] = $goveeInstance->updateDeviceDatabase($device);
                         }
                         return $updated_devices;
@@ -458,46 +450,45 @@ class GoveeRoutes {
             // Get next batch of commands
             $commands = $this->getNextBatchWithSuperseding($maxCommands);
             
-            // Process commands
-            $results = [];
+            // The whole batch goes out at once (Govee's per-minute limit is per device), so a group of
+            // bulbs switches together instead of one after another
+            $requests = [];
             foreach ($commands as $command) {
-                try {
-                    // Send command to Govee API
-                    $cmd = json_decode($command['command'], true);
-                    $result = $this->sendCommand($command['device'], $command['model'], $cmd);
-                    
-                    $this->markCommandComplete($command['id'], true);
+                $requests[$command['id']] = [$command['device'], $command['model'], json_decode($command['command'], true)];
+            }
+            $sent = $this->sendCommands($requests);
 
-                    // Govee takes one setting per request, so the preferred warmth follows a turn-on or dim
-                    $turnsOn = ($cmd['name'] ?? '') === 'brightness' || (($cmd['name'] ?? '') === 'turn' && ($cmd['value'] ?? '') === 'on');
-                    if ($turnsOn && ($kelvin = $this->preferredColorTemp($command['device']))) {
-                        try {
-                            $this->sendCommand($command['device'], $command['model'], ['name' => 'colorTem', 'value' => $kelvin]);
-                        } catch (Exception $e) {
-                            $this->log->logErrorMsg("Preferred color temperature failed for {$command['device']}: " . $e->getMessage());
-                        }
-                    }
-                    
+            $results = [];
+            $followUps = [];
+            foreach ($commands as $command) {
+                $outcome = $sent[$command['id']];
+                if ($outcome instanceof Exception) {
+                    $this->markCommandComplete($command['id'], false, $outcome->getMessage());
                     $results[] = [
                         'command_id' => $command['id'],
-                        'result' => $result,
-                        'success' => true
-                    ];
-                    
-                    // Check rate limit after each command
-                    if (!$this->canMakeRequest()) {
-                        $this->log->logInfoMsg("Rate limit reached, stopping batch processing");
-                        break;
-                    }
-                    
-                } catch (Exception $e) {
-                    $this->markCommandComplete($command['id'], false, $e->getMessage());
-                    
-                    $results[] = [
-                        'command_id' => $command['id'],
-                        'error' => $e->getMessage(),
+                        'error' => $outcome->getMessage(),
                         'success' => false
                     ];
+                    continue;
+                }
+
+                $this->markCommandComplete($command['id'], true);
+                $results[] = [
+                    'command_id' => $command['id'],
+                    'result' => $outcome,
+                    'success' => true
+                ];
+
+                // Govee takes one setting per request, so the preferred warmth follows a turn-on or dim
+                $cmd = $requests[$command['id']][2];
+                $turnsOn = ($cmd['name'] ?? '') === 'brightness' || (($cmd['name'] ?? '') === 'turn' && ($cmd['value'] ?? '') === 'on');
+                if ($turnsOn && ($kelvin = $this->preferredColorTemp($command['device']))) {
+                    $followUps[$command['id']] = [$command['device'], $command['model'], ['name' => 'colorTem', 'value' => $kelvin]];
+                }
+            }
+            foreach ($this->sendCommands($followUps) as $id => $outcome) {
+                if ($outcome instanceof Exception) {
+                    $this->log->logErrorMsg("Preferred color temperature failed for {$followUps[$id][0]}: " . $outcome->getMessage());
                 }
             }
             
@@ -621,6 +612,59 @@ class GoveeRoutes {
     }
 
     public function sendCommand($device, $model, $cmd) {
+        $curl = $this->prepareCommand($device, $model, $cmd);
+        return $this->finishCommand($device, $cmd, $curl, curl_exec($curl));
+    }
+
+    // Sends several commands at the same time, one Govee request each, so a group of bulbs switches together.
+    // $commands is key => [device, model, cmd]; returns key => result array, or the Exception for that command.
+    public function sendCommands($commands) {
+        $multi = curl_multi_init();
+        $handles = [];
+        $results = [];
+        foreach ($commands as $key => [$device, $model, $cmd]) {
+            try {
+                $handles[$key] = $this->prepareCommand($device, $model, $cmd);
+                curl_multi_add_handle($multi, $handles[$key]);
+            } catch (Exception $e) {
+                $results[$key] = $e;
+            }
+        }
+
+        do {
+            $status = curl_multi_exec($multi, $running);
+            if ($running && curl_multi_select($multi, 1.0) === -1) {
+                usleep(10000);
+            }
+        } while ($running && $status === CURLM_OK);
+
+        // Transfer errors are reported per handle by curl_multi_info_read, not curl_errno
+        $errors = [];
+        while ($info = curl_multi_info_read($multi)) {
+            $errors[spl_object_id($info['handle'])] = $info['result'];
+        }
+
+        foreach ($handles as $key => $curl) {
+            [$device, $model, $cmd] = $commands[$key];
+            $code = $errors[spl_object_id($curl)] ?? CURLE_OK;
+            $response = curl_multi_getcontent($curl);
+            curl_multi_remove_handle($multi, $curl);
+            try {
+                if ($code !== CURLE_OK) {
+                    curl_close($curl);
+                    throw new Exception("Curl error ($code): " . curl_strerror($code));
+                }
+                $results[$key] = $this->finishCommand($device, $cmd, $curl, $response);
+            } catch (Exception $e) {
+                $results[$key] = $e;
+            }
+        }
+        curl_multi_close($multi);
+        return $results;
+    }
+
+    // Validates a command and returns a ready curl handle for it (not yet sent)
+    private function prepareCommand($device, $model, $cmd) {
         $this->log->logInfoMsg("Sending command to Govee API for device: $device");
         
         // Validate basic parameters
@@ -671,8 +715,12 @@ class GoveeRoutes {
                 throw new Exception('Unsupported command type: ' . $cmd['name']);
         }
         
+        // The per-minute limit is worth waiting out; the daily one isn't (it resets hours later)
         if (!$this->canMakeRequest()) {
             $waitTime = $this->getWaitTime();
+            if ($waitTime > 60) {
+                throw new Exception("Govee daily API limit reached; it resets in " . round($waitTime / 3600, 1) . " hours");
+            }
             if ($waitTime > 0) {
                 sleep($waitTime);
             }
@@ -707,9 +755,12 @@ class GoveeRoutes {
                 'Content-Type: application/json'
             )
         ));
-        
-        $response = curl_exec($curl);
-        
+
+        return $curl;
+    }
+
+    // Checks Govee's reply to a sent command, logs the rate limits and updates the device row
+    private function finishCommand($device, $cmd, $curl, $response) {
         if ($response === false) {
             $error = curl_error($curl);
             $errno = curl_errno($curl);

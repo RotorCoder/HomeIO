@@ -6,13 +6,15 @@ $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 try {
     $log->logInfoMsg("Starting Govee device updater");
     
-    // Main processing loop
+    // Every minute, check the device list for new devices (1 Govee call); every 5th minute, a full
+    // update with each device's state (1 + one per device). About 2,300 of the 10,000 daily calls.
+    $cycle = 0;
     while (true) {
         try {
-            // Call the API endpoint to update devices
+            $fullUpdate = $cycle++ % 5 === 0;
             $curl = curl_init();
             curl_setopt_array($curl, [
-                CURLOPT_URL => $config['internal_api_url'] . "update-govee-devices",
+                CURLOPT_URL => $config['internal_api_url'] . "update-govee-devices" . ($fullUpdate ? '' : '?new_only=1'),
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_CONNECTTIMEOUT => 10,
                 CURLOPT_TIMEOUT => 120,
@@ -36,14 +38,17 @@ try {
                 if ($result['success']) {
                     $devices = $result['devices'] ?? [];
                     $deviceCount = count($devices);
-                    $log->logInfoMsg("Updated $deviceCount Govee devices. API timing: {$result['timing']['devices']['duration']}ms, DB timing: {$result['timing']['states']['duration']}ms");
+                    if ($fullUpdate) {
+                        $log->logInfoMsg("Updated $deviceCount Govee devices. API timing: {$result['timing']['devices']['duration']}ms, DB timing: {$result['timing']['states']['duration']}ms");
+                    } elseif ($deviceCount > 0) {
+                        $log->logInfoMsg("Added $deviceCount new Govee devices");
+                    }
                 }
             } else {
                 $log->logErrorMsg("API request failed with code $httpCode: $response");
             }
             
-            // Sleep for 300 seconds before next update
-            sleep(300);
+            sleep(60);
             
         } catch (Exception $e) {
             $log->logErrorMsg("Error updating devices: " . $e->getMessage());

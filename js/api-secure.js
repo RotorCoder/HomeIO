@@ -260,6 +260,7 @@ async function autoUpdate() {
         }
 
         handleDevicesUpdate(update.devices);
+        renderAllDevices(update.devices);
         rooms = update.rooms;
 
         for (const room of rooms) {

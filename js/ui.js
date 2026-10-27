@@ -134,6 +134,13 @@ function showDefaultRoomDevices() {
     loadAllDevices();
 }
 
+// Also called by the auto-update while the All Devices popup is open, so new devices and changes appear live
+function renderAllDevices(devices) {
+    const deviceGrid = document.getElementById('all-devices-list');
+    if (!deviceGrid) return;
+    deviceGrid.innerHTML = devices.map(device => createDeviceCard(device)).join('');
+}
+
 async function loadAllDevices() {
     try {
         const response = await apiFetch('all-devices');
@@ -143,10 +150,7 @@ async function loadAllDevices() {
             throw new Error(data.error || 'Failed to load devices');
         }
 
-        const deviceGrid = document.getElementById('all-devices-list');
-        deviceGrid.innerHTML = data.devices.map(device => {
-            return createDeviceCard(device);
-        }).join('');
+        renderAllDevices(data.devices);
 
     } catch (error) {
         console.error('Error loading devices:', error);
