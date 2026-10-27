@@ -284,3 +284,58 @@ html[data-theme="dark"] .error-message {
 	background-color: rgba(239, 68, 68, .15);
 	color: #fca5a5;
 }
+
+/* Lists and controls missed in the first pass */
+html[data-theme="dark"] .checkbox-list,
+html[data-theme="dark"] .refresh-logs-btn,
+html[data-theme="dark"] .at-range button.active {
+	background: var(--d-surface-2);
+	color: var(--d-text);
+	border-color: var(--d-border);
+}
+
+html[data-theme="dark"] .cancel-btn,
+html[data-theme="dark"] .restart-btn,
+html[data-theme="dark"] .group-card .icon-preview {
+	background: var(--d-hover);
+	color: var(--d-text);
+}
+
+html[data-theme="dark"] .refresh-logs-btn:hover,
+html[data-theme="dark"] .restart-btn:hover:not(:disabled),
+html[data-theme="dark"] button.icon-preview:hover {
+	background: #3f4f66;
+}
+
+html[data-theme="dark"] .device-controls .btn.active {
+	background-color: rgba(22, 163, 74, .2);
+	color: #86efac;
+}
+
+html[data-theme="dark"] .icon-picker-item.selected {
+	background: rgba(22, 163, 74, .2);
+}
+
+html[data-theme="dark"] .start-btn {
+	background: rgba(22, 163, 74, .2);
+	color: #86efac;
+}
+
+html[data-theme="dark"] .start-btn:hover:not(:disabled) {
+	background: rgba(22, 163, 74, .32);
+}
+
+html[data-theme="dark"] .stop-btn,
+html[data-theme="dark"] .config-error-message {
+	background: rgba(220, 38, 38, .2);
+	color: #fca5a5;
+}
+
+html[data-theme="dark"] .stop-btn:hover:not(:disabled) {
+	background: rgba(220, 38, 38, .32);
+}
+
+html[data-theme="dark"] .status-other {
+	background: rgba(234, 179, 8, .2);
+	color: #fde68a;
+}
