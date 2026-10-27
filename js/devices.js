@@ -241,9 +241,10 @@ function createDeviceCard(device, roomName = null) {
         statusText = 'On';
     }
 
-    let iconColor = '#6b7280';
+    // CSS variables so the dark theme can use brighter icon colors
+    let iconColor = 'var(--icon-offline)';
     if (isOnline) {
-        iconColor = preferredPowerState === 'on' ? '#16a34a' : '#92400e';
+        iconColor = preferredPowerState === 'on' ? 'var(--icon-on)' : 'var(--icon-off)';
     }
 
     const deviceId = device.device;
@@ -286,8 +287,8 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
     const iconElement = deviceElement.querySelector('.device-icon i');
     if (iconElement) {
         const iconColor = device.online ? 
-            (device.preferredPowerState === 'on' ? '#16a34a' : '#92400e') : 
-            '#6b7280';
+            (device.preferredPowerState === 'on' ? 'var(--icon-on)' : 'var(--icon-off)') : 
+            'var(--icon-offline)';
         iconElement.style.color = iconColor;
         // Icons set to spin (fans by default) spin only while online and on
         iconElement.classList.toggle('fa-spin',

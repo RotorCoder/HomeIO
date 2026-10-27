@@ -1,0 +1,286 @@
+/* assets/css/dark.css - Dark theme, applied when <html data-theme="dark"> (set by js/theme.js) */
+
+:root {
+	--icon-on: #16a34a;
+	--icon-off: #92400e;
+	--icon-offline: #6b7280;
+}
+
+html[data-theme="dark"] {
+	--d-bg: #0f172a;
+	--d-surface: #1e293b;
+	--d-surface-2: #273449;
+	--d-input: #0f172a;
+	--d-border: #334155;
+	--d-text: #e2e8f0;
+	--d-muted: #94a3b8;
+	--d-hover: #334155;
+	--icon-on: #4ade80;
+	--icon-off: #f59e0b;
+	--icon-offline: #64748b;
+	color-scheme: dark;
+}
+
+/* Page and popup backgrounds */
+html[data-theme="dark"] body,
+html[data-theme="dark"] .popup-container {
+	background: var(--d-bg);
+	color: var(--d-text);
+}
+
+html[data-theme="dark"] .tab-content {
+	background: rgba(255, 255, 255, .03);
+}
+
+/* Cards and panels */
+html[data-theme="dark"] .device-card,
+html[data-theme="dark"] .device-info,
+html[data-theme="dark"] #device-config-form,
+html[data-theme="dark"] .config-button,
+html[data-theme="dark"] .tab-content .config-content .config-button,
+html[data-theme="dark"] .chart-container,
+html[data-theme="dark"] .popup-header,
+html[data-theme="dark"] .form-group,
+html[data-theme="dark"] .form-group input[readonly],
+html[data-theme="dark"] .buttons,
+html[data-theme="dark"] .group-members,
+html[data-theme="dark"] .device-picker-item,
+html[data-theme="dark"] .device-picker-buttons,
+html[data-theme="dark"] .group-picker-item,
+html[data-theme="dark"] .group-card,
+html[data-theme="dark"] .group-actions,
+html[data-theme="dark"] .room-card,
+html[data-theme="dark"] .service-card,
+html[data-theme="dark"] .user-menu,
+html[data-theme="dark"] .user-menu .dropdown,
+html[data-theme="dark"] .at-sensor,
+html[data-theme="dark"] .at-chart-card,
+html[data-theme="dark"] .icon-picker-controls,
+html[data-theme="dark"] .icon-picker-item,
+html[data-theme="dark"] .config-icon-reset,
+html[data-theme="dark"] .login-tile,
+html[data-theme="dark"] .login-table-wrap,
+html[data-theme="dark"] .login-all-clear,
+html[data-theme="dark"] .user-card,
+html[data-theme="dark"] .user-form-card {
+	background: var(--d-surface);
+	color: var(--d-text);
+	border-color: var(--d-border);
+	box-shadow: none;
+}
+
+/* Card headers and secondary surfaces */
+html[data-theme="dark"] .room-card-header,
+html[data-theme="dark"] .group-card-header,
+html[data-theme="dark"] .room-card.system-default .room-card-header,
+html[data-theme="dark"] .add-room-card,
+html[data-theme="dark"] .manage-devices,
+html[data-theme="dark"] .remote-button-mapping,
+html[data-theme="dark"] .therm-table th,
+html[data-theme="dark"] .device-table th,
+html[data-theme="dark"] .login-table th,
+html[data-theme="dark"] .icon-preview,
+html[data-theme="dark"] .at-range,
+html[data-theme="dark"] .user-menu .dropdown .separator {
+	background: var(--d-surface-2);
+	color: var(--d-text);
+	border-color: var(--d-border);
+}
+
+/* Inputs */
+html[data-theme="dark"] input,
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea,
+html[data-theme="dark"] .room-input,
+html[data-theme="dark"] .group-input,
+html[data-theme="dark"] .group-input:focus,
+html[data-theme="dark"] .form-group input,
+html[data-theme="dark"] .form-group select,
+html[data-theme="dark"] .config-field input,
+html[data-theme="dark"] .config-field select,
+html[data-theme="dark"] .device-table select[multiple],
+html[data-theme="dark"] .icon-picker-controls input,
+html[data-theme="dark"] .icon-picker-controls select {
+	background: var(--d-input);
+	color: var(--d-text);
+	border-color: var(--d-border);
+}
+
+/* Text */
+html[data-theme="dark"] h1,
+html[data-theme="dark"] h2,
+html[data-theme="dark"] h3,
+html[data-theme="dark"] h4,
+html[data-theme="dark"] label,
+html[data-theme="dark"] .device-details h3,
+html[data-theme="dark"] .form-group label,
+html[data-theme="dark"] .config-field label,
+html[data-theme="dark"] .group-members h4,
+html[data-theme="dark"] .device-picker-group h4,
+html[data-theme="dark"] .group-title,
+html[data-theme="dark"] .group-name,
+html[data-theme="dark"] .manage-devices,
+html[data-theme="dark"] .remote-button-mapping span,
+html[data-theme="dark"] .user-menu .username,
+html[data-theme="dark"] .user-menu .dropdown a,
+html[data-theme="dark"] .at-range button.active,
+html[data-theme="dark"] .at-sensor,
+html[data-theme="dark"] .at-chart-title,
+html[data-theme="dark"] .icon-picker-item,
+html[data-theme="dark"] .login-tile-value,
+html[data-theme="dark"] .user-meta,
+html[data-theme="dark"] .cancel-btn {
+	color: var(--d-text);
+}
+
+html[data-theme="dark"] .device-details p,
+html[data-theme="dark"] .config-btn,
+html[data-theme="dark"] .close-btn,
+html[data-theme="dark"] .close-popup-btn,
+html[data-theme="dark"] .refresh-time,
+html[data-theme="dark"] .room-temp-info,
+html[data-theme="dark"] .device-table small,
+html[data-theme="dark"] .order-btn,
+html[data-theme="dark"] .move-btn,
+html[data-theme="dark"] .group-details,
+html[data-theme="dark"] .service-icon,
+html[data-theme="dark"] .empty-logs,
+html[data-theme="dark"] .user-menu .menu-button,
+html[data-theme="dark"] .at-range button,
+html[data-theme="dark"] .at-sensor-name,
+html[data-theme="dark"] .at-hint,
+html[data-theme="dark"] .icon-picker-count,
+html[data-theme="dark"] .icon-picker-item span,
+html[data-theme="dark"] .icon-picker-empty,
+html[data-theme="dark"] .login-tile,
+html[data-theme="dark"] .user-meta span,
+html[data-theme="dark"] .user-meta small,
+html[data-theme="dark"] .user-form-card .form-text {
+	color: var(--d-muted);
+}
+
+html[data-theme="dark"] .config-btn:hover,
+html[data-theme="dark"] .close-btn:hover,
+html[data-theme="dark"] .close-popup-btn:hover,
+html[data-theme="dark"] .order-btn:hover,
+html[data-theme="dark"] .move-btn:hover,
+html[data-theme="dark"] .user-menu .menu-button:hover {
+	color: var(--d-text);
+}
+
+/* Borders and dividers */
+html[data-theme="dark"] .popup-header,
+html[data-theme="dark"] .buttons,
+html[data-theme="dark"] .group-member,
+html[data-theme="dark"] .room-card-content,
+html[data-theme="dark"] .room-card .room-card-content,
+html[data-theme="dark"] .device-card-content,
+html[data-theme="dark"] .history-table-container,
+html[data-theme="dark"] .therm-table th,
+html[data-theme="dark"] .therm-table td,
+html[data-theme="dark"] .device-table th,
+html[data-theme="dark"] .device-table td,
+html[data-theme="dark"] .checkbox-list,
+html[data-theme="dark"] .service-header,
+html[data-theme="dark"] .refresh-logs-btn,
+html[data-theme="dark"] .login-table th,
+html[data-theme="dark"] .login-table td {
+	border-color: var(--d-border);
+}
+
+/* Hover states */
+html[data-theme="dark"] .config-button:hover,
+html[data-theme="dark"] .user-menu .menu-button:hover,
+html[data-theme="dark"] .user-menu .dropdown a:hover,
+html[data-theme="dark"] .icon-picker-item:hover {
+	background: var(--d-hover);
+}
+
+/* Device control buttons */
+html[data-theme="dark"] .device-controls .btn {
+	background-color: var(--d-surface);
+	border-color: var(--d-border);
+	color: var(--d-text);
+}
+
+html[data-theme="dark"] .device-controls .btn:hover {
+	background-color: var(--d-hover);
+}
+
+html[data-theme="dark"] .device-controls .btn:disabled {
+	color: var(--d-muted);
+}
+
+html[data-theme="dark"] .device-controls .btn.active[data-power="off"] {
+	background-color: rgba(220, 38, 38, .18);
+	border-color: #dc2626;
+	color: #fca5a5;
+}
+
+html[data-theme="dark"] .device-controls .btn.active[data-power="on"],
+html[data-theme="dark"] .device-controls .btn.active[data-level] {
+	background-color: rgba(22, 163, 74, .2);
+	border-color: #16a34a;
+	color: #86efac;
+}
+
+/* Login history and user tags */
+html[data-theme="dark"] .login-range-btn {
+	background: var(--d-surface);
+	color: var(--d-text);
+	border-color: var(--d-border);
+}
+
+html[data-theme="dark"] .login-range-btn.active {
+	background: var(--d-text);
+	color: var(--d-bg);
+}
+
+html[data-theme="dark"] .login-ip-lan,
+html[data-theme="dark"] .user-role {
+	background: var(--d-hover);
+	color: var(--d-text);
+}
+
+html[data-theme="dark"] .user-role-admin {
+	background: rgba(59, 130, 246, .2);
+	color: #93c5fd;
+}
+
+/* Status colors on dark */
+html[data-theme="dark"] .login-result-success,
+html[data-theme="dark"] .status-active {
+	background: rgba(22, 163, 74, .2);
+	color: #86efac;
+}
+
+html[data-theme="dark"] .login-result-failed,
+html[data-theme="dark"] .status-inactive {
+	background: rgba(220, 38, 38, .2);
+	color: #fca5a5;
+}
+
+html[data-theme="dark"] .login-result-unknown {
+	background: rgba(234, 179, 8, .2);
+	color: #fde68a;
+}
+
+html[data-theme="dark"] .login-all-clear {
+	color: #86efac;
+}
+
+html[data-theme="dark"] .sensor-stale-banner {
+	background: rgba(234, 179, 8, .15);
+	border-color: rgba(234, 179, 8, .5);
+	color: #fde68a;
+}
+
+html[data-theme="dark"] .sensor-stale-badge {
+	background: rgba(230, 126, 34, .2);
+	color: #fdba74;
+}
+
+html[data-theme="dark"] .error-message {
+	background-color: rgba(239, 68, 68, .15);
+	color: #fca5a5;
+}

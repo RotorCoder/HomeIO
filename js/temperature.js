@@ -473,8 +473,8 @@ function destroyAllTempsCharts() {
 function renderAllTempsChart(canvasId, existing, sensors, field, unit, hours, bucketMs) {
     if (existing) existing.destroy();
 
-    const ink = '#52514e';
-    const grid = 'rgba(11, 11, 11, 0.07)';
+    const ink = isDarkTheme() ? '#94a3b8' : '#52514e';
+    const grid = isDarkTheme() ? 'rgba(255, 255, 255, 0.08)' : 'rgba(11, 11, 11, 0.07)';
     const decimals = field === 'temperature' ? 1 : 0;
 
     const datasets = sensors.map(s => ({

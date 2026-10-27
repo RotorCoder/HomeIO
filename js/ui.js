@@ -410,6 +410,7 @@ const SETTINGS_ITEMS = [
     { icon: 'fa-gears', label: 'Services', action: 'showServicesManagement()' },
     { icon: 'fa-user', label: 'Users', action: 'showUserManagement()' },
     { icon: 'fa-shield-halved', label: 'Login History', action: 'showLoginHistory()' },
+    { icon: 'fa-circle-half-stroke', label: 'Light / Dark Theme', action: 'toggleTheme()' },
     { icon: 'fa-right-from-bracket', label: 'Logout', action: "window.location.href='logout.php'" }
 ];
 
