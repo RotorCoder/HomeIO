@@ -860,15 +860,27 @@ $app->post('/send-command', function (Request $request, Response $response) use 
 });
 
 // Thermometer routes
-// Everything the open page refreshes every 10 seconds, in one request: devices, rooms and room temperatures
+// Everything the open page refreshes, in one request: devices, rooms and room temperatures
+function dashboardData($pdo) {
+    return [
+        'devices' => queryAllDevices($pdo),
+        'rooms' => $pdo->query("SELECT id, room_name, tab_order, icon, card_order FROM rooms ORDER BY tab_order")->fetchAll(PDO::FETCH_ASSOC),
+        'room_temperatures' => (object)queryRoomTemperatures($pdo)
+    ];
+}
+
 $app->get('/dashboard-update', function (Request $request, Response $response) use ($config) {
     try {
-        $pdo = getDatabaseConnection($config);
-        return sendSuccessResponse($response, [
-            'devices' => queryAllDevices($pdo),
-            'rooms' => $pdo->query("SELECT id, room_name, tab_order, icon, card_order FROM rooms ORDER BY tab_order")->fetchAll(PDO::FETCH_ASSOC),
-            'room_temperatures' => (object)queryRoomTemperatures($pdo)
-        ]);
+        return sendSuccessResponse($response, dashboardData(getDatabaseConnection($config)));
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+// Fingerprint of dashboard-update, so the page can check every second and fetch the full data only when it changed
+$app->get('/dashboard-version', function (Request $request, Response $response) use ($config) {
+    try {
+        return sendSuccessResponse($response, ['version' => md5(json_encode(dashboardData(getDatabaseConnection($config))))]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }

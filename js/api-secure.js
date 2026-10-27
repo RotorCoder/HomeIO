@@ -218,13 +218,37 @@ async function sendCommand(type, id, command, value) {
 }
 
 let updateTimer = null;
+let dashboardVersion = null;
+let checkingForUpdates = false;
 
+// Check for changes every second while the page is visible; the full refresh only runs when something changed
 function startAutoUpdate() {
     if (updateTimer) {
         clearInterval(updateTimer);
     }
-    updateTimer = setInterval(autoUpdate, 10000); // Changed from 2s to 10s to reduce load
+    updateTimer = setInterval(checkForUpdates, 1000);
 }
+
+async function checkForUpdates() {
+    if (document.hidden || checkingForUpdates) return;
+    checkingForUpdates = true;
+    try {
+        const response = await apiFetch('dashboard-version');
+        if (response.success && response.version !== dashboardVersion) {
+            dashboardVersion = response.version;
+            await autoUpdate();
+        }
+    } catch (error) {
+        console.error('Update check error:', error);
+    } finally {
+        checkingForUpdates = false;
+    }
+}
+
+// Catch up straight away when the tab or phone screen comes back
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) checkForUpdates();
+});
 
 async function autoUpdate() {
     try {
