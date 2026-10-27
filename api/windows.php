@@ -19,10 +19,8 @@ class WindowRoutes {
     const STALE_MINUTES = 120;
     const HOLD_MINUTES = 15;     // a new answer must hold this long before it shows
     const REPLAY_HOURS = 6;      // history replayed to settle the hold and buffers
-    const WEATHER_MAX_AGE = 1800;
     const DEFAULT_INSIDE = 'Living Room';
     const OFFSET_FADE_HOURS = 12; // the sensor-vs-forecast correction fades out over this many hours
-    const WEATHER_CACHE_VERSION = 2;
 
     public function __construct($app, $config) {
         $this->app = $app;
@@ -51,34 +49,12 @@ class WindowRoutes {
                 if (!$stmt->fetchColumn()) {
                     throw new Exception('Unknown sensor');
                 }
-                $windows->setSetting($pdo, 'window_inside_mac', $data['inside_mac']);
+                setSetting($pdo, 'window_inside_mac', $data['inside_mac']);
                 return sendSuccessResponse($response, ['message' => 'Inside sensor saved']);
             } catch (Exception $e) {
                 return sendErrorResponse($response, $e);
             }
         });
-    }
-
-    // Small key/value store for app settings and the weather cache
-    private function ensureSettingsTable($pdo) {
-        $pdo->exec("CREATE TABLE IF NOT EXISTS settings (
-            name VARCHAR(64) PRIMARY KEY,
-            value MEDIUMTEXT,
-            updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-        )");
-    }
-
-    private function getSetting($pdo, $name) {
-        $this->ensureSettingsTable($pdo);
-        $stmt = $pdo->prepare("SELECT value FROM settings WHERE name = ?");
-        $stmt->execute([$name]);
-        $value = $stmt->fetchColumn();
-        return $value === false ? null : $value;
-    }
-
-    public function setSetting($pdo, $name, $value) {
-        $this->ensureSettingsTable($pdo);
-        $pdo->prepare("REPLACE INTO settings (name, value) VALUES (?, ?)")->execute([$name, $value]);
     }
 
     public function advice($pdo) {
@@ -97,7 +73,7 @@ class WindowRoutes {
             }
         }
 
-        $insideMac = $this->getSetting($pdo, 'window_inside_mac');
+        $insideMac = getSetting($pdo, 'window_inside_mac');
         $inside = null;
         foreach ($insideChoices as $sensor) {
             if ($sensor['mac'] === $insideMac || (!$insideMac && $sensor['name'] === self::DEFAULT_INSIDE)) {
@@ -367,39 +343,7 @@ class WindowRoutes {
         ];
     }
 
-    // Open-Meteo forecast, cached in settings for 30 minutes; a failed fetch falls back to a cache up to 3 hours old
     private function weather($pdo) {
-        $location = $this->config['weather_location'] ?? null;
-        if (!$location || (!$location['lat'] && !$location['lon'])) return null;
-
-        $cached = json_decode($this->getSetting($pdo, 'weather_cache') ?? 'null', true);
-        if ($cached && ($cached['v'] ?? 1) === self::WEATHER_CACHE_VERSION && time() - $cached['fetched'] < self::WEATHER_MAX_AGE) {
-            return $cached;
-        }
-
-        $url = 'https://api.open-meteo.com/v1/forecast?' . http_build_query([
-            'latitude' => $location['lat'],
-            'longitude' => $location['lon'],
-            'current' => 'temperature_2m,relative_humidity_2m,precipitation',
-            'hourly' => 'temperature_2m,relative_humidity_2m,precipitation_probability,precipitation',
-            'temperature_unit' => 'fahrenheit',
-            'timezone' => date_default_timezone_get(),
-            'past_days' => 1,
-            'forecast_days' => 3
-        ]);
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5]);
-        $body = curl_exec($ch);
-        $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-
-        $data = $status === 200 ? json_decode($body, true) : null;
-        if (!$data || empty($data['hourly']['time'])) {
-            return ($cached && time() - $cached['fetched'] < 3 * 3600) ? $cached : null;
-        }
-
-        $weather = ['v' => self::WEATHER_CACHE_VERSION, 'fetched' => time(), 'current' => $data['current'] ?? [], 'hourly' => $data['hourly']];
-        $this->setSetting($pdo, 'weather_cache', json_encode($weather));
-        return $weather;
+        return fetchWeather($pdo, $this->config);
     }
 }

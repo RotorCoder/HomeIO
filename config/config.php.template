@@ -33,6 +33,6 @@ $config['hue_bridge_ip'] = '192.168.1.x';
 $config['hue_api_key'] = 'your_hue_api_key';
 
 // Weather forecast for the window open/close indicator (Open-Meteo, no key needed)
-$config['weather_location'] = ['lat' => 0.0, 'lon' => 0.0];
+$config['weather_location'] = ['lat' => 0.0, 'lon' => 0.0, 'name' => 'Your Town, ST'];
 
 ?>

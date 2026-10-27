@@ -11,6 +11,7 @@ require $config['sharedpath'].'/logger.php';
 require __DIR__ . '/govee.php';
 require __DIR__ . '/hue.php';
 require __DIR__ . '/vesync.php';
+require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 
 function validateApiKey($request, $handler) {
@@ -96,6 +97,28 @@ function getDatabaseConnection($config) {
     );
 }
 
+// Small key/value store for app settings and the weather cache
+function getSetting($pdo, $name) {
+    ensureSettingsTable($pdo);
+    $stmt = $pdo->prepare("SELECT value FROM settings WHERE name = ?");
+    $stmt->execute([$name]);
+    $value = $stmt->fetchColumn();
+    return $value === false ? null : $value;
+}
+
+function setSetting($pdo, $name, $value) {
+    ensureSettingsTable($pdo);
+    $pdo->prepare("REPLACE INTO settings (name, value) VALUES (?, ?)")->execute([$name, $value]);
+}
+
+function ensureSettingsTable($pdo) {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS settings (
+        name VARCHAR(64) PRIMARY KEY,
+        value MEDIUMTEXT,
+        updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )");
+}
+
 function hasDevicePendingCommand($pdo, $device) {
     $stmt = $pdo->prepare("
         SELECT COUNT(*) as count 
@@ -138,6 +161,9 @@ $vesyncRoutes->register();
 
 $windowRoutes = new WindowRoutes($app, $config);
 $windowRoutes->register();
+
+$weatherRoutes = new WeatherRoutes($app, $config);
+$weatherRoutes->register();
 
 $app->post('/delete-device-group', function (Request $request, Response $response) use ($config, $log) {
     try {

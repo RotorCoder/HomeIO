@@ -541,6 +541,43 @@ html[data-theme="dark"] .at-key-night {
 	background: rgba(0, 0, 0, .6);
 }
 
+/* Weather page */
+html[data-theme="dark"] .weather-current,
+html[data-theme="dark"] .weather-card {
+	background: var(--d-surface);
+	color: var(--d-text);
+	box-shadow: none;
+}
+
+html[data-theme="dark"] .weather-muted,
+html[data-theme="dark"] .weather-key,
+html[data-theme="dark"] .weather-day-low,
+html[data-theme="dark"] .weather-current-details i,
+html[data-theme="dark"] .weather-icon {
+	color: var(--d-muted);
+}
+
+html[data-theme="dark"] .weather-icon.sun {
+	color: #f5b942;
+}
+
+html[data-theme="dark"] .weather-icon.rain,
+html[data-theme="dark"] .weather-rain {
+	color: #7cb7ff;
+}
+
+html[data-theme="dark"] .weather-icon.snow {
+	color: #e6e6e6;
+}
+
+html[data-theme="dark"] .weather-day {
+	border-color: var(--d-border);
+}
+
+html[data-theme="dark"] .weather-day-bar {
+	background: var(--d-hover);
+}
+
 /* Window indicator and popup */
 html[data-theme="dark"] .window-indicator,
 html[data-theme="dark"] .window-status > i {

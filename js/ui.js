@@ -413,6 +413,7 @@ const SETTINGS_ITEMS = [
     { icon: 'fa-object-group', label: 'Groups', action: 'showGroupManagement()' },
     { icon: 'fa-home', label: 'Rooms', action: 'showRoomManagement()' },
     { icon: 'fa-temperature-half', label: 'Temperature & Humidity', action: 'showAllTempHistory()' },
+    { icon: 'fa-cloud-sun', label: 'Weather', action: 'showWeather()' },
     { icon: 'fa-temperature-half', label: 'Sensors', action: 'showThermometerManagement()' },
     { icon: 'fa-gamepad', label: 'Remotes', action: 'showRemoteManagement()' },
     { icon: 'fa-gears', label: 'Services', action: 'showServicesManagement()' },
