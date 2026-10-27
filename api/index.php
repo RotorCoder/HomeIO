@@ -1543,24 +1543,26 @@ $app->post('/delete-remote-mapping', function (Request $request, Response $respo
     }
 });
 
+// HomeIO's systemd services and their display names
+function homeioServices() {
+    return [
+        'ble-remote-monitor' => 'Bluetooth Remote Processor',
+        'hue-remote-monitor' => 'Hue Remote Listener',
+        'state-synchronizer' => 'Device State Synchronizer',
+        'govee-processor' => 'Govee Command Processor',
+        'govee-updater' => 'Govee Device Updater',
+        'hue-processor' => 'Hue Command Processor',
+        'hue-updater' => 'Hue Device Updater',
+        'vesync-processor' => 'VeSync Command Processor',
+        'vesync-updater' => 'VeSync Device Updater'
+    ];
+}
+
 $app->get('/service-status', function (Request $request, Response $response) {
     try {
-        // Services to monitor
-        $services = [
-            'ble-remote-monitor' => 'Bluetooth Remote Processor',
-            'hue-remote-monitor' => 'Hue Remote Listener',
-            'state-synchronizer' => 'Device State Synchronizer',
-            'govee-processor' => 'Govee Command Processor',
-            'govee-updater' => 'Govee Device Updater',
-            'hue-processor' => 'Hue Command Processor', 
-            'hue-updater' => 'Hue Device Updater',
-            'vesync-processor' => 'VeSync Command Processor',
-            'vesync-updater' => 'VeSync Device Updater'
-        ];
-
         $serviceStatuses = [];
         
-        foreach ($services as $serviceName => $serviceTitle) {
+        foreach (homeioServices() as $serviceName => $serviceTitle) {
             // Use systemctl to get service status
             exec("systemctl is-active $serviceName.service 2>&1", $output, $returnVar);
             $status = trim(implode('', $output));
@@ -1574,6 +1576,71 @@ $app->get('/service-status', function (Request $request, Response $response) {
         }
 
         return sendSuccessResponse($response, ['services' => $serviceStatuses]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+// CPU, memory, disk and uptime for the server, plus memory and CPU time per HomeIO service.
+// Service CPU is cumulative nanoseconds; the page turns it into a percentage between refreshes.
+$app->get('/system-stats', function (Request $request, Response $response) {
+    try {
+        $cpuTimes = function () {
+            // Floats: PHP here is 32-bit and these counters outgrow its integers
+            $fields = array_map('floatval', array_slice(preg_split('/\s+/', strtok(file_get_contents('/proc/stat'), "\n")), 1));
+            $idle = $fields[3] + ($fields[4] ?? 0);  // idle + iowait
+            return [array_sum($fields), $idle];
+        };
+        [$total1, $idle1] = $cpuTimes();
+        usleep(300000);
+        [$total2, $idle2] = $cpuTimes();
+        $cpuPercent = $total2 > $total1 ? round(100 * (1 - ($idle2 - $idle1) / ($total2 - $total1)), 1) : 0;
+
+        $meminfo = [];
+        foreach (file('/proc/meminfo') as $line) {
+            if (preg_match('/^(\w+):\s+(\d+)/', $line, $m)) $meminfo[$m[1]] = (float)$m[2] * 1024;
+        }
+
+        $services = [];
+        $units = array_map(fn($name) => escapeshellarg("$name.service"), array_keys(homeioServices()));
+        exec('systemctl show ' . implode(' ', $units) . ' -p Id -p MemoryCurrent -p CPUUsageNSec 2>/dev/null', $output);
+        $unit = [];
+        foreach (array_merge($output, ['']) as $line) {
+            if ($line === '') {
+                if (isset($unit['Id'])) {
+                    $services[preg_replace('/\.service$/', '', $unit['Id'])] = [
+                        'memory' => is_numeric($unit['MemoryCurrent'] ?? null) ? (float)$unit['MemoryCurrent'] : null,
+                        'cpu_nsec' => is_numeric($unit['CPUUsageNSec'] ?? null) ? (float)$unit['CPUUsageNSec'] : null
+                    ];
+                }
+                $unit = [];
+            } elseif (strpos($line, '=') !== false) {
+                [$key, $value] = explode('=', $line, 2);
+                $unit[$key] = $value;
+            }
+        }
+
+        $load = array_map('floatval', array_slice(explode(' ', file_get_contents('/proc/loadavg')), 0, 3));
+        $diskTotal = disk_total_space('/');
+        $diskFree = disk_free_space('/');
+
+        return sendSuccessResponse($response, [
+            'cpu' => [
+                'percent' => $cpuPercent,
+                'cores' => preg_match_all('/^processor\s/m', file_get_contents('/proc/cpuinfo')),
+                'load' => $load
+            ],
+            'memory' => [
+                'total' => $meminfo['MemTotal'] ?? 0,
+                'used' => ($meminfo['MemTotal'] ?? 0) - ($meminfo['MemAvailable'] ?? 0),
+                'swap_total' => $meminfo['SwapTotal'] ?? 0,
+                'swap_used' => ($meminfo['SwapTotal'] ?? 0) - ($meminfo['SwapFree'] ?? 0)
+            ],
+            'disk' => ['total' => $diskTotal, 'used' => $diskTotal - $diskFree],
+            'uptime' => (int)floatval(file_get_contents('/proc/uptime')),
+            'services' => (object)$services,
+            'sampled' => microtime(true)
+        ]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }

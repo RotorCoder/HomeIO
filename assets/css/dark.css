@@ -578,6 +578,33 @@ html[data-theme="dark"] .weather-day-bar {
 	background: var(--d-hover);
 }
 
+/* Server stats on the Services page */
+html[data-theme="dark"] .server-meter-bar {
+	background: var(--d-hover);
+}
+
+html[data-theme="dark"] .server-meter-bar span {
+	background: #6fcf97;
+}
+
+html[data-theme="dark"] .server-meter-bar.warn span {
+	background: #f5b942;
+}
+
+html[data-theme="dark"] .server-meter-bar.high span {
+	background: #f87171;
+}
+
+html[data-theme="dark"] .server-uptime,
+html[data-theme="dark"] .server-meter small,
+html[data-theme="dark"] .service-usage {
+	color: var(--d-muted);
+}
+
+html[data-theme="dark"] .service-usage.busy {
+	color: #fdba74;
+}
+
 /* Window indicator and popup */
 html[data-theme="dark"] .window-indicator,
 html[data-theme="dark"] .window-status > i {

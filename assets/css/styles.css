@@ -1959,6 +1959,84 @@ body {
     color: #856404;
 }
 
+/* Server CPU/memory/disk card above the services */
+.server-stats {
+	margin-bottom: 8px;
+}
+
+.server-stats-card:hover {
+	transform: none;
+}
+
+.server-uptime {
+	font-size: .85rem;
+	color: #6b7280;
+}
+
+.server-meters {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	gap: 1rem 1.5rem;
+	margin-top: 12px;
+}
+
+.server-meter {
+	display: flex;
+	flex-direction: column;
+	gap: .35rem;
+}
+
+.server-meter-label {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	font-size: .9rem;
+}
+
+.server-meter-label strong {
+	font-size: 1.15rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.server-meter-bar {
+	height: 8px;
+	border-radius: 4px;
+	background: #e5e7eb;
+	overflow: hidden;
+}
+
+.server-meter-bar span {
+	display: block;
+	height: 100%;
+	border-radius: 4px;
+	background: #16a34a;
+	transition: width .4s ease;
+}
+
+.server-meter-bar.warn span {
+	background: #f59e0b;
+}
+
+.server-meter-bar.high span {
+	background: #ef4444;
+}
+
+.server-meter small,
+.service-usage {
+	font-size: .8rem;
+	color: #6b7280;
+	font-variant-numeric: tabular-nums;
+}
+
+.service-usage {
+	margin-top: 8px;
+	min-height: 1em;
+}
+
+.service-usage.busy {
+	color: #b45309;
+}
+
 .service-actions {
     display: flex;
     gap: 8px;

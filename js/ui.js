@@ -195,6 +195,7 @@ async function showServicesManagement() {
                 </button>
             </div>
             <div class="popup-content">
+                <div id="server-stats" class="server-stats"></div>
                 <div class="services-container" id="services-list">
                     <div class="loading-state">
                         <i class="fas fa-spinner fa-spin"></i> Loading services...
@@ -204,6 +205,17 @@ async function showServicesManagement() {
         </div>
     `;
     document.body.appendChild(popup);
+
+    // Server stats refresh every 5 seconds until the popup is closed
+    systemStats = null;
+    loadSystemStats();
+    const statsTimer = setInterval(() => {
+        if (!document.getElementById('server-stats')) {
+            clearInterval(statsTimer);
+            return;
+        }
+        loadSystemStats();
+    }, 5000);
 
     // Fetch service statuses using the API
     try {
@@ -345,6 +357,7 @@ function updateServicesList(servicesList, services) {
                           '<i class="fas fa-times-circle"></i> Stopped'}
                     </span>
                 </div>
+                <div class="service-usage" data-service-usage="${service.name}"></div>
                 
                 <div class="service-actions">
                     <button onclick="controlService('${service.name}', 'start')" 
@@ -368,20 +381,97 @@ function updateServicesList(servicesList, services) {
                 </div>
             </div>
         `;
-    }).join('') + `
-            <div class="service-card">
-                <div class="service-header">
-                    <div class="service-title">
-                        Linux Server
-                    </div>
-                </div>
-                <div class="service-actions">
-                    <button onclick="rebootHost()" class="service-btn stop-btn">
-                        <i class="fas fa-power-off"></i> Restart Server
-                    </button>
-                </div>
+    }).join('');
+    renderServiceUsage();
+}
+
+// Latest /system-stats response and the one before it, for per-service CPU % between refreshes
+let systemStats = null;
+let systemStatsPrevious = null;
+
+async function loadSystemStats() {
+    try {
+        const response = await apiFetch('system-stats');
+        if (!response.success) throw new Error(response.error || 'Failed to load server stats');
+        systemStatsPrevious = systemStats;
+        systemStats = response;
+        renderServerStats();
+        renderServiceUsage();
+    } catch (error) {
+        console.error('Server stats error:', error);
+    }
+}
+
+function formatBytes(bytes) {
+    if (bytes >= 1e12) return `${(bytes / 1e12).toFixed(1)} TB`;
+    if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
+    return `${Math.round(bytes / 1e6)} MB`;
+}
+
+function formatUptime(seconds) {
+    const days = Math.floor(seconds / 86400);
+    const hours = Math.floor(seconds % 86400 / 3600);
+    const minutes = Math.floor(seconds % 3600 / 60);
+    if (days) return `${days} day${days === 1 ? '' : 's'} ${hours} h`;
+    return hours ? `${hours} h ${minutes} min` : `${minutes} min`;
+}
+
+function renderServerStats() {
+    const container = document.getElementById('server-stats');
+    if (!container || !systemStats) return;
+    const { cpu, memory, disk, uptime } = systemStats;
+
+    const meter = (label, percent, detail) => {
+        const level = percent >= 90 ? 'high' : percent >= 70 ? 'warn' : 'ok';
+        return `
+            <div class="server-meter">
+                <div class="server-meter-label"><span>${label}</span><strong>${Math.round(percent)}%</strong></div>
+                <div class="server-meter-bar ${level}"><span style="width: ${Math.min(100, percent)}%"></span></div>
+                <small>${detail}</small>
+            </div>`;
+    };
+    const memoryPercent = memory.total ? memory.used / memory.total * 100 : 0;
+    const diskPercent = disk.total ? disk.used / disk.total * 100 : 0;
+
+    container.innerHTML = `
+        <div class="service-card server-stats-card">
+            <div class="service-header">
+                <div class="service-title"><i class="fas fa-server"></i> Linux Server</div>
+                <span class="server-uptime">Up ${formatUptime(uptime)}</span>
             </div>
-        `;
+            <div class="server-meters">
+                ${meter('CPU', cpu.percent, `Load ${cpu.load.map(l => l.toFixed(2)).join(' · ')} on ${cpu.cores} core${cpu.cores === 1 ? '' : 's'}`)}
+                ${meter('Memory', memoryPercent, `${formatBytes(memory.used)} of ${formatBytes(memory.total)}${memory.swap_used > 0 ? ` · swap ${formatBytes(memory.swap_used)}` : ''}`)}
+                ${meter('Disk', diskPercent, `${formatBytes(disk.used)} of ${formatBytes(disk.total)}`)}
+            </div>
+            <div class="service-actions">
+                <button onclick="rebootHost()" class="service-btn stop-btn">
+                    <i class="fas fa-power-off"></i> Restart Server
+                </button>
+            </div>
+        </div>`;
+}
+
+// "7 MB · 18% CPU" under each service; CPU needs two samples, so it fills in on the second refresh
+function renderServiceUsage() {
+    if (!systemStats) return;
+    const elapsed = systemStatsPrevious ? systemStats.sampled - systemStatsPrevious.sampled : 0;
+    document.querySelectorAll('[data-service-usage]').forEach(element => {
+        const name = element.dataset.serviceUsage;
+        const now = systemStats.services[name];
+        if (!now || now.memory === null) {
+            element.textContent = '';
+            return;
+        }
+        const before = systemStatsPrevious && systemStatsPrevious.services[name];
+        let cpu = 'CPU measuring…';
+        if (before && elapsed > 0 && now.cpu_nsec !== null && before.cpu_nsec !== null) {
+            const percent = Math.max(0, (now.cpu_nsec - before.cpu_nsec) / 1e9 / elapsed * 100);
+            cpu = `${percent < 1 ? percent.toFixed(1) : Math.round(percent)}% CPU`;
+            element.classList.toggle('busy', percent >= 10);
+        }
+        element.innerHTML = `<i class="fas fa-memory"></i> ${formatBytes(now.memory)} · <i class="fas fa-microchip"></i> ${cpu}`;
+    });
 }
 
 async function rebootHost() {
