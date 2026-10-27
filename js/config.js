@@ -70,7 +70,10 @@ async function showConfigMenu(deviceId) {
         setInputValue('config-low', configData.low);
         setInputValue('config-medium', configData.medium);
         setInputValue('config-high', configData.high);
-        setInputValue('config-color-temp', configData.preferredColorTem);
+        // Values outside the presets (from the old number field) show as "Leave as is"
+        const colorTemp = document.getElementById('config-color-temp');
+        colorTemp.value = String(configData.preferredColorTem ?? '');
+        if (colorTemp.selectedIndex === -1) colorTemp.value = '';
 
         const roomsList = document.getElementById('config-rooms');
         if (roomsList) {
@@ -133,7 +136,7 @@ async function saveDeviceConfig() {
             low: parseInt(formContainer.querySelector('input[id$="config-low"]').value) || 0,
             medium: parseInt(formContainer.querySelector('input[id$="config-medium"]').value) || 0,
             high: parseInt(formContainer.querySelector('input[id$="config-high"]').value) || 0,
-            preferredColorTem: parseInt(formContainer.querySelector('input[id$="config-color-temp"]').value) || 0,
+            preferredColorTem: document.getElementById('config-color-temp').value,
         };
 
         if (!groupId) {

@@ -77,8 +77,14 @@
                         <input type="number" id="config-high" min="1" max="100">
                     </div>
                     <div class="form-group color-temp-setting">
-                        <label>Preferred Color Temperature:</label>
-                        <input type="number" id="config-color-temp" min="2000" max="9000">
+                        <label for="config-color-temp">Light color when turned on:</label>
+                        <select id="config-color-temp">
+                            <option value="">Leave as is</option>
+                            <option value="2700">Warm</option>
+                            <option value="4000">Neutral</option>
+                            <option value="5000">Cool</option>
+                            <option value="6500">Daylight</option>
+                        </select>
                     </div>
                 </div>
             </form>

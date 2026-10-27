@@ -54,7 +54,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/ui.js?v=20261028c"></script>
         <script src="js/devices.js?v=20261027i"></script>
         <script src="js/groups.js?v=20261024d"></script>
-        <script src="js/config.js?v=20261024d"></script>
+        <script src="js/config.js?v=20261028"></script>
         <script src="js/temperature.js?v=20261028"></script>
         <script src="js/all-temps.js?v=20261028"></script>
         <script src="js/weather.js?v=20261028"></script>

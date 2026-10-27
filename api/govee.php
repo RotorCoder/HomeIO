@@ -435,6 +435,17 @@ class GoveeRoutes {
         ]);
     }
 
+    // The device's preferred color temperature in Kelvin, or null when it's "leave as is" or not supported
+    private function preferredColorTemp($device) {
+        $stmt = $this->pdo->prepare("SELECT preferredColorTem, supportCmds FROM devices WHERE device = ?");
+        $stmt->execute([$device]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row || !$row['preferredColorTem'] || !in_array('colorTem', json_decode($row['supportCmds'] ?: '[]', true) ?: [], true)) {
+            return null;
+        }
+        return (int)$row['preferredColorTem'];
+    }
+
     public function processBatch($maxCommands = 5) {
         try {
             if (!$this->canMakeRequest()) {
@@ -452,13 +463,20 @@ class GoveeRoutes {
             foreach ($commands as $command) {
                 try {
                     // Send command to Govee API
-                    $result = $this->sendCommand(
-                        $command['device'],
-                        $command['model'],
-                        json_decode($command['command'], true)
-                    );
+                    $cmd = json_decode($command['command'], true);
+                    $result = $this->sendCommand($command['device'], $command['model'], $cmd);
                     
                     $this->markCommandComplete($command['id'], true);
+
+                    // Govee takes one setting per request, so the preferred warmth follows a turn-on or dim
+                    $turnsOn = ($cmd['name'] ?? '') === 'brightness' || (($cmd['name'] ?? '') === 'turn' && ($cmd['value'] ?? '') === 'on');
+                    if ($turnsOn && ($kelvin = $this->preferredColorTemp($command['device']))) {
+                        try {
+                            $this->sendCommand($command['device'], $command['model'], ['name' => 'colorTem', 'value' => $kelvin]);
+                        } catch (Exception $e) {
+                            $this->log->logErrorMsg("Preferred color temperature failed for {$command['device']}: " . $e->getMessage());
+                        }
+                    }
                     
                     $results[] = [
                         'command_id' => $command['id'],
@@ -636,6 +654,16 @@ class GoveeRoutes {
                 $goveeCmd = [
                     'name' => 'turn',
                     'value' => $cmd['value']
+                ];
+                break;
+
+            case 'colorTem':
+                if (!isset($cmd['value']) || !is_numeric($cmd['value'])) {
+                    throw new Exception('Color temperature must be a number (Kelvin)');
+                }
+                $goveeCmd = [
+                    'name' => 'colorTem',
+                    'value' => (int)$cmd['value']
                 ];
                 break;
                 

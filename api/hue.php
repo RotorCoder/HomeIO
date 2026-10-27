@@ -352,6 +352,22 @@ class HueRoutes {
         }
     }
     
+    // Hue takes color temperature in mirek (1,000,000 / Kelvin), 153 (6500 K) to 500 (2000 K)
+    private static function kelvinToMirek($kelvin) {
+        return max(153, min(500, (int)round(1000000 / max(1, (int)$kelvin))));
+    }
+
+    // The device's preferred color temperature in Kelvin, or null when it's "leave as is" or not supported
+    private function preferredColorTemp($device) {
+        $stmt = $this->pdo->prepare("SELECT preferredColorTem, supportCmds FROM devices WHERE device = ?");
+        $stmt->execute([$device]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row || !$row['preferredColorTem'] || !in_array('colorTem', json_decode($row['supportCmds'] ?: '[]', true) ?: [], true)) {
+            return null;
+        }
+        return (int)$row['preferredColorTem'];
+    }
+
     public function sendCommand($device, $cmd) {
         // Validate basic parameters
         if (!$device) {
@@ -392,9 +408,21 @@ class HueRoutes {
                     ]
                 ];
                 break;
+
+            case 'colorTem':
+                if (!isset($cmd['value']) || !is_numeric($cmd['value'])) {
+                    throw new Exception('Color temperature must be a number (Kelvin)');
+                }
+                $hueCmd = ['color_temperature' => ['mirek' => self::kelvinToMirek($cmd['value'])]];
+                break;
                 
             default:
                 throw new Exception('Unsupported command type: ' . $cmd['name']);
+        }
+
+        // Turning on (or dimming, which also turns on) applies the device's preferred warmth in the same request
+        if (!empty($hueCmd['on']['on']) && ($kelvin = $this->preferredColorTemp($device))) {
+            $hueCmd['color_temperature'] = ['mirek' => self::kelvinToMirek($kelvin)];
         }
     
         // Validate bridge IP and API key
@@ -514,7 +542,13 @@ class HueRoutes {
             'device_name' => $device['metadata']['name'],
             'controllable' => 1,
             'retrievable' => 1,
-            'supportCmds' => json_encode(['turn','brightness', 'colorTem', 'color']),
+            // Only what this light can actually do (white-only bulbs have no color_temperature, plugs no dimming)
+            'supportCmds' => json_encode(array_values(array_filter([
+                'turn',
+                isset($device['dimming']) ? 'brightness' : null,
+                isset($device['color_temperature']) ? 'colorTem' : null,
+                isset($device['color']) ? 'color' : null
+            ]))),
             'brand' => 'hue',
             'online' => $ownerStatus === null ? true : $ownerStatus === 'connected',
             'powerState' => $device['on']['on'] ? 'on' : 'off',
@@ -522,10 +556,7 @@ class HueRoutes {
             'brightness' => isset($device['dimming']) ? max(1, round($device['dimming']['brightness'])) : null,
             'colorTemp' => isset($device['color_temperature']) ? $device['color_temperature']['mirek'] : null
         ];
-        
-        if($device['metadata']['archetype'] == 'plug') {
-            $new_values['supportCmds'] = json_encode(['turn']);
-        }
+
         
         if (!$current) {
             $log->logInfoMsg("New Hue device detected: {$device['id']}");

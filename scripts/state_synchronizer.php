@@ -23,7 +23,8 @@ try {
             $pdo = getDatabaseConnection($config);
             
             // Find all devices where current state doesn't match preferred state
-            // and there are no pending or processing commands for the device
+            // and there are no pending or processing commands for the device.
+            // preferredColorTem is a setting (the warmth HomeIO turns lights on at), so it isn't synced here.
             $stmt = $pdo->prepare("
                 UPDATE devices d
                 LEFT JOIN (
@@ -33,14 +34,12 @@ try {
                 ) q ON d.device = q.device
                 SET 
                     d.preferredPowerState = d.powerState,
-                    d.preferredBrightness = d.brightness,
-                    d.preferredColorTem = d.colorTemp
+                    d.preferredBrightness = d.brightness
                 WHERE 
                     q.device IS NULL
                     AND (
                         d.preferredPowerState != d.powerState
                         OR (d.preferredBrightness IS NOT NULL AND d.brightness IS NOT NULL AND d.preferredBrightness != d.brightness)
-                        OR (d.preferredColorTem IS NOT NULL AND d.colorTemp IS NOT NULL AND d.preferredColorTem != d.colorTemp)
                     )
             ");
             

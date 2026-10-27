@@ -548,6 +548,33 @@ $app->get('/device-config', function (Request $request, Response $response) use 
     }
 });
 
+// Color temperature presets offered in device settings, in Kelvin; null means "leave as is"
+const COLOR_TEMP_PRESETS = [2700, 4000, 5000, 6500];
+
+// '' or null clears the setting; anything else must be one of the presets
+function parseColorTempSetting($value) {
+    if ($value === '' || $value === null) return null;
+    if (!in_array((int)$value, COLOR_TEMP_PRESETS, true)) {
+        throw new Exception('Invalid color temperature');
+    }
+    return (int)$value;
+}
+
+// A newly chosen warmth shows straight away on lights that are already on and support it
+function applyColorTempNow($pdo, $devices, $kelvin) {
+    if (!$kelvin || !$devices) return;
+    $placeholders = implode(',', array_fill(0, count($devices), '?'));
+    $stmt = $pdo->prepare("
+        INSERT INTO command_queue (device, model, command, brand)
+        SELECT device, model, ?, brand FROM devices
+        WHERE device IN ($placeholders) AND powerState = 'on' AND JSON_CONTAINS(supportCmds, '\"colorTem\"')
+    ");
+    $stmt->execute(array_merge([json_encode(['name' => 'colorTem', 'value' => $kelvin])], $devices));
+    if ($stmt->rowCount()) {
+        wakeCommandProcessor();
+    }
+}
+
 // Group cards take their brightness presets from their member devices, so saving a group's
 // presets updates every member; name and rooms belong to the group itself
 function updateGroupConfig($pdo, $data, $response) {
@@ -566,16 +593,23 @@ function updateGroupConfig($pdo, $data, $response) {
 
     $updates = [];
     $params = [];
-    foreach (['low', 'medium', 'high', 'preferredColorTem'] as $field) {
+    foreach (['low', 'medium', 'high'] as $field) {
         if (isset($data[$field]) && (int)$data[$field] > 0) {
             $updates[] = "$field = ?";
             $params[] = (int)$data[$field];
         }
     }
+    $colorTemp = null;
+    if (array_key_exists('preferredColorTem', $data)) {
+        $colorTemp = parseColorTempSetting($data['preferredColorTem']);
+        $updates[] = "preferredColorTem = ?";
+        $params[] = $colorTemp;
+    }
     if ($updates && $members) {
         $placeholders = implode(',', array_fill(0, count($members), '?'));
         $pdo->prepare("UPDATE devices SET " . implode(', ', $updates) . " WHERE device IN ($placeholders)")
             ->execute(array_merge($params, $members));
+        applyColorTempNow($pdo, $members, $colorTemp);
     }
 
     $name = trim($data['preferredName'] ?? '');
@@ -627,6 +661,13 @@ $app->post('/update-device-config', function (Request $request, Response $respon
         if (isset($data['spin_when_on']) && $data['spin_when_on'] !== '') {
             $data['spin_when_on'] = $data['spin_when_on'] ? 1 : 0;
         }
+        $colorTempChanged = false;
+        if (array_key_exists('preferredColorTem', $data)) {
+            $data['preferredColorTem'] = parseColorTempSetting($data['preferredColorTem']) ?? '';
+            $stmt = $pdo->prepare("SELECT preferredColorTem FROM devices WHERE device = ?");
+            $stmt->execute([$data['device']]);
+            $colorTempChanged = (string)$stmt->fetchColumn() !== (string)$data['preferredColorTem'];
+        }
 
         foreach ($fieldMappings as $requestField => $dbField) {
             if (isset($data[$requestField])) {
@@ -647,6 +688,9 @@ $app->post('/update-device-config', function (Request $request, Response $respon
             $sql = "UPDATE devices SET " . implode(', ', $updates) . " WHERE device = :device";
             $stmt = $pdo->prepare($sql);
             $stmt->execute($params);
+        }
+        if ($colorTempChanged && $data['preferredColorTem'] !== '') {
+            applyColorTempNow($pdo, [$data['device']], $data['preferredColorTem']);
         }
 
         // Handle room assignments if provided: only touch rooms whose membership changes,
