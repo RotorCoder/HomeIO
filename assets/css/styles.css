@@ -2191,8 +2191,6 @@ body {
 }
 /* All Temperature History popup */
 .at-wrap {
-	max-width: 960px;
-	margin: 0 auto;
 	padding: .5rem .25rem 1.5rem;
 	display: flex;
 	flex-direction: column;
@@ -2210,6 +2208,8 @@ body {
 
 .at-range {
 	display: inline-flex;
+	max-width: 100%;
+	overflow-x: auto;
 	background: rgba(255, 255, 255, .6);
 	border-radius: 999px;
 	padding: 3px;
@@ -2217,6 +2217,7 @@ body {
 }
 
 .at-range button {
+	flex: none;
 	border: none;
 	background: none;
 	padding: .45rem .9rem;
@@ -2234,28 +2235,20 @@ body {
 	box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
 }
 
-.at-dashboard-link {
-	font-size: .875rem;
-	color: #1c5cab;
-	text-decoration: none;
-	white-space: nowrap;
-}
-
-.at-dashboard-link:hover {
-	text-decoration: underline;
-}
-
+/* Sensor cards: one row across the top on wide screens, Outside first and set apart */
 .at-sensors {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+	display: flex;
+	flex-wrap: wrap;
 	gap: .5rem;
 }
 
 .at-sensor {
+	flex: 1 1 170px;
+	min-width: 0;
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
-	gap: .15rem;
+	gap: .2rem;
 	text-align: left;
 	background: white;
 	border: none;
@@ -2266,6 +2259,10 @@ body {
 	color: #0b0b0b;
 	font: inherit;
 	transition: opacity .15s, box-shadow .15s;
+}
+
+.at-sensor.outside {
+	margin-right: .75rem;
 }
 
 .at-sensor:hover {
@@ -2297,6 +2294,7 @@ body {
 
 .at-swatch {
 	flex: none;
+	display: inline-block;
 	width: 10px;
 	height: 10px;
 	border-radius: 50%;
@@ -2313,6 +2311,12 @@ body {
 	background: repeating-linear-gradient(90deg, var(--sensor-color) 0 5px, transparent 5px 8px);
 }
 
+.at-sensor-now {
+	display: flex;
+	align-items: baseline;
+	gap: .45rem;
+}
+
 .at-sensor-temp {
 	font-size: 1.6rem;
 	font-weight: 600;
@@ -2320,20 +2324,37 @@ body {
 	font-variant-numeric: tabular-nums;
 }
 
+.at-trend {
+	font-size: .85rem;
+}
+
+.at-trend.up {
+	color: #e67e22;
+}
+
+.at-trend.down {
+	color: #2a78d6;
+}
+
+.at-sensor-humidity {
+	font-size: .9rem;
+	color: #6b6a65;
+}
+
 .at-sensor-meta {
 	display: flex;
-	gap: .6rem;
+	flex-wrap: wrap;
+	gap: .2rem .7rem;
 	font-size: .75rem;
 	color: #6b6a65;
 	font-variant-numeric: tabular-nums;
 }
 
-.at-sensor-meta .fa-droplet {
-	color: #2a78d6;
+.at-sensor-meta i {
+	font-size: .7rem;
 }
 
-.at-sensor-range::before {
-	content: "Range ";
+.at-sensor-meta small {
 	color: #8a8984;
 }
 
@@ -2346,12 +2367,13 @@ body {
 }
 
 .at-hint {
-	margin: -.25rem 0 0;
+	margin: 0;
 	font-size: .75rem;
 	color: #52514e;
 }
 
-.at-chart-card {
+.at-chart-card,
+.at-table-card {
 	background: white;
 	border-radius: 12px;
 	padding: .75rem .75rem .5rem;
@@ -2383,6 +2405,94 @@ body {
 	height: 200px;
 }
 
+.at-key {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .35rem 1.25rem;
+	margin-top: -.25rem;
+	font-size: .75rem;
+	color: #6b6a65;
+}
+
+.at-key span {
+	display: inline-flex;
+	align-items: center;
+	gap: .4rem;
+}
+
+.at-key i {
+	display: inline-block;
+	width: 16px;
+	height: 10px;
+	border-radius: 2px;
+}
+
+.at-key-comfort {
+	background: rgba(111, 207, 151, .3);
+}
+
+.at-key-night {
+	background: rgba(0, 0, 0, .35);
+}
+
+.at-key-forecast {
+	height: 3px !important;
+	background: repeating-linear-gradient(90deg, #bdbdbd 0 2px, transparent 2px 5px);
+}
+
+/* Stats table: sortable by clicking a column */
+.at-table-card {
+	overflow-x: auto;
+	padding: .5rem;
+}
+
+.at-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: .85rem;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.at-table th,
+.at-table td {
+	padding: .45rem .6rem;
+	text-align: right;
+	border-bottom: 1px solid #e5e7eb;
+}
+
+.at-table th:first-child,
+.at-table td:first-child {
+	text-align: left;
+}
+
+.at-table td:first-child .at-swatch {
+	margin-right: .5rem;
+}
+
+.at-table thead th[data-sort] {
+	cursor: pointer;
+	user-select: none;
+	font-weight: 600;
+}
+
+.at-table-groups th {
+	border-bottom: none;
+	padding-bottom: 0;
+	font-size: .75rem;
+	font-weight: 500;
+	text-align: center !important;
+	color: #6b6a65;
+}
+
+.at-table tbody tr.off {
+	opacity: .45;
+}
+
+.at-cell-stale {
+	color: #b45309;
+}
+
 .at-status {
 	position: absolute;
 	top: 5.5rem;
@@ -2397,14 +2507,40 @@ body {
 }
 
 .at-wrap.loading .at-sensors,
-.at-wrap.loading .at-chart-card {
+.at-wrap.loading .at-chart-card,
+.at-wrap.loading .at-table-card {
 	opacity: .5;
 	transition: opacity .2s;
 }
 
+/* Desktop: full width with charts sized to the screen */
+@media (min-width: 1024px) {
+	.at-wrap {
+		padding: .75rem 1rem 2rem;
+	}
+
+	.at-chart-temp {
+		height: clamp(320px, 45vh, 720px);
+	}
+
+	.at-chart-humidity {
+		height: clamp(220px, 30vh, 480px);
+	}
+}
+
 @media (max-width: 600px) {
 	.at-sensors {
+		display: grid;
 		grid-template-columns: repeat(2, 1fr);
+	}
+
+	.at-sensor.outside {
+		margin-right: 0;
+	}
+
+	.at-range button {
+		padding: .45rem .65rem;
+		font-size: .8rem;
 	}
 
 	.at-chart-temp {

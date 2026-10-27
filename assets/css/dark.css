@@ -72,6 +72,7 @@ html[data-theme="dark"] .user-menu,
 html[data-theme="dark"] .user-menu .dropdown,
 html[data-theme="dark"] .at-sensor,
 html[data-theme="dark"] .at-chart-card,
+html[data-theme="dark"] .at-table-card,
 html[data-theme="dark"] .icon-picker-controls,
 html[data-theme="dark"] .icon-picker-item,
 html[data-theme="dark"] .config-icon-reset,
@@ -479,7 +480,6 @@ html[data-theme="dark"] .group-indicator {
 }
 
 html[data-theme="dark"] .group-card-header i,
-html[data-theme="dark"] .at-dashboard-link,
 html[data-theme="dark"] .at-sensor-meta .fa-droplet {
 	color: var(--d-text);
 }
@@ -507,6 +507,38 @@ html[data-theme="dark"] .history-stat {
 html[data-theme="dark"] .history-stat small,
 html[data-theme="dark"] .history-stat i {
 	color: var(--d-muted);
+}
+
+/* Temperature & Humidity page */
+html[data-theme="dark"] .at-sensor-humidity,
+html[data-theme="dark"] .at-sensor-meta,
+html[data-theme="dark"] .at-sensor-meta small,
+html[data-theme="dark"] .at-key,
+html[data-theme="dark"] .at-table-groups th {
+	color: var(--d-muted);
+}
+
+html[data-theme="dark"] .at-table th,
+html[data-theme="dark"] .at-table td {
+	border-color: var(--d-border);
+	color: var(--d-text);
+}
+
+html[data-theme="dark"] .at-trend.up {
+	color: #fdba74;
+}
+
+html[data-theme="dark"] .at-trend.down {
+	color: #7cb7ff;
+}
+
+html[data-theme="dark"] .at-sensor-stale,
+html[data-theme="dark"] .at-cell-stale {
+	color: #fdba74;
+}
+
+html[data-theme="dark"] .at-key-night {
+	background: rgba(0, 0, 0, .6);
 }
 
 /* Window indicator and popup */

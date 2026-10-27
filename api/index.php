@@ -987,22 +987,25 @@ $app->get('/thermometer-history', function (Request $request, Response $response
 
 $app->get('/all-thermometer-history', function (Request $request, Response $response) use ($config) {
     try {
-        // Get hours parameter, default to 24 if not specified
-        $hours = isset($request->getQueryParams()['hours']) ? (int)$request->getQueryParams()['hours'] : 24;
-
-        // Each range maps to an averaging bucket so the response stays small (~100-200 points per sensor)
-        $bucketMinutes = [24 => 15, 168 => 60, 720 => 240];
-        if (!isset($bucketMinutes[$hours])) {
+        // Range: "today" (since midnight) or a number of hours; each maps to an averaging bucket so the
+        // response stays small (~100-200 points per sensor)
+        $range = $request->getQueryParams()['hours'] ?? '24';
+        $bucketMinutes = ['today' => 15, '24' => 15, '48' => 30, '168' => 60, '720' => 240];
+        if (!isset($bucketMinutes[$range])) {
             throw new Exception('Invalid hours parameter');
         }
-        $bucketSeconds = $bucketMinutes[$hours] * 60;
+        $bucketSeconds = $bucketMinutes[$range] * 60;
+        $end = time();
+        $start = $range === 'today' ? strtotime('today') : $end - (int)$range * 3600;
 
         $pdo = getDatabaseConnection($config);
 
         // An explicit MAC list lets MariaDB range-scan idx_mac_timestamp instead of reading the whole table
         $macs = $pdo->query("SELECT DISTINCT mac FROM thermometer_history")->fetchAll(PDO::FETCH_COLUMN);
+        $empty = ['history' => [], 'sensors' => [], 'stats' => (object)[], 'nights' => [],
+                  'bucket_minutes' => $bucketMinutes[$range], 'start' => date('Y-m-d H:i:s', $start), 'end' => date('Y-m-d H:i:s', $end)];
         if (!$macs) {
-            return sendSuccessResponse($response, ['history' => [], 'sensors' => [], 'bucket_minutes' => $bucketMinutes[$hours]]);
+            return sendSuccessResponse($response, $empty);
         }
         $placeholders = implode(',', array_fill(0, count($macs), '?'));
 
@@ -1012,33 +1015,61 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
                 COALESCE(t.display_name, t.name, d.device_name, b.mac) as device_name,
                 DATE_FORMAT(FROM_UNIXTIME(b.bucket * ?), '%Y-%m-%d %H:%i') as timestamp,
                 b.temperature,
-                b.humidity
+                b.humidity,
+                b.temp_min, b.temp_max, b.humidity_min, b.humidity_max, b.temp_sum, b.humidity_sum, b.readings
             FROM (
                 SELECT
                     mac,
                     FLOOR(UNIX_TIMESTAMP(timestamp) / ?) as bucket,
                     ROUND(AVG(temperature), 1) as temperature,
-                    ROUND(AVG(humidity), 1) as humidity
+                    ROUND(AVG(humidity), 1) as humidity,
+                    MIN(temperature) as temp_min, MAX(temperature) as temp_max,
+                    MIN(humidity) as humidity_min, MAX(humidity) as humidity_max,
+                    SUM(temperature) as temp_sum, SUM(humidity) as humidity_sum, COUNT(*) as readings
                 FROM thermometer_history
                 WHERE mac IN ($placeholders)
-                  AND timestamp >= DATE_SUB(NOW(), INTERVAL ? HOUR)
+                  AND timestamp >= FROM_UNIXTIME(?)
                 GROUP BY mac, bucket
             ) b
             LEFT JOIN thermometers t ON b.mac = t.mac
             LEFT JOIN devices d ON b.mac = d.device
             ORDER BY b.bucket ASC
         ");
-        $stmt->execute(array_merge([$bucketSeconds, $bucketSeconds], $macs, [$hours]));
+        $stmt->execute(array_merge([$bucketSeconds, $bucketSeconds], $macs, [$start]));
 
-        $history = array_map(function($record) {
-            return [
+        // Min/avg/max per sensor come from the raw readings in each bucket (the bucket averages smooth out peaks);
+        // the time of an extreme is the start of its bucket
+        $history = [];
+        $stats = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $record) {
+            $history[] = [
                 'device_name' => $record['device_name'],
                 'mac' => $record['mac'],
                 'temperature' => $record['temperature'] === null ? null : floatval($record['temperature']),
                 'humidity' => $record['humidity'] === null ? null : floatval($record['humidity']),
                 'timestamp' => $record['timestamp']
             ];
-        }, $stmt->fetchAll(PDO::FETCH_ASSOC));
+            $s = &$stats[$record['mac']];
+            $s = $s ?? ['temp_sum' => 0, 'humidity_sum' => 0, 'readings' => 0];
+            foreach (['temp_min' => -1, 'temp_max' => 1, 'humidity_min' => -1, 'humidity_max' => 1] as $key => $direction) {
+                if ($record[$key] === null) continue;
+                $value = (float)$record[$key];
+                if (!isset($s[$key]) || ($value - $s[$key]) * $direction > 0) {
+                    $s[$key] = $value;
+                    $s[$key . '_at'] = $record['timestamp'];
+                }
+            }
+            $s['temp_sum'] += (float)$record['temp_sum'];
+            $s['humidity_sum'] += (float)$record['humidity_sum'];
+            $s['readings'] += (int)$record['readings'];
+            unset($s);
+        }
+        foreach ($stats as &$s) {
+            $s['temp_avg'] = $s['readings'] ? round($s['temp_sum'] / $s['readings'], 1) : null;
+            $s['humidity_avg'] = $s['readings'] ? round($s['humidity_sum'] / $s['readings'], 1) : null;
+            unset($s['temp_sum'], $s['humidity_sum'], $s['readings']);
+        }
+        unset($s);
 
         // Latest reading per sensor for the summary cards
         $sensors = $pdo->query("
@@ -1047,10 +1078,43 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
             FROM thermometers
         ")->fetchAll(PDO::FETCH_ASSOC);
 
+        // Change over the last hour: the last 15 minutes against an hour before that
+        $stmt = $pdo->prepare("
+            SELECT mac,
+                   AVG(CASE WHEN timestamp >= NOW() - INTERVAL 15 MINUTE THEN temperature END) AS recent,
+                   AVG(CASE WHEN timestamp < NOW() - INTERVAL 60 MINUTE THEN temperature END) AS earlier
+            FROM thermometer_history
+            WHERE mac IN ($placeholders) AND timestamp >= NOW() - INTERVAL 75 MINUTE
+            GROUP BY mac
+        ");
+        $stmt->execute($macs);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if (isset($stats[$row['mac']]) && $row['recent'] !== null && $row['earlier'] !== null) {
+                $stats[$row['mac']]['trend'] = round($row['recent'] - $row['earlier'], 1);
+            }
+        }
+
+        // Sunset to sunrise for each night in the range, for shading the charts
+        $nights = [];
+        $location = $config['weather_location'] ?? null;
+        if ($location && ($location['lat'] || $location['lon'])) {
+            for ($day = strtotime('-1 day', strtotime(date('Y-m-d', $start))); $day <= $end + 86400 * 2; $day = strtotime('+1 day', $day)) {
+                $today = date_sun_info($day + 43200, $location['lat'], $location['lon']);
+                $tomorrow = date_sun_info(strtotime('+1 day', $day) + 43200, $location['lat'], $location['lon']);
+                if (is_int($today['sunset']) && is_int($tomorrow['sunrise'])) {
+                    $nights[] = [date('Y-m-d H:i:s', $today['sunset']), date('Y-m-d H:i:s', $tomorrow['sunrise'])];
+                }
+            }
+        }
+
         return sendSuccessResponse($response, [
             'history' => $history,
             'sensors' => $sensors,
-            'bucket_minutes' => $bucketMinutes[$hours]
+            'stats' => (object)$stats,
+            'nights' => $nights,
+            'bucket_minutes' => $bucketMinutes[$range],
+            'start' => date('Y-m-d H:i:s', $start),
+            'end' => date('Y-m-d H:i:s', $end)
         ]);
 
     } catch (Exception $e) {
