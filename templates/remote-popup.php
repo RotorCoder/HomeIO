@@ -21,26 +21,27 @@
 <div id="button-target-popup" class="popup-overlay" style="display: none;">
     <div class="popup-container">
         <div class="popup-header">
-            <h3>Select Target for <span id="button-target-remote-name"></span> Button <span id="button-target-number"></span></h3>
+            <h3><i class="fas fa-gamepad"></i> <span id="button-target-remote-name"></span> &middot; Button <span id="button-target-number"></span></h3>
             <button onclick="hideButtonTargetPicker()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>
         </div>
         <div class="popup-content">
+          <div class="button-target-form">
             <div class="form-group">
                 <label>Target Type:</label>
-                <select id="button-target-type" onchange="handleTargetTypeChange()">
+                <select id="button-target-type" class="room-input" onchange="handleTargetTypeChange()">
                     <option value="device">Device</option>
                     <option value="group">Group</option>
                 </select>
             </div>
             <div class="form-group">
                 <label>Target:</label>
-                <select id="button-target-id"></select>
+                <select id="button-target-id" class="room-input"></select>
             </div>
             <div class="form-group">
                 <label>Command Type:</label>
-                <select id="button-command-type" onchange="handleCommandTypeChange()">
+                <select id="button-command-type" class="room-input" onchange="handleCommandTypeChange()">
                     <option value="toggle">Toggle</option>
                     <option value="turn">On/Off</option>
                     <option value="brightness">Brightness</option>
@@ -58,8 +59,9 @@
             </div>
             <div id="command-value-container" class="form-group" style="display: none;">
                 <label>Command Value:</label>
-                <input type="text" id="button-command-value">
+                <input type="text" id="button-command-value" class="room-input">
             </div>
+          </div>
         </div>
         <div class="device-picker-buttons">
             <button onclick="hideButtonTargetPicker()" class="cancel-btn">Cancel</button>

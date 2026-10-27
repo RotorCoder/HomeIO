@@ -202,6 +202,20 @@ function getNextToggleState($pdo, $deviceId, $states) {
     ];
 }
 
+// Mark a press handled and record what it did, for the remote's press history
+function markButtonExecuted($pdo, $buttonId, $targetType = null, $targetId = null, $command = null) {
+    try {
+        $pdo->prepare("
+            UPDATE remote_buttons
+            SET status = 'executed', target_type = ?, target_id = ?, command = ?
+            WHERE id = ?
+        ")->execute([$targetType, $targetId, $command ? json_encode($command) : null, $buttonId]);
+    } catch (PDOException $e) {
+        // History columns not added yet: still mark the press handled
+        $pdo->prepare("UPDATE remote_buttons SET status = 'executed' WHERE id = ?")->execute([$buttonId]);
+    }
+}
+
 function updateDevicePreferences($pdo, $deviceId, $command) {
     $stmt = $pdo->prepare("
         UPDATE devices 
@@ -333,13 +347,14 @@ try {
                                 }
                             }
 
-                            // Mark as executed
-                            $stmt = $pdo->prepare("
-                                UPDATE remote_buttons 
-                                SET status = 'executed' 
-                                WHERE id = ?
-                            ");
-                            $stmt->execute([$button['id']]);
+                            // Mark as executed, recording the target and the command actually sent
+                            markButtonExecuted(
+                                $pdo,
+                                $button['id'],
+                                isset($mapping['group']) ? 'group' : 'device',
+                                isset($mapping['group']) ? $mapping['group'] : $mapping['device'],
+                                $command ?? null
+                            );
 
                             $log->logInfoMsg("Command processed for " . 
                                 (isset($mapping['group']) ? "group {$mapping['group']}" : "device {$mapping['device']}"));
@@ -351,13 +366,8 @@ try {
                         throw $e;
                     }
                 } else {
-                    // Mark invalid buttons as executed
-                    $stmt = $pdo->prepare("
-                        UPDATE remote_buttons 
-                        SET status = 'executed' 
-                        WHERE id = ?
-                    ");
-                    $stmt->execute([$button['id']]);
+                    // Mark unmapped buttons as executed (no action)
+                    markButtonExecuted($pdo, $button['id']);
 
                     $log->logInfoMsg("No mapping found for remote {$button['remote_name']} button {$button['button_number']}");
                 }

@@ -2667,6 +2667,13 @@ button.icon-preview:hover {
     min-width: 0;
 }
 
+/* The gear sits in the row here, not absolutely positioned like on device cards */
+.button-mapping .config-btn {
+    position: static;
+    transform: none;
+    flex-shrink: 0;
+}
+
 .button-target-name {
     font-weight: 500;
     overflow: hidden;
@@ -2694,15 +2701,35 @@ button.icon-preview:hover {
     font-style: italic;
 }
 
-#button-target-popup .popup-content {
+/* Button setup: a centered card like the device edit form */
+.button-target-form {
     max-width: 480px;
-    width: 100%;
     margin: 0 auto;
+    background: white;
+    padding: 1rem;
+    border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
+#button-target-popup .form-group {
+    margin-bottom: 0.75rem;
+}
+
+#button-target-popup .form-group > label {
+    margin-bottom: 4px;
+}
+
+/* Full width for the dropdowns and value box only, not the toggle-state checkboxes */
 #button-target-popup .form-group select,
-#button-target-popup .form-group input {
+#button-target-popup .form-group input[type="text"] {
     width: 100%;
+}
+
+.toggle-states-options input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    margin: 0;
 }
 
 .toggle-states-options {
@@ -2717,4 +2744,81 @@ button.icon-preview:hover {
     align-items: center;
     gap: 6px;
     font-weight: 400;
+}
+
+/* Remote press history */
+.remote-history-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 10px;
+    padding: 0.5rem 1rem;
+    background: #0284c7;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.remote-history-btn:hover {
+    background: #0369a1;
+}
+
+.remote-history {
+    max-width: 700px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.remote-history-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px 8px 10px;
+    background: white;
+    border-radius: 8px;
+}
+
+.remote-history-detail {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.remote-history-target {
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.remote-history-target i {
+    width: 1.2rem;
+    color: #6b7280;
+}
+
+.remote-history-action {
+    font-size: 0.85rem;
+    color: #6b7280;
+}
+
+.remote-history-none {
+    color: #9ca3af;
+    font-style: italic;
+}
+
+.remote-history-time {
+    flex-shrink: 0;
+    font-size: 0.85rem;
+    color: #6b7280;
+    text-align: right;
+}
+
+.remote-history-empty {
+    padding: 12px;
+    text-align: center;
+    color: #6b7280;
 }

@@ -1102,6 +1102,43 @@ $app->get('/all-devices', function (Request $request, Response $response) use ($
     }
 });
 
+// Press history for one remote, newest first
+$app->get('/remote-history', function (Request $request, Response $response) use ($config) {
+    try {
+        $params = $request->getQueryParams();
+        if (empty($params['remote'])) {
+            throw new Exception('remote is required');
+        }
+        $limit = max(1, min(500, (int)($params['limit'] ?? 100)));
+        $pdo = getDatabaseConnection($config);
+
+        try {
+            $stmt = $pdo->prepare("
+                SELECT id, button_number, status, timestamp, target_type, target_id, command
+                FROM remote_buttons
+                WHERE remote_name = ?
+                ORDER BY timestamp DESC, id DESC
+                LIMIT $limit
+            ");
+            $stmt->execute([$params['remote']]);
+        } catch (PDOException $e) {
+            // History columns not added yet: presses only, no actions
+            $stmt = $pdo->prepare("
+                SELECT id, button_number, status, timestamp
+                FROM remote_buttons
+                WHERE remote_name = ?
+                ORDER BY timestamp DESC, id DESC
+                LIMIT $limit
+            ");
+            $stmt->execute([$params['remote']]);
+        }
+
+        return sendSuccessResponse($response, ['presses' => $stmt->fetchAll(PDO::FETCH_ASSOC)]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
 $app->get('/remote-mappings', function (Request $request, Response $response) use ($config) {
     try {
         $pdo = getDatabaseConnection($config);

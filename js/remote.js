@@ -61,6 +61,9 @@ async function loadRemoteButtonMappings() {
                         </div>
                     </div>
                     <div class="room-card-content">
+                        <button class="remote-history-btn" data-remote="${escapeHtml(remoteName)}" onclick="showRemoteHistory(this.dataset.remote)">
+                            <i class="fas fa-clock-rotate-left"></i> Press History
+                        </button>
                         <div class="button-mappings">
                             ${mappings.sort((a, b) => a.button_number - b.button_number)
                                      .map(mapping => createButtonMappingHtml(mapping))
@@ -297,3 +300,79 @@ document.addEventListener('DOMContentLoaded', () => {
         remotesButton.onclick = showRemoteManagement;
     }
 });
+// Press history for one remote: when each button was pressed and what it did
+function describeSentCommand(command) {
+    if (!command) return null;
+    let cmd;
+    try { cmd = typeof command === 'string' ? JSON.parse(command) : command; } catch (e) { return null; }
+    if (!cmd || !cmd.name) return null;
+    if (cmd.name === 'turn') return cmd.value === 'off' ? 'Turned off' : 'Turned on';
+    if (cmd.name === 'brightness') return `Brightness ${cmd.value}%`;
+    return cmd.name + (cmd.value !== undefined ? ` ${cmd.value}` : '');
+}
+
+async function showRemoteHistory(remoteName) {
+    const popup = document.createElement('div');
+    popup.className = 'popup-overlay';
+    popup.id = 'remote-history-popup';
+    popup.innerHTML = `
+        <div class="popup-container">
+            <div class="popup-header">
+                <h3><i class="fas fa-clock-rotate-left"></i> ${escapeHtml(remoteName)} History</h3>
+                <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="popup-content">
+                <div class="remote-history" id="remote-history-list">
+                    <div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading history...</div>
+                </div>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(popup);
+
+    const list = document.getElementById('remote-history-list');
+    try {
+        const response = await apiFetch(`remote-history?remote=${encodeURIComponent(remoteName)}&limit=200`);
+        if (!response.success) {
+            throw new Error(response.error || 'Failed to load history');
+        }
+        const presses = response.presses || [];
+        if (!presses.length) {
+            list.innerHTML = '<div class="remote-history-empty">No button presses recorded for this remote.</div>';
+            return;
+        }
+
+        list.innerHTML = presses.map(press => {
+            const when = new Date(String(press.timestamp).replace(' ', 'T'));
+            const target = press.target_id
+                ? (remoteTargetNames.get(`${press.target_type}:${press.target_id}`) || `Unknown ${press.target_type}`)
+                : null;
+            const action = describeSentCommand(press.command);
+            let detail;
+            if (target) {
+                detail = `<span class="remote-history-target"><i class="fas ${press.target_type === 'group' ? 'fa-object-group' : 'fa-plug'}"></i> ${escapeHtml(target)}</span>
+                          <span class="remote-history-action">${escapeHtml(action || 'No change')}</span>`;
+            } else if (press.status !== 'executed') {
+                detail = `<span class="remote-history-action">${escapeHtml(press.status)}</span>`;
+            } else if ('command' in press) {
+                detail = '<span class="remote-history-none">Not set up, nothing happened</span>';
+            } else {
+                detail = '<span class="remote-history-none">Action not recorded</span>';
+            }
+            return `
+                <div class="remote-history-item">
+                    <div class="button-number">${press.button_number}</div>
+                    <div class="remote-history-detail">${detail}</div>
+                    <div class="remote-history-time" title="${escapeHtml(press.timestamp)}">
+                        ${isNaN(when) ? escapeHtml(press.timestamp) : when.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                    </div>
+                </div>
+            `;
+        }).join('') + (presses.length === 200 ? '<div class="remote-history-empty">Showing the latest 200 presses.</div>' : '');
+    } catch (error) {
+        console.error('Error loading remote history:', error);
+        list.innerHTML = `<div class="error-message" style="display:block"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
+    }
+}

@@ -372,3 +372,20 @@ html[data-theme="dark"] .button-target-action,
 html[data-theme="dark"] .button-unmapped .button-target-name {
 	color: var(--d-muted);
 }
+
+html[data-theme="dark"] .button-target-form {
+	background: var(--d-surface);
+	box-shadow: none;
+}
+
+html[data-theme="dark"] .remote-history-item {
+	background: var(--d-surface);
+}
+
+html[data-theme="dark"] .remote-history-target i,
+html[data-theme="dark"] .remote-history-action,
+html[data-theme="dark"] .remote-history-none,
+html[data-theme="dark"] .remote-history-time,
+html[data-theme="dark"] .remote-history-empty {
+	color: var(--d-muted);
+}
