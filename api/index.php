@@ -11,6 +11,7 @@ require $config['sharedpath'].'/logger.php';
 require __DIR__ . '/govee.php';
 require __DIR__ . '/hue.php';
 require __DIR__ . '/vesync.php';
+require __DIR__ . '/windows.php';
 
 function validateApiKey($request, $handler) {
     global $config;
@@ -134,6 +135,9 @@ $hueRoutes->register();
 
 $vesyncRoutes = new VeSyncRoutes($app, $config, $log);
 $vesyncRoutes->register();
+
+$windowRoutes = new WindowRoutes($app, $config);
+$windowRoutes->register();
 
 $app->post('/delete-device-group', function (Request $request, Response $response) use ($config, $log) {
     try {

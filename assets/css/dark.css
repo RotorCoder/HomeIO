@@ -498,6 +498,55 @@ html[data-theme="dark"] .icon-picker-item.selected {
 	background: var(--d-hover);
 }
 
+/* High/low for the room history period */
+html[data-theme="dark"] .history-stat {
+	background: var(--d-surface);
+	border-color: var(--d-border);
+}
+
+html[data-theme="dark"] .history-stat small,
+html[data-theme="dark"] .history-stat i {
+	color: var(--d-muted);
+}
+
+/* Window indicator and popup */
+html[data-theme="dark"] .window-indicator,
+html[data-theme="dark"] .window-status > i {
+	color: var(--d-muted);
+}
+
+html[data-theme="dark"] .window-indicator[data-state="open"],
+html[data-theme="dark"] .window-status[data-state="open"] > i {
+	color: #6fcf97;
+}
+
+html[data-theme="dark"] .window-indicator.close-soon {
+	color: #fdba74;
+}
+
+html[data-theme="dark"] .window-status,
+html[data-theme="dark"] .window-chart-card,
+html[data-theme="dark"] .window-reading {
+	background: var(--d-surface);
+	color: var(--d-text);
+}
+
+html[data-theme="dark"] .window-forecast {
+	border-color: var(--d-border);
+}
+
+html[data-theme="dark"] .window-forecast.close-soon {
+	border-color: #fdba74;
+}
+
+html[data-theme="dark"] .window-status-reason,
+html[data-theme="dark"] .window-muted,
+html[data-theme="dark"] .window-reading small,
+html[data-theme="dark"] .window-reading-label,
+html[data-theme="dark"] .window-forecast small {
+	color: var(--d-muted);
+}
+
 /* Icons of devices that are on glow faintly (devices.js sets color: var(--icon-on) inline) */
 html[data-theme="dark"] .device-icon i[style*="--icon-on)"] {
 	text-shadow: 0 0 8px rgba(245, 185, 66, .4);

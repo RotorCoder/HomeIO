@@ -269,19 +269,10 @@ async function autoUpdate() {
                     const tempResponse = await apiFetch(`room-temperature?room=${room.id}`);
                     
                     if (tempResponse.success && tempResponse.thermometers) {
-                        const tempInfo = tempResponse.thermometers.map(therm => {
-                            const displayName = therm.display_name || therm.name || 'Unknown Sensor';
-                            return `<span class="room-temp-info" 
-                                       data-mac="${escapeHtml(therm.mac)}" data-name="${escapeHtml(displayName)}"
-                                       onclick="showTempHistory(this.dataset.mac, this.dataset.name)"
-                                       title="${escapeHtml(displayName)}">
-                                ${therm.temp}°F ${therm.humidity}%
-                            </span>`;
-                        }).join('');
-                        
-                        const tempElement = document.querySelector(`#room-${room.id} .room-temp-info`);
+                        // The outer .room-temp-info in the header holds one reading per sensor
+                        const tempElement = document.querySelector(`.tab-content[data-room="${room.id}"] .room-header .room-temp-info`);
                         if (tempElement) {
-                            tempElement.innerHTML = tempInfo;
+                            tempElement.innerHTML = roomTempHtml(tempResponse.thermometers);
                         }
                     }
                 } catch (e) {

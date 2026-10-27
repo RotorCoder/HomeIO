@@ -6,6 +6,20 @@ function showError(message) {
     errorElement.style.display = 'block';
 }
 
+// One clickable reading per sensor in a room header; used on load and by the auto-update
+function roomTempHtml(thermometers) {
+    return thermometers.map(therm => {
+        const displayName = therm.display_name || therm.name || 'Unknown Sensor';
+        return `<span class="room-temp-info" 
+                     data-mac="${escapeHtml(therm.mac)}" data-name="${escapeHtml(displayName)}"
+                     onclick="showTempHistory(this.dataset.mac, this.dataset.name)"
+                     title="${escapeHtml(displayName)}"
+                     style="cursor: pointer; margin-left: 10px;">
+            ${therm.temp}°F ${therm.humidity}%
+        </span>`;
+    }).join('');
+}
+
 async function createTabs() {
     const tabsContainer = document.getElementById('tabs');
     const tabContents = document.getElementById('tab-contents');
@@ -22,16 +36,7 @@ async function createTabs() {
                 const response = await apiFetch(`room-temperature?room=${room.id}`);
                 const data = await response;
                 if (data.success && data.thermometers) {
-                    tempInfo = data.thermometers.map(therm => {
-                        const displayName = therm.display_name || therm.name || 'Unknown Sensor';
-                        return `<span class="room-temp-info" 
-                                     data-mac="${escapeHtml(therm.mac)}" data-name="${escapeHtml(displayName)}"
-                                     onclick="showTempHistory(this.dataset.mac, this.dataset.name)"
-                                     title="${escapeHtml(displayName)}"
-                                     style="cursor: pointer; margin-left: 10px;">
-                            ${therm.temp}°F ${therm.humidity}%
-                        </span>`;
-                    }).join('');
+                    tempInfo = roomTempHtml(data.thermometers);
                 }
             } catch (error) {
                 console.error('Error fetching temperature:', error);
@@ -49,7 +54,10 @@ async function createTabs() {
                 <div class="tab-content ${savedTab && savedTab === room.id.toString() ? 'active' : ''}" data-room="${room.id}">
                     <h2 class="room-header">
                         <span><i class="fa-solid ${room_icon}"></i> ${room.room_name}</span>
-                        ${tempInfo ? `<span class="room-temp-info">${tempInfo}</span>` : ''}
+                        <span class="room-header-right">
+                            ${tempInfo ? `<span class="room-temp-info">${tempInfo}</span>` : ''}
+                            ${windowIndicatorHtml()}
+                        </span>
                     </h2>
                     <div class="device-grid" id="room-${room.id}-devices"></div>
                 </div>`;

@@ -16,6 +16,7 @@
                     <option value="720">Last 30 Days</option>
                 </select>
             </div>
+            <div id="history-stats" class="history-stats"></div>
             <div class="chart-container" style="position: relative; height: 300px; width: 100%;">
                 <canvas id="temp-history-chart"></canvas>
             </div>

@@ -292,6 +292,166 @@ body {
 	align-items: center;
 }
 
+/* Temperature and window indicator, together on the right of the room header */
+.room-header-right {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+	margin-left: auto;
+}
+
+.window-indicator {
+	background: none;
+	border: none;
+	padding: 4px 6px;
+	font-size: 1.1rem;
+	cursor: pointer;
+	color: #9ca3af;
+}
+
+.window-indicator[data-state="open"] {
+	color: #16a34a;
+}
+
+.window-indicator[data-state="unknown"] {
+	opacity: .4;
+}
+
+/* Open now, but the forecast says close within the hour */
+.window-indicator.close-soon {
+	color: #e67e22;
+	animation: window-pulse 2s ease-in-out infinite;
+}
+
+@keyframes window-pulse {
+	50% {
+		opacity: .45;
+	}
+}
+
+#window-popup {
+	z-index: 1003;
+}
+
+.window-advice {
+	max-width: 640px;
+	margin: 0 auto;
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+}
+
+.window-status {
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+	padding: 1rem;
+	border-radius: 8px;
+	background: white;
+}
+
+.window-status > i {
+	font-size: 2rem;
+	color: #9ca3af;
+}
+
+.window-status[data-state="open"] > i {
+	color: #16a34a;
+}
+
+.window-status-title {
+	font-size: 1.2rem;
+	font-weight: 600;
+}
+
+.window-status-reason,
+.window-muted,
+.window-reading small,
+.window-forecast small {
+	color: #6b7280;
+}
+
+.window-forecast {
+	padding: .75rem 1rem;
+	border-radius: 8px;
+	border: 1px solid #ddd;
+}
+
+.window-forecast.close-soon {
+	border-color: #e67e22;
+}
+
+.window-readings {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+	gap: .5rem;
+}
+
+.window-reading {
+	display: flex;
+	flex-direction: column;
+	gap: .15rem;
+	padding: .75rem;
+	border-radius: 8px;
+	background: white;
+}
+
+.window-reading.stale {
+	border-left: 4px solid #e67e22;
+}
+
+.window-reading-label {
+	font-size: .85rem;
+	color: #6b7280;
+}
+
+.window-reading-value {
+	font-size: 1.4rem;
+	font-weight: 600;
+}
+
+.window-muted {
+	font-size: .85rem;
+	line-height: 1.4;
+}
+
+.window-chart-card {
+	padding: .75rem;
+	border-radius: 8px;
+	background: white;
+}
+
+.window-chart {
+	position: relative;
+	height: 260px;
+}
+
+.window-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .35rem 1rem;
+	margin-top: .5rem;
+	font-size: .8rem;
+}
+
+.window-legend span {
+	display: inline-flex;
+	align-items: center;
+	gap: .35rem;
+}
+
+.window-legend i {
+	display: inline-block;
+	width: 14px;
+	height: 3px;
+	border-radius: 2px;
+}
+
+.window-legend i.band {
+	height: 10px;
+	background: rgba(111, 207, 151, 0.35);
+}
+
 .room-temp-info {
 	font-size: 1rem;
 	color: #6b7280;
@@ -440,6 +600,31 @@ body {
 
 .history-controls {
 	margin-bottom: 20px;
+}
+
+.history-stats {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	gap: .5rem;
+	margin-bottom: 20px;
+}
+
+.history-stat {
+	display: flex;
+	align-items: baseline;
+	gap: 1rem;
+	padding: .6rem .75rem;
+	border: 1px solid #ddd;
+	border-radius: 8px;
+}
+
+.history-stat-label {
+	font-weight: 600;
+	margin-right: auto;
+}
+
+.history-stat small {
+	color: #6b7280;
 }
 
 .history-controls select {

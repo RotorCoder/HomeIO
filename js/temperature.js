@@ -204,6 +204,7 @@ async function loadTempHistory() {
             }).join('');
         }
 
+        renderHistoryStats(data.history, hours);
         const hourlyData = calculateHourlyAverages(data.history, hours);
 
         if (hourlyData.length === 0) {
@@ -304,6 +305,30 @@ async function loadTempHistory() {
         console.error('Error loading temperature history:', error);
         showError('Failed to load temperature history: ' + error.message);
     }
+}
+
+// High and low for the selected period, from the raw readings rather than the averaged chart points
+function renderHistoryStats(history, hours) {
+    const container = document.getElementById('history-stats');
+    const when = record => parseLocalTimestamp(record.timestamp).toLocaleString([], hours === '24'
+        ? { hour: 'numeric', minute: '2-digit' }
+        : { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+    const stat = (field, label, unit) => {
+        const readings = history.filter(r => r[field] !== null && !isNaN(parseFloat(r[field])));
+        if (readings.length === 0) return '';
+        const value = r => parseFloat(r[field]);
+        const high = readings.reduce((a, b) => value(b) > value(a) ? b : a);
+        const low = readings.reduce((a, b) => value(b) < value(a) ? b : a);
+        return `
+            <div class="history-stat">
+                <span class="history-stat-label">${label}</span>
+                <span><i class="fas fa-arrow-up"></i> ${value(high).toFixed(1)}${unit} <small>${when(high)}</small></span>
+                <span><i class="fas fa-arrow-down"></i> ${value(low).toFixed(1)}${unit} <small>${when(low)}</small></span>
+            </div>`;
+    };
+
+    container.innerHTML = stat('temperature', 'Temperature', '°F') + stat('humidity', 'Humidity', '%');
 }
 
 // Fixed sensor colors: indoor sensors take these slots in name order, Outside is drawn as a neutral dashed reference line
