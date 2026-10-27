@@ -389,3 +389,7 @@ html[data-theme="dark"] .remote-history-time,
 html[data-theme="dark"] .remote-history-empty {
 	color: var(--d-muted);
 }
+
+html[data-theme="dark"] .remote-title small {
+	color: var(--d-muted);
+}

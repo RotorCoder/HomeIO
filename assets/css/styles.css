@@ -2822,3 +2822,25 @@ button.icon-preview:hover {
     text-align: center;
     color: #6b7280;
 }
+
+.remote-title {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+}
+
+.remote-title small {
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: #6b7280;
+}
+
+.remote-rename {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.remote-rename .room-input {
+    flex: 1;
+}

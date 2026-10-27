@@ -1146,10 +1146,51 @@ $app->get('/remote-mappings', function (Request $request, Response $response) us
             SELECT * FROM remote_button_mappings 
             ORDER BY remote_name, button_number
         ");
-        
+        $mappings = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        // Preferred names; empty until the remote_names table exists
+        $names = [];
+        try {
+            $names = $pdo->query("SELECT remote_name, display_name FROM remote_names")->fetchAll(PDO::FETCH_KEY_PAIR);
+        } catch (PDOException $e) {
+            // table not created yet
+        }
+
         return sendSuccessResponse($response, [
-            'mappings' => $stmt->fetchAll(PDO::FETCH_ASSOC)
+            'mappings' => $mappings,
+            'names' => (object)$names
         ]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+// Set or clear (empty display_name) a remote's preferred name
+$app->post('/rename-remote', function (Request $request, Response $response) use ($config) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true);
+        validateRequiredParams($data, ['remote']);
+        $remote = (string)$data['remote'];
+        $name = trim((string)($data['display_name'] ?? ''));
+        if (mb_strlen($remote) > 50 || mb_strlen($name) > 50) {
+            throw new Exception('Names can be at most 50 characters');
+        }
+
+        $pdo = getDatabaseConnection($config);
+        try {
+            if ($name === '') {
+                $pdo->prepare("DELETE FROM remote_names WHERE remote_name = ?")->execute([$remote]);
+            } else {
+                $pdo->prepare("
+                    INSERT INTO remote_names (remote_name, display_name) VALUES (?, ?)
+                    ON DUPLICATE KEY UPDATE display_name = VALUES(display_name)
+                ")->execute([$remote, $name]);
+            }
+        } catch (PDOException $e) {
+            throw new Exception('Remote names are not set up on the server yet (remote_names table missing)');
+        }
+
+        return sendSuccessResponse($response, ['message' => 'Remote name saved']);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }
