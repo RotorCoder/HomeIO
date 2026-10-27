@@ -8,22 +8,22 @@ header("X-Content-Type-Options: nosniff");
 header("X-Frame-Options: SAMEORIGIN");
 ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-        <meta name="theme-color" content="#c1e2f7">
+        <meta name="theme-color" content="#0f172a">
         <title>HomeIO</title>
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous">
         <link rel="apple-touch-icon" sizes="180x180" href="assets/images/apple-touch-icon.png">
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
-        <link rel="manifest" href="assets/images/site.webmanifest?v=20261027">
+        <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
         <link rel="stylesheet" href="assets/css/styles.css?v=20261027p">
         <link rel="stylesheet" href="assets/css/dark.css?v=20261027d">
         <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.7.1/chart.min.js" integrity="sha384-7NrRHqlWUj2hJl3a/dZj/a1GxuQc56mJ3aYsEnydBYrY1jR+RSt6SBvK3sHfj+mJ" crossorigin="anonymous"></script>
         <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js" integrity="sha384-cVMg8E3QFwTvGCDuK+ET4PD341jF3W8nO1auiXfuZNQkzbUUiBGLsIQUE+b1mxws" crossorigin="anonymous"></script>
-        <script src="js/theme.js?v=20261027b"></script>
+        <script src="js/theme.js?v=20261027c"></script>
     </head>
     <body>
         <?php require_once __DIR__ . '/config/config.php'; ?>
@@ -49,7 +49,7 @@ header("X-Frame-Options: SAMEORIGIN");
             };
         </script>
         <script src="js/api-secure.js?v=20261024b"></script>
-        <script src="js/ui.js?v=20261027d"></script>
+        <script src="js/ui.js?v=20261027e"></script>
         <script src="js/devices.js?v=20261027i"></script>
         <script src="js/groups.js?v=20261024d"></script>
         <script src="js/config.js?v=20261024d"></script>

@@ -5,17 +5,21 @@ require_once __DIR__ . '/auth.php';
 authLogout();
 ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0f172a">
     <title>Logged Out - HomeIO</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous">
     <link rel="apple-touch-icon" sizes="180x180" href="assets/images/apple-touch-icon.png">
     <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
-    <link rel="manifest" href="assets/images/site.webmanifest">
+    <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
     <style>
+        :root {
+            color-scheme: dark;
+        }
         * {
             margin: 0;
             padding: 0;
@@ -23,7 +27,8 @@ authLogout();
         }
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: #c1e2f7;
+            background-color: #0f172a;
+            color: #e2e8f0;
             display: flex;
             justify-content: center;
             align-items: center;
@@ -31,9 +36,10 @@ authLogout();
             padding: 1rem;
         }
         .logout-container {
-            background-color: white;
+            background-color: #1e293b;
+            border: 1px solid #334155;
             border-radius: 8px;
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
             padding: 2rem;
             width: 100%;
             max-width: 400px;
@@ -44,11 +50,11 @@ authLogout();
         }
         .logo h1 {
             font-size: 2rem;
-            color: #2563eb;
+            color: #60a5fa;
         }
         .message {
             margin-bottom: 1.5rem;
-            color: #4b5563;
+            color: #cbd5e1;
         }
         .login-link {
             display: inline-block;

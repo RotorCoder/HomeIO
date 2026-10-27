@@ -3,7 +3,7 @@ require_once __DIR__ . '/auth.php';
 authRequirePage();
 ?>
 
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -14,7 +14,7 @@ authRequirePage();
     <link rel="apple-touch-icon" sizes="180x180" href="assets/images/apple-touch-icon.png">
     <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
-    <link rel="manifest" href="assets/images/site.webmanifest">
+    <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
     <style>
         * {
             margin: 0;
@@ -233,6 +233,53 @@ authRequirePage();
                 height: 400px;
                 padding: 10px;
             }
+        }
+        /* Dark theme (HomeIO is always dark) */
+        :root {
+            color-scheme: dark;
+        }
+
+        body {
+            background-color: #0f172a;
+            color: #e2e8f0;
+        }
+
+        .container,
+        .chart-container {
+            background: #1e293b;
+            box-shadow: none;
+        }
+
+        .stat-card {
+            background: #273449;
+            box-shadow: none;
+        }
+
+        .stat-value,
+        .toggle-label {
+            color: #e2e8f0;
+        }
+
+        .stat-card h3,
+        .loading-state,
+        .no-data {
+            color: #94a3b8;
+        }
+
+        select {
+            background-color: #0f172a;
+            color: #e2e8f0;
+            border-color: #334155;
+        }
+
+        select:disabled {
+            background-color: #273449;
+        }
+
+        .error-message {
+            background-color: rgba(220, 38, 38, .15);
+            border-color: #dc2626;
+            color: #fca5a5;
         }
     </style>
     <script>
@@ -755,14 +802,14 @@ authRequirePage();
                                 }
                             },
                             grid: {
-                                color: 'rgba(0, 0, 0, 0.1)',
+                                color: 'rgba(255, 255, 255, 0.08)',
                                 drawBorder: false
                             },
                             display: true,
                             ticks: {
                                 maxRotation: 0,
                                 padding: 5,  // Reduced padding
-                                color: '#666',
+                                color: '#94a3b8',
                                 autoSkip: true,  // Allow auto-skipping of labels
                                 maxTicksLimit: 8,  // Limit number of ticks for better spacing
                                 font: {
@@ -775,13 +822,13 @@ authRequirePage();
                             max: 100,
                             display: true,
                             grid: {
-                                color: 'rgba(0, 0, 0, 0.1)',
+                                color: 'rgba(255, 255, 255, 0.08)',
                                 drawBorder: false
                             },
                             ticks: {
                                 stepSize: 20,  // Increased step size for fewer ticks
                                 padding: 5,    // Reduced padding
-                                color: '#666',
+                                color: '#94a3b8',
                                 font: {
                                     size: window.innerWidth < 768 ? 10 : 12  // Smaller font on mobile
                                 }
@@ -789,7 +836,7 @@ authRequirePage();
                             title: {
                                 display: window.innerWidth >= 768,  // Hide title on mobile
                                 text: 'Temperature (°F) / Humidity (%)',
-                                color: '#666'
+                                color: '#94a3b8'
                             }
                         }
                     },
