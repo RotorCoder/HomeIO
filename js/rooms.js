@@ -524,6 +524,9 @@ async function loadRoomList() {
                                     JSON.parse(g.rooms || '[]').includes(room.id)
                                 ).length || 0}</span>
                             </button>
+                            <button data-name="${escapeHtml(room.room_name)}" onclick="showRoomOrder(${room.id}, this.dataset.name)" class="order-room-btn">
+                                <i class="fas fa-arrow-down-up-across-line"></i> Order
+                            </button>
                         </div>
                         <div class="room-actions">
                             <button onclick="deleteRoom(${room.id})" class="room-delete-btn">
@@ -746,3 +749,95 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 });
+// Reorder the device and group cards shown in a room
+let roomOrderState = null;
+
+function showRoomOrder(roomId, roomName) {
+    const grid = document.getElementById(`room-${roomId}-devices`);
+    const items = grid ? [...grid.querySelectorAll(':scope > .device-card')].map(card => ({
+        key: roomCardKey(card),
+        name: (card.querySelector('.device-details h3')?.textContent || '').trim(),
+        icon: (card.querySelector('.device-icon i')?.className || 'fas fa-plug').replace(/\bfa-(spin|xs|sm|lg|xl|2xl|[1-9]0?x)\b/g, '').replace(/\s+/g, ' ').trim()
+    })) : [];
+    roomOrderState = { roomId, items };
+
+    const popup = document.createElement('div');
+    popup.className = 'popup-overlay';
+    popup.id = 'room-order-popup';
+    popup.innerHTML = `
+        <div class="popup-container">
+            <div class="popup-header">
+                <h3><i class="fas fa-arrow-down-up-across-line"></i> Order: ${escapeHtml(roomName)}</h3>
+                <button onclick="hideRoomOrder()" class="close-popup-btn">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="popup-content">
+                <div class="room-order-list" id="room-order-list"></div>
+            </div>
+            <div class="buttons">
+                <button type="button" class="cancel-btn" onclick="hideRoomOrder()">Cancel</button>
+                <button type="button" class="save-btn" onclick="saveRoomOrder()">Save</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(popup);
+    renderRoomOrderList();
+}
+
+function renderRoomOrderList() {
+    const list = document.getElementById('room-order-list');
+    if (!list || !roomOrderState) return;
+    const items = roomOrderState.items;
+    if (!items.length) {
+        list.innerHTML = '<div class="room-order-empty">No devices or groups are shown in this room.</div>';
+        return;
+    }
+    list.innerHTML = items.map((item, i) => `
+        <div class="room-order-item">
+            <i class="${escapeHtml(item.icon)} room-order-icon"></i>
+            <span class="room-order-name">${escapeHtml(item.name)}</span>
+            <button class="order-btn" onclick="moveRoomOrderItem(${i}, -1)" ${i === 0 ? 'disabled' : ''} title="Move up">
+                <i class="fas fa-arrow-up"></i>
+            </button>
+            <button class="order-btn" onclick="moveRoomOrderItem(${i}, 1)" ${i === items.length - 1 ? 'disabled' : ''} title="Move down">
+                <i class="fas fa-arrow-down"></i>
+            </button>
+        </div>
+    `).join('');
+}
+
+function moveRoomOrderItem(index, step) {
+    const items = roomOrderState.items;
+    const target = index + step;
+    if (target < 0 || target >= items.length) return;
+    [items[index], items[target]] = [items[target], items[index]];
+    renderRoomOrderList();
+}
+
+function hideRoomOrder() {
+    document.getElementById('room-order-popup')?.remove();
+    roomOrderState = null;
+}
+
+async function saveRoomOrder() {
+    if (!roomOrderState) return;
+    const { roomId, items } = roomOrderState;
+    const order = items.map(item => item.key);
+    try {
+        const response = await apiFetch('update-room-order', {
+            method: 'POST',
+            body: JSON.stringify({ id: roomId, order })
+        });
+        if (!response.success) {
+            throw new Error(response.error || 'Failed to save order');
+        }
+        const room = rooms.find(r => String(r.id) === String(roomId));
+        if (room) room.card_order = JSON.stringify(order);
+        applyRoomCardOrder(roomId);
+        hideRoomOrder();
+    } catch (error) {
+        console.error('Error saving room order:', error);
+        showError('Failed to save order: ' + error.message);
+    }
+}

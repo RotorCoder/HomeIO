@@ -306,13 +306,47 @@ $app->get('/rooms', function (Request $request, Response $response) use ($config
 
         // Add query error handling
         try {
-            $stmt = $pdo->query("SELECT id, room_name, tab_order, icon FROM rooms ORDER BY tab_order");
+            $stmt = $pdo->query("SELECT id, room_name, tab_order, icon, card_order FROM rooms ORDER BY tab_order");
             $rooms = $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (Exception $e) {
             throw new Exception('Failed to fetch rooms: ' . $e->getMessage());
         }
         
         return sendSuccessResponse($response, ['rooms' => $rooms]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+// Save the display order of a room's device and group cards.
+// order is a list of keys: "d:<device id>" for devices, "g:<group id>" for groups.
+$app->post('/update-room-order', function (Request $request, Response $response) use ($config) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true);
+        validateRequiredParams($data, ['id', 'order']);
+        if (!is_array($data['order']) || count($data['order']) > 500) {
+            throw new Exception('order must be a list of up to 500 items');
+        }
+        $order = [];
+        foreach ($data['order'] as $key) {
+            if (!is_string($key) || !preg_match('/^[dg]:[A-Za-z0-9:_-]{1,64}$/', $key)) {
+                throw new Exception('Invalid order item');
+            }
+            $order[] = $key;
+        }
+
+        $pdo = getDatabaseConnection($config);
+        $stmt = $pdo->prepare("UPDATE rooms SET card_order = ? WHERE id = ?");
+        $stmt->execute([json_encode(array_values(array_unique($order))), (int)$data['id']]);
+        if ($stmt->rowCount() === 0) {
+            $check = $pdo->prepare("SELECT COUNT(*) FROM rooms WHERE id = ?");
+            $check->execute([(int)$data['id']]);
+            if (!$check->fetchColumn()) {
+                throw new Exception('Room not found');
+            }
+        }
+
+        return sendSuccessResponse($response, ['message' => 'Room order saved']);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }

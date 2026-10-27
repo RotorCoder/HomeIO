@@ -160,6 +160,31 @@ function handleDevicesUpdate(devices) {
             });
         });
     }
+
+    updatedRooms.forEach(roomId => applyRoomCardOrder(roomId));
+}
+
+// Key used in rooms.card_order: "g:<group id>" for group cards, "d:<device id>" for devices
+function roomCardKey(card) {
+    return card.dataset.groupId ? 'g:' + card.dataset.groupId : 'd:' + card.id.replace(/^device-/, '');
+}
+
+// Sort a room's cards by its saved order; cards not in the saved order keep
+// their current relative order after the ordered ones
+function applyRoomCardOrder(roomId) {
+    const grid = document.getElementById(`room-${roomId}-devices`);
+    const room = rooms.find(r => String(r.id) === String(roomId));
+    if (!grid || !room || !room.card_order) return;
+
+    let order = [];
+    try { order = JSON.parse(room.card_order) || []; } catch (e) { return; }
+    if (!order.length) return;
+
+    const rank = new Map(order.map((key, i) => [key, i]));
+    [...grid.children]
+        .map((card, i) => ({ card, rank: rank.has(roomCardKey(card)) ? rank.get(roomCardKey(card)) : order.length + i }))
+        .sort((a, b) => a.rank - b.rank)
+        .forEach(item => grid.appendChild(item.card));
 }
 
 // The preset closest to the current brightness, so e.g. 60% highlights Medium (50) rather than nothing
@@ -262,7 +287,7 @@ function createDeviceCard(device, roomName = null) {
                     <i class="${icon}" style="color: ${iconColor}"></i>
                 </div>
                 <div class="device-details">
-                    <h3>${device.isGroup ? '👥 ' : ''}${displayName}</h3>
+                    <h3>${displayName}</h3>
                     <p class="device-status">
                         ${statusText}
                     </p>

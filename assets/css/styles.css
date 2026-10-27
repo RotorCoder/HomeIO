@@ -939,6 +939,63 @@ body {
 	background: #15803d;
 }
 
+.order-room-btn {
+	background: #0284c7;
+	color: white;
+	border: none;
+	border-radius: 4px;
+	padding: 0.5rem 1rem;
+	cursor: pointer;
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.order-room-btn:hover {
+	background: #0369a1;
+}
+
+/* Room card order popup */
+.room-order-list {
+	max-width: 600px;
+	margin: 0 auto;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.room-order-item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 6px 8px 6px 14px;
+	background: white;
+	border-radius: 8px;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.room-order-icon {
+	flex-shrink: 0;
+	width: 1.5rem;
+	font-size: 1.1rem;
+	text-align: center;
+	color: #6b7280;
+}
+
+.room-order-name {
+	flex: 1;
+	font-weight: 500;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.room-order-empty {
+	padding: 12px;
+	text-align: center;
+	color: #6b7280;
+}
+
 
 /* Device/group pickers: one centered column of category sections, each a grid of cards */
 .device-picker-list {

@@ -339,3 +339,14 @@ html[data-theme="dark"] .status-other {
 	background: rgba(234, 179, 8, .2);
 	color: #fde68a;
 }
+
+html[data-theme="dark"] .room-order-item {
+	background: var(--d-surface);
+	color: var(--d-text);
+	box-shadow: none;
+}
+
+html[data-theme="dark"] .room-order-icon,
+html[data-theme="dark"] .room-order-empty {
+	color: var(--d-muted);
+}
