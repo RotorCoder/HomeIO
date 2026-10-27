@@ -2844,3 +2844,36 @@ button.icon-preview:hover {
 .remote-rename .room-input {
     flex: 1;
 }
+
+.button-hold-tag {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 1px 6px;
+    border-radius: 8px;
+    background: #ede9fe;
+    color: #5b21b6;
+    font-size: 0.7rem;
+    font-weight: 600;
+    vertical-align: middle;
+}
+
+.button-hue-tag {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 8px;
+    background: #fef3c7;
+    color: #92400e;
+    font-size: 0.7rem;
+    font-weight: 600;
+    vertical-align: middle;
+}
+
+/* Hue app buttons have no gear, so keep the row the same height as the others */
+.button-hue {
+    min-height: 54px;
+}
+
+.button-hue-conflict {
+    font-size: 0.8rem;
+    color: #b45309;
+}

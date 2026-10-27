@@ -393,3 +393,17 @@ html[data-theme="dark"] .remote-history-empty {
 html[data-theme="dark"] .remote-title small {
 	color: var(--d-muted);
 }
+
+html[data-theme="dark"] .button-hold-tag {
+	background: rgba(139, 92, 246, .25);
+	color: #c4b5fd;
+}
+
+html[data-theme="dark"] .button-hue-tag {
+	background: rgba(245, 158, 11, .2);
+	color: #fcd34d;
+}
+
+html[data-theme="dark"] .button-hue-conflict {
+	color: #fbbf24;
+}

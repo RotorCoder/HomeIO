@@ -1102,6 +1102,105 @@ $app->get('/all-devices', function (Request $request, Response $response) use ($
     }
 });
 
+// What the Hue app makes each Hue remote button do (read-only, from the bridge's automations).
+// Returns { remote_name: { button_number: "description" } } using the same remote names and
+// numbering as hue_remote_monitor.php: tap = control id 1-4, hold = control id + 10.
+$app->get('/hue-remote-config', function (Request $request, Response $response) use ($config) {
+    try {
+        $hue = function ($resource) use ($config) {
+            $curl = curl_init("https://{$config['hue_bridge_ip']}/clip/v2/resource/$resource");
+            curl_setopt_array($curl, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 5,
+                CURLOPT_TIMEOUT => 15,
+                CURLOPT_SSL_VERIFYHOST => 0,
+                CURLOPT_SSL_VERIFYPEER => 0,
+                CURLOPT_HTTPHEADER => ['hue-application-key: ' . $config['hue_api_key']]
+            ]);
+            $body = curl_exec($curl);
+            $code = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+            curl_close($curl);
+            if ($code !== 200) {
+                throw new Exception("Hue Bridge request for $resource failed ($code)");
+            }
+            return json_decode($body, true)['data'] ?? [];
+        };
+
+        $names = [];
+        foreach (['device', 'room', 'zone', 'scene'] as $type) {
+            foreach ($hue($type) as $item) {
+                $names[$item['id']] = $item['metadata']['name'] ?? $type;
+            }
+        }
+        $controlIds = [];
+        foreach ($hue('button') as $button) {
+            $controlIds[$button['id']] = (int)($button['metadata']['control_id'] ?? 0);
+        }
+
+        $describeAction = function ($action) use ($names) {
+            if (is_string($action)) {
+                return [
+                    'dim_up' => 'Brighten',
+                    'dim_down' => 'Dim',
+                    'all_off' => 'Lights off',
+                    'all_on' => 'Lights on'
+                ][$action] ?? str_replace('_', ' ', ucfirst($action));
+            }
+            if (isset($action['recall']['rid'])) {
+                return ($names[$action['recall']['rid']] ?? 'a scene') . ' scene';
+            }
+            return 'Hue action';
+        };
+        $describe = function ($handler) use ($describeAction) {
+            if (isset($handler['action'])) {
+                return $describeAction($handler['action']);
+            }
+            foreach (['scene_cycle_extended', 'scene_cycle'] as $cycle) {
+                if (isset($handler[$cycle])) {
+                    $slots = $handler[$cycle]['slots'] ?? $handler[$cycle];
+                    $steps = [];
+                    foreach ($slots as $slot) {
+                        $steps[] = $describeAction($slot[0]['action'] ?? null);
+                    }
+                    return 'Cycles ' . implode(' → ', $steps);
+                }
+            }
+            if (isset($handler['time_based']) || isset($handler['time_based_extended'])) {
+                return 'Scene by time of day';
+            }
+            return 'Hue action';
+        };
+
+        $result = [];
+        foreach ($hue('behavior_instance') as $instance) {
+            $setup = $instance['configuration'] ?? [];
+            $deviceId = $setup['device']['rid'] ?? null;
+            if (!$deviceId || empty($setup['buttons']) || ($instance['enabled'] ?? true) === false) {
+                continue;
+            }
+            $remote = substr($names[$deviceId] ?? 'Hue remote', 0, 20);
+            foreach ($setup['buttons'] as $buttonId => $handlers) {
+                $number = $controlIds[$buttonId] ?? 0;
+                if (!$number) continue;
+                $where = $names[$handlers['where'][0]['group']['rid'] ?? ''] ?? null;
+                $suffix = $where ? " ($where)" : '';
+                if (isset($handlers['on_short_release'])) {
+                    $result[$remote][$number] = $describe($handlers['on_short_release']) . $suffix;
+                }
+                if (isset($handlers['on_long_press'])) {
+                    $result[$remote][$number + 10] = $describe($handlers['on_long_press']) . $suffix;
+                } elseif (isset($handlers['on_repeat'])) {
+                    $result[$remote][$number + 10] = 'Keeps going: ' . lcfirst($describe($handlers['on_repeat'])) . $suffix;
+                }
+            }
+        }
+
+        return sendSuccessResponse($response, ['remotes' => (object)$result]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
 // Press history for one remote, newest first
 $app->get('/remote-history', function (Request $request, Response $response) use ($config) {
     try {

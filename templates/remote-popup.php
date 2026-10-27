@@ -21,7 +21,7 @@
 <div id="button-target-popup" class="popup-overlay" style="display: none;">
     <div class="popup-container">
         <div class="popup-header">
-            <h3><i class="fas fa-gamepad"></i> <span id="button-target-remote-name"></span> &middot; Button <span id="button-target-number"></span></h3>
+            <h3><i class="fas fa-gamepad"></i> <span id="button-target-remote-name"></span> &middot; <span id="button-target-number"></span></h3>
             <button onclick="hideButtonTargetPicker()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>

@@ -2,6 +2,7 @@
 // hue_remote_monitor.php - Listens to the Hue Bridge event stream for remote (dimmer switch)
 // button presses and queues them in remote_buttons, where ble_remote_monitor.php runs the
 // mapped action exactly as it does for the Govee Bluetooth remotes.
+// A short press of button N is queued as button N; holding it is queued once as N + HOLD_OFFSET.
 
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
@@ -56,6 +57,8 @@ function loadButtonMap($config) {
     return $map;
 }
 
+const HOLD_OFFSET = 10;
+
 $buttonMap = [];
 $pdo = null;
 $buffer = '';
@@ -92,9 +95,10 @@ function handleEvents($json) {
         foreach ($event['data'] ?? [] as $item) {
             if (($item['type'] ?? '') !== 'button') continue;
 
-            // A completed short press; holds and repeats are ignored for now
+            // short_release = a tap; long_press fires once when a hold is recognised.
+            // initial_press, repeat and long_release are ignored.
             $action = $item['button']['button_report']['event'] ?? $item['button']['last_event'] ?? null;
-            if ($action !== 'short_release') continue;
+            if ($action !== 'short_release' && $action !== 'long_press') continue;
 
             if (!isset($buttonMap[$item['id']])) {
                 // A remote paired since we started: refresh the map once
@@ -106,7 +110,8 @@ function handleEvents($json) {
             }
             if (isset($buttonMap[$item['id']])) {
                 $button = $buttonMap[$item['id']];
-                queuePress($button['remote'], $button['number'], $action);
+                $number = $button['number'] + ($action === 'long_press' ? HOLD_OFFSET : 0);
+                queuePress($button['remote'], $number, $action);
             }
         }
     }

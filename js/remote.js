@@ -41,6 +41,15 @@ async function loadRemoteButtonMappings() {
 
         remoteDisplayNames = response.names || {};
 
+        // What the Hue app makes Hue remote buttons do; the screen still works if the bridge can't be reached
+        hueRemoteActions = {};
+        try {
+            const hue = await apiFetch('hue-remote-config');
+            if (hue.success) hueRemoteActions = hue.remotes || {};
+        } catch (e) {
+            console.warn('Could not read Hue remote setup:', e);
+        }
+
         // Group mappings by remote name
         const remoteGroups = {};
         response.mappings.forEach(mapping => {
@@ -48,6 +57,16 @@ async function loadRemoteButtonMappings() {
                 remoteGroups[mapping.remote_name] = [];
             }
             remoteGroups[mapping.remote_name].push(mapping);
+        });
+
+        // Show every button the Hue app uses, even ones not pressed since HomeIO started listening
+        Object.entries(hueRemoteActions).forEach(([remoteName, buttons]) => {
+            const list = remoteGroups[remoteName] || (remoteGroups[remoteName] = []);
+            Object.keys(buttons).forEach(number => {
+                if (!list.some(m => m.button_number == number)) {
+                    list.push({ remote_name: remoteName, button_number: Number(number), mapped: 0 });
+                }
+            });
         });
 
         // Generate HTML for each remote
@@ -62,7 +81,7 @@ async function loadRemoteButtonMappings() {
                                 ${escapeHtml(remoteDisplayNames[remoteName] || remoteName)}
                                 ${remoteDisplayNames[remoteName] ? `<small>${escapeHtml(remoteName)}</small>` : ''}
                             </span>
-                            <span class="remote-button-count">${mappings.filter(m => m.mapped == 1).length} of ${mappings.length} set</span>
+                            <span class="remote-button-count">${mappings.filter(m => m.mapped == 1 || hueAction(m)).length} of ${mappings.length} set</span>
                         </div>
                     </div>
                     <div class="room-card-content">
@@ -95,6 +114,21 @@ async function loadRemoteButtonMappings() {
 
 let remoteTargetNames = new Map();
 
+// Hue remotes report a hold of button N as button N + 10
+const HOLD_OFFSET = 10;
+
+function buttonBadge(number) {
+    return number > HOLD_OFFSET ? number - HOLD_OFFSET : number;
+}
+
+function buttonLabel(number) {
+    return number > HOLD_OFFSET ? `Hold button ${number - HOLD_OFFSET}` : `Button ${number}`;
+}
+
+function holdTag(number) {
+    return number > HOLD_OFFSET ? '<span class="button-hold-tag">Hold</span>' : '';
+}
+
 // Plain-English summary of what a button does, e.g. "Cycles Off → On" or "Turns off"
 function describeButtonCommand(mapping) {
     const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -109,26 +143,52 @@ function describeButtonCommand(mapping) {
     return mapping.command_name || '';
 }
 
+let hueRemoteActions = {};
+
+// The Hue app's action for this button, if it has one
+function hueAction(mapping) {
+    return (hueRemoteActions[mapping.remote_name] || {})[mapping.button_number] || null;
+}
+
 function createButtonMappingHtml(mapping) {
     const mapped = mapping.mapped == 1 && mapping.target_id;
+    const hue = hueAction(mapping);
+
+    // Set up in the Hue app: show what it does instead of HomeIO setup
+    if (hue && !mapped) {
+        return `
+            <div class="button-mapping button-hue">
+                <div class="button-number">${buttonBadge(mapping.button_number)}</div>
+                <div class="button-target">
+                    <div class="button-target-name">
+                        ${holdTag(mapping.button_number)}<span class="button-hue-tag">Hue app</span>
+                    </div>
+                    <div class="button-target-action">${escapeHtml(hue)}</div>
+                </div>
+            </div>
+        `;
+    }
+
     const targetName = mapped
         ? (remoteTargetNames.get(`${mapping.target_type}:${mapping.target_id}`) || `Unknown ${mapping.target_type}`)
         : '';
 
     return `
         <div class="button-mapping ${mapped ? '' : 'button-unmapped'}">
-            <div class="button-number">${mapping.button_number}</div>
+            <div class="button-number">${buttonBadge(mapping.button_number)}</div>
             <div class="button-target">
                 ${mapped ? `
                     <div class="button-target-name">
+                        ${holdTag(mapping.button_number)}
                         <i class="fas ${mapping.target_type === 'group' ? 'fa-object-group' : 'fa-plug'}"></i>
                         ${escapeHtml(targetName)}
                     </div>
                     <div class="button-target-action">${escapeHtml(describeButtonCommand(mapping))}</div>
-                ` : '<div class="button-target-name">Not set</div>'}
+                    ${hue ? `<div class="button-hue-conflict"><i class="fas fa-triangle-exclamation"></i> Hue app also does: ${escapeHtml(hue)}</div>` : ''}
+                ` : `<div class="button-target-name">${holdTag(mapping.button_number)}Not set</div>`}
             </div>
             <button class="config-btn" data-remote="${escapeHtml(mapping.remote_name)}"
-                    onclick="showButtonTargetPicker(this.dataset.remote, ${mapping.button_number})" title="Configure button ${mapping.button_number}">
+                    onclick="showButtonTargetPicker(this.dataset.remote, ${mapping.button_number})" title="Configure ${buttonLabel(mapping.button_number).toLowerCase()}">
                 <i class="fas fa-lg fa-cog"></i>
             </button>
         </div>
@@ -164,7 +224,7 @@ async function showButtonTargetPicker(remoteName, buttonNumber) {
 
     // Update popup header
     document.getElementById('button-target-remote-name').textContent = remoteName;
-    document.getElementById('button-target-number').textContent = buttonNumber;
+    document.getElementById('button-target-number').textContent = buttonLabel(buttonNumber);
 
     try {
         // Get current mapping if it exists
@@ -370,6 +430,9 @@ async function showRemoteHistory(remoteName) {
                           <span class="remote-history-action">${escapeHtml(action || 'No change')}</span>`;
             } else if (press.status !== 'executed') {
                 detail = `<span class="remote-history-action">${escapeHtml(press.status)}</span>`;
+            } else if (hueAction({ remote_name: remoteName, button_number: press.button_number })) {
+                detail = `<span class="remote-history-target"><span class="button-hue-tag">Hue app</span></span>
+                          <span class="remote-history-action">${escapeHtml(hueAction({ remote_name: remoteName, button_number: press.button_number }))}</span>`;
             } else if (press.target_type === 'none') {
                 detail = '<span class="remote-history-none">Not set up, nothing happened</span>';
             } else {
@@ -377,8 +440,8 @@ async function showRemoteHistory(remoteName) {
             }
             return `
                 <div class="remote-history-item">
-                    <div class="button-number">${press.button_number}</div>
-                    <div class="remote-history-detail">${detail}</div>
+                    <div class="button-number">${buttonBadge(press.button_number)}</div>
+                    <div class="remote-history-detail">${holdTag(press.button_number)}${detail}</div>
                     <div class="remote-history-time" title="${escapeHtml(press.timestamp)}">
                         ${isNaN(when) ? escapeHtml(press.timestamp) : when.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
                     </div>
