@@ -329,3 +329,58 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
         }
     });
 }
+
+// Mobile view only: tap and hold a device or group card to open its config menu
+// (the gear button is hidden there; desktop keeps the gear and has no long press)
+(function setupLongPressConfig() {
+    const HOLD_MS = 500;
+    const MOVE_TOLERANCE = 10;
+    let timer = null;
+    let startX = 0;
+    let startY = 0;
+    let suppressClick = false;
+    const mobileView = window.matchMedia('(max-width: 1023px)');
+
+    function cancel() {
+        clearTimeout(timer);
+        timer = null;
+    }
+
+    document.addEventListener('pointerdown', event => {
+        suppressClick = false;
+        const card = event.target.closest('.device-card');
+        if (!mobileView.matches || !card || event.button !== 0) return;
+        startX = event.clientX;
+        startY = event.clientY;
+        cancel();
+        timer = setTimeout(() => {
+            timer = null;
+            if (navigator.vibrate) navigator.vibrate(30);
+            const configButton = card.querySelector('.config-btn');
+            if (configButton) configButton.click();
+            suppressClick = true;  // releasing on a button must not also send a command
+        }, HOLD_MS);
+    });
+
+    document.addEventListener('pointermove', event => {
+        if (timer && Math.hypot(event.clientX - startX, event.clientY - startY) > MOVE_TOLERANCE) cancel();
+    });
+    ['pointerup', 'pointercancel', 'scroll'].forEach(type => document.addEventListener(type, cancel, true));
+    // Some browsers send no click after a long press; don't let the flag eat a later tap
+    document.addEventListener('pointerup', () => {
+        if (suppressClick) setTimeout(() => { suppressClick = false; }, 400);
+    }, true);
+
+    document.addEventListener('click', event => {
+        if (suppressClick) {
+            suppressClick = false;
+            event.stopPropagation();
+            event.preventDefault();
+        }
+    }, true);
+
+    // Stop the phone's own long-press menu on cards
+    document.addEventListener('contextmenu', event => {
+        if (mobileView.matches && event.target.closest('.device-card')) event.preventDefault();
+    });
+})();

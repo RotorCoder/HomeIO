@@ -109,6 +109,10 @@ body {
 	flex-direction: column;
 	transition: transform 0.2s ease;
 	height: 100px;
+	/* Tap and hold opens the config menu, so no text selection or iOS callout */
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
 }
 
 .device-info {
@@ -391,6 +395,11 @@ body {
 
 	.room-temp-info {
 		margin-left: auto;
+	}
+
+	/* Phones open device settings by tap and hold instead */
+	.device-card .config-btn {
+		display: none;
 	}
 
 }
