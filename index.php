@@ -18,7 +18,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <link rel="apple-touch-icon" sizes="180x180" href="assets/images/apple-touch-icon.png">
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
-        <link rel="manifest" href="assets/images/site.webmanifest">
+        <link rel="manifest" href="assets/images/site.webmanifest?v=20261027">
         <link rel="stylesheet" href="assets/css/styles.css?v=20261027m">
         <link rel="stylesheet" href="assets/css/dark.css?v=20261027">
         <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.7.1/chart.min.js" integrity="sha384-7NrRHqlWUj2hJl3a/dZj/a1GxuQc56mJ3aYsEnydBYrY1jR+RSt6SBvK3sHfj+mJ" crossorigin="anonymous"></script>
