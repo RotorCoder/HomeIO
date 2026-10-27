@@ -1968,6 +1968,16 @@ body {
 	transform: none;
 }
 
+/* One button here, so it keeps its natural size instead of stretching across the card */
+.server-stats-card .service-actions {
+	justify-content: flex-end;
+}
+
+.server-stats-card .service-btn {
+	flex: 0 0 auto;
+	padding: 10px 18px;
+}
+
 .server-uptime {
 	font-size: .85rem;
 	color: #6b7280;
