@@ -485,11 +485,11 @@ $app->get('/device-config', function (Request $request, Response $response) use 
                        d.low, d.medium, d.high, d.preferredColorTem
                 FROM device_groups dg
                 LEFT JOIN (
+                    -- The group's main device is the first in its list
                     SELECT d.* 
                     FROM devices d 
-                    INNER JOIN device_groups dg2 ON JSON_CONTAINS(dg2.devices, JSON_QUOTE(d.device))
+                    INNER JOIN device_groups dg2 ON d.device = JSON_UNQUOTE(JSON_EXTRACT(dg2.devices, '$[0]'))
                     WHERE dg2.id = ?
-                    LIMIT 1
                 ) d ON 1=1
                 LEFT JOIN rooms r ON JSON_CONTAINS(r.devices, JSON_QUOTE(dg.id))
                 WHERE dg.id = ?

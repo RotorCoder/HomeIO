@@ -135,7 +135,14 @@ async function saveGroup(groupId) {
     const card = document.querySelector(`div[data-groups-group-id="${groupId}"]`);
     if (!card) return;
     
-    const groupName = card.querySelector('.group-name').value;
+    // The header also has a .group-name (the title text), so read the input specifically
+    const groupName = card.querySelector('input.group-name').value.trim();
+    const selectedRooms = Array.from(card.querySelectorAll('.group-rooms input:checked')).map(cb => parseInt(cb.value));
+    const masterSelect = card.querySelector('.group-master');
+    if (!groupName) {
+        showError('Please enter a group name');
+        return;
+    }
     
     try {
         // First get current group data
@@ -149,6 +156,12 @@ async function saveGroup(groupId) {
             throw new Error('Group not found');
         }
 
+        // The main device is the first in the list: the group card shows its state and buttons
+        let devices = currentGroup.devices ? JSON.parse(currentGroup.devices) : [];
+        if (masterSelect && devices.includes(masterSelect.value)) {
+            devices = [masterSelect.value, ...devices.filter(d => d !== masterSelect.value)];
+        }
+
         // Update group while preserving existing data
         const response = await apiFetch('update-device-group', {
             method: 'POST',
@@ -159,8 +172,8 @@ async function saveGroup(groupId) {
                 id: groupId,
                 name: groupName,
                 model: currentGroup.model || 'group',
-                devices: currentGroup.devices ? JSON.parse(currentGroup.devices) : [],
-                rooms: currentGroup.rooms ? JSON.parse(currentGroup.rooms) : []
+                devices: devices,
+                rooms: selectedRooms
             })
         });
 
@@ -286,7 +299,7 @@ async function loadGroupDeviceList(groupId) {
 async function saveGroupDeviceSelection() {
     try {
         // Get all selected devices
-        const selectedDevices = Array.from(
+        let selectedDevices = Array.from(
             document.querySelectorAll('#group-device-picker-list input[type="checkbox"]:checked')
         ).map(cb => cb.value);
 
@@ -299,6 +312,12 @@ async function saveGroupDeviceSelection() {
         const currentGroup = response.groups.find(g => String(g.id) === String(currentGroupId));
         if (!currentGroup) {
             throw new Error('Group not found');
+        }
+
+        // Keep the main device first if it's still in the group
+        const master = JSON.parse(currentGroup.devices || '[]')[0];
+        if (master && selectedDevices.includes(master)) {
+            selectedDevices = [master, ...selectedDevices.filter(d => d !== master)];
         }
 
         // Update group with new device selection
@@ -384,13 +403,30 @@ async function loadGroups() {
         const sortedGroups = response.groups
             .sort((a, b) => (a.tab_order - b.tab_order) || a.name.localeCompare(b.name));
 
+        // Main device choices: the group's members, the current main (first) one selected
+        const deviceNames = new Map(response.devices.map(d => [d.device, d.preferredName || d.device_name]));
+        const masterOptions = group => JSON.parse(group.devices || '[]')
+            .map((id, i) => `<option value="${escapeHtml(id)}" ${i === 0 ? 'selected' : ''}>${escapeHtml(deviceNames.get(id) || id)}</option>`)
+            .join('');
+
+        // Room 1 is the hidden default room, so it isn't offered
+        const roomChoices = response.rooms.filter(room => Number(room.id) !== 1);
+        const roomCheckboxes = group => {
+            const groupRooms = JSON.parse(group.rooms || '[]').map(Number);
+            return roomChoices.map(room => `
+                <label class="checkbox-item">
+                    <input type="checkbox" value="${room.id}" ${groupRooms.includes(Number(room.id)) ? 'checked' : ''}>
+                    ${escapeHtml(room.room_name)}
+                </label>`).join('');
+        };
+
         // Build the group cards HTML
         const groupCardsHtml = sortedGroups.map((group, index) => `
             <div class="room-card" data-groups-group-id="${group.id}">
                 <div class="room-card-header" onclick="toggleGroupCard(${group.id})">
                     <div class="room-card-header-content">
                         <i class="fas fa-layer-group"></i>
-                        <span class="group-name">${group.name}</span>
+                        <span class="group-name">${escapeHtml(group.name)}</span>
                     </div>
                     <div class="room-order-buttons">
                         <button onclick="moveGroup(${group.id}, 'up')" class="order-btn" ${index === 0 ? 'disabled' : ''}>
@@ -403,7 +439,16 @@ async function loadGroups() {
                 </div>
                 <div class="room-card-content">  
                     <div class="room-input-group">
-                        <input type="text" class="room-input group-name" value="${group.name}" placeholder="Group Name">
+                        <input type="text" class="room-input group-name" value="${escapeHtml(group.name)}" placeholder="Group Name">
+                    </div>
+                    ${JSON.parse(group.devices || '[]').length > 1 ? `
+                    <div class="group-rooms-field">
+                        <label>Main device <small>(the group card shows its on/off state, brightness and buttons)</small></label>
+                        <select class="room-input group-master">${masterOptions(group)}</select>
+                    </div>` : ''}
+                    <div class="group-rooms-field">
+                        <label>Rooms</label>
+                        <div class="checkbox-list group-rooms">${roomCheckboxes(group)}</div>
                     </div>
                     <div class="room-buttons">
                         <button data-name="${escapeHtml(group.name)}" onclick="showGroupDevicePicker(${group.id}, this.dataset.name)" class="devices-btn">

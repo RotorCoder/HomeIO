@@ -202,13 +202,9 @@ body {
 	color: #16a34a;
 }
 
-/* On/off devices: Off and On are the same width as a dimmer's four buttons */
+/* On/off devices: Off and On each take half the card */
 .device-controls-power .btn {
-	flex: 0 0 25%;
-}
-
-.device-controls-power .btn:last-child {
-	border-bottom-right-radius: 0;
+	flex: 1 1 50%;
 }
 
 /* Selected button colors: red for off, green for any on state */
@@ -1872,6 +1868,32 @@ body {
 #config-rooms {
     max-height: none;
     overflow-y: visible;
+}
+
+/* Room checklist in the group editor */
+.group-rooms-field {
+    margin-bottom: 12px;
+}
+
+.group-rooms-field > label {
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.group-rooms-field > label small {
+    font-weight: 400;
+    opacity: .7;
+}
+
+.group-rooms-field .group-master {
+    width: 100%;
+    margin-top: 5px;
+}
+
+/* Show every room instead of the usual scrolling box */
+.checkbox-list.group-rooms {
+    max-height: none;
+    overflow: visible;
 }
 
 .checkbox-item input[type="checkbox"] {

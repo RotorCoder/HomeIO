@@ -51,6 +51,9 @@ function handleDevicesUpdate(devices) {
         });
     }
     
+    // Every room is redrawn, so a group moved out of a room it was alone in doesn't leave a stale card
+    rooms.forEach(room => updatedRooms.add(String(room.id)));
+
     // Clear ALL affected room containers - this ensures rooms with only groups get cleared too
     updatedRooms.forEach(roomId => {
         const roomGrid = document.getElementById(`room-${roomId}-devices`);
