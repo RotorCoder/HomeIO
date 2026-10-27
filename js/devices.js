@@ -205,22 +205,27 @@ function createDeviceCard(device, roomName = null) {
             controlButtons = `
                 <div class="device-controls">
                     <button onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'turn', 'off')" 
-                            class="btn ${preferredPowerState === 'off' ? 'active' : ''}">Off</button>
+                            class="btn ${preferredPowerState === 'off' ? 'active' : ''}"
+                            data-power="off">Off</button>
                     <button onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'brightness', ${device.low})" 
                             class="btn ${activePreset === Number(device.low) ? 'active' : ''}"
-                            data-brightness="${device.low}">Low</button>
+                            data-brightness="${device.low}" data-level="low">Low</button>
                     <button onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'brightness', ${device.medium})" 
                             class="btn ${activePreset === Number(device.medium) ? 'active' : ''}"
-                            data-brightness="${device.medium}">Medium</button>
+                            data-brightness="${device.medium}" data-level="medium">Medium</button>
                     <button onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'brightness', ${device.high})" 
                             class="btn ${activePreset === Number(device.high) ? 'active' : ''}"
-                            data-brightness="${device.high}">High</button>
+                            data-brightness="${device.high}" data-level="high">High</button>
                 </div>`;
         } else {
             controlButtons = `
-                <div class="device-controls">
-                    <button onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'turn', '${preferredPowerState === 'off' ? 'on' : 'off'}')"
-                            class="btn toggle-btn">${preferredPowerState === 'off' ? 'Turn On' : 'Turn Off'}</button>
+                <div class="device-controls device-controls-power">
+                    <button onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'turn', 'off')"
+                            class="btn ${preferredPowerState === 'off' ? 'active' : ''}"
+                            data-power="off">Off</button>
+                    <button onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'turn', 'on')"
+                            class="btn ${preferredPowerState === 'on' ? 'active' : ''}"
+                            data-power="on">On</button>
                 </div>`;
         }
     }
@@ -319,19 +324,8 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
                 const brightnessValue = parseInt(button.dataset.brightness);
                 button.classList.toggle('active', brightnessValue === activePreset);
             }
-        } else if (button.classList.contains('toggle-btn')) {
-            // Update the button text
-            button.textContent = device.preferredPowerState === 'off' ? 'Turn On' : 'Turn Off';
-            
-            // Update the onclick handler with a new one
-            button.onclick = function() {
-                sendCommand(
-                    deviceElement.dataset.groupId ? 'group' : 'device', 
-                    deviceId, 
-                    'turn', 
-                    device.preferredPowerState === 'off' ? 'on' : 'off'
-                );
-            };
+        } else if (button.dataset.power) {
+            button.classList.toggle('active', button.dataset.power === (device.preferredPowerState || 'off'));
         }
     });
 }
