@@ -1,0 +1,164 @@
+<?php
+// hue_remote_monitor.php - Listens to the Hue Bridge event stream for remote (dimmer switch)
+// button presses and queues them in remote_buttons, where ble_remote_monitor.php runs the
+// mapped action exactly as it does for the Govee Bluetooth remotes.
+
+require_once __DIR__ . '/../config/config.php';
+require $config['sharedpath'].'/logger.php';
+
+$log = new logger(basename(__FILE__, '.php')."_", __DIR__);
+
+function getDatabaseConnection($config) {
+    return new PDO(
+        "mysql:host={$config['db_config']['host']};dbname={$config['db_config']['dbname']};charset=utf8mb4",
+        $config['db_config']['user'],
+        $config['db_config']['password'],
+        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+    );
+}
+
+function hueGet($config, $resource) {
+    $curl = curl_init("https://{$config['hue_bridge_ip']}/clip/v2/resource/$resource");
+    curl_setopt_array($curl, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT => 30,
+        CURLOPT_SSL_VERIFYHOST => 0,
+        CURLOPT_SSL_VERIFYPEER => 0,
+        CURLOPT_HTTPHEADER => ['hue-application-key: ' . $config['hue_api_key']]
+    ]);
+    $body = curl_exec($curl);
+    $code = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    curl_close($curl);
+    if ($code !== 200) {
+        throw new Exception("Bridge request for $resource failed with code $code");
+    }
+    return json_decode($body, true)['data'] ?? [];
+}
+
+// Map each button service id to its remote's name and button number (1-4 on a dimmer switch).
+// The remote's Hue name is used as remote_name (max 20 chars, the mappings column size).
+function loadButtonMap($config) {
+    $deviceNames = [];
+    foreach (hueGet($config, 'device') as $device) {
+        $deviceNames[$device['id']] = substr($device['metadata']['name'] ?? 'Hue remote', 0, 20);
+    }
+    $map = [];
+    foreach (hueGet($config, 'button') as $button) {
+        $owner = $button['owner']['rid'] ?? null;
+        if ($owner && isset($deviceNames[$owner])) {
+            $map[$button['id']] = [
+                'remote' => $deviceNames[$owner],
+                'number' => (int)($button['metadata']['control_id'] ?? 0)
+            ];
+        }
+    }
+    return $map;
+}
+
+$buttonMap = [];
+$pdo = null;
+$buffer = '';
+
+// Queue one press for ble_remote_monitor.php to act on
+function queuePress($remote, $number, $event) {
+    global $pdo, $config, $log;
+    for ($attempt = 0; $attempt < 2; $attempt++) {
+        try {
+            if (!$pdo) {
+                $pdo = getDatabaseConnection($config);
+            }
+            $pdo->prepare("
+                INSERT INTO remote_buttons (remote_name, button_number, status, raw_data)
+                VALUES (?, ?, 'received', ?)
+            ")->execute([$remote, $number, 'hue:' . $event]);
+            $log->logInfoMsg("Queued $remote button $number ($event)");
+            return;
+        } catch (PDOException $e) {
+            $pdo = null; // reconnect and retry once
+            if ($attempt === 1) {
+                $log->logErrorMsg("Failed to queue $remote button $number: " . $e->getMessage());
+            }
+        }
+    }
+}
+
+function handleEvents($json) {
+    global $buttonMap, $config, $log;
+    $events = json_decode($json, true);
+    if (!is_array($events)) return;
+
+    foreach ($events as $event) {
+        foreach ($event['data'] ?? [] as $item) {
+            if (($item['type'] ?? '') !== 'button') continue;
+
+            // A completed short press; holds and repeats are ignored for now
+            $action = $item['button']['button_report']['event'] ?? $item['button']['last_event'] ?? null;
+            if ($action !== 'short_release') continue;
+
+            if (!isset($buttonMap[$item['id']])) {
+                // A remote paired since we started: refresh the map once
+                try {
+                    $buttonMap = loadButtonMap($config);
+                } catch (Exception $e) {
+                    $log->logErrorMsg($e->getMessage());
+                }
+            }
+            if (isset($buttonMap[$item['id']])) {
+                $button = $buttonMap[$item['id']];
+                queuePress($button['remote'], $button['number'], $action);
+            }
+        }
+    }
+}
+
+$log->logInfoMsg("Starting Hue remote monitor");
+
+while (true) {
+    try {
+        $buttonMap = loadButtonMap($config);
+        $log->logInfoMsg("Watching " . count($buttonMap) . " Hue remote buttons");
+
+        $buffer = '';
+        $curl = curl_init("https://{$config['hue_bridge_ip']}/eventstream/clip/v2");
+        curl_setopt_array($curl, [
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT => 0,
+            // The bridge sends keep-alives; treat 5 quiet minutes as a dead connection
+            CURLOPT_LOW_SPEED_LIMIT => 1,
+            CURLOPT_LOW_SPEED_TIME => 300,
+            CURLOPT_SSL_VERIFYHOST => 0,
+            CURLOPT_SSL_VERIFYPEER => 0,
+            CURLOPT_HTTPHEADER => [
+                'hue-application-key: ' . $config['hue_api_key'],
+                'Accept: text/event-stream'
+            ],
+            CURLOPT_WRITEFUNCTION => function ($curl, $chunk) {
+                global $buffer;
+                $buffer .= str_replace("\r\n", "\n", $chunk);
+                // Server-sent events are separated by a blank line
+                while (($end = strpos($buffer, "\n\n")) !== false) {
+                    $message = substr($buffer, 0, $end);
+                    $buffer = substr($buffer, $end + 2);
+                    $data = '';
+                    foreach (explode("\n", $message) as $line) {
+                        if (strncmp($line, 'data:', 5) === 0) {
+                            $data .= ltrim(substr($line, 5));
+                        }
+                    }
+                    if ($data !== '') {
+                        handleEvents($data);
+                    }
+                }
+                return strlen($chunk);
+            }
+        ]);
+        curl_exec($curl);
+        $error = curl_error($curl);
+        curl_close($curl);
+        $log->logInfoMsg("Event stream ended" . ($error ? ": $error" : '') . "; reconnecting");
+    } catch (Exception $e) {
+        $log->logErrorMsg("Hue remote monitor error: " . $e->getMessage());
+    }
+    sleep(5);
+}

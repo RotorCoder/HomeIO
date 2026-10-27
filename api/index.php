@@ -1268,6 +1268,7 @@ $app->get('/service-status', function (Request $request, Response $response) {
         // Services to monitor
         $services = [
             'ble-remote-monitor' => 'Bluetooth Remote Processor',
+            'hue-remote-monitor' => 'Hue Remote Listener',
             'state-synchronizer' => 'Device State Synchronizer',
             'govee-processor' => 'Govee Command Processor',
             'govee-updater' => 'Govee Device Updater',
@@ -1309,6 +1310,7 @@ $app->get('/service-logs', function (Request $request, Response $response) use (
             'hue-processor', 
             'vesync-processor',
             'ble-remote-monitor',
+            'hue-remote-monitor',
             'govee-updater',
             'hue-updater',
             'vesync-updater',
@@ -1348,6 +1350,7 @@ $app->post('/control-service', function (Request $request, Response $response) u
             'hue-processor', 
             'vesync-processor',
             'ble-remote-monitor',
+            'hue-remote-monitor',
             'govee-updater',
             'hue-updater',
             'vesync-updater',
