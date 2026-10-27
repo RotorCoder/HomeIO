@@ -28,19 +28,20 @@ async function createTabs() {
     let contentsHtml = '';
     
     const savedTab = localStorage.getItem('selectedTab');
+
+    // Every room's sensors in one request instead of one per room
+    let roomTemperatures = {};
+    try {
+        const update = await apiFetch('dashboard-update');
+        if (update.success) roomTemperatures = update.room_temperatures;
+    } catch (error) {
+        console.error('Error fetching temperatures:', error);
+    }
     
     for (const room of rooms) {
         if (room.id !== 1) {
-            let tempInfo = '';
-            try {
-                const response = await apiFetch(`room-temperature?room=${room.id}`);
-                const data = await response;
-                if (data.success && data.thermometers) {
-                    tempInfo = roomTempHtml(data.thermometers);
-                }
-            } catch (error) {
-                console.error('Error fetching temperature:', error);
-            }
+            const thermometers = roomTemperatures[room.id];
+            const tempInfo = thermometers ? roomTempHtml(thermometers) : '';
             
             // Use icon from database with fallback
             const room_icon = room.icon || 'fa-house';

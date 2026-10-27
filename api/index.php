@@ -860,33 +860,29 @@ $app->post('/send-command', function (Request $request, Response $response) use 
 });
 
 // Thermometer routes
+// Everything the open page refreshes every 10 seconds, in one request: devices, rooms and room temperatures
+$app->get('/dashboard-update', function (Request $request, Response $response) use ($config) {
+    try {
+        $pdo = getDatabaseConnection($config);
+        return sendSuccessResponse($response, [
+            'devices' => queryAllDevices($pdo),
+            'rooms' => $pdo->query("SELECT id, room_name, tab_order, icon, card_order FROM rooms ORDER BY tab_order")->fetchAll(PDO::FETCH_ASSOC),
+            'room_temperatures' => (object)queryRoomTemperatures($pdo)
+        ]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
 $app->get('/room-temperature', function (Request $request, Response $response) use ($config) {
     try {
         validateRequiredParams($request->getQueryParams(), ['room']);
         
         $pdo = getDatabaseConnection($config);
-        $stmt = $pdo->prepare("
-            SELECT 
-                t.mac,
-                t.name,
-                t.display_name,
-                th.temperature as temp,
-                th.humidity,
-                th.timestamp as updated
-            FROM thermometers t
-            LEFT JOIN thermometer_history th ON t.mac = th.mac
-            INNER JOIN (
-                SELECT mac, MAX(timestamp) as max_timestamp
-                FROM thermometer_history
-                GROUP BY mac
-            ) latest ON th.mac = latest.mac AND th.timestamp = latest.max_timestamp
-            WHERE t.room = ?
-            ORDER BY t.display_name, t.name
-        ");
-        $stmt->execute([$request->getQueryParams()['room']]);
+        $room = $request->getQueryParams()['room'];
         
         return sendSuccessResponse($response, [
-            'thermometers' => $stmt->fetchAll(PDO::FETCH_ASSOC)
+            'thermometers' => queryRoomTemperatures($pdo, $room)[$room] ?? []
         ]);
         
     } catch (Exception $e) {
@@ -1152,26 +1148,60 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
     }
 });
 
+// Shared by /all-devices and /dashboard-update
+function queryAllDevices($pdo) {
+    $stmt = $pdo->prepare("
+        SELECT d.*, 
+               GROUP_CONCAT(DISTINCT r.room_name) as room_names,
+               GROUP_CONCAT(DISTINCT r.id) as room_ids,
+               g.name as group_name,
+               g.devices as group_devices,
+               g.id as group_id
+        FROM devices d
+        LEFT JOIN rooms r ON JSON_CONTAINS(r.devices, JSON_QUOTE(d.device))
+        LEFT JOIN device_groups g ON JSON_CONTAINS(g.devices, JSON_QUOTE(d.device))
+        GROUP BY d.device
+        ORDER BY d.brand, d.model, d.device_name
+    ");
+    $stmt->execute();
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+// Latest reading of each sensor assigned to a room, as room id => sensors (one room when $room is given)
+function queryRoomTemperatures($pdo, $room = null) {
+    $stmt = $pdo->prepare("
+        SELECT 
+            t.room,
+            t.mac,
+            t.name,
+            t.display_name,
+            th.temperature as temp,
+            th.humidity,
+            th.timestamp as updated
+        FROM thermometers t
+        LEFT JOIN thermometer_history th ON t.mac = th.mac
+        INNER JOIN (
+            SELECT mac, MAX(timestamp) as max_timestamp
+            FROM thermometer_history
+            GROUP BY mac
+        ) latest ON th.mac = latest.mac AND th.timestamp = latest.max_timestamp
+        WHERE t.room IS NOT NULL" . ($room !== null ? " AND t.room = ?" : "") . "
+        ORDER BY t.display_name, t.name
+    ");
+    $stmt->execute($room !== null ? [$room] : []);
+    $byRoom = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $roomId = $row['room'];
+        unset($row['room']);
+        $byRoom[$roomId][] = $row;
+    }
+    return $byRoom;
+}
+
 $app->get('/all-devices', function (Request $request, Response $response) use ($config) {
     try {
         $pdo = getDatabaseConnection($config);
-        
-        // Get all devices
-        $stmt = $pdo->prepare("
-            SELECT d.*, 
-                   GROUP_CONCAT(DISTINCT r.room_name) as room_names,
-                   GROUP_CONCAT(DISTINCT r.id) as room_ids,
-                   g.name as group_name,
-                   g.devices as group_devices,
-                   g.id as group_id
-            FROM devices d
-            LEFT JOIN rooms r ON JSON_CONTAINS(r.devices, JSON_QUOTE(d.device))
-            LEFT JOIN device_groups g ON JSON_CONTAINS(g.devices, JSON_QUOTE(d.device))
-            GROUP BY d.device
-            ORDER BY d.brand, d.model, d.device_name
-        ");
-        $stmt->execute();
-        $devices = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $devices = queryAllDevices($pdo);
         
         // Get all groups
         $stmt = $pdo->prepare("

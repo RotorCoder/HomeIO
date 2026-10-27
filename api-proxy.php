@@ -28,7 +28,7 @@ authRequireApi(in_array($endpointName, ADMIN_ENDPOINTS, true));
 session_write_close(); // don't hold the session lock while waiting on the API
 
 // Construct the full API URL 
-$baseApiUrl = $config['api_url'];
+$baseApiUrl = $config['internal_api_url'] ?? $config['api_url'];
 $url = $baseApiUrl . $endpoint;
 
 // Setup cURL session

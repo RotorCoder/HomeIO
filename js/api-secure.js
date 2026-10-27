@@ -228,56 +228,23 @@ function startAutoUpdate() {
 
 async function autoUpdate() {
     try {
-        // Fetch devices first
-        const devicesResponse = await apiFetch('all-devices');
-        
-        // Check for API error response
-        if (devicesResponse.isApiError) {
-            console.error('Auto-update error (devices):', devicesResponse.error);
+        // Devices, rooms and room temperatures in one request
+        const update = await apiFetch('dashboard-update');
+        if (update.isApiError || !update.success) {
+            console.error('Auto-update error:', update.error || 'Unknown error');
             return;
         }
 
-        if (!devicesResponse.success) {
-            console.error('Auto-update error (devices):', devicesResponse.error || 'Unknown error');
-            return;
-        }
+        handleDevicesUpdate(update.devices);
+        rooms = update.rooms;
 
-        // Fetch rooms
-        const roomsResponse = await apiFetch('rooms');
-        
-        // Check for API error response
-        if (roomsResponse.isApiError) {
-            console.error('Auto-update error (rooms):', roomsResponse.error);
-            return;
-        }
-
-        if (!roomsResponse.success) {
-            console.error('Auto-update error (rooms):', roomsResponse.error || 'Unknown error');
-            return;
-        }
-
-        // Update devices
-        handleDevicesUpdate(devicesResponse.devices);
-
-        // Update rooms
-        rooms = roomsResponse.rooms;
-    
-        // Update temperature information for each room (if needed)
         for (const room of rooms) {
-            if (room.id !== 1) {
-                try {
-                    const tempResponse = await apiFetch(`room-temperature?room=${room.id}`);
-                    
-                    if (tempResponse.success && tempResponse.thermometers) {
-                        // The outer .room-temp-info in the header holds one reading per sensor
-                        const tempElement = document.querySelector(`.tab-content[data-room="${room.id}"] .room-header .room-temp-info`);
-                        if (tempElement) {
-                            tempElement.innerHTML = roomTempHtml(tempResponse.thermometers);
-                        }
-                    }
-                } catch (e) {
-                    console.error(`Error updating temperature for room ${room.id}:`, e);
-                }
+            const thermometers = update.room_temperatures[room.id];
+            if (room.id === 1 || !thermometers) continue;
+            // The outer .room-temp-info in the header holds one reading per sensor
+            const tempElement = document.querySelector(`.tab-content[data-room="${room.id}"] .room-header .room-temp-info`);
+            if (tempElement) {
+                tempElement.innerHTML = roomTempHtml(thermometers);
             }
         }
     } catch (error) {

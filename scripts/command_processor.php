@@ -3,7 +3,7 @@
 //
 // Waits for a wake-up on the brand's loopback UDP port (sent when a command is queued) or 100 ms, whichever
 // comes first, then checks the queue with one indexed query. Only when commands are pending does it call the
-// brand's process-*-commands API, reusing the HTTPS connection; it also calls it once a minute so stuck
+// brand's process-*-commands API (plain HTTP on loopback, connection reused); it also calls it once a minute so stuck
 // "processing" commands still get reset.
 
 require_once __DIR__ . '/../shared/command_wake.php';
@@ -45,9 +45,9 @@ function runCommandProcessor($config, $log, $brand, $label) {
 
             if ($pending || microtime(true) - $lastBatch >= COMMAND_HOUSEKEEPING_SECONDS) {
                 $lastBatch = microtime(true);
-                $curl = $curl ?: curl_init();  // kept open so batches reuse the HTTPS connection
+                $curl = $curl ?: curl_init();  // kept open so batches reuse the connection
                 curl_setopt_array($curl, [
-                    CURLOPT_URL => "https://rotorcoder.com/homeio/api/process-$brand-commands?max=5",
+                    CURLOPT_URL => $config['internal_api_url'] . "process-$brand-commands?max=5",
                     CURLOPT_RETURNTRANSFER => true,
                     CURLOPT_CONNECTTIMEOUT => 10,
                     CURLOPT_TIMEOUT => 30,

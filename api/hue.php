@@ -59,9 +59,10 @@ class HueRoutes {
                     $states_timing = measureExecutionTime(function() use ($api_timing, $hueInstance) {
                         $pdo = getDatabaseConnection($hueInstance->config);
                         $updated_devices = array();
+                        $connectivity = $hueInstance->getConnectivity();
                         
                         foreach ($api_timing['result']['data'] as $device) {
-                            $updated_devices[] = $hueInstance->updateDeviceDatabase($device);
+                            $updated_devices[] = $hueInstance->updateDeviceDatabase($device, $connectivity);
                         }
                         return $updated_devices;
                     });
@@ -446,6 +447,11 @@ class HueRoutes {
             throw new Exception("Failed to connect to Hue bridge at {$this->bridgeIP}");
         }
         
+        // 207: the bridge accepted the command but can't reach the light (often switched off at the wall)
+        if ($httpCode === 207 && strpos($response, 'communication_error') !== false) {
+            throw new Exception("Light not reachable by the Hue bridge (switched off at the wall or out of range)");
+        }
+
         if ($httpCode !== 200) {
             throw new Exception("Failed to communicate with Hue bridge (HTTP $httpCode): $response");
         }
@@ -463,7 +469,31 @@ class HueRoutes {
         ];
     }
 
-    public function updateDeviceDatabase($device) {
+    // Zigbee status of each Hue device ("connected", "connectivity_issue", ...), keyed by device id.
+    // Lights point at their device through owner.rid. Null if the bridge couldn't be asked.
+    public function getConnectivity() {
+        $curl = curl_init("https://{$this->bridgeIP}/clip/v2/resource/zigbee_connectivity");
+        curl_setopt_array($curl, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 10,
+            CURLOPT_SSL_VERIFYHOST => 0,
+            CURLOPT_SSL_VERIFYPEER => 0,
+            CURLOPT_HTTPHEADER => ['hue-application-key: ' . $this->apiKey]
+        ]);
+        $response = curl_exec($curl);
+        $statusCode = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        curl_close($curl);
+        if ($response === false || $statusCode !== 200) {
+            return null;
+        }
+        $connectivity = [];
+        foreach (json_decode($response, true)['data'] ?? [] as $item) {
+            $connectivity[$item['owner']['rid']] = $item['status'];
+        }
+        return $connectivity;
+    }
+
+    public function updateDeviceDatabase($device, $connectivity = null) {
         if (!$this->pdo) {
             throw new Exception("Database connection not initialized");
         }
@@ -475,7 +505,9 @@ class HueRoutes {
         $stmt->execute([$device['id']]);
         $current = $stmt->fetch(PDO::FETCH_ASSOC);
         
-        // Update the online status to use the device's reachable status
+        // Online means the bridge can reach the light over Zigbee (what the Hue app shows as reachable);
+        // when connectivity couldn't be read, keep the light online rather than greying everything out
+        $ownerStatus = $connectivity[$device['owner']['rid'] ?? ''] ?? null;
         $new_values = [
             'device' => $device['id'],
             'model' => $device['metadata']['archetype'],
@@ -484,7 +516,7 @@ class HueRoutes {
             'retrievable' => 1,
             'supportCmds' => json_encode(['turn','brightness', 'colorTem', 'color']),
             'brand' => 'hue',
-            'online' => isset($device['status']) && isset($device['status']['reachable']) ? $device['status']['reachable'] : true,
+            'online' => $ownerStatus === null ? true : $ownerStatus === 'connected',
             'powerState' => $device['on']['on'] ? 'on' : 'off',
             // The bridge reports its lowest dim level as 0; the Hue app shows it as 1%
             'brightness' => isset($device['dimming']) ? max(1, round($device['dimming']['brightness'])) : null,

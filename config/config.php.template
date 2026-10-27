@@ -11,6 +11,8 @@ $config['sharedpath'] = __DIR__ . '/' . $sharedPathDepth;
 
 $config['base_url'] = 'https://rotorcoder.com/homeio/';
 $config['api_url'] = $config['base_url'].'api/';
+// Plain HTTP on loopback for server-side callers (api-proxy.php, background services): skips the TLS handshake
+$config['internal_api_url'] = 'http://127.0.0.1/homeio/api/';
 
 // Database configuration
 $config['db_config'] = [

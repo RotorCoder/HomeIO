@@ -12,7 +12,7 @@ try {
             // Call the API endpoint to update VeSync devices
             $curl = curl_init();
             curl_setopt_array($curl, [
-                CURLOPT_URL => "https://rotorcoder.com/homeio/api/update-vesync-devices",
+                CURLOPT_URL => $config['internal_api_url'] . "update-vesync-devices",
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_CONNECTTIMEOUT => 10,
                 CURLOPT_TIMEOUT => 120,

@@ -50,8 +50,8 @@ header("X-Frame-Options: SAMEORIGIN");
                 apiProxy: "api-proxy.php"
             };
         </script>
-        <script src="js/api-secure.js?v=20261027"></script>
-        <script src="js/ui.js?v=20261028b"></script>
+        <script src="js/api-secure.js?v=20261028"></script>
+        <script src="js/ui.js?v=20261028c"></script>
         <script src="js/devices.js?v=20261027i"></script>
         <script src="js/groups.js?v=20261024d"></script>
         <script src="js/config.js?v=20261024d"></script>
