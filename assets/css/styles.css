@@ -2619,3 +2619,102 @@ button.icon-preview:hover {
     font-weight: 500;
     white-space: nowrap;
 }
+
+/* Remote button management */
+#remote-list {
+    max-width: 700px;
+    margin: 0 auto;
+}
+
+.remote-button-count {
+    margin-left: auto;
+    font-size: 0.8rem;
+    font-weight: 400;
+    color: #6b7280;
+}
+
+.button-mappings {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.button-mapping {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 6px 8px 10px;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    background: white;
+}
+
+.button-number {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #333;
+    color: white;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.button-target {
+    flex: 1;
+    min-width: 0;
+}
+
+.button-target-name {
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.button-target-name i {
+    width: 1.2rem;
+    color: #6b7280;
+}
+
+.button-target-action {
+    font-size: 0.85rem;
+    color: #6b7280;
+}
+
+.button-unmapped .button-number {
+    background: #d1d5db;
+    color: #374151;
+}
+
+.button-unmapped .button-target-name {
+    color: #9ca3af;
+    font-style: italic;
+}
+
+#button-target-popup .popup-content {
+    max-width: 480px;
+    width: 100%;
+    margin: 0 auto;
+}
+
+#button-target-popup .form-group select,
+#button-target-popup .form-group input {
+    width: 100%;
+}
+
+.toggle-states-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    padding-top: 4px;
+}
+
+.toggle-states-options label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 400;
+}

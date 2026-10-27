@@ -350,3 +350,25 @@ html[data-theme="dark"] .room-order-icon,
 html[data-theme="dark"] .room-order-empty {
 	color: var(--d-muted);
 }
+
+html[data-theme="dark"] .button-mapping {
+	background: var(--d-surface-2);
+	border-color: var(--d-border);
+}
+
+html[data-theme="dark"] .button-number {
+	background: var(--d-text);
+	color: var(--d-bg);
+}
+
+html[data-theme="dark"] .button-unmapped .button-number {
+	background: var(--d-hover);
+	color: var(--d-muted);
+}
+
+html[data-theme="dark"] .remote-button-count,
+html[data-theme="dark"] .button-target-name i,
+html[data-theme="dark"] .button-target-action,
+html[data-theme="dark"] .button-unmapped .button-target-name {
+	color: var(--d-muted);
+}

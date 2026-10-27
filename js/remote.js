@@ -31,6 +31,14 @@ async function loadRemoteButtonMappings() {
             throw new Error(response.error || 'Failed to load remote mappings');
         }
 
+        // Names for mapped devices and groups
+        remoteTargetNames = new Map();
+        const targets = await apiFetch('all-devices');
+        if (targets.success) {
+            (targets.devices || []).forEach(d => remoteTargetNames.set('device:' + d.device, d.preferredName || d.device_name));
+            (targets.groups || []).forEach(g => remoteTargetNames.set('group:' + g.id, g.name));
+        }
+
         // Group mappings by remote name
         const remoteGroups = {};
         response.mappings.forEach(mapping => {
@@ -48,7 +56,8 @@ async function loadRemoteButtonMappings() {
                     <div class="room-card-header" onclick="toggleRemoteCard(this.parentElement.dataset.remote)">
                         <div class="room-card-header-content">
                             <i class="fas fa-gamepad"></i>
-                            <span>${remoteName}</span>
+                            <span>${escapeHtml(remoteName)}</span>
+                            <span class="remote-button-count">${mappings.filter(m => m.mapped == 1).length} of ${mappings.length} set</span>
                         </div>
                     </div>
                     <div class="room-card-content">
@@ -67,33 +76,44 @@ async function loadRemoteButtonMappings() {
     }
 }
 
-function createButtonMappingHtml(mapping) {
-    // Get target name - will be updated with actual target name when data loading is implemented
-    let targetInfo = 'Not mapped';
-    if (mapping.mapped) {
-        targetInfo = `${mapping.target_type}: ${mapping.target_id}<br>`;
-        targetInfo += `Command: ${mapping.command_name}`;
-        if (mapping.command_value) {
-            targetInfo += ` (${mapping.command_value})`;
-        }
-        if (mapping.toggle_states) {
-            const states = JSON.parse(mapping.toggle_states);
-            targetInfo += `<br>States: ${states.join(', ')}`;
-        }
+let remoteTargetNames = new Map();
+
+// Plain-English summary of what a button does, e.g. "Cycles Off → On" or "Turns off"
+function describeButtonCommand(mapping) {
+    const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+    if (mapping.command_name === 'toggle') {
+        let states = [];
+        try { states = JSON.parse(mapping.toggle_states || '[]') || []; } catch (e) { /* show no states */ }
+        if (!states.length) return 'Toggles';
+        return states.length === 1 ? `Sets ${cap(states[0])}` : `Cycles ${states.map(cap).join(' → ')}`;
     }
+    if (mapping.command_name === 'turn') return `Turns ${mapping.command_value || 'on/off'}`;
+    if (mapping.command_name === 'brightness') return `Brightness ${mapping.command_value}%`;
+    return mapping.command_name || '';
+}
+
+function createButtonMappingHtml(mapping) {
+    const mapped = mapping.mapped == 1 && mapping.target_id;
+    const targetName = mapped
+        ? (remoteTargetNames.get(`${mapping.target_type}:${mapping.target_id}`) || `Unknown ${mapping.target_type}`)
+        : '';
 
     return `
-        <div class="button-mapping">
-            <div class="button-info">
-                <span><h4>Button ${mapping.button_number}</h4></span>
-                <div class="button-target"> ${targetInfo} </div>
-            
-                <button data-remote="${escapeHtml(mapping.remote_name)}" onclick="showButtonTargetPicker(this.dataset.remote, ${mapping.button_number})" 
-                        title="Configure">
-                    <i class="fas fa-xl fa-cog"></i>
-                </button>
-                
+        <div class="button-mapping ${mapped ? '' : 'button-unmapped'}">
+            <div class="button-number">${mapping.button_number}</div>
+            <div class="button-target">
+                ${mapped ? `
+                    <div class="button-target-name">
+                        <i class="fas ${mapping.target_type === 'group' ? 'fa-object-group' : 'fa-plug'}"></i>
+                        ${escapeHtml(targetName)}
+                    </div>
+                    <div class="button-target-action">${escapeHtml(describeButtonCommand(mapping))}</div>
+                ` : '<div class="button-target-name">Not set</div>'}
             </div>
+            <button class="config-btn" data-remote="${escapeHtml(mapping.remote_name)}"
+                    onclick="showButtonTargetPicker(this.dataset.remote, ${mapping.button_number})" title="Configure button ${mapping.button_number}">
+                <i class="fas fa-lg fa-cog"></i>
+            </button>
         </div>
     `;
 }
