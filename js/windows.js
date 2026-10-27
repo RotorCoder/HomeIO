@@ -36,6 +36,7 @@ async function loadWindowAdvice() {
         if (document.getElementById('window-popup').style.display === 'block') {
             renderWindowPopup();
         }
+        renderWindowSensorSetting();
     } catch (error) {
         console.error('Window advice error:', error);
     }
@@ -91,9 +92,6 @@ function renderWindowPopup() {
         forecast = 'No forecast until the sensors report again';
     }
 
-    const options = a.sensors.map(s =>
-        `<option value="${escapeHtml(s.mac)}"${a.inside && s.mac === a.inside.mac ? ' selected' : ''}>${escapeHtml(s.name)}</option>`
-    ).join('');
     const s = a.settings;
 
     container.innerHTML = `
@@ -132,15 +130,10 @@ function renderWindowPopup() {
             </div>` : ''}
         </div>
 
-        <div class="config-field window-sensor-field">
-            <label for="window-inside-sensor">Inside sensor</label>
-            <select id="window-inside-sensor" onchange="saveWindowSensor(this.value)">${options}</select>
-        </div>
-
         <p class="window-muted">
             Target ${s.target}°F. Opens when outside is ${s.margin}° better than inside, or ${s.range_low}-${s.range_high}°F
             when inside is near target. Closes when outside humidity is above ${s.humidity_limit}% or rain is likely.
-            Changes show after holding for 15 minutes.
+            Changes show after holding for 15 minutes. The inside sensor is set in Sensor Management.
         </p>`;
 
     renderWindowChart(a.timeline);
@@ -288,6 +281,22 @@ function renderWindowChart(hours) {
             }
         }
     });
+}
+
+// Inside-sensor picker for the window indicator, at the top of Sensor Management
+function renderWindowSensorSetting() {
+    const container = document.getElementById('window-sensor-setting');
+    if (!container || !windowAdvice) return;
+    const a = windowAdvice;
+    const options = a.sensors.map(s =>
+        `<option value="${escapeHtml(s.mac)}"${a.inside && s.mac === a.inside.mac ? ' selected' : ''}>${escapeHtml(s.name)}</option>`
+    ).join('');
+    container.innerHTML = `
+        <div class="config-field">
+            <label for="window-inside-sensor"><i class="fas fa-wind"></i> Window indicator inside sensor</label>
+            <select id="window-inside-sensor" onchange="saveWindowSensor(this.value)">${options}</select>
+            <small class="window-muted">Compared with the Outside sensor and the forecast to suggest when to open windows.</small>
+        </div>`;
 }
 
 async function saveWindowSensor(mac) {

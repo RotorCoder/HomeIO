@@ -614,6 +614,8 @@ function showThermometerManagement() {
     const popup = document.getElementById('thermometer-popup');
     popup.style.display = 'block';
     loadThermometerList();
+    renderWindowSensorSetting();
+    loadWindowAdvice();
 }
 
 function hideThermometerPopup() {

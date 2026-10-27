@@ -526,6 +526,7 @@ html[data-theme="dark"] .window-indicator.close-soon {
 
 html[data-theme="dark"] .window-status,
 html[data-theme="dark"] .window-chart-card,
+html[data-theme="dark"] .window-sensor-setting,
 html[data-theme="dark"] .window-reading {
 	background: var(--d-surface);
 	color: var(--d-text);
