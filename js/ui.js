@@ -428,10 +428,24 @@ function generateConfigContent() {
     </div>`;
 }
 
+// Desktop sidebar shows icons only until expanded; the choice is remembered per browser
+const SIDEBAR_EXPANDED_KEY = 'homeio-sidebar-expanded';
+try {
+    document.documentElement.classList.toggle('sidebar-expanded', localStorage.getItem(SIDEBAR_EXPANDED_KEY) === '1');
+} catch (e) { /* collapsed by default */ }
+
+function toggleDesktopSidebar() {
+    const expanded = document.documentElement.classList.toggle('sidebar-expanded');
+    try { localStorage.setItem(SIDEBAR_EXPANDED_KEY, expanded ? '1' : '0'); } catch (e) { /* not remembered */ }
+}
+
 function generateDesktopSidebar() {
-    return `<div class="desktop-sidebar-title">HomeIO</div>
+    return `<button class="desktop-sidebar-item desktop-sidebar-toggle" onclick="toggleDesktopSidebar()" title="Show or hide labels">
+            <i class="fas fa-bars"></i>
+            <span>HomeIO</span>
+        </button>
         ${SETTINGS_ITEMS.map(item => `
-        <button class="desktop-sidebar-item" onclick="${item.action}">
+        <button class="desktop-sidebar-item" onclick="${item.action}" title="${item.label}">
             <i class="fas ${item.icon}"></i>
             <span>${item.label}</span>
         </button>`).join('')}`;
