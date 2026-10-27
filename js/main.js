@@ -10,6 +10,7 @@ async function loadInitialData() {
             throw new Error(response.error || 'Failed to load devices');
         }
         window.apiResponse = response;  // Store the full response
+        setThermostats(response.thermostats);
         handleDevicesUpdate(response.devices);
         document.getElementById('error-message').style.display = 'none';
     } catch (error) {

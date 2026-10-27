@@ -605,6 +605,37 @@ html[data-theme="dark"] .service-usage.busy {
 	color: #fdba74;
 }
 
+/* Sensi thermostat */
+html[data-theme="dark"] .thermostat-card[data-running="heat"] .thermostat-icon {
+	color: #fdba74;
+}
+
+html[data-theme="dark"] .thermostat-card[data-running="cool"] .thermostat-icon {
+	color: #7cb7ff;
+}
+
+html[data-theme="dark"] .thermostat-card .thermostat-hold {
+	color: #fdba74;
+}
+
+html[data-theme="dark"] .tstat-note {
+	color: var(--d-muted);
+}
+
+html[data-theme="dark"] .tstat-picker,
+html[data-theme="dark"] .tstat-option,
+html[data-theme="dark"] .tstat-picker-cancel {
+	background: var(--d-surface);
+	border-color: var(--d-border);
+	color: var(--d-text);
+}
+
+html[data-theme="dark"] .tstat-option.active {
+	background: rgba(22, 163, 74, .2);
+	border-color: #16a34a;
+	color: #86efac;
+}
+
 /* Window indicator and popup */
 html[data-theme="dark"] .window-indicator,
 html[data-theme="dark"] .window-status > i {

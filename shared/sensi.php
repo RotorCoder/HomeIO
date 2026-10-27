@@ -1,0 +1,25 @@
+<?php
+// Sensi thermostat storage, shared by the sensi-monitor service and the API.
+// The service writes each thermostat's state here as Sensi pushes it; the API reads it and queues commands.
+
+const SENSI_HEARTBEAT_SECONDS = 120;  // the service is "connected" if its heartbeat is newer than this
+
+function ensureSensiTable($pdo) {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS sensi_thermostats (
+        id VARCHAR(64) PRIMARY KEY,
+        name VARCHAR(100),
+        model VARCHAR(50),
+        temp DECIMAL(5,1),
+        humidity INT,
+        scale CHAR(1),
+        mode VARCHAR(10),
+        heat_set INT,
+        cool_set INT,
+        fan VARCHAR(10),
+        running VARCHAR(10),
+        online TINYINT(1) NOT NULL DEFAULT 0,
+        rooms TEXT,
+        state MEDIUMTEXT,
+        updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )");
+}

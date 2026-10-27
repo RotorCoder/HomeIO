@@ -2913,6 +2913,96 @@ body {
 	}
 }
 
+/* Sensi thermostat card and its pickers */
+.thermostat-card .thermostat-setpoint {
+	font-weight: 600;
+	font-size: 1.05rem;
+}
+
+.thermostat-card[data-running="heat"] .thermostat-icon {
+	color: #e67e22;
+}
+
+.thermostat-card[data-running="cool"] .thermostat-icon {
+	color: #2a78d6;
+}
+
+.thermostat-card .thermostat-hold {
+	font-size: .8rem;
+	color: #b45309;
+}
+
+.tstat-note {
+	margin: 0;
+	color: #6b7280;
+	font-size: .9rem;
+}
+
+.tstat-picker-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 1010;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 16px;
+	background: rgba(0, 0, 0, .55);
+}
+
+.tstat-picker {
+	width: 100%;
+	max-width: 340px;
+	max-height: 80vh;
+	display: flex;
+	flex-direction: column;
+	gap: .75rem;
+	padding: 1rem;
+	border-radius: 12px;
+	background: white;
+	box-shadow: 0 10px 30px rgba(0, 0, 0, .3);
+}
+
+.tstat-picker-title {
+	font-weight: 600;
+	font-size: 1.05rem;
+	text-align: center;
+}
+
+.tstat-picker-options {
+	display: flex;
+	flex-direction: column;
+	gap: .5rem;
+	overflow-y: auto;
+}
+
+/* Temperatures as a grid of tiles */
+.tstat-picker-temps .tstat-picker-options {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+}
+
+.tstat-option,
+.tstat-picker-cancel {
+	padding: .8rem;
+	border: 1px solid #d1d5db;
+	border-radius: 8px;
+	background: white;
+	font: inherit;
+	font-size: 1.05rem;
+	cursor: pointer;
+}
+
+.tstat-option.active {
+	border-color: #16a34a;
+	background: #dcfce7;
+	color: #15803d;
+	font-weight: 600;
+}
+
+.tstat-picker-cancel {
+	font-size: .95rem;
+}
+
 /* Icon picker */
 #icon-picker-popup {
 	z-index: 1005;

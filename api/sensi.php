@@ -1,0 +1,139 @@
+<?php
+
+use Psr\Http\Message\ResponseInterface as Response;
+use Psr\Http\Message\ServerRequestInterface as Request;
+
+require_once __DIR__ . '/../shared/sensi.php';
+
+const SENSI_MODES = ['off', 'heat', 'cool', 'auto', 'aux'];
+const SENSI_FAN_MODES = ['auto', 'on'];
+const SENSI_SETPOINT_RANGES = ['heat' => [62, 72], 'cool' => [68, 78]];  // matches the card's temperature picker
+
+// Thermostats for the room cards, with whether the sensi-monitor service is currently connected
+function queryThermostats($pdo) {
+    ensureSensiTable($pdo);
+    $heartbeat = (int)(getSetting($pdo, 'sensi_heartbeat') ?? 0);
+    $connected = time() - $heartbeat < SENSI_HEARTBEAT_SECONDS;
+    $rows = $pdo->query("
+        SELECT id, name, model, temp, humidity, scale, mode, heat_set, cool_set, fan, running, online, rooms, updated, state
+        FROM sensi_thermostats ORDER BY name
+    ")->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($rows as &$row) {
+        $row['online'] = (bool)$row['online'] && $connected;
+        $row['connected'] = $connected;
+        $row['rooms'] = json_decode($row['rooms'] ?: '[]', true) ?: [];
+
+        // A hold overrides the schedule: "temporary" until hold_end (the next scheduled change), or permanent
+        $state = json_decode($row['state'] ?: '{}', true) ?: [];
+        $holdMode = $state['hold_mode'] ?? 'off';
+        $holdEnd = (int)($state['hold_end'] ?? 0);
+        $row['hold'] = null;
+        if ($holdMode === 'temporary' && $holdEnd > time()) {
+            $row['hold'] = 'temporary';
+        } elseif ($holdMode !== 'off' && $holdMode !== 'temporary' && $holdMode !== '') {
+            $row['hold'] = 'permanent';
+        }
+        $row['hold_end'] = $row['hold'] === 'temporary' ? $holdEnd : null;
+        unset($row['state']);
+    }
+    return $rows;
+}
+
+class SensiRoutes {
+    private $app;
+    private $config;
+
+    public function __construct($app, $config) {
+        $this->app = $app;
+        $this->config = $config;
+    }
+
+    public function register() {
+        $config = $this->config;
+
+        $this->app->get('/thermostats', function (Request $request, Response $response) use ($config) {
+            try {
+                return sendSuccessResponse($response, ['thermostats' => queryThermostats(getDatabaseConnection($config))]);
+            } catch (Exception $e) {
+                return sendErrorResponse($response, $e);
+            }
+        });
+
+        // action: setpoint (value °), mode (off/heat/cool/auto/aux) or fan (auto/on). Queued for sensi-monitor,
+        // which sends it over its open connection; the row is updated straight away so the card reacts at once.
+        $this->app->post('/thermostat-command', function (Request $request, Response $response) use ($config) {
+            try {
+                $data = json_decode($request->getBody()->getContents(), true);
+                validateRequiredParams($data, ['id', 'action', 'value']);
+                $pdo = getDatabaseConnection($config);
+                ensureSensiTable($pdo);
+
+                $stmt = $pdo->prepare("SELECT * FROM sensi_thermostats WHERE id = ?");
+                $stmt->execute([$data['id']]);
+                $thermostat = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (!$thermostat) {
+                    throw new Exception('Thermostat not found');
+                }
+
+                $value = $data['value'];
+                switch ($data['action']) {
+                    case 'setpoint':
+                        $mode = $thermostat['mode'] === 'aux' ? 'heat' : $thermostat['mode'];
+                        if (!in_array($mode, ['heat', 'cool'], true)) {
+                            throw new Exception('Switch to Heat or Cool to change the temperature');
+                        }
+                        $value = (int)$value;
+                        [$low, $high] = SENSI_SETPOINT_RANGES[$mode];
+                        if ($value < $low || $value > $high) {
+                            throw new Exception(ucfirst($mode) . " temperature must be between $low and $high");
+                        }
+                        $event = ['set_temperature', ['target_temp' => $value, 'mode' => $mode, 'scale' => $thermostat['scale'] ?: 'f']];
+                        $column = $mode === 'heat' ? 'heat_set' : 'cool_set';
+                        break;
+                    case 'mode':
+                        if (!in_array($value, SENSI_MODES, true)) {
+                            throw new Exception('Invalid mode');
+                        }
+                        $event = ['set_operating_mode', ['value' => $value]];
+                        $column = 'mode';
+                        break;
+                    case 'fan':
+                        if (!in_array($value, SENSI_FAN_MODES, true)) {
+                            throw new Exception('Invalid fan mode');
+                        }
+                        $event = ['set_fan_mode', ['value' => $value]];
+                        $column = 'fan';
+                        break;
+                    default:
+                        throw new Exception('Invalid action');
+                }
+                $event[1]['icd_id'] = $thermostat['id'];
+
+                $pdo->prepare("INSERT INTO command_queue (device, model, command, brand) VALUES (?, 'sensi', ?, 'sensi')")
+                    ->execute([$thermostat['id'], json_encode($event)]);
+                $pdo->prepare("UPDATE sensi_thermostats SET $column = ? WHERE id = ?")->execute([$value, $thermostat['id']]);
+                wakeCommandProcessor('sensi');
+
+                return sendSuccessResponse($response, ['message' => 'Thermostat command queued']);
+            } catch (Exception $e) {
+                return sendErrorResponse($response, $e);
+            }
+        });
+
+        $this->app->post('/thermostat-settings', function (Request $request, Response $response) use ($config) {
+            try {
+                $data = json_decode($request->getBody()->getContents(), true);
+                validateRequiredParams($data, ['id']);
+                $pdo = getDatabaseConnection($config);
+                ensureSensiTable($pdo);
+                if (isset($data['rooms']) && is_array($data['rooms'])) {
+                    $rooms = array_values(array_unique(array_map('intval', $data['rooms'])));
+                    $pdo->prepare("UPDATE sensi_thermostats SET rooms = ? WHERE id = ?")->execute([json_encode($rooms), $data['id']]);
+                }
+                return sendSuccessResponse($response, ['message' => 'Thermostat updated']);
+            } catch (Exception $e) {
+                return sendErrorResponse($response, $e);
+            }
+        });
+    }
+}

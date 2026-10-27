@@ -259,6 +259,7 @@ async function autoUpdate() {
             return;
         }
 
+        setThermostats(update.thermostats);
         handleDevicesUpdate(update.devices);
         renderAllDevices(update.devices);
         rooms = update.rooms;

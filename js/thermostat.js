@@ -1,0 +1,226 @@
+// js/thermostat.js - Sensi thermostat cards: shown like a device in rooms and All Devices,
+// with a temperature picker, a fan toggle, a mode picker and a settings popup for its rooms
+
+window.thermostats = [];
+const THERMOSTAT_MODES = [['heat', 'Heat'], ['cool', 'Cool'], ['off', 'Off']];
+const THERMOSTAT_RANGES = { heat: [62, 72], cool: [68, 78] };  // temperatures offered per mode (the API enforces the same)
+
+function thermostatById(id) {
+    return window.thermostats.find(t => t.id === id);
+}
+
+function setThermostats(list) {
+    if (Array.isArray(list)) window.thermostats = list;
+}
+
+// The setpoint for the current mode, or null when there's no single one (off/auto)
+function thermostatSetpoint(t) {
+    if (t.mode === 'heat' || t.mode === 'aux') return t.heat_set;
+    if (t.mode === 'cool') return t.cool_set;
+    return null;
+}
+
+function thermostatModeLabel(t) {
+    return { heat: 'Heat', cool: 'Cool', off: 'Off', auto: 'Auto', aux: 'Aux heat' }[t.mode] || '—';
+}
+
+// "Hold until 10 PM", "Hold until tomorrow 6 AM" or "Hold" while the schedule is overridden
+function thermostatHoldNote(t) {
+    if (t.hold === 'permanent') return 'Hold';
+    if (t.hold !== 'temporary' || !t.hold_end) return '';
+    const end = new Date(t.hold_end * 1000);
+    const time = end.toLocaleTimeString([], { hour: 'numeric', minute: end.getMinutes() ? '2-digit' : undefined });
+    const days = Math.round((new Date(end).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000);
+    return `Hold until ${days === 0 ? '' : days === 1 ? 'tomorrow ' : end.toLocaleDateString([], { weekday: 'short' }) + ' '}${time}`;
+}
+
+function thermostatStatus(t) {
+    if (!t.connected) return 'Not connected to Sensi';
+    if (!t.online) return 'Thermostat offline';
+    if (t.running === 'heat') return 'Heating';
+    if (t.running === 'cool') return 'Cooling';
+    if (t.running === 'fan') return 'Fan running';
+    return t.mode === 'off' ? 'Off' : 'Idle';
+}
+
+function thermostatCardHtml(t) {
+    const id = escapeHtml(t.id);
+    const setpoint = thermostatSetpoint(t);
+    const setpointLabel = setpoint !== null ? `${setpoint}°` : (t.mode === 'auto' ? `${t.heat_set}–${t.cool_set}°` : '—');
+    const usable = t.online;
+    return `
+        <div class="device-card thermostat-card ${usable ? 'device-online' : 'device-offline'}" id="thermostat-${id}"
+             data-running="${escapeHtml(t.running || 'idle')}">
+            <div class="device-info">
+                <div class="device-icon"><i class="fas fa-temperature-half thermostat-icon"></i></div>
+                <div class="device-details">
+                    <h3>${escapeHtml(t.name)}</h3>
+                    <p class="device-status">${Math.round(t.temp)}° · ${t.humidity}% · ${escapeHtml(thermostatStatus(t))}</p>
+                    ${t.online && thermostatHoldNote(t) ? `<p class="device-status thermostat-hold"><i class="fas fa-hand"></i> ${escapeHtml(thermostatHoldNote(t))}</p>` : ''}
+                </div>
+                <button onclick="showThermostatSettings('${id}')" class="config-btn" title="Settings">
+                    <i class="fas fa-cog"></i>
+                </button>
+            </div>
+            <div class="device-controls device-controls-power">
+                <button class="btn thermostat-setpoint" onclick="showThermostatTempPicker('${id}')"
+                        ${usable && setpoint !== null ? '' : 'disabled'} title="Set temperature">${setpointLabel}</button>
+                <button class="btn ${t.fan === 'on' ? 'active' : ''}" data-level="fan" onclick="toggleThermostatFan('${id}')"
+                        ${usable ? '' : 'disabled'} title="Fan on or auto"><i class="fas fa-fan"></i> ${t.fan === 'on' ? 'On' : 'Auto'}</button>
+                <button class="btn" onclick="showThermostatModePicker('${id}')" ${usable ? '' : 'disabled'}
+                        title="Mode">${escapeHtml(thermostatModeLabel(t))}</button>
+            </div>
+        </div>`;
+}
+
+// Called by handleDevicesUpdate after it redraws the room grids
+function renderThermostatCards() {
+    window.thermostats.forEach(t => {
+        (t.rooms || []).forEach(roomId => {
+            const grid = document.getElementById(`room-${roomId}-devices`);
+            if (grid) grid.insertAdjacentHTML('beforeend', thermostatCardHtml(t));
+        });
+    });
+}
+
+function redrawThermostat(id) {
+    const t = thermostatById(id);
+    if (!t) return;
+    document.querySelectorAll(`[id="thermostat-${CSS.escape(id)}"]`).forEach(card => {
+        card.outerHTML = thermostatCardHtml(t);
+    });
+}
+
+async function sendThermostatCommand(id, action, value) {
+    const t = thermostatById(id);
+    try {
+        const response = await apiFetch('thermostat-command', {
+            method: 'POST',
+            body: JSON.stringify({ id, action, value })
+        });
+        if (!response.success) throw new Error(response.error || 'Command failed');
+        if (t) {
+            if (action === 'mode') t.mode = value;
+            if (action === 'fan') t.fan = value;
+            if (action === 'setpoint') t[t.mode === 'cool' ? 'cool_set' : 'heat_set'] = value;
+        }
+    } catch (error) {
+        showError('Thermostat: ' + error.message);
+    }
+    redrawThermostat(id);
+}
+
+function toggleThermostatFan(id) {
+    const t = thermostatById(id);
+    if (t) sendThermostatCommand(id, 'fan', t.fan === 'on' ? 'auto' : 'on');
+}
+
+// A small centered chooser; picking an option runs onPick and closes it
+function showThermostatPicker(title, options, current, onPick, extraClass = '') {
+    closeThermostatPicker();
+    const picker = document.createElement('div');
+    picker.id = 'thermostat-picker';
+    picker.className = 'tstat-picker-backdrop';
+    picker.innerHTML = `
+        <div class="tstat-picker ${extraClass}" role="dialog" aria-label="${escapeHtml(title)}">
+            <div class="tstat-picker-title">${escapeHtml(title)}</div>
+            <div class="tstat-picker-options">
+                ${options.map(([value, label]) => `
+                    <button type="button" class="tstat-option ${String(value) === String(current) ? 'active' : ''}"
+                            data-value="${escapeHtml(String(value))}">${escapeHtml(label)}</button>`).join('')}
+            </div>
+            <button type="button" class="tstat-picker-cancel">Cancel</button>
+        </div>`;
+    picker.addEventListener('click', event => {
+        const option = event.target.closest('.tstat-option');
+        if (option) {
+            closeThermostatPicker();
+            onPick(option.dataset.value);
+        } else if (event.target === picker || event.target.closest('.tstat-picker-cancel')) {
+            closeThermostatPicker();
+        }
+    });
+    document.body.appendChild(picker);
+    picker.querySelector('.tstat-option.active')?.scrollIntoView({ block: 'center' });
+}
+
+function closeThermostatPicker() {
+    document.getElementById('thermostat-picker')?.remove();
+}
+
+function showThermostatTempPicker(id) {
+    const t = thermostatById(id);
+    const current = t && thermostatSetpoint(t);
+    if (current === null || current === undefined) return;
+    const [low, high] = THERMOSTAT_RANGES[t.mode === 'cool' ? 'cool' : 'heat'];
+    const options = [];
+    for (let temp = low; temp <= high; temp++) {
+        options.push([temp, `${temp}°`]);
+    }
+    const verb = t.mode === 'cool' ? 'Cool to' : 'Heat to';
+    showThermostatPicker(verb, options, current, value => sendThermostatCommand(id, 'setpoint', Number(value)), 'tstat-picker-temps');
+}
+
+function showThermostatModePicker(id) {
+    const t = thermostatById(id);
+    if (!t) return;
+    showThermostatPicker('Mode', THERMOSTAT_MODES, t.mode, value => sendThermostatCommand(id, 'mode', value));
+}
+
+// Settings (from the ⚙ button, or tap and hold on phones): which rooms show the thermostat
+function showThermostatSettings(id) {
+    const t = thermostatById(id);
+    if (!t) return;
+    const roomList = typeof rooms !== 'undefined' ? rooms : [];
+    const popup = document.createElement('div');
+    popup.className = 'popup-overlay';
+    popup.id = 'thermostat-settings';
+    popup.innerHTML = `
+        <div class="popup-container">
+            <div class="popup-header">
+                <h3>${escapeHtml(t.name)}</h3>
+                <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="popup-content">
+                <div id="device-config-form">
+                    <div class="form-group">
+                        <label>Brand:</label>
+                        <input type="text" value="Sensi${t.model ? ' · ' + escapeHtml(t.model) : ''}" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label>Rooms:</label>
+                        <div class="checkbox-list">
+                            ${roomList.filter(r => Number(r.id) !== 1).map(r => `
+                            <div class="checkbox-item">
+                                <input type="checkbox" id="tstat-room-${r.id}" value="${r.id}"
+                                       ${(t.rooms || []).map(Number).includes(Number(r.id)) ? 'checked' : ''}>
+                                <label for="tstat-room-${r.id}">${escapeHtml(r.room_name)}</label>
+                            </div>`).join('')}
+                        </div>
+                    </div>
+                    <p class="tstat-note">${t.connected ? `Last update from Sensi ${escapeHtml(formatLastSeen(parseLocalTimestamp(t.updated)))}` : 'The sensi-monitor service is not connected.'}</p>
+                </div>
+            </div>
+            <div class="buttons">
+                <button onclick="this.closest('.popup-overlay').remove()" class="cancel-btn">Cancel</button>
+                <button onclick="saveThermostatSettings('${escapeHtml(t.id)}')" class="save-btn">Save</button>
+            </div>
+        </div>`;
+    document.body.appendChild(popup);
+    popup.style.display = 'block';
+}
+
+async function saveThermostatSettings(id) {
+    const popup = document.getElementById('thermostat-settings');
+    const rooms = Array.from(popup.querySelectorAll('.checkbox-list input:checked')).map(cb => Number(cb.value));
+    try {
+        const response = await apiFetch('thermostat-settings', { method: 'POST', body: JSON.stringify({ id, rooms }) });
+        if (!response.success) throw new Error(response.error || 'Failed to save');
+        const t = thermostatById(id);
+        if (t) t.rooms = rooms;
+        popup.remove();
+        checkForUpdates();  // the change shows through the normal refresh
+    } catch (error) {
+        showError('Thermostat: ' + error.message);
+    }
+}

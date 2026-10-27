@@ -14,6 +14,7 @@ require __DIR__ . '/vesync.php';
 require __DIR__ . '/../shared/command_wake.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
+require __DIR__ . '/sensi.php';
 
 function validateApiKey($request, $handler) {
     global $config;
@@ -165,6 +166,9 @@ $windowRoutes->register();
 
 $weatherRoutes = new WeatherRoutes($app, $config);
 $weatherRoutes->register();
+
+$sensiRoutes = new SensiRoutes($app, $config);
+$sensiRoutes->register();
 
 $app->post('/delete-device-group', function (Request $request, Response $response) use ($config, $log) {
     try {
@@ -909,7 +913,8 @@ function dashboardData($pdo) {
     return [
         'devices' => queryAllDevices($pdo),
         'rooms' => $pdo->query("SELECT id, room_name, tab_order, icon, card_order FROM rooms ORDER BY tab_order")->fetchAll(PDO::FETCH_ASSOC),
-        'room_temperatures' => (object)queryRoomTemperatures($pdo)
+        'room_temperatures' => (object)queryRoomTemperatures($pdo),
+        'thermostats' => queryThermostats($pdo)
     ];
 }
 
@@ -1279,7 +1284,8 @@ $app->get('/all-devices', function (Request $request, Response $response) use ($
         return sendSuccessResponse($response, [
             'devices' => $devices,
             'groups' => $groups,
-            'rooms' => $rooms
+            'rooms' => $rooms,
+            'thermostats' => queryThermostats($pdo)
         ]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
@@ -1644,7 +1650,8 @@ function homeioServices() {
         'hue-processor' => 'Hue Command Processor',
         'hue-updater' => 'Hue Device Updater',
         'vesync-processor' => 'VeSync Command Processor',
-        'vesync-updater' => 'VeSync Device Updater'
+        'vesync-updater' => 'VeSync Device Updater',
+        'sensi-monitor' => 'Sensi Thermostat Monitor'
     ];
 }
 
@@ -1751,7 +1758,8 @@ $app->get('/service-logs', function (Request $request, Response $response) use (
             'govee-updater',
             'hue-updater',
             'vesync-updater',
-            'state-synchronizer'
+            'state-synchronizer',
+            'sensi-monitor'
         ];
 
         // Validate service name
@@ -1791,7 +1799,8 @@ $app->post('/control-service', function (Request $request, Response $response) u
             'govee-updater',
             'hue-updater',
             'vesync-updater',
-            'state-synchronizer'
+            'state-synchronizer',
+            'sensi-monitor'
         ];
 
         // Validate service name

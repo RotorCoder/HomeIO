@@ -138,7 +138,8 @@ function showDefaultRoomDevices() {
 function renderAllDevices(devices) {
     const deviceGrid = document.getElementById('all-devices-list');
     if (!deviceGrid) return;
-    deviceGrid.innerHTML = devices.map(device => createDeviceCard(device)).join('');
+    deviceGrid.innerHTML = devices.map(device => createDeviceCard(device)).join('')
+        + window.thermostats.map(thermostatCardHtml).join('');
 }
 
 async function loadAllDevices() {
