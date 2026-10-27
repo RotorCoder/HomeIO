@@ -17,9 +17,9 @@ html[data-theme="dark"] {
 	--d-hover: #383838;
 	--d-accent: #d4d4d4;
 	--d-accent-hover: #f0f0f0;
-	--icon-on: #4ade80;
-	--icon-off: #f59e0b;
-	--icon-offline: #6e6e6e;
+	--icon-on: #f5b942;
+	--icon-off: #6e6e6e;
+	--icon-offline: #444444;
 	color-scheme: dark;
 }
 
@@ -31,7 +31,22 @@ html[data-theme="dark"] .popup-container {
 }
 
 html[data-theme="dark"] .tab-content {
-	background: rgba(255, 255, 255, .03);
+	background: #0e0e0e;
+}
+
+/* Device cards sit a clear step above the darker room panel */
+html[data-theme="dark"] .tab-content .device-card {
+	background: #2c2c2c;
+	border: 1px solid #404040;
+}
+
+html[data-theme="dark"] .tab-content .device-card .device-info,
+html[data-theme="dark"] .tab-content .device-card .device-controls .btn:not(.active) {
+	background-color: transparent;
+}
+
+html[data-theme="dark"] .tab-content .device-card .device-controls .btn:not(.active):hover {
+	background-color: var(--d-hover);
 }
 
 /* Cards and panels */
@@ -481,4 +496,29 @@ html[data-theme="dark"] .icon-picker-item.selected {
 
 html[data-theme="dark"] .icon-picker-item.selected {
 	background: var(--d-hover);
+}
+
+/* Icons of devices that are on glow faintly (devices.js sets color: var(--icon-on) inline) */
+html[data-theme="dark"] .device-icon i[style*="--icon-on)"] {
+	text-shadow: 0 0 8px rgba(245, 185, 66, .4);
+}
+
+/* Phones: the room panel fills the screen, so the page itself is the room background
+   (otherwise the room title's top margin leaves a lighter strip above the panel) */
+@media (max-width: 1023px) {
+	html[data-theme="dark"] body {
+		background: #0e0e0e;
+	}
+
+	html[data-theme="dark"] .tab-content {
+		background: transparent;
+	}
+
+	.container {
+		padding-top: env(safe-area-inset-top, 0);
+	}
+
+	.room-header {
+		margin-top: .5rem;
+	}
 }
