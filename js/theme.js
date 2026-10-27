@@ -10,6 +10,9 @@
     function applyTheme(theme) {
         const dark = theme === 'dark';
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        // Browser/phone bars around the page match the page background
+        const themeColor = document.querySelector('meta[name="theme-color"]');
+        if (themeColor) themeColor.content = dark ? '#0f172a' : '#c1e2f7';
         // Default text and grid colors for charts that don't set their own
         if (window.Chart) {
             Chart.defaults.color = dark ? '#94a3b8' : '#666';

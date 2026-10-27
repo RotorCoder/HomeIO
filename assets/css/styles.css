@@ -9,6 +9,8 @@
 body {
 	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 	background-color: #c1e2f7;
+	/* The page draws behind the phone's navigation buttons (viewport-fit=cover) */
+	padding-bottom: env(safe-area-inset-bottom, 0);
 }
 
 .container {
@@ -28,6 +30,8 @@ body {
 	background-color: #333;
 	margin: 0;
 	padding: 0;
+	/* Extend the bar under the phone's navigation buttons instead of a white strip */
+	padding-bottom: env(safe-area-inset-bottom, 0);
 	z-index: 1000;
 }
 
