@@ -1207,6 +1207,15 @@ body {
 	height: 18px;
 }
 
+/* Sensor card: model, MAC and last update, one per line */
+.sensor-details {
+	display: flex;
+	flex-direction: column;
+	gap: .2rem;
+	margin: .5rem 0 1rem;
+	color: #6b7280;
+}
+
 /* "Saved" note beside a room's name after it autosaves */
 .room-saved {
 	flex: none;

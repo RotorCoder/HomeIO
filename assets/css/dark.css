@@ -148,6 +148,7 @@ html[data-theme="dark"] .at-chart-title,
 html[data-theme="dark"] .icon-picker-item,
 html[data-theme="dark"] .login-tile-value,
 html[data-theme="dark"] .user-meta,
+html[data-theme="dark"] .sensor-details,
 html[data-theme="dark"] .cancel-btn {
 	color: var(--d-text);
 }

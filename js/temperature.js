@@ -441,9 +441,9 @@ async function loadThermometerList() {
                             <input type="checkbox" class="window-inside-check" data-mac="${escapeHtml(therm.mac)}" onchange="toggleWindowSensor(this)">
                             <i class="fas fa-wind"></i> Use for window indicator
                         </label>`}
-                        <div class="device-info">
-                            <small>Model: ${therm.model || 'Unknown'}</small><br>
-                            <small>MAC: ${therm.mac}</small><br>
+                        <div class="sensor-details">
+                            <small>Model: ${escapeHtml(therm.model || 'Unknown')}</small>
+                            <small>MAC: ${escapeHtml(therm.mac)}</small>
                             <small>Last Update: ${age === null ? 'Never' : new Date(String(therm.updated).replace(' ', 'T')).toLocaleString() + ' (' + formatAge(age) + ' ago)'}</small>
                         </div>
                         <div class="room-actions">
