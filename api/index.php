@@ -101,6 +101,11 @@ function getDatabaseConnection($config) {
 }
 
 // Small key/value store for app settings and the weather cache
+// Sensors hidden in Sensors: their readings are left out everywhere else on the site
+function hiddenSensorMacs($pdo) {
+    return json_decode(getSetting($pdo, 'sensor_hidden') ?? '[]', true) ?: [];
+}
+
 // Who made a request, for the Activity log: the logged-in user api-proxy passes along, else "API"
 function requestUser(Request $request) {
     return substr($request->getHeaderLine('X-HomeIO-User'), 0, 50) ?: 'API';
@@ -992,8 +997,10 @@ $app->get('/thermometer-list', function (Request $request, Response $response) u
         // Sensors whose "not updating" warning is muted on the Sensors menu (kept in settings, since the
         // Bluetooth receivers write the thermometers table)
         $muted = json_decode(getSetting($pdo, 'sensor_alert_muted') ?? '[]', true) ?: [];
+        $hidden = hiddenSensorMacs($pdo);
         foreach ($thermometers as &$thermometer) {
             $thermometer['alert_muted'] = in_array($thermometer['mac'], $muted, true);
+            $thermometer['hidden'] = in_array($thermometer['mac'], $hidden, true);
         }
         unset($thermometer);
         
@@ -1024,6 +1031,15 @@ $app->post('/update-thermometer', function (Request $request, Response $response
                 $muted[] = $data['mac'];
             }
             setSetting($pdo, 'sensor_alert_muted', json_encode($muted));
+        }
+
+        // hidden alone hides or shows the sensor; hidden sensors drop out of the rest of the site
+        if (array_key_exists('hidden', $data)) {
+            $hidden = array_values(array_diff(hiddenSensorMacs($pdo), [$data['mac']]));
+            if ($data['hidden']) {
+                $hidden[] = $data['mac'];
+            }
+            setSetting($pdo, 'sensor_hidden', json_encode($hidden));
         }
 
         if (array_key_exists('display_name', $data)) {
@@ -1123,6 +1139,7 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
 
         // An explicit MAC list lets MariaDB range-scan idx_mac_timestamp instead of reading the whole table
         $macs = $pdo->query("SELECT DISTINCT mac FROM thermometer_history")->fetchAll(PDO::FETCH_COLUMN);
+        $macs = array_values(array_diff($macs, hiddenSensorMacs($pdo)));
         $empty = ['history' => [], 'sensors' => [], 'stats' => (object)[], 'nights' => [],
                   'bucket_minutes' => $bucketMinutes[$range], 'start' => date('Y-m-d H:i:s', $start), 'end' => date('Y-m-d H:i:s', $end)];
         if (!$macs) {
@@ -1193,11 +1210,12 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
         unset($s);
 
         // Latest reading per sensor for the summary cards
-        $sensors = $pdo->query("
+        $hiddenSensors = hiddenSensorMacs($pdo);
+        $sensors = array_values(array_filter($pdo->query("
             SELECT mac, COALESCE(display_name, name) as name, temp, humidity, battery,
                    DATE_FORMAT(updated, '%Y-%m-%d %H:%i') as updated
             FROM thermometers
-        ")->fetchAll(PDO::FETCH_ASSOC);
+        ")->fetchAll(PDO::FETCH_ASSOC), fn($sensor) => !in_array($sensor['mac'], $hiddenSensors, true)));
 
         // Change over the last hour: the last 15 minutes against an hour before that
         $stmt = $pdo->prepare("
@@ -1285,7 +1303,9 @@ function queryRoomTemperatures($pdo, $room = null) {
     ");
     $stmt->execute($room !== null ? [$room] : []);
     $byRoom = [];
+    $hidden = hiddenSensorMacs($pdo);
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        if (in_array($row['mac'], $hidden, true)) continue;
         $roomId = $row['room'];
         unset($row['room']);
         $byRoom[$roomId][] = $row;

@@ -97,8 +97,9 @@ class WeatherRoutes {
                 }
 
                 $outside = null;
-                foreach ($pdo->query("SELECT COALESCE(display_name, name) AS name, temp, humidity, updated FROM thermometers") as $sensor) {
-                    if (preg_match('/outside|outdoor/i', $sensor['name'])) {
+                $hidden = hiddenSensorMacs($pdo);
+                foreach ($pdo->query("SELECT mac, COALESCE(display_name, name) AS name, temp, humidity, updated FROM thermometers") as $sensor) {
+                    if (preg_match('/outside|outdoor/i', $sensor['name']) && !in_array($sensor['mac'], $hidden, true)) {
                         $outside = [
                             'temp' => (float)$sensor['temp'],
                             'humidity' => (float)$sensor['humidity'],

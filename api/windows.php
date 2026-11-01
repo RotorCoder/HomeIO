@@ -65,7 +65,9 @@ class WindowRoutes {
 
         $outside = null;
         $insideChoices = [];
+        $hidden = hiddenSensorMacs($pdo);
         foreach ($sensors as $sensor) {
+            if (in_array($sensor['mac'], $hidden, true)) continue;  // hidden in Sensors
             if (preg_match('/outside|outdoor/i', $sensor['name'])) {
                 $outside = $outside ?? $sensor;
             } else {

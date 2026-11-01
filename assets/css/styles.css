@@ -1527,6 +1527,16 @@ body {
 	opacity: .6;
 }
 
+/* A room with no (visible) sensors keeps an empty slot in its header, ready if one is added */
+.room-header .room-temp-info:empty {
+	display: none;
+}
+
+.sensor-hidden-tag {
+	font-size: .75rem;
+	color: #6b7280;
+}
+
 .add-room-btn {
 	background: #16a34a;
 	color: white;

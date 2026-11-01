@@ -56,7 +56,7 @@ async function createTabs() {
                     <h2 class="room-header">
                         <span><i class="fa-solid ${room_icon}"></i> ${room.room_name}</span>
                         <span class="room-header-right">
-                            ${tempInfo ? `<span class="room-temp-info">${tempInfo}</span>` : ''}
+                            <span class="room-temp-info">${tempInfo}</span>
                             ${windowIndicatorHtml()}
                         </span>
                     </h2>

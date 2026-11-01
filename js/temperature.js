@@ -392,24 +392,35 @@ async function loadThermometerList() {
             return;
         }
 
-        const sortedThermometers = data.thermometers.sort((a, b) => {
+        const allThermometers = data.thermometers.sort((a, b) => {
             const nameA = a.display_name || a.name;
             const nameB = b.display_name || b.name;
             return nameA.localeCompare(nameB);
         });
 
+        // Hidden sensors are left out unless "Show hidden" is on
+        const hiddenCount = allThermometers.filter(therm => therm.hidden).length;
+        const toggle = document.getElementById('sensor-hidden-toggle');
+        if (toggle) {
+            toggle.hidden = hiddenCount === 0;
+            toggle.innerHTML = showHiddenSensors
+                ? '<i class="fas fa-eye-slash"></i> <span>Hide hidden</span>'
+                : `<i class="fas fa-eye"></i> <span>Show hidden (${hiddenCount})</span>`;
+        }
+        const sortedThermometers = allThermometers.filter(therm => showHiddenSensors || !therm.hidden);
+
         const thermometerCardsHtml = sortedThermometers.map(therm => {
             const displayName = therm.display_name || therm.name;
             const safeName = displayName.replace(/'/g, "\\'");
             const age = minutesSince(therm.updated);
-            const stale = age === null || age >= SENSOR_STALE_MINUTES;
+            const stale = !therm.hidden && (age === null || age >= SENSOR_STALE_MINUTES);
 
             return `
-                <div class="room-card ${stale ? 'sensor-stale' : ''}" data-mac="${therm.mac}">
+                <div class="room-card ${stale ? 'sensor-stale' : ''} ${therm.hidden ? 'remote-is-hidden' : ''}" data-mac="${therm.mac}">
                     <div class="room-card-header" onclick="toggleThermometerCard('${therm.mac}')">
                         <div class="room-card-header-content">
                             <i class="fas fa-temperature-half"></i>
-                            <span class="thermometer-title">${escapeHtml(displayName)}</span>
+                            <span class="thermometer-title">${escapeHtml(displayName)}</span>${therm.hidden ? ' <small class="sensor-hidden-tag">Hidden</small>' : ''}
                         </div>
                         <div class="current-readings">
                             <span class="temperature">${therm.temp}°F</span>
@@ -442,7 +453,7 @@ async function loadThermometerList() {
                                 `).join('')}
                             </select>
                         </div>
-                        ${isOutsideSensor(displayName) ? '' : `
+                        ${isOutsideSensor(displayName) || therm.hidden ? '' : `
                         <label class="window-inside-toggle" title="Compared with the Outside sensor and the forecast to suggest when to open windows. Tick another sensor to switch.">
                             <input type="checkbox" class="window-inside-check" data-mac="${escapeHtml(therm.mac)}" onchange="toggleWindowSensor(this)">
                             <i class="fas fa-wind"></i> Use for window indicator
@@ -461,14 +472,19 @@ async function loadThermometerList() {
                             <button onclick="showTempHistory('${therm.mac}', '${safeName}')" class="history-btn">
                                 <i class="fas fa-chart-line"></i> History
                             </button>
+                            <button class="remote-hide-btn" onclick="setSensorHidden('${escapeHtml(therm.mac)}', ${therm.hidden ? 'false' : 'true'})"
+                                    title="${therm.hidden ? 'Show this sensor again everywhere' : 'Leave this sensor out of this list and the rest of HomeIO'}">
+                                <i class="fas ${therm.hidden ? 'fa-eye' : 'fa-eye-slash'}"></i> ${therm.hidden ? 'Unhide' : 'Hide'}
+                            </button>
                         </div>
                     </div>
                 </div>
             `;
         }).join('');
 
-        const staleNames = sortedThermometers
+        const staleNames = allThermometers
             .filter(therm => {
+                if (therm.hidden) return false;
                 const age = minutesSince(therm.updated);
                 return age === null || age >= SENSOR_STALE_MINUTES;
             })
@@ -622,7 +638,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // checked every minute
 function updateSensorMenuAlert(thermometers) {
     const stale = thermometers.filter(therm => {
-        if (therm.alert_muted) return false;
+        if (therm.alert_muted || therm.hidden) return false;
         const age = minutesSince(therm.updated);
         return age === null || age >= SENSOR_STALE_MINUTES;
     });
@@ -658,4 +674,28 @@ async function muteSensorAlert(mac, muted) {
     }
     await loadThermometerList();  // redraws the cards and the menu warning
     toggleThermometerCard(mac);    // reopen the card the box was ticked in
+}
+
+// Hide or unhide a sensor. A hidden sensor is left out of this list (unless "Show hidden" is on) and of
+// the rest of HomeIO: room headers, Temperature & Humidity, Weather and the window indicator.
+let showHiddenSensors = false;
+
+function toggleShowHiddenSensors() {
+    showHiddenSensors = !showHiddenSensors;
+    loadThermometerList();
+}
+
+async function setSensorHidden(mac, hidden) {
+    try {
+        const response = await apiFetch('update-thermometer', {
+            method: 'POST',
+            body: JSON.stringify({ mac, hidden })
+        });
+        if (!response.success) throw new Error(response.error || 'Failed to save');
+        await loadThermometerList();
+        loadInitialData();      // room headers
+        loadWindowAdvice();     // window indicator
+    } catch (error) {
+        showError('Failed to change the sensor: ' + error.message);
+    }
 }

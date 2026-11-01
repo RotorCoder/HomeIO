@@ -265,9 +265,10 @@ async function autoUpdate() {
         rooms = update.rooms;
 
         for (const room of rooms) {
-            const thermometers = update.room_temperatures[room.id];
-            if (room.id === 1 || !thermometers) continue;
-            // The outer .room-temp-info in the header holds one reading per sensor
+            if (room.id === 1) continue;
+            // The outer .room-temp-info in the header holds one reading per sensor; it empties when the room's
+            // sensors are hidden or moved
+            const thermometers = update.room_temperatures[room.id] || [];
             const tempElement = document.querySelector(`.tab-content[data-room="${room.id}"] .room-header .room-temp-info`);
             if (tempElement) {
                 tempElement.innerHTML = roomTempHtml(thermometers);
