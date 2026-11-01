@@ -29,14 +29,12 @@ function thermostatModeLabel(t) {
     return { heat: 'Heat', cool: 'Cool', off: 'Off', auto: 'Auto', aux: 'Aux heat' }[t.mode] || '—';
 }
 
-// "Hold until 10 PM", "Hold until tomorrow 6 AM" or "Hold" while the schedule is overridden
+// "Hold Until 6:00 AM" (when the hold ends) or "Hold" for a permanent one, while the schedule is overridden
 function thermostatHoldNote(t) {
     if (t.hold === 'permanent') return 'Hold';
     if (t.hold !== 'temporary' || !t.hold_end) return '';
     const end = new Date(t.hold_end * 1000);
-    const time = end.toLocaleTimeString([], { hour: 'numeric', minute: end.getMinutes() ? '2-digit' : undefined });
-    const days = Math.round((new Date(end).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000);
-    return `Hold until ${days === 0 ? '' : days === 1 ? 'tomorrow ' : end.toLocaleDateString([], { weekday: 'short' }) + ' '}${time}`;
+    return `Hold Until ${end.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
 }
 
 function thermostatStatus(t) {
@@ -117,13 +115,32 @@ async function sendThermostatCommand(id, action, value) {
     redrawThermostat(id);
 }
 
+async function resumeThermostatSchedule(id) {
+    const t = thermostatById(id);
+    try {
+        const response = await apiFetch('thermostat-command', {
+            method: 'POST',
+            body: JSON.stringify({ id, action: 'resume', value: 'schedule' })
+        });
+        if (!response.success) throw new Error(response.error || 'Command failed');
+        if (t) {
+            t.hold = null;
+            t.hold_end = null;
+        }
+    } catch (error) {
+        showError('Thermostat: ' + error.message);
+    }
+    redrawThermostat(id);
+}
+
 function toggleThermostatFan(id) {
     const t = thermostatById(id);
     if (t) sendThermostatCommand(id, 'fan', t.fan === 'on' ? 'auto' : 'on');
 }
 
-// A small centered chooser; picking an option runs onPick and closes it
-function showThermostatPicker(title, options, current, onPick, extraClass = '') {
+// A small centered chooser; picking an option runs onPick and closes it. action ({ label, icon, run })
+// adds a button above Cancel.
+function showThermostatPicker(title, options, current, onPick, extraClass = '', action = null) {
     closeThermostatPicker();
     const picker = document.createElement('div');
     picker.id = 'thermostat-picker';
@@ -136,6 +153,7 @@ function showThermostatPicker(title, options, current, onPick, extraClass = '') 
                     <button type="button" class="tstat-option ${String(value) === String(current) ? 'active' : ''}"
                             data-value="${escapeHtml(String(value))}">${escapeHtml(label)}</button>`).join('')}
             </div>
+            ${action ? `<button type="button" class="tstat-picker-action"><i class="fas ${action.icon}"></i> ${escapeHtml(action.label)}</button>` : ''}
             <button type="button" class="tstat-picker-cancel">Cancel</button>
         </div>`;
     picker.addEventListener('click', event => {
@@ -143,6 +161,9 @@ function showThermostatPicker(title, options, current, onPick, extraClass = '') 
         if (option) {
             closeThermostatPicker();
             onPick(option.dataset.value);
+        } else if (action && event.target.closest('.tstat-picker-action')) {
+            closeThermostatPicker();
+            action.run();
         } else if (event.target === picker || event.target.closest('.tstat-picker-cancel')) {
             closeThermostatPicker();
         }
@@ -165,7 +186,9 @@ function showThermostatTempPicker(id) {
         options.push([temp, `${temp}°`]);
     }
     const verb = t.mode === 'cool' ? 'Cool to' : 'Heat to';
-    showThermostatPicker(verb, options, current, value => sendThermostatCommand(id, 'setpoint', Number(value)), 'tstat-picker-temps');
+    // While a hold overrides the schedule, offer to end it (sent as Off, then the mode again)
+    const resume = t.hold ? { label: 'Resume schedule', icon: 'fa-calendar-check', run: () => resumeThermostatSchedule(id) } : null;
+    showThermostatPicker(verb, options, current, value => sendThermostatCommand(id, 'setpoint', Number(value)), 'tstat-picker-temps', resume);
 }
 
 function showThermostatModePicker(id) {

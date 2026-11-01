@@ -8,6 +8,7 @@ require_once __DIR__ . '/../shared/sensi.php';
 const SENSI_MODES = ['off', 'heat', 'cool', 'auto', 'aux'];
 const SENSI_FAN_MODES = ['auto', 'on'];
 const SENSI_SETPOINT_RANGES = ['heat' => [62, 72], 'cool' => [68, 78]];  // matches the card's temperature picker
+const SENSI_RESUME_DELAY = 3;  // seconds between the Off and the mode coming back when ending a hold
 
 // Thermostats for the room cards, with whether the sensi-monitor service is currently connected
 function queryThermostats($pdo) {
@@ -59,8 +60,9 @@ class SensiRoutes {
             }
         });
 
-        // action: setpoint (value °), mode (off/heat/cool/auto/aux) or fan (auto/on). Queued for sensi-monitor,
-        // which sends it over its open connection; the row is updated straight away so the card reacts at once.
+        // action: setpoint (value °), mode (off/heat/cool/auto/aux), fan (auto/on) or resume (ends a hold).
+        // Queued for sensi-monitor, which sends it over its open connection; the row is updated straight away
+        // so the card reacts at once.
         $this->app->post('/thermostat-command', function (Request $request, Response $response) use ($config) {
             try {
                 $data = json_decode($request->getBody()->getContents(), true);
@@ -104,6 +106,24 @@ class SensiRoutes {
                         $event = ['set_fan_mode', ['value' => $value]];
                         $column = 'fan';
                         break;
+                    case 'resume':
+                        // Sensi has no known "resume schedule" command, but switching the mode to Off and back
+                        // ends a hold. The second command waits a few seconds so the thermostat takes the first.
+                        $mode = $thermostat['mode'];
+                        if (!in_array($mode, ['heat', 'cool', 'aux'], true)) {
+                            throw new Exception('Only a Heat or Cool hold can be ended');
+                        }
+                        $queue = $pdo->prepare("
+                            INSERT INTO command_queue (device, model, command, brand, created_at)
+                            VALUES (?, 'sensi', ?, 'sensi', NOW() + INTERVAL ? SECOND)
+                        ");
+                        foreach ([['off', 0], [$mode, SENSI_RESUME_DELAY]] as [$step, $delay]) {
+                            $queue->execute([$thermostat['id'], json_encode(['set_operating_mode', ['value' => $step, 'icd_id' => $thermostat['id']]]), $delay]);
+                        }
+                        $pdo->prepare("UPDATE sensi_thermostats SET state = JSON_SET(COALESCE(state, '{}'), '$.hold_mode', 'off') WHERE id = ?")
+                            ->execute([$thermostat['id']]);
+                        wakeCommandProcessor('sensi');
+                        return sendSuccessResponse($response, ['message' => 'Resuming the schedule']);
                     default:
                         throw new Exception('Invalid action');
                 }

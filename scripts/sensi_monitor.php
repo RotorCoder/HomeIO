@@ -229,7 +229,8 @@ function storeSensiState($pdo, $devices, $log) {
 
 // Send every queued command over the open connection; returns how many were sent
 function sendSensiCommands($pdo, $socket, $log) {
-    $commands = $pdo->query("SELECT id, command FROM command_queue WHERE brand = 'sensi' AND status = 'pending' ORDER BY id")
+    // created_at in the future delays a command (ending a hold sends Off, then the mode a few seconds later)
+    $commands = $pdo->query("SELECT id, command FROM command_queue WHERE brand = 'sensi' AND status = 'pending' AND created_at <= NOW() ORDER BY id")
         ->fetchAll(PDO::FETCH_ASSOC);
     foreach ($commands as $command) {
         $socket->send('421' . $command['command']);  // socket.io event with acknowledgement id 1, as the Sensi app sends
@@ -281,7 +282,7 @@ while (true) {
                 $socket->send('2');
                 $lastPing = $now;
             }
-            if ($ready && $now - $lastQueueCheck >= 5) {  // safety net in case a wake-up is missed
+            if ($ready && $now - $lastQueueCheck >= 1) {  // safety net for a missed wake-up, and delayed commands
                 if (sendSensiCommands($pdo, $socket, $log)) {
                     $refreshAt = min($refreshAt, $now + SENSI_CONFIRM_SECONDS);
                 }

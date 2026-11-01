@@ -365,6 +365,7 @@ function applyOpenServiceCard() {
 }
 
 function updateServicesList(servicesList, services) {
+    updateServicesMenuAlert(services);
     servicesList.innerHTML = services.map(service => {
         const running = service.status === 'active';
         const statusClass = running ? 'status-active' : service.status === 'inactive' ? 'status-inactive' : 'status-other';
@@ -404,6 +405,26 @@ function updateServicesList(servicesList, services) {
     applyOpenServiceCard();
     renderServiceUsage();
 }
+
+// Warning on the Services menu item while any service is stopped; checked every minute
+function updateServicesMenuAlert(services) {
+    const stopped = services.filter(service => service.status !== 'active').map(service => service.title);
+    setMenuAlert('services', stopped.length ? `Stopped: ${stopped.join(', ')}` : '');
+}
+
+async function checkServicesHealth() {
+    try {
+        const response = await apiFetch('service-status');
+        if (response.success) updateServicesMenuAlert(response.services);
+    } catch (error) {
+        console.error('Service health check error:', error);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    checkServicesHealth();
+    setInterval(checkServicesHealth, 60 * 1000);
+});
 
 // The server card is drawn once; each stats refresh only fills in its summary and meters
 function serverCardHtml() {
@@ -544,7 +565,7 @@ const SETTINGS_ITEMS = [
     { icon: 'fa-cloud-sun', label: 'Weather', action: 'showWeather()' },
     { icon: 'fa-tower-broadcast', label: 'Sensors', action: 'showThermometerManagement()', alert: 'sensors' },
     { icon: 'fa-gamepad', label: 'Remotes', action: 'showRemoteManagement()' },
-    { icon: 'fa-gears', label: 'Services', action: 'showServicesManagement()' },
+    { icon: 'fa-gears', label: 'Services', action: 'showServicesManagement()', alert: 'services' },
     { icon: 'fa-users', label: 'Users', action: 'showUserManagement()' },
     { icon: 'fa-shield-halved', label: 'Login History', action: 'showLoginHistory()' },
     { icon: 'fa-right-from-bracket', label: 'Logout', action: "window.location.href='logout.php'" }
