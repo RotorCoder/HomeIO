@@ -21,20 +21,19 @@
             <div id="new-room-form" class="room-card" style="display: none;">
                 <div class="room-card-content">
                     <div class="room-input-group">
-                        <input type="text" id="new-room-name" placeholder="Room Name" class="room-input">
-                    </div>
-                    <div class="room-input-group">
                         <button type="button" class="icon-preview" title="Choose icon" onclick="openIconPicker(this.nextElementSibling)">
                             <i class="fa-solid fa-house"></i>
                         </button>
-                        <input type="text" id="new-room-icon" placeholder="fa-house" class="room-input">
+                        <input type="hidden" id="new-room-icon" value="fa-house">
+                        <input type="text" id="new-room-name" placeholder="Room Name" class="room-input"
+                               onkeydown="if (event.key === 'Enter') saveNewRoom()">
                     </div>
                     <div class="room-actions">
                         <button onclick="cancelNewRoom()" class="room-delete-btn">
                             <i class="fas fa-times"></i> Cancel
                         </button>
                         <button onclick="saveNewRoom()" class="room-save-btn">
-                            <i class="fas fa-save"></i> Save
+                            <i class="fas fa-plus"></i> Create
                         </button>
                     </div>
                 </div>
@@ -43,35 +42,11 @@
     </div>
 </div>
 
-<!-- Group Picker Popup -->
-<div id="group-picker-popup" class="popup-overlay" style="display: none;">
-    <div class="popup-container">
-        <div class="popup-header">
-            <h3>Select Groups for <span id="group-picker-room-name"></span></h3>
-            <button onclick="hideGroupPicker()" class="close-popup-btn">
-                <i class="fas fa-times"></i>
-            </button>
-        </div>
-        <div class="popup-content">
-            <div class="group-list-container">
-                <div id="group-picker-list" class="device-picker-list">
-                    <!-- Groups will be populated here -->
-                </div>
-            </div>
-            
-        </div>
-        <div class="device-picker-buttons">
-            <button onclick="hideGroupPicker()" class="cancel-btn">Cancel</button>
-            <button onclick="saveGroupSelection()" class="save-btn">Save Changes</button>
-        </div>
-    </div>
-</div>
-
-<!-- Device Picker Popup -->
+<!-- Devices & Groups Picker Popup -->
 <div id="room-device-picker-popup" class="popup-overlay" style="display: none;">
     <div class="popup-container">
         <div class="popup-header">
-            <h3>Select Devices for <span id="device-picker-room-name"></span></h3>
+            <h3>Devices &amp; Groups for <span id="device-picker-room-name"></span></h3>
             <button onclick="hideRoomDevicePicker()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>

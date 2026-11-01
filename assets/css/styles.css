@@ -112,7 +112,7 @@ body {
 	display: flex;
 	flex-direction: column;
 	transition: transform 0.2s ease;
-	height: 100px;
+	height: 99px;
 	/* Tap and hold opens the config menu, so no text selection or iOS callout */
 	-webkit-user-select: none;
 	user-select: none;
@@ -1143,10 +1143,32 @@ body {
 	background: #0369a1;
 }
 
-/* Room card order popup */
+/* "Saved" note beside a room's name after it autosaves */
+.room-saved {
+	flex: none;
+	min-width: 3rem;
+	font-size: .8rem;
+	color: #16a34a;
+}
+
+.icon-preview {
+	flex: none;
+	cursor: pointer;
+}
+
+.remove-from-room-btn:hover:not(:disabled) {
+	color: #dc2626;
+}
+
+/* A room's devices and groups, in order, inside its expanded card */
+.room-contents-title {
+	margin: 1rem 0 .4rem;
+	color: #374151;
+	font-size: .9rem;
+	font-weight: 600;
+}
+
 .room-order-list {
-	max-width: 600px;
-	margin: 0 auto;
 	display: flex;
 	flex-direction: column;
 	gap: 6px;

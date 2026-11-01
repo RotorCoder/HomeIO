@@ -2,6 +2,7 @@
 
 let currentRoomDevices = new Set();
 let currentRoomGroups = new Set();
+let roomPickerGroups = []; // group rows as loaded, so saving only touches the ones that changed
 let currentRoomId = null;
 let deviceRoomIds = new Map(); // device id -> room ids it belongs to
 
@@ -19,9 +20,11 @@ function hideRoomPopup() {
     document.getElementById('room-popup').style.display = 'none';
 }
 
+// One popup for everything shown in a room: groups, devices and thermostats
 function showRoomDevicePicker(roomId, roomName) {
     currentRoomId = roomId;
     document.getElementById('device-picker-room-name').textContent = roomName;
+    document.getElementById('room-device-picker-list').innerHTML = '';
     document.getElementById('room-device-picker-popup').style.display = 'block';
     loadRoomDeviceList(roomId);
 }
@@ -30,47 +33,46 @@ function hideRoomDevicePicker() {
     document.getElementById('room-device-picker-popup').style.display = 'none';
     currentRoomId = null;
     currentRoomDevices.clear();
+    currentRoomGroups.clear();
 }
 
+// Saves a room's name and icon as soon as either changes, keeping its card open
 async function saveRoom(roomId) {
     const roomCard = document.querySelector(`div[data-room-id="${roomId}"]`);
     if (!roomCard) return;
-    console.error(roomCard);
-    const roomName = roomCard.querySelector('.room-name').value;
+    const nameInput = roomCard.querySelector('.room-name');
+    const roomName = nameInput.value.trim();
     const icon = roomCard.querySelector('.room-icon').value;
-    const tabOrder = roomCard.dataset.tabOrder || '0'; // Use the data attribute instead
+    if (!roomName) {
+        nameInput.value = nameInput.dataset.saved;  // a room needs a name
+        return;
+    }
 
     try {
         const response = await apiFetch('update-room', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
             body: JSON.stringify({
                 id: roomId,
                 room_name: roomName,
                 icon: icon,
-                tab_order: parseInt(tabOrder)
+                tab_order: parseInt(roomCard.dataset.tabOrder || '0')
             })
         });
-        
         if (!response.success) {
             throw new Error(response.error || 'Failed to update room');
         }
 
-        // Reload room list and main UI
-        await Promise.all([
-            loadRoomList(),
-            fetchRooms(),
-            createTabs()
-        ]);
+        nameInput.value = nameInput.dataset.saved = roomName;
+        roomCard.querySelector('.room-card-header-content').innerHTML =
+            `<i class="fa-solid ${escapeHtml(icon)}"></i><span>${escapeHtml(roomName)}</span>`;
+        roomCard.querySelectorAll('[data-name]').forEach(button => { button.dataset.name = roomName; });
+        const saved = roomCard.querySelector('.room-saved');
+        saved.textContent = 'Saved';
+        clearTimeout(saved.hideTimer);
+        saved.hideTimer = setTimeout(() => { saved.textContent = ''; }, 1500);
 
-        // Update icon preview
-        const iconPreview = roomCard.querySelector('.icon-preview i');
-        if (iconPreview) {
-            iconPreview.className = `fa-solid ${icon}`;
-        }
-
+        await fetchRooms();  // redraws the tabs with the new name and icon
+        await loadInitialData();
     } catch (error) {
         console.error('Error saving room:', error);
         showError('Failed to save room: ' + error.message);
@@ -111,7 +113,7 @@ async function deleteRoom(roomId) {
 }
 
 function toggleRoomCard(roomId) {
-    event.stopPropagation();
+    window.event?.stopPropagation();
     
     // First remove expanded class from all room cards (not the new-room form, which is also a .room-card)
     document.querySelectorAll('.room-card[data-room-id]').forEach(card => {
@@ -132,6 +134,9 @@ function toggleRoomCard(roomId) {
         const content = clickedCard.querySelector('.room-card-content');
         if (content) {
             content.style.display = clickedCard.classList.contains('expanded') ? 'block' : 'none';
+        }
+        if (clickedCard.classList.contains('expanded')) {
+            renderRoomContents(roomId);
         }
     }
 }
@@ -197,28 +202,48 @@ async function loadRoomDeviceList(roomId) {
             throw new Error(response.error || 'Failed to load devices');
         }
 
-        // Reset current room devices
         currentRoomDevices.clear();
+        currentRoomGroups.clear();
         deviceRoomIds.clear();
+        roomPickerGroups = response.groups || [];
+        const devices = response.devices || [];
+        const deviceNames = new Map(devices.map(d => [d.device, d.device_name]));
 
-        // Group devices by type
+        // Groups first, each with the devices it contains
+        const groupItems = roomPickerGroups.map(group => {
+            const groupRooms = JSON.parse(group.rooms || '[]').map(Number);
+            if (groupRooms.includes(Number(roomId))) {
+                currentRoomGroups.add(String(group.id));
+            }
+            const members = JSON.parse(group.devices || '[]')
+                .map(id => deviceNames.get(id))
+                .filter(name => name)
+                .join(', ');
+            return `
+                <div class="group-picker-item">
+                    <label>
+                        <input type="checkbox" data-kind="group" value="${group.id}"
+                               ${currentRoomGroups.has(String(group.id)) ? 'checked' : ''}>
+                        <span>${escapeHtml(group.name)}</span>
+                    </label>
+                    ${members ? `<div class="group-details">${escapeHtml(members)}</div>` : ''}
+                </div>`;
+        });
+
+        // Then devices by type
         const deviceGroups = {
             'Lights': [],
             'Fans': [],
             'Outlets': [],
             'Other': []
         };
-
-        response.devices.forEach(device => {
+        devices.forEach(device => {
             const roomIds = device.room_ids ? device.room_ids.split(',').map(Number) : [];
             deviceRoomIds.set(device.device, roomIds);
-
-            // Check if device is assigned to current room
             if (roomIds.includes(Number(roomId))) {
                 currentRoomDevices.add(device.device);
             }
 
-            // Categorize device
             const deviceName = device.device_name.toLowerCase();
             if (deviceName.includes('light') || deviceName.includes('lamp')) {
                 deviceGroups['Lights'].push(device);
@@ -231,25 +256,28 @@ async function loadRoomDeviceList(roomId) {
             }
         });
 
-        // Generate HTML for device picker
-        const deviceList = document.getElementById('room-device-picker-list');
-        deviceList.innerHTML = Object.entries(deviceGroups)
-            .filter(([_, devices]) => devices.length > 0)
-            .map(([groupName, devices]) => `
-                <div class="device-picker-group">
-                    <h4>${groupName} (${devices.length})</h4>
-                    ${devices.map(device => `
-                        <div class="device-picker-item">
-                            <label>
-                                <input type="checkbox" 
-                                       value="${device.device}"
-                                       ${currentRoomDevices.has(device.device) ? 'checked' : ''}>
-                                <span>${device.device_name}</span>
-                            </label>
-                        </div>
-                    `).join('')}
-                </div>
-            `).join('');
+        const deviceItem = (kind, value, name, checked) => `
+            <div class="device-picker-item">
+                <label>
+                    <input type="checkbox" data-kind="${kind}" value="${escapeHtml(value)}" ${checked ? 'checked' : ''}>
+                    <span>${escapeHtml(name)}</span>
+                </label>
+            </div>`;
+        const section = (title, items) => items.length ? `
+            <div class="device-picker-group">
+                <h4>${title} (${items.length})</h4>
+                ${items.join('')}
+            </div>` : '';
+
+        const thermostats = window.thermostats || [];
+        document.getElementById('room-device-picker-list').innerHTML =
+            section('Groups', groupItems) +
+            Object.entries(deviceGroups)
+                .map(([title, list]) => section(title, list.map(d =>
+                    deviceItem('device', d.device, d.device_name, currentRoomDevices.has(d.device)))))
+                .join('') +
+            section('Thermostats', thermostats.map(t =>
+                deviceItem('thermostat', t.id, t.name, (t.rooms || []).map(Number).includes(Number(roomId)))));
 
     } catch (error) {
         console.error('Error loading devices:', error);
@@ -257,181 +285,78 @@ async function loadRoomDeviceList(roomId) {
     }
 }
 
+// Saves only what changed: each device, group or thermostat keeps its other rooms
 async function saveRoomDeviceSelection() {
+    const roomId = Number(currentRoomId);
+    const checkboxes = Array.from(document.querySelectorAll('#room-device-picker-list input[type="checkbox"]'));
+    const toggleRoom = (ids, checked) => {
+        const rooms = new Set(ids.map(Number));
+        if (checked) {
+            rooms.add(roomId);
+        } else {
+            rooms.delete(roomId);
+        }
+        return [...rooms];
+    };
+
     try {
-        // Only devices whose membership in this room changed need saving
-        const changed = Array.from(
-            document.querySelectorAll('#room-device-picker-list input[type="checkbox"]')
-        ).filter(cb => cb.checked !== currentRoomDevices.has(cb.value));
-
-        for (const cb of changed) {
-            // Keep the device's other rooms; just add or remove this one
-            const rooms = new Set(deviceRoomIds.get(cb.value) || []);
-            if (cb.checked) {
-                rooms.add(Number(currentRoomId));
-            } else {
-                rooms.delete(Number(currentRoomId));
+        const requests = [];
+        for (const cb of checkboxes) {
+            if (cb.dataset.kind === 'device' && cb.checked !== currentRoomDevices.has(cb.value)) {
+                requests.push(apiFetch('update-device-config', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        device: cb.value,
+                        rooms: toggleRoom(deviceRoomIds.get(cb.value) || [], cb.checked)
+                    })
+                }));
+            } else if (cb.dataset.kind === 'group' && cb.checked !== currentRoomGroups.has(cb.value)) {
+                const group = roomPickerGroups.find(g => String(g.id) === cb.value);
+                if (!group) continue;
+                let devices = [];
+                try {
+                    devices = JSON.parse(group.devices || '[]');
+                    if (!Array.isArray(devices)) devices = [];
+                } catch (e) {
+                    devices = [];
+                }
+                requests.push(apiFetch('update-device-group', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        id: group.id,
+                        name: group.name || '',
+                        model: group.model || '',
+                        devices: devices,
+                        rooms: toggleRoom(JSON.parse(group.rooms || '[]'), cb.checked)
+                    })
+                }));
+            } else if (cb.dataset.kind === 'thermostat') {
+                const t = (window.thermostats || []).find(t => t.id === cb.value);
+                if (!t || cb.checked === (t.rooms || []).map(Number).includes(roomId)) continue;
+                const rooms = toggleRoom(t.rooms || [], cb.checked);
+                requests.push(apiFetch('thermostat-settings', {
+                    method: 'POST',
+                    body: JSON.stringify({ id: t.id, rooms })
+                }).then(r => {
+                    if (r.success) t.rooms = rooms;
+                    return r;
+                }));
             }
+        }
 
-            await apiFetch('update-device-config', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    device: cb.value,
-                    rooms: [...rooms]
-                })
-            });
+        const failed = (await Promise.all(requests)).filter(r => !r.success);
+        if (failed.length) {
+            throw new Error(failed[0].error || 'Some changes were not saved');
         }
 
         hideRoomDevicePicker();
         await loadRoomList();
         await loadInitialData();
+        toggleRoomCard(roomId);
 
     } catch (error) {
-        console.error('Error saving device selection:', error);
-        showError('Failed to save device selection: ' + error.message);
-    }
-}
-
-function showGroupPicker(roomId, roomName) {
-    currentRoomId = roomId;
-    document.getElementById('group-picker-room-name').textContent = roomName;
-    document.getElementById('group-picker-popup').style.display = 'block';
-    loadGroupList(roomId);
-}
-
-function hideGroupPicker() {
-    document.getElementById('group-picker-popup').style.display = 'none';
-    currentRoomId = null;
-    currentRoomGroups.clear();
-}
-
-async function loadGroupList(roomId) {
-    try {
-        const response = await apiFetch('all-devices');
-        if (!response.success) {
-            throw new Error(response.error || 'Failed to load groups');
-        }
-
-        // Reset current room groups
-        currentRoomGroups.clear();
-
-        // Get groups and their devices
-        const groups = response.groups || [];
-        const devices = response.devices || [];
-
-        // Create a map of device names for quick lookup
-        const deviceMap = new Map(devices.map(d => [d.device, d.device_name]));
-
-        // Build the group list HTML
-        const groupList = document.getElementById('group-picker-list');
-        groupList.innerHTML = groups.map(group => {
-            // Check if group is assigned to current room
-            const groupDevices = JSON.parse(group.devices || '[]');
-            const deviceNames = groupDevices
-                .map(deviceId => deviceMap.get(deviceId))
-                .filter(name => name)
-                .join(', ');
-
-            // Parse room assignments from the rooms column
-            const groupRooms = JSON.parse(group.rooms || '[]');
-            const isAssigned = groupRooms.includes(parseInt(roomId));
-            if (isAssigned) {
-                currentRoomGroups.add(group.id);
-            }
-
-            return `
-                <div class="group-picker-item">
-                    <label>
-                        <input type="checkbox" 
-                               value="${group.id}"
-                               ${isAssigned ? 'checked' : ''}>
-                        <span>${group.name}</span>
-                    </label>
-                    <div class="group-details">
-                        ${deviceNames}
-                    </div>
-                </div>
-            `;
-        }).join('') || '<p>No groups available</p>';
-
-    } catch (error) {
-        console.error('Error loading groups:', error);
-        showError('Failed to load groups: ' + error.message);
-    }
-}
-
-async function saveGroupSelection() {
-    try {
-        // Get all selected groups
-        const selectedGroups = Array.from(
-            document.querySelectorAll('#group-picker-list input[type="checkbox"]:checked')
-        ).map(cb => cb.value);
-
-        // Get original group data first
-        const response = await apiFetch('all-devices');
-        if (!response.success) {
-            throw new Error('Failed to fetch group data');
-        }
-        const allGroups = response.groups || [];
-
-        // Update each group
-        for (const group of allGroups) {
-            // Get the complete existing group data to ensure we don't lose anything
-            // Parse current room assignments - ensure it's always an array
-            let currentRooms = [];
-            try {
-                currentRooms = JSON.parse(group.rooms || '[]');
-                if (!Array.isArray(currentRooms)) currentRooms = [];
-            } catch (e) {
-                currentRooms = [];
-            }
-            
-            // Check if this group is selected
-            const isSelected = selectedGroups.includes(group.id.toString());
-            
-            // If selected and not already in rooms, add it
-            // If not selected and in rooms, remove it
-            if (isSelected && !currentRooms.includes(currentRoomId)) {
-                currentRooms.push(currentRoomId);
-            } else if (!isSelected && currentRooms.includes(currentRoomId)) {
-                currentRooms = currentRooms.filter(id => id !== currentRoomId);
-            }
-
-            // Parse devices - ensure it's always an array
-            let devices = [];
-            try {
-                devices = JSON.parse(group.devices || '[]');
-                if (!Array.isArray(devices)) devices = [];
-            } catch (e) {
-                devices = [];
-            }
-
-            // Send the complete group data
-            await apiFetch('update-device-group', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    id: group.id,
-                    name: group.name || '',
-                    model: group.model || '',
-                    devices: devices,
-                    rooms: currentRooms
-                })
-            });
-        }
-
-        hideGroupPicker();
-        await loadRoomList();
-        await loadInitialData();
-
-    } catch (error) {
-        console.error('Error saving group selection:', error);
-        showError('Failed to save group selection: ' + error.message);
+        console.error('Error saving room selection:', error);
+        showError('Failed to save: ' + error.message);
     }
 }
 
@@ -471,7 +396,10 @@ async function loadRoomList() {
         const roomCardsHtml = sortedRooms.map((room, index) => {
             const isFirst = index === 0;
             const isLast = index === sortedRooms.length - 1;
-            const deviceCount = deviceCounts[room.id] || 0;
+            // Everything the room shows: devices, groups and thermostats
+            const deviceCount = (deviceCounts[room.id] || 0)
+                + (deviceResponse.groups || []).filter(g => JSON.parse(g.rooms || '[]').map(Number).includes(Number(room.id))).length
+                + (window.thermostats || []).filter(t => (t.rooms || []).map(Number).includes(Number(room.id))).length;
 
             if (room.id === 1) {
                 return `
@@ -505,35 +433,25 @@ async function loadRoomList() {
                     </div>
                     <div class="room-card-content">
                         <div class="room-input-group">
-                            <input type="text" class="room-input room-name" value="${room.room_name}" placeholder="Room Name">
-                        </div>
-                        <div class="room-input-group">
-                            <button type="button" class="icon-preview" title="Choose icon" onclick="openIconPicker(this.nextElementSibling)">
-                                <i class="fa-solid ${room.icon}"></i>
+                            <button type="button" class="icon-preview" title="Change icon" onclick="openIconPicker(this.nextElementSibling)">
+                                <i class="fa-solid ${escapeHtml(room.icon)}"></i>
                             </button>
-                            <input type="text" class="room-input room-icon" value="${room.icon}" placeholder="Icon Class">
+                            <input type="hidden" class="room-icon" value="${escapeHtml(room.icon)}">
+                            <input type="text" class="room-input room-name" value="${escapeHtml(room.room_name)}"
+                                   data-saved="${escapeHtml(room.room_name)}" placeholder="Room Name" onkeydown="if (event.key === 'Enter') this.blur()">
+                            <span class="room-saved" aria-live="polite"></span>
                         </div>
                         <div class="room-buttons">
                             <button data-name="${escapeHtml(room.room_name)}" onclick="showRoomDevicePicker(${room.id}, this.dataset.name)" class="devices-btn">
-                                <i class="fas fa-lightbulb"></i> Devices
+                                <i class="fas fa-lightbulb"></i> Devices &amp; Groups
                                 <span class="device-count">${deviceCount}</span>
                             </button>
-                            <button data-name="${escapeHtml(room.room_name)}" onclick="showGroupPicker(${room.id}, this.dataset.name)" class="groups-btn">
-                                <i class="fas fa-object-group"></i> Groups
-                                <span class="group-count">${deviceResponse.groups?.filter(g => 
-                                    JSON.parse(g.rooms || '[]').includes(room.id)
-                                ).length || 0}</span>
-                            </button>
-                            <button data-name="${escapeHtml(room.room_name)}" onclick="showRoomOrder(${room.id}, this.dataset.name)" class="order-room-btn">
-                                <i class="fas fa-arrow-down-up-across-line"></i> Order
-                            </button>
                         </div>
+                        <div class="room-contents-title">In this room</div>
+                        <div class="room-order-list" id="room-contents-${room.id}"></div>
                         <div class="room-actions">
                             <button onclick="deleteRoom(${room.id})" class="room-delete-btn">
-                                <i class="fas fa-trash"></i> Delete
-                            </button>
-                            <button onclick="saveRoom(${room.id})" class="room-save-btn">
-                                <i class="fas fa-save"></i> Save
+                                <i class="fas fa-trash"></i> Delete room
                             </button>
                         </div>
                     </div>
@@ -581,20 +499,19 @@ function showNewRoomCard() {
         newRoomForm.innerHTML = `
             <div class="room-card-content">
                 <div class="room-input-group">
-                    <input type="text" id="new-room-name" placeholder="Room Name" class="room-input">
-                </div>
-                <div class="room-input-group">
                     <button type="button" class="icon-preview" title="Choose icon" onclick="openIconPicker(this.nextElementSibling)">
                         <i class="fa-solid fa-house"></i>
                     </button>
-                    <input type="text" id="new-room-icon" placeholder="fa-house" class="room-input">
+                    <input type="hidden" id="new-room-icon" value="fa-house">
+                    <input type="text" id="new-room-name" placeholder="Room Name" class="room-input"
+                           onkeydown="if (event.key === 'Enter') saveNewRoom()">
                 </div>
                 <div class="room-actions">
                     <button onclick="cancelNewRoom()" class="room-delete-btn">
                         <i class="fas fa-times"></i> Cancel
                     </button>
                     <button onclick="saveNewRoom()" class="room-save-btn">
-                        <i class="fas fa-save"></i> Save
+                        <i class="fas fa-plus"></i> Create
                     </button>
                 </div>
             </div>
@@ -606,6 +523,8 @@ function showNewRoomCard() {
     const iconInput = newRoomForm.querySelector('#new-room-icon');
     if (nameInput) nameInput.value = '';
     if (iconInput) iconInput.value = 'fa-house';
+    const newIconPreview = newRoomForm.querySelector('.icon-preview i');
+    if (newIconPreview) newIconPreview.className = 'fa-solid fa-house';
 
     // Show the form, clearing any inline display:none left on its content by an older version of toggleRoomCard
     newRoomForm.style.display = 'block';
@@ -622,6 +541,7 @@ function showNewRoomCard() {
 
     // Ensure the form is visible
     newRoomForm.scrollIntoView({ behavior: 'smooth' });
+    if (nameInput) nameInput.focus();
     
     // Hide the add button
     if (addButton) {
@@ -657,11 +577,11 @@ function cancelNewRoom() {
 }
 
 async function saveNewRoom() {
-    const roomName = document.getElementById('new-room-name').value;
-    const icon = document.getElementById('new-room-icon').value;
+    const roomName = document.getElementById('new-room-name').value.trim();
+    const icon = document.getElementById('new-room-icon').value || 'fa-house';
 
-    if (!roomName || !icon) {
-        showError('Please fill in all fields');
+    if (!roomName) {
+        showError('Please enter a room name');
         return;
     }
 
@@ -710,9 +630,16 @@ async function saveNewRoom() {
             addButton.style.display = 'flex';
         }
 
-        // Reload everything
+        // Reload everything, then open the new room so its devices and groups can be picked straight away
+        await fetchRooms();
         await loadInitialData();
         await loadRoomList();
+        const newRoomId = Number(addResponse.room_id);
+        if (newRoomId) {
+            toggleRoomCard(newRoomId);
+            document.querySelector(`div[data-room-id="${newRoomId}"]`)?.scrollIntoView({ block: 'nearest' });
+            showRoomDevicePicker(newRoomId, roomName);
+        }
 
     } catch (error) {
         console.error('Error adding room:', error);
@@ -730,7 +657,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Delegate event listener for existing room icon inputs
+    // Existing rooms save as soon as an icon is picked or the name is changed
     document.getElementById('room-list')?.addEventListener('input', function(e) {
         if (e.target.classList.contains('room-icon')) {
             const roomCard = e.target.closest('.room-card');
@@ -739,7 +666,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (iconPreview) {
                     iconPreview.className = `fa-solid ${e.target.value}`;
                 }
+                if (roomCard.dataset.roomId) saveRoom(roomCard.dataset.roomId);
             }
+        }
+    });
+    document.getElementById('room-list')?.addEventListener('change', function(e) {
+        const roomCard = e.target.closest('.room-card[data-room-id]');
+        if (roomCard && e.target.classList.contains('room-name') && e.target.value.trim() !== e.target.dataset.saved) {
+            saveRoom(roomCard.dataset.roomId);
         }
     });
     
@@ -749,46 +683,27 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 });
-// Reorder the device and group cards shown in a room
-let roomOrderState = null;
+// The devices and groups shown in a room, listed in its expanded card with arrows to reorder them.
+// Each move is saved straight away.
+let roomContentsState = {};
 
-function showRoomOrder(roomId, roomName) {
+function renderRoomContents(roomId) {
+    const list = document.getElementById(`room-contents-${roomId}`);
+    if (!list) return;
     const grid = document.getElementById(`room-${roomId}-devices`);
     const items = grid ? [...grid.querySelectorAll(':scope > .device-card')].map(card => ({
         key: roomCardKey(card),
         name: (card.querySelector('.device-details h3')?.textContent || '').trim(),
         icon: (card.querySelector('.device-icon i')?.className || 'fas fa-plug').replace(/\bfa-(spin|xs|sm|lg|xl|2xl|[1-9]0?x)\b/g, '').replace(/\s+/g, ' ').trim()
     })) : [];
-    roomOrderState = { roomId, items };
-
-    const popup = document.createElement('div');
-    popup.className = 'popup-overlay';
-    popup.id = 'room-order-popup';
-    popup.innerHTML = `
-        <div class="popup-container">
-            <div class="popup-header">
-                <h3><i class="fas fa-arrow-down-up-across-line"></i> Order: ${escapeHtml(roomName)}</h3>
-                <button onclick="hideRoomOrder()" class="close-popup-btn">
-                    <i class="fas fa-times"></i>
-                </button>
-            </div>
-            <div class="popup-content">
-                <div class="room-order-list" id="room-order-list"></div>
-            </div>
-            <div class="buttons">
-                <button type="button" class="cancel-btn" onclick="hideRoomOrder()">Cancel</button>
-                <button type="button" class="save-btn" onclick="saveRoomOrder()">Save</button>
-            </div>
-        </div>
-    `;
-    document.body.appendChild(popup);
-    renderRoomOrderList();
+    roomContentsState[roomId] = items;
+    drawRoomContents(roomId);
 }
 
-function renderRoomOrderList() {
-    const list = document.getElementById('room-order-list');
-    if (!list || !roomOrderState) return;
-    const items = roomOrderState.items;
+function drawRoomContents(roomId) {
+    const list = document.getElementById(`room-contents-${roomId}`);
+    const items = roomContentsState[roomId] || [];
+    if (!list) return;
     if (!items.length) {
         list.innerHTML = '<div class="room-order-empty">No devices or groups are shown in this room.</div>';
         return;
@@ -797,32 +712,26 @@ function renderRoomOrderList() {
         <div class="room-order-item">
             <i class="${escapeHtml(item.icon)} room-order-icon"></i>
             <span class="room-order-name">${escapeHtml(item.name)}</span>
-            <button class="order-btn" onclick="moveRoomOrderItem(${i}, -1)" ${i === 0 ? 'disabled' : ''} title="Move up">
+            <button class="order-btn" onclick="moveRoomContentsItem(${roomId}, ${i}, -1)" ${i === 0 ? 'disabled' : ''} title="Move up">
                 <i class="fas fa-arrow-up"></i>
             </button>
-            <button class="order-btn" onclick="moveRoomOrderItem(${i}, 1)" ${i === items.length - 1 ? 'disabled' : ''} title="Move down">
+            <button class="order-btn" onclick="moveRoomContentsItem(${roomId}, ${i}, 1)" ${i === items.length - 1 ? 'disabled' : ''} title="Move down">
                 <i class="fas fa-arrow-down"></i>
+            </button>
+            <button class="order-btn remove-from-room-btn" onclick="removeFromRoom(${roomId}, ${i})" title="Remove from this room">
+                <i class="fas fa-times"></i>
             </button>
         </div>
     `).join('');
 }
 
-function moveRoomOrderItem(index, step) {
-    const items = roomOrderState.items;
+async function moveRoomContentsItem(roomId, index, step) {
+    const items = roomContentsState[roomId] || [];
     const target = index + step;
     if (target < 0 || target >= items.length) return;
     [items[index], items[target]] = [items[target], items[index]];
-    renderRoomOrderList();
-}
+    drawRoomContents(roomId);
 
-function hideRoomOrder() {
-    document.getElementById('room-order-popup')?.remove();
-    roomOrderState = null;
-}
-
-async function saveRoomOrder() {
-    if (!roomOrderState) return;
-    const { roomId, items } = roomOrderState;
     const order = items.map(item => item.key);
     try {
         const response = await apiFetch('update-room-order', {
@@ -835,9 +744,66 @@ async function saveRoomOrder() {
         const room = rooms.find(r => String(r.id) === String(roomId));
         if (room) room.card_order = JSON.stringify(order);
         applyRoomCardOrder(roomId);
-        hideRoomOrder();
     } catch (error) {
         console.error('Error saving room order:', error);
         showError('Failed to save order: ' + error.message);
+        renderRoomContents(roomId);  // back to the order actually shown
     }
+}
+
+// Take one device, group or thermostat out of a room; it stays in its other rooms
+async function removeFromRoom(roomId, index) {
+    const items = roomContentsState[roomId] || [];
+    const item = items[index];
+    if (!item) return;
+    items.splice(index, 1);
+    drawRoomContents(roomId);
+
+    const without = list => (list || []).map(Number).filter(id => id !== Number(roomId));
+    try {
+        let response;
+        if (item.key.startsWith('d:thermostat-')) {
+            const t = (window.thermostats || []).find(t => t.id === item.key.slice('d:thermostat-'.length));
+            if (!t) throw new Error('Thermostat not found');
+            const rooms = without(t.rooms);
+            response = await apiFetch('thermostat-settings', { method: 'POST', body: JSON.stringify({ id: t.id, rooms }) });
+            if (response.success) t.rooms = rooms;
+        } else {
+            const data = await apiFetch('all-devices');
+            if (!data.success) throw new Error(data.error || 'Failed to load devices');
+            if (item.key.startsWith('g:')) {
+                const group = (data.groups || []).find(g => String(g.id) === item.key.slice(2));
+                if (!group) throw new Error('Group not found');
+                response = await apiFetch('update-device-group', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        id: group.id,
+                        name: group.name || '',
+                        model: group.model || '',
+                        devices: JSON.parse(group.devices || '[]'),
+                        rooms: without(JSON.parse(group.rooms || '[]'))
+                    })
+                });
+            } else {
+                const device = (data.devices || []).find(d => d.device === item.key.slice(2));
+                if (!device) throw new Error('Device not found');
+                response = await apiFetch('update-device-config', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        device: device.device,
+                        rooms: without(device.room_ids ? device.room_ids.split(',') : [])
+                    })
+                });
+            }
+        }
+        if (!response.success) throw new Error(response.error || 'Failed to remove');
+
+        const count = document.querySelector(`div[data-room-id="${roomId}"] .device-count`);
+        if (count) count.textContent = Math.max(0, Number(count.textContent) - 1);
+        await loadInitialData();
+    } catch (error) {
+        console.error('Error removing from room:', error);
+        showError(`Failed to remove ${item.name}: ` + error.message);
+    }
+    renderRoomContents(roomId);  // from what the room actually shows now
 }
