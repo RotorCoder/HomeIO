@@ -1207,6 +1207,44 @@ body {
 	height: 18px;
 }
 
+/* Warning triangle right after a menu label (Sensors when one stops reporting). The sidebar's icon rules
+   would size it like a menu icon, so these selectors are more specific. */
+.tab-content .config-content .config-button .menu-alert,
+.desktop-sidebar-item .menu-alert {
+	width: auto;
+	margin-left: .35rem;
+	padding: 0;
+	font-size: .8rem;
+	line-height: inherit;
+	color: #f59e0b;
+}
+
+.tab-content .config-content .config-button .menu-alert[hidden],
+.desktop-sidebar-item .menu-alert[hidden] {
+	display: none;
+}
+
+/* Collapsed sidebar has no labels, so the triangle sits on the icon's top right */
+@media (min-width: 1024px) {
+	.desktop-sidebar-item {
+		position: relative;
+	}
+
+	/* Pull it in from the row's .9rem gap so it sits just after the label */
+	.desktop-sidebar-item .menu-alert {
+		margin-left: -.55rem;
+	}
+
+	html:not(.sidebar-expanded) .desktop-sidebar-item .menu-alert {
+		position: absolute;
+		top: .45rem;
+		left: 2.6rem;
+		margin-left: 0;
+		font-size: .7rem;
+		line-height: 1;
+	}
+}
+
 /* Sensor card: model, MAC and last update, one per line */
 .sensor-details {
 	display: flex;
@@ -3631,15 +3669,18 @@ button.icon-preview:hover {
     opacity: .5;
 }
 
-.sensor-stale-badge {
-    margin-left: 8px;
-    padding: 2px 8px;
-    border-radius: 10px;
+/* A stale sensor's warning gets its own line under the header, so the name and readings keep their room */
+.room-card.sensor-stale {
+    height: auto;
+}
+
+.sensor-stale-strip {
+    padding: .35rem 1rem;
     background: #fdebd0;
     color: #a04000;
-    font-size: 0.75rem;
+    font-size: .8rem;
     font-weight: 500;
-    white-space: nowrap;
+    cursor: pointer;
 }
 
 /* Remote button management */

@@ -296,7 +296,7 @@ html[data-theme="dark"] .sensor-stale-banner {
 	color: #fde68a;
 }
 
-html[data-theme="dark"] .sensor-stale-badge {
+html[data-theme="dark"] .sensor-stale-strip {
 	background: rgba(230, 126, 34, .2);
 	color: #fdba74;
 }

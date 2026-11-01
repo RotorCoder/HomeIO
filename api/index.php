@@ -974,6 +974,14 @@ $app->get('/thermometer-list', function (Request $request, Response $response) u
         ");
         $stmt->execute();
         $thermometers = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        // Sensors whose "not updating" warning is muted on the Sensors menu (kept in settings, since the
+        // Bluetooth receivers write the thermometers table)
+        $muted = json_decode(getSetting($pdo, 'sensor_alert_muted') ?? '[]', true) ?: [];
+        foreach ($thermometers as &$thermometer) {
+            $thermometer['alert_muted'] = in_array($thermometer['mac'], $muted, true);
+        }
+        unset($thermometer);
         
         $roomStmt = $pdo->query("SELECT id, room_name FROM rooms WHERE id != 1 ORDER BY room_name");
         $rooms = $roomStmt->fetchAll(PDO::FETCH_ASSOC);
@@ -993,19 +1001,31 @@ $app->post('/update-thermometer', function (Request $request, Response $response
         validateRequiredParams($data, ['mac']);
         
         $pdo = getDatabaseConnection($config);
-        
-        $stmt = $pdo->prepare("
-            UPDATE thermometers 
-            SET display_name = ?,
-                room = ?
-            WHERE mac = ?
-        ");
-        
-        $stmt->execute([
-            $data['display_name'] ?: null,
-            $data['room'] ?: null,
-            $data['mac']
-        ]);
+
+        // alert_muted alone just mutes or unmutes the sensor's warning on the Sensors menu
+        if (array_key_exists('alert_muted', $data)) {
+            $muted = json_decode(getSetting($pdo, 'sensor_alert_muted') ?? '[]', true) ?: [];
+            $muted = array_values(array_diff($muted, [$data['mac']]));
+            if ($data['alert_muted']) {
+                $muted[] = $data['mac'];
+            }
+            setSetting($pdo, 'sensor_alert_muted', json_encode($muted));
+        }
+
+        if (array_key_exists('display_name', $data)) {
+            $stmt = $pdo->prepare("
+                UPDATE thermometers 
+                SET display_name = ?,
+                    room = ?
+                WHERE mac = ?
+            ");
+            
+            $stmt->execute([
+                $data['display_name'] ?: null,
+                $data['room'] ?: null,
+                $data['mac']
+            ]);
+        }
         
         return sendSuccessResponse($response, ['message' => 'Thermometer updated successfully']);
         

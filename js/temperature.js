@@ -407,7 +407,6 @@ async function loadThermometerList() {
                         <div class="room-card-header-content">
                             <i class="fas fa-temperature-half"></i>
                             <span class="thermometer-title">${escapeHtml(displayName)}</span>
-                            ${stale ? `<span class="sensor-stale-badge" title="No update in over ${SENSOR_STALE_MINUTES} minutes"><i class="fas fa-triangle-exclamation"></i> ${age === null ? 'No data' : formatAge(age) + ' ago'}</span>` : ''}
                         </div>
                         <div class="current-readings">
                             <span class="temperature">${therm.temp}°F</span>
@@ -415,6 +414,10 @@ async function loadThermometerList() {
                             <span class="battery" style="color:${getBatteryColor(therm.battery)}">${therm.battery}%<i class="fas ${getBatteryIcon(therm.battery)}" style="margin-left:3px"></i></span>
                         </div>
                     </div>
+                    ${stale ? `
+                    <div class="sensor-stale-strip" onclick="toggleThermometerCard('${therm.mac}')" title="No update in over ${SENSOR_STALE_MINUTES} minutes">
+                        <i class="fas fa-triangle-exclamation"></i> ${age === null ? 'No data received yet' : 'No update for ' + formatAge(age)}${therm.alert_muted ? ' · muted on the menu' : ''}
+                    </div>` : ''}
                     <div class="room-card-content">
                         <div class="group-rooms-field">
                             <label>Name</label>
@@ -441,6 +444,11 @@ async function loadThermometerList() {
                             <input type="checkbox" class="window-inside-check" data-mac="${escapeHtml(therm.mac)}" onchange="toggleWindowSensor(this)">
                             <i class="fas fa-wind"></i> Use for window indicator
                         </label>`}
+                        <label class="window-inside-toggle" title="Stops this sensor turning on the warning on the Sensors menu. The warning on this card stays.">
+                            <input type="checkbox" class="sensor-mute-check" ${therm.alert_muted ? 'checked' : ''}
+                                   onchange="muteSensorAlert('${escapeHtml(therm.mac)}', this.checked)">
+                            <i class="fas fa-bell-slash"></i> Mute menu warning
+                        </label>
                         <div class="sensor-details">
                             <small>Model: ${escapeHtml(therm.model || 'Unknown')}</small>
                             <small>MAC: ${escapeHtml(therm.mac)}</small>
@@ -479,6 +487,7 @@ async function loadThermometerList() {
             thermometerList.innerHTML = staleBanner + thermometerCardsHtml;
         }
         if (typeof renderWindowSensorSetting === 'function') renderWindowSensorSetting();
+        updateSensorMenuAlert(data.thermometers);
 
         const style = document.createElement('style');
         style.textContent = `
@@ -603,3 +612,45 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 });
+
+// Warning on the Sensors menu item while any sensor (other than muted ones) has stopped reporting;
+// checked every minute
+function updateSensorMenuAlert(thermometers) {
+    const stale = thermometers.filter(therm => {
+        if (therm.alert_muted) return false;
+        const age = minutesSince(therm.updated);
+        return age === null || age >= SENSOR_STALE_MINUTES;
+    });
+    setMenuAlert('sensors', stale.length
+        ? `${stale.length === 1 ? '1 sensor has' : stale.length + ' sensors have'} not updated in ${SENSOR_STALE_MINUTES} minutes`
+        : '');
+}
+
+async function checkSensorHealth() {
+    try {
+        const response = await apiFetch('thermometer-list');
+        if (response.success) updateSensorMenuAlert(response.thermometers);
+    } catch (error) {
+        console.error('Sensor health check error:', error);
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    checkSensorHealth();
+    setInterval(checkSensorHealth, 60 * 1000);
+});
+
+// Mute or unmute one sensor's part in the Sensors menu warning
+async function muteSensorAlert(mac, muted) {
+    try {
+        const response = await apiFetch('update-thermometer', {
+            method: 'POST',
+            body: JSON.stringify({ mac, alert_muted: muted })
+        });
+        if (!response.success) throw new Error(response.error || 'Failed to save');
+    } catch (error) {
+        showError('Failed to change the warning: ' + error.message);
+    }
+    await loadThermometerList();  // redraws the cards and the menu warning
+    toggleThermometerCard(mac);    // reopen the card the box was ticked in
+}

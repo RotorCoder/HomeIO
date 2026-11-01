@@ -542,13 +542,31 @@ const SETTINGS_ITEMS = [
     { icon: 'fa-home', label: 'Rooms', action: 'showRoomManagement()' },
     { icon: 'fa-temperature-half', label: 'Temperature & Humidity', action: 'showAllTempHistory()' },
     { icon: 'fa-cloud-sun', label: 'Weather', action: 'showWeather()' },
-    { icon: 'fa-tower-broadcast', label: 'Sensors', action: 'showThermometerManagement()' },
+    { icon: 'fa-tower-broadcast', label: 'Sensors', action: 'showThermometerManagement()', alert: 'sensors' },
     { icon: 'fa-gamepad', label: 'Remotes', action: 'showRemoteManagement()' },
     { icon: 'fa-gears', label: 'Services', action: 'showServicesManagement()' },
     { icon: 'fa-users', label: 'Users', action: 'showUserManagement()' },
     { icon: 'fa-shield-halved', label: 'Login History', action: 'showLoginHistory()' },
     { icon: 'fa-right-from-bracket', label: 'Logout', action: "window.location.href='logout.php'" }
 ];
+
+// Warning triangles after menu labels (e.g. Sensors when one stops reporting), by alert name: tooltip text or ''
+const menuAlerts = {};
+
+function menuAlertHtml(item) {
+    if (!item.alert) return '';
+    const alert = menuAlerts[item.alert] || '';
+    return `<i class="fas fa-triangle-exclamation menu-alert" data-menu-alert="${item.alert}" title="${escapeHtml(alert)}" ${alert ? '' : 'hidden'}></i>`;
+}
+
+// Show or clear an alert on every copy of its menu item (sidebar and the phone Configuration tab)
+function setMenuAlert(name, message) {
+    menuAlerts[name] = message || '';
+    document.querySelectorAll(`[data-menu-alert="${name}"]`).forEach(icon => {
+        icon.hidden = !message;
+        icon.title = message || '';
+    });
+}
 
 function generateConfigContent() {
     return `<div class="tab-content" data-room="config">
@@ -559,7 +577,7 @@ function generateConfigContent() {
             ${SETTINGS_ITEMS.map(item => `
             <button class="config-button" onclick="${item.action}">
                 <i class="fas fa-xl ${item.icon}"></i>
-                <span>${item.label}</span>
+                <span>${item.label}${menuAlertHtml(item)}</span>
             </button>`).join('')}
         </div>
     </div>`;
@@ -584,6 +602,6 @@ function generateDesktopSidebar() {
         ${SETTINGS_ITEMS.map(item => `
         <button class="desktop-sidebar-item" onclick="${item.action}" title="${item.label}">
             <i class="fas ${item.icon}"></i>
-            <span>${item.label}</span>
+            <span>${item.label}</span>${menuAlertHtml(item)}
         </button>`).join('')}`;
 }
