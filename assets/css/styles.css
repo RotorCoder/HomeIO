@@ -2005,7 +2005,7 @@ body {
 
 .tab-content .config-content .config-button {
     background-color: white;
-    aspect-ratio: 1;
+    aspect-ratio: 3 / 2;  /* shorter than wide, so more of the menu fits on screen */
     border: none;
     border-radius: 8px;
     cursor: pointer;
