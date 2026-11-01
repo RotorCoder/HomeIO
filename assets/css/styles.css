@@ -2188,17 +2188,12 @@ body {
 	color: #d97706;
 }
 
-.service-usage-compact,
 .server-summary {
 	margin: 0;
 	min-height: 0;
 	font-size: .75rem;
 	color: #6b7280;
 	white-space: nowrap;
-}
-
-.service-usage-compact i {
-	display: none;
 }
 
 .service-room-card .service-usage {
@@ -2219,11 +2214,8 @@ body {
 	padding: 10px 18px;
 }
 
-/* Phones: the header keeps just the status; usage shows inside the card */
+/* Phones: the server summary wraps instead of crowding the title */
 @media (max-width: 600px) {
-	.service-usage-compact {
-		display: none;
-	}
 	.server-summary {
 		white-space: normal;
 		text-align: right;
@@ -3184,6 +3176,13 @@ body {
 
 .thermostat-card .fa-fan {
 	margin-right: .4rem;
+}
+
+/* Minutes left before Fan On goes back to Auto */
+.thermostat-fan-timer {
+	margin-left: .3rem;
+	font-size: .75rem;
+	opacity: .8;
 }
 
 .thermostat-card .thermostat-hold {

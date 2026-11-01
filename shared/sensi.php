@@ -3,6 +3,7 @@
 // The service writes each thermostat's state here as Sensi pushes it; the API reads it and queues commands.
 
 const SENSI_HEARTBEAT_SECONDS = 120;  // the service is "connected" if its heartbeat is newer than this
+const SENSI_FAN_TIMER_SECONDS = 1800; // a fan switched from Auto to On goes back to Auto after this long
 
 function ensureSensiTable($pdo) {
     $pdo->exec("CREATE TABLE IF NOT EXISTS sensi_thermostats (
@@ -20,6 +21,14 @@ function ensureSensiTable($pdo) {
         online TINYINT(1) NOT NULL DEFAULT 0,
         rooms TEXT,
         state MEDIUMTEXT,
+        fan_until DATETIME NULL,
         updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     )");
+
+    // Added after the table first shipped; checked once per process
+    static $checked = false;
+    if (!$checked) {
+        $pdo->exec("ALTER TABLE sensi_thermostats ADD COLUMN IF NOT EXISTS fan_until DATETIME NULL");
+        $checked = true;
+    }
 }

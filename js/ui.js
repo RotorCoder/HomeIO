@@ -346,8 +346,8 @@ async function controlService(serviceName, action) {
     }
 }
 
-// Services and the server are collapsible cards like Group Management: status and usage in the
-// header, the buttons inside. Which card is open survives refreshes.
+// Services and the server are collapsible cards like Group Management: status in the header, usage
+// and the buttons inside. Which card is open survives refreshes.
 let openServiceCard = null;
 
 function toggleServiceCard(key) {
@@ -378,7 +378,6 @@ function updateServicesList(servicesList, services) {
                         <span>${escapeHtml(service.title)}</span>
                     </div>
                     <div class="service-header-right">
-                        <small class="service-usage service-usage-compact" data-service-usage="${name}"></small>
                         <span class="status-badge ${statusClass}">${running ? 'Running' : 'Stopped'}</span>
                     </div>
                 </div>

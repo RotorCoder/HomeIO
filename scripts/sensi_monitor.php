@@ -219,12 +219,31 @@ function storeSensiState($pdo, $devices, $log) {
         $line = sprintf("State: %s° %s%% %s, heat %s / cool %s, fan %s, %s, %s",
             $s['display_temp'] ?? '?', $s['humidity'] ?? '?', $s['operating_mode'] ?? '?',
             $s['current_heat_temp'] ?? '?', $s['current_cool_temp'] ?? '?', $s['fan_mode'] ?? '?', $running, $s['status'] ?? '?');
+        // Fan turned On (here, in the Sensi app or at the thermostat) starts the timer; Auto clears it
+        $pdo->prepare("
+            UPDATE sensi_thermostats SET fan_until = CASE
+                WHEN fan <> 'on' THEN NULL
+                WHEN fan_until IS NULL THEN NOW() + INTERVAL ? SECOND
+                ELSE fan_until END
+            WHERE id = ?
+        ")->execute([SENSI_FAN_TIMER_SECONDS, $device['icd_id']]);
         if (($lastLogged[$device['icd_id']] ?? '') !== $line) {
             $log->logInfoMsg($line);
             $lastLogged[$device['icd_id']] = $line;
         }
     }
     return $found;
+}
+
+// Queue Fan Auto for any thermostat whose fan timer has run out
+function expireSensiFanTimers($pdo, $log) {
+    $ids = $pdo->query("SELECT id FROM sensi_thermostats WHERE fan = 'on' AND fan_until <= NOW()")->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($ids as $id) {
+        $pdo->prepare("INSERT INTO command_queue (device, model, command, brand) VALUES (?, 'sensi', ?, 'sensi')")
+            ->execute([$id, json_encode(['set_fan_mode', ['value' => 'auto', 'icd_id' => $id]])]);
+        $pdo->prepare("UPDATE sensi_thermostats SET fan = 'auto', fan_until = NULL WHERE id = ?")->execute([$id]);
+        $log->logInfoMsg("Fan timer ended for $id: back to Auto");
+    }
 }
 
 // Send every queued command over the open connection; returns how many were sent
@@ -283,6 +302,7 @@ while (true) {
                 $lastPing = $now;
             }
             if ($ready && $now - $lastQueueCheck >= 1) {  // safety net for a missed wake-up, and delayed commands
+                expireSensiFanTimers($pdo, $log);
                 if (sendSensiCommands($pdo, $socket, $log)) {
                     $refreshAt = min($refreshAt, $now + SENSI_CONFIRM_SECONDS);
                 }

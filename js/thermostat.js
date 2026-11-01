@@ -25,6 +25,18 @@ function thermostatFanSpinning(t) {
     return t.online && (t.fan === 'on' || ['heat', 'cool', 'fan'].includes(t.running));
 }
 
+// Minutes left on the fan timer, e.g. "29m"
+function thermostatFanTimeLeft(until) {
+    return `${Math.max(1, Math.ceil((until * 1000 - Date.now()) / 60000))}m`;
+}
+
+// Count the fan timers down between refreshes
+setInterval(() => {
+    document.querySelectorAll('.thermostat-fan-timer[data-fan-until]').forEach(timer => {
+        timer.textContent = thermostatFanTimeLeft(Number(timer.dataset.fanUntil));
+    });
+}, 15000);
+
 function thermostatModeLabel(t) {
     return { heat: 'Heat', cool: 'Cool', off: 'Off', auto: 'Auto', aux: 'Aux heat' }[t.mode] || '—';
 }
@@ -71,7 +83,7 @@ function thermostatCardHtml(t) {
                     ${usable && thermostatHoldNote(t) ? `<small class="thermostat-hold">${escapeHtml(thermostatHoldNote(t))}</small>` : ''}
                 </button>
                 <button class="btn ${t.fan === 'on' ? 'active' : ''}" data-level="fan" onclick="toggleThermostatFan('${id}')"
-                        ${usable ? '' : 'disabled'} title="Fan on or auto"><i class="fas fa-fan ${thermostatFanSpinning(t) ? 'fa-spin' : ''}"></i> ${t.fan === 'on' ? 'On' : 'Auto'}</button>
+                        ${usable ? '' : 'disabled'} title="Fan on or auto"><i class="fas fa-fan ${thermostatFanSpinning(t) ? 'fa-spin' : ''}"></i> ${t.fan === 'on' ? 'On' : 'Auto'}${t.fan === 'on' && t.fan_until ? ` <small class="thermostat-fan-timer" data-fan-until="${t.fan_until}">${thermostatFanTimeLeft(t.fan_until)}</small>` : ''}</button>
                 <button class="btn" onclick="showThermostatModePicker('${id}')" ${usable ? '' : 'disabled'}
                         title="Mode">${escapeHtml(thermostatModeLabel(t))}</button>
             </div>
@@ -106,7 +118,10 @@ async function sendThermostatCommand(id, action, value) {
         if (!response.success) throw new Error(response.error || 'Command failed');
         if (t) {
             if (action === 'mode') t.mode = value;
-            if (action === 'fan') t.fan = value;
+            if (action === 'fan') {
+                t.fan = value;
+                t.fan_until = value === 'on' ? Math.floor(Date.now() / 1000) + 30 * 60 : null;
+            }
             if (action === 'setpoint') t[t.mode === 'cool' ? 'cool_set' : 'heat_set'] = value;
         }
     } catch (error) {
