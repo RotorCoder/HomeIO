@@ -3236,10 +3236,9 @@ body {
 	overflow-y: auto;
 }
 
-/* Temperatures as a grid of tiles */
-.tstat-picker-temps .tstat-picker-options {
-	display: grid;
-	grid-template-columns: repeat(4, 1fr);
+/* Temperatures as a vertical list, a little tighter so more fit before it scrolls */
+.tstat-picker-temps .tstat-option {
+	padding: .6rem;
 }
 
 .tstat-option,
