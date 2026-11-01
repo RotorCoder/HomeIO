@@ -17,7 +17,7 @@ function queryThermostats($pdo) {
     $connected = time() - $heartbeat < SENSI_HEARTBEAT_SECONDS;
     $rows = $pdo->query("
         SELECT id, name, model, temp, humidity, scale, mode, heat_set, cool_set, fan, running, online, rooms, updated, state,
-               UNIX_TIMESTAMP(fan_until) AS fan_until
+               fan_off_at
         FROM sensi_thermostats ORDER BY name
     ")->fetchAll(PDO::FETCH_ASSOC);
     foreach ($rows as &$row) {
@@ -36,7 +36,8 @@ function queryThermostats($pdo) {
             $row['hold'] = 'permanent';
         }
         $row['hold_end'] = $row['hold'] === 'temporary' ? $holdEnd : null;
-        $row['fan_until'] = $row['fan'] === 'on' && $row['fan_until'] ? (int)$row['fan_until'] : null;
+        $row['fan_until'] = $row['fan'] === 'on' && $row['fan_off_at'] ? (int)$row['fan_off_at'] : null;
+        unset($row['fan_off_at']);
         unset($row['state']);
     }
     return $rows;
@@ -116,8 +117,8 @@ class SensiRoutes {
                             throw new Exception('Only a Heat or Cool hold can be ended');
                         }
                         $queue = $pdo->prepare("
-                            INSERT INTO command_queue (device, model, command, brand, created_at)
-                            VALUES (?, 'sensi', ?, 'sensi', NOW() + INTERVAL ? SECOND)
+                            INSERT INTO command_queue (device, model, command, brand, not_before)
+                            VALUES (?, 'sensi', ?, 'sensi', UNIX_TIMESTAMP() + ?)
                         ");
                         foreach ([['off', 0], [$mode, SENSI_RESUME_DELAY]] as [$step, $delay]) {
                             $queue->execute([$thermostat['id'], json_encode(['set_operating_mode', ['value' => $step, 'icd_id' => $thermostat['id']]]), $delay]);
@@ -137,7 +138,7 @@ class SensiRoutes {
                 $pdo->prepare("UPDATE sensi_thermostats SET $column = ? WHERE id = ?")->execute([$value, $thermostat['id']]);
                 if ($column === 'fan') {
                     // Fan On runs for SENSI_FAN_TIMER_SECONDS, then sensi-monitor puts it back to Auto
-                    $pdo->prepare("UPDATE sensi_thermostats SET fan_until = IF(? = 'on', NOW() + INTERVAL ? SECOND, NULL) WHERE id = ?")
+                    $pdo->prepare("UPDATE sensi_thermostats SET fan_off_at = IF(? = 'on', UNIX_TIMESTAMP() + ?, NULL) WHERE id = ?")
                         ->execute([$value, SENSI_FAN_TIMER_SECONDS, $thermostat['id']]);
                 }
                 wakeCommandProcessor('sensi');

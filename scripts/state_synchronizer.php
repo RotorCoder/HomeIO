@@ -37,8 +37,8 @@ try {
                     FROM command_queue 
                     WHERE status IN ('pending', 'processing')
                        OR (status = 'completed'
-                           AND created_at > NOW() - INTERVAL 60 SECOND
-                           AND processed_at > NOW() - INTERVAL " . SYNC_GRACE_SECONDS . " SECOND)
+                           AND created_at > NOW() - INTERVAL 2 HOUR  -- narrows the scan (index); exact test below
+                           AND UNIX_TIMESTAMP(processed_at) > UNIX_TIMESTAMP() - " . SYNC_GRACE_SECONDS . ")
                 ) q ON d.device = q.device
                 SET 
                     d.preferredPowerState = d.powerState,

@@ -238,10 +238,10 @@ function storeSensiState($pdo, $devices, $log) {
 
         // Fan turned On (here, in the Sensi app or at the thermostat) starts the timer; Auto clears it
         $pdo->prepare("
-            UPDATE sensi_thermostats SET fan_until = CASE
+            UPDATE sensi_thermostats SET fan_off_at = CASE
                 WHEN fan <> 'on' THEN NULL
-                WHEN fan_until IS NULL THEN NOW() + INTERVAL ? SECOND
-                ELSE fan_until END
+                WHEN fan_off_at IS NULL THEN UNIX_TIMESTAMP() + ?
+                ELSE fan_off_at END
             WHERE id = ?
         ")->execute([SENSI_FAN_TIMER_SECONDS, $device['icd_id']]);
         if (($lastLogged[$device['icd_id']] ?? '') !== $line) {
@@ -254,11 +254,11 @@ function storeSensiState($pdo, $devices, $log) {
 
 // Queue Fan Auto for any thermostat whose fan timer has run out
 function expireSensiFanTimers($pdo, $log) {
-    $ids = $pdo->query("SELECT id FROM sensi_thermostats WHERE fan = 'on' AND fan_until <= NOW()")->fetchAll(PDO::FETCH_COLUMN);
+    $ids = $pdo->query("SELECT id FROM sensi_thermostats WHERE fan = 'on' AND fan_off_at <= UNIX_TIMESTAMP()")->fetchAll(PDO::FETCH_COLUMN);
     foreach ($ids as $id) {
         $pdo->prepare("INSERT INTO command_queue (device, model, command, brand) VALUES (?, 'sensi', ?, 'sensi')")
             ->execute([$id, json_encode(['set_fan_mode', ['value' => 'auto', 'icd_id' => $id]])]);
-        $pdo->prepare("UPDATE sensi_thermostats SET fan = 'auto', fan_until = NULL WHERE id = ?")->execute([$id]);
+        $pdo->prepare("UPDATE sensi_thermostats SET fan = 'auto', fan_off_at = NULL WHERE id = ?")->execute([$id]);
         $log->logInfoMsg("Fan timer ended for $id: back to Auto");
         logActivity($pdo, 'auto', 'Fan timer', 'thermostat', $id, null, ['name' => 'fan', 'value' => 'auto']);
     }
@@ -266,8 +266,12 @@ function expireSensiFanTimers($pdo, $log) {
 
 // Send every queued command over the open connection; returns how many were sent
 function sendSensiCommands($pdo, $socket, $log) {
-    // created_at in the future delays a command (ending a hold sends Off, then the mode a few seconds later)
-    $commands = $pdo->query("SELECT id, command FROM command_queue WHERE brand = 'sensi' AND status = 'pending' AND created_at <= NOW() ORDER BY id")
+    // not_before (a Unix time) delays a command: ending a hold sends Off, then the mode a few seconds later
+    $commands = $pdo->query("
+        SELECT id, command FROM command_queue
+        WHERE brand = 'sensi' AND status = 'pending' AND (not_before IS NULL OR not_before <= UNIX_TIMESTAMP())
+        ORDER BY id
+    ")
         ->fetchAll(PDO::FETCH_ASSOC);
     foreach ($commands as $command) {
         $socket->send('421' . $command['command']);  // socket.io event with acknowledgement id 1, as the Sensi app sends

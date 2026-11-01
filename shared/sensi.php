@@ -21,14 +21,17 @@ function ensureSensiTable($pdo) {
         online TINYINT(1) NOT NULL DEFAULT 0,
         rooms TEXT,
         state MEDIUMTEXT,
-        fan_until DATETIME NULL,
+        fan_off_at INT UNSIGNED NULL,
         updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     )");
 
     // Added after the table first shipped; checked once per process
     static $checked = false;
     if (!$checked) {
-        $pdo->exec("ALTER TABLE sensi_thermostats ADD COLUMN IF NOT EXISTS fan_until DATETIME NULL");
+        // Times that must survive daylight-saving changes are Unix times, not local DATETIMEs: when the
+        // clocks fall back, a local time in the repeated hour is ambiguous and can be read an hour late
+        $pdo->exec("ALTER TABLE sensi_thermostats ADD COLUMN IF NOT EXISTS fan_off_at INT UNSIGNED NULL");
+        $pdo->exec("ALTER TABLE command_queue ADD COLUMN IF NOT EXISTS not_before INT UNSIGNED NULL");
 
         // One row per reading from Sensi (every refresh, about every 30 seconds). Demand columns are
         // Sensi's 0-100 output levels: above 0 means heating, cooling or the fan is running.

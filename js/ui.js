@@ -196,9 +196,15 @@ async function showServicesManagement() {
         <div class="popup-container">
             <div class="popup-header">
                 <h3><i class="fas fa-gears"></i> Services</h3>
-                <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn">
-                    <i class="fas fa-times"></i>
-                </button>
+                <div class="popup-header-actions">
+                    ${window.homeioUser && window.homeioUser.is_admin ? `
+                    <button id="restart-all-services" class="popup-add-btn popup-secondary-btn" onclick="restartAllServices()">
+                        <i class="fas fa-redo"></i> <span>Restart all</span>
+                    </button>` : ''}
+                    <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
             </div>
             <div class="popup-content">
                 <div class="room-cards-container services-cards">
@@ -334,7 +340,7 @@ async function controlService(serviceName, action) {
     card?.querySelectorAll('.service-btn').forEach(button => { button.disabled = true; });
     const clicked = card?.querySelector(`.service-btn[onclick*="'${action}'"]`);
     if (clicked) clicked.innerHTML = `<i class="fas fa-spinner fa-spin"></i> ${doing}`;
-    delete serviceFeedback[serviceName];
+    serviceFeedback[serviceName] = { working: true, text: doing, at: Date.now() };  // survives a list redraw
     const feedback = card?.querySelector('.service-feedback');
     if (feedback) {
         feedback.className = 'service-feedback working';
@@ -373,9 +379,38 @@ async function controlService(serviceName, action) {
     }
 }
 
+// Restart every HomeIO service at once; each card shows its own result and the button sums them up
+async function restartAllServices() {
+    const names = [...document.querySelectorAll('.room-card[data-service-card]')]
+        .map(card => card.dataset.serviceCard)
+        .filter(name => name !== 'server');
+    if (!names.length || !confirm(`Restart all ${names.length} HomeIO services? Devices may not respond for a few seconds.`)) return;
+
+    const button = document.getElementById('restart-all-services');
+    button.disabled = true;
+    button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Restarting all…</span>';
+    await Promise.all(names.map(name => controlService(name, 'restart')));
+
+    const failed = names.filter(name => serviceFeedback[name] && !serviceFeedback[name].ok).length;
+    button.innerHTML = failed
+        ? `<i class="fas fa-circle-exclamation"></i> <span>${failed} failed</span>`
+        : '<i class="fas fa-circle-check"></i> <span>All restarted</span>';
+    setTimeout(() => {
+        button.disabled = false;
+        button.innerHTML = '<i class="fas fa-redo"></i> <span>Restart all</span>';
+    }, 5000);
+}
+
+function serviceFeedbackClass(name) {
+    const feedback = serviceFeedback[name];
+    if (!feedback) return '';
+    return feedback.working ? 'working' : feedback.ok ? 'ok' : 'failed';
+}
+
 function serviceFeedbackHtml(name) {
     const feedback = serviceFeedback[name];
     if (!feedback || Date.now() - feedback.at > SERVICE_FEEDBACK_MS) return '';
+    if (feedback.working) return `<i class="fas fa-spinner fa-spin"></i> ${escapeHtml(feedback.text)}`;
     return `<i class="fas ${feedback.ok ? 'fa-circle-check' : 'fa-circle-exclamation'}"></i> ${escapeHtml(feedback.text)}`;
 }
 
@@ -427,7 +462,7 @@ function updateServicesList(servicesList, services) {
                     </div>
                 </div>
                 <div class="room-card-content">
-                    <div class="service-feedback ${serviceFeedback[service.name] ? (serviceFeedback[service.name].ok ? 'ok' : 'failed') : ''}">${serviceFeedbackHtml(service.name)}</div>
+                    <div class="service-feedback ${serviceFeedbackClass(service.name)}">${serviceFeedbackHtml(service.name)}</div>
                     ${running ? `<div class="service-since">${serviceSinceText(service.since)}</div>` : ''}
                     <div class="service-usage" data-service-usage="${name}"></div>
                     <div class="service-actions">
