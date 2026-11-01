@@ -86,7 +86,7 @@ function showNewUserCard() {
     form.querySelector('#new-user-password').value = '';
     form.querySelector('#new-user-admin').value = '0';
     form.style.display = 'block';
-    userList.appendChild(form);
+    userList.prepend(form);
     form.scrollIntoView({ behavior: 'smooth' });
     form.querySelector('#new-user-name').focus();
 }
@@ -323,13 +323,9 @@ async function loadUserList() {
             `;
         }).join('');
 
-        const addButton = userList.querySelector('.add-room-btn');
+        // Replace the cards, keeping an open new-user form at the top
         userList.querySelectorAll('.room-card[data-user-id]').forEach(card => card.remove());
-        if (addButton) {
-            addButton.insertAdjacentHTML('beforebegin', cardsHtml);
-        } else {
-            userList.innerHTML = cardsHtml;
-        }
+        userList.insertAdjacentHTML('beforeend', cardsHtml);
 
     } catch (error) {
         console.error('Error loading users:', error);

@@ -1356,6 +1356,30 @@ body {
 	display: block;
 }
 
+/* "+ Add Room/Group/User" in the popup header, beside the close button */
+.popup-header-actions {
+	display: flex;
+	align-items: center;
+	gap: .75rem;
+}
+
+.popup-add-btn {
+	display: flex;
+	align-items: center;
+	gap: .4rem;
+	padding: .45rem .9rem;
+	border: none;
+	border-radius: 6px;
+	background: #16a34a;
+	color: white;
+	font-size: .9rem;
+	cursor: pointer;
+}
+
+.popup-add-btn:hover {
+	background: #15803d;
+}
+
 .add-room-btn {
 	background: #16a34a;
 	color: white;
@@ -3865,4 +3889,43 @@ button.icon-preview:hover {
 .button-hue-conflict {
     font-size: 0.8rem;
     color: #b45309;
+}
+
+/* Desktop: the management screens (Rooms, Groups, Sensors, Remotes, Services, Users) show every card
+   open in a grid instead of a single column of cards that expand one at a time. Phones keep the
+   collapsible list. !important beats the inline display the toggle functions set. */
+@media (min-width: 1024px) {
+	#room-list,
+	#group-list,
+	#user-list,
+	#thermometer-list,
+	#remote-list,
+	.services-cards #services-list {
+		grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+		align-items: start;
+		gap: 1rem;
+		max-width: 1500px;
+	}
+
+	.services-cards {
+		max-width: 1500px;
+	}
+
+	:is(#room-list, #group-list, #user-list, #thermometer-list, #remote-list, .services-cards) .room-card {
+		height: auto;
+	}
+
+	:is(#room-list, #group-list, #user-list, #thermometer-list, #remote-list, .services-cards) .room-card .room-card-content {
+		display: block !important;
+		animation: none;
+	}
+
+	:is(#room-list, #group-list, #user-list, #thermometer-list, #remote-list, .services-cards) .room-card-header {
+		cursor: default;
+	}
+
+	/* The stale-sensor banner spans the whole row */
+	#thermometer-list .sensor-stale-banner {
+		grid-column: 1 / -1;
+	}
 }

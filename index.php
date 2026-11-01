@@ -19,7 +19,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=20261031h">
+        <link rel="stylesheet" href="assets/css/styles.css?v=20261031j">
         <link rel="stylesheet" href="assets/css/dark.css?v=20261031c">
         <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.7.1/chart.min.js" integrity="sha384-7NrRHqlWUj2hJl3a/dZj/a1GxuQc56mJ3aYsEnydBYrY1jR+RSt6SBvK3sHfj+mJ" crossorigin="anonymous"></script>
         <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js" integrity="sha384-cVMg8E3QFwTvGCDuK+ET4PD341jF3W8nO1auiXfuZNQkzbUUiBGLsIQUE+b1mxws" crossorigin="anonymous"></script>
@@ -53,7 +53,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/api-secure.js?v=20261028d"></script>
         <script src="js/ui.js?v=20261031b"></script>
         <script src="js/devices.js?v=20261028b"></script>
-        <script src="js/groups.js?v=20261031a"></script>
+        <script src="js/groups.js?v=20261031b"></script>
         <script src="js/config.js?v=20261031a"></script>
         <script src="js/temperature.js?v=20261031b"></script>
         <script src="js/all-temps.js?v=20261028"></script>
@@ -61,9 +61,9 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/windows.js?v=20261031b"></script>
         <script src="js/thermostat.js?v=20261031a"></script>
         <script src="js/main.js?v=20261028"></script>
-        <script src="js/rooms.js?v=20261031e"></script>
+        <script src="js/rooms.js?v=20261031g"></script>
         <script src="js/icon-picker.js?v=20261024"></script>
-        <script src="js/remote.js?v=20261027j"></script>
-        <script src="js/users.js?v=20261031a"></script>
+        <script src="js/remote.js?v=20261031a"></script>
+        <script src="js/users.js?v=20261031b"></script>
     </body>
 </html>

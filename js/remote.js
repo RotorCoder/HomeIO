@@ -93,14 +93,18 @@ async function loadRemoteButtonMappings() {
                         </div>
                     </div>
                     <div class="room-card-content">
-                        <div class="remote-rename">
-                            <input type="text" class="room-input" maxlength="50"
-                                   placeholder="Preferred name (e.g. Bedroom Remote)"
-                                   value="${escapeHtml(remoteDisplayNames[remoteName] || '')}">
-                            <button class="room-save-btn" data-remote="${escapeHtml(remoteName)}"
-                                    onclick="saveRemoteName(this.dataset.remote, this.previousElementSibling.value)">
-                                <i class="fas fa-save"></i> Save
-                            </button>
+                        <div class="group-rooms-field">
+                            <label>Name</label>
+                            <div class="remote-rename room-input-group">
+                                <input type="text" class="room-input remote-name-input" maxlength="50"
+                                       placeholder="Preferred name (e.g. Bedroom Remote)"
+                                       value="${escapeHtml(remoteDisplayNames[remoteName] || '')}"
+                                       data-saved="${escapeHtml(remoteDisplayNames[remoteName] || '')}"
+                                       data-remote="${escapeHtml(remoteName)}"
+                                       onkeydown="if (event.key === 'Enter') this.blur()"
+                                       onchange="if (this.value.trim() !== this.dataset.saved) saveRemoteName(this.dataset.remote, this.value)">
+                                <span class="room-saved" aria-live="polite"></span>
+                            </div>
                         </div>
                         <button class="remote-history-btn" data-remote="${escapeHtml(remoteName)}" onclick="showRemoteHistory(this.dataset.remote)">
                             <i class="fas fa-clock-rotate-left"></i> Press History
@@ -495,17 +499,33 @@ async function showRemoteHistory(remoteName) {
 // Preferred names for remotes, keyed by the remote's hardware/Hue name
 let remoteDisplayNames = {};
 
+// Saves when the name field changes (Enter or leaving it); a blank name goes back to the remote's own name
 async function saveRemoteName(remoteName, displayName) {
+    const name = displayName.trim();
+    const card = [...document.querySelectorAll('.room-card[data-remote]')].find(c => c.dataset.remote === remoteName);
     try {
         const response = await apiFetch('rename-remote', {
             method: 'POST',
-            body: JSON.stringify({ remote: remoteName, display_name: displayName.trim() })
+            body: JSON.stringify({ remote: remoteName, display_name: name })
         });
         if (!response.success) {
             throw new Error(response.error || 'Failed to save name');
         }
-        await loadRemoteButtonMappings();
-        toggleRemoteCard(remoteName);  // reopen the card the name was edited in
+        if (name) {
+            remoteDisplayNames[remoteName] = name;
+        } else {
+            delete remoteDisplayNames[remoteName];
+        }
+        if (card) {
+            const input = card.querySelector('.remote-name-input');
+            input.value = input.dataset.saved = name;
+            const title = card.querySelector('.remote-title');
+            if (title && title.firstChild) title.firstChild.textContent = (name || remoteName) + ' ';
+            const saved = card.querySelector('.room-saved');
+            saved.textContent = 'Saved';
+            clearTimeout(saved.hideTimer);
+            saved.hideTimer = setTimeout(() => { saved.textContent = ''; }, 1500);
+        }
     } catch (error) {
         console.error('Error saving remote name:', error);
         showError('Failed to save name: ' + error.message);

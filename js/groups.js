@@ -125,7 +125,7 @@ function showNewGroupCard() {
 
     // Add form to group list
     if (groupList) {
-        groupList.appendChild(newGroupForm);
+        groupList.prepend(newGroupForm);
     } else {
         console.error('Group list container not found');
     }
@@ -548,19 +548,9 @@ async function loadGroups() {
             </div>
         `).join('');
 
-        // Insert the cards BEFORE the button
-        const addButton = groupList.querySelector('.add-room-btn');
-        if (addButton) {
-            // Remove existing cards while preserving the button
-            const cards = groupList.querySelectorAll('.room-card[data-groups-group-id]');
-            cards.forEach(card => card.remove());
-            
-            // Insert new cards before the button
-            addButton.insertAdjacentHTML('beforebegin', groupCardsHtml);
-        } else {
-            // Fallback if button not found
-            groupList.innerHTML = groupCardsHtml;
-        }
+        // Replace the cards, keeping an open new-group form at the top
+        groupList.querySelectorAll('.room-card[data-groups-group-id]').forEach(card => card.remove());
+        groupList.insertAdjacentHTML('beforeend', groupCardsHtml);
 
     } catch (error) {
         console.error('Error loading groups:', error);

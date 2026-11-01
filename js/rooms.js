@@ -496,19 +496,14 @@ async function loadRoomList() {
             `;
         }).join('');
 
-        // Insert the cards BEFORE the button - exactly like groups.js
-        const addButton = roomList.querySelector('.add-room-btn');
-        if (addButton) {
-            // Remove existing cards while preserving the button
-            const cards = roomList.querySelectorAll('.room-card');
-            cards.forEach(card => card.remove());
-            
-            // Insert new cards before the button
-            addButton.insertAdjacentHTML('beforebegin', roomCardsHtml);
-        } else {
-            // Fallback if button not found
-            roomList.innerHTML = roomCardsHtml;
-        }
+        // Replace the cards, keeping an open new-room form at the top
+        roomList.querySelectorAll('.room-card:not(#new-room-form)').forEach(card => card.remove());
+        roomList.insertAdjacentHTML('beforeend', roomCardsHtml);
+
+        // Fill every room's "In this room" list: desktop shows all the cards open
+        sortedRooms.forEach(room => {
+            if (room.id !== 1) renderRoomContents(room.id);
+        });
 
     } catch (error) {
         console.error('Error loading room list:', error);
@@ -571,7 +566,7 @@ function showNewRoomCard() {
 
     // Add form to room list
     if (roomList) {
-        roomList.appendChild(newRoomForm);
+        roomList.prepend(newRoomForm);
     } else {
         console.error('Room list container not found');
     }
@@ -607,9 +602,9 @@ function cancelNewRoom() {
     }
     
     // Show the add button
-    const addButton = document.querySelector('.add-room-btn');
+    const addButton = document.querySelector('button[onclick="showNewRoomCard()"]');
     if (addButton) {
-        addButton.style.display = 'flex';
+        addButton.style.removeProperty('display');
     }
 }
 
@@ -662,9 +657,9 @@ async function saveNewRoom() {
         }
         
         // Show the add button
-        const addButton = document.querySelector('.add-room-btn');
+        const addButton = document.querySelector('button[onclick="showNewRoomCard()"]');
         if (addButton) {
-            addButton.style.display = 'flex';
+            addButton.style.removeProperty('display');
         }
 
         // Reload everything, then open the new room so its devices and groups can be picked straight away

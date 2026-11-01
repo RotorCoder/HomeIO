@@ -4,17 +4,19 @@
     <div class="popup-container">
         <div class="popup-header">
             <h3><i class="fas fa-layer-group"></i> Groups</h3>
-            <button onclick="hideGroupPopup()" class="close-popup-btn">
-                <i class="fas fa-times"></i>
-            </button>
+            <div class="popup-header-actions">
+                <button onclick="showNewGroupCard()" class="popup-add-btn" title="Add Group">
+                    <i class="fas fa-plus"></i> <span>Add Group</span>
+                </button>
+                <button onclick="hideGroupPopup()" class="close-popup-btn">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
         </div>
         <div class="popup-content">
             <!-- Existing groups container -->
             <div class="room-cards-container" id="group-list">
                 <!-- Group cards will be inserted here by JavaScript -->
-                <button onclick="showNewGroupCard()" class="add-room-btn">
-                    <i class="fas fa-plus"></i> Add Group
-                </button>
             </div>
 
             <!-- New Group Form (hidden by default) -->

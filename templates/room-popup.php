@@ -4,17 +4,19 @@
     <div class="popup-container">
         <div class="popup-header">
             <h3><i class="fas fa-home"></i> Rooms</h3>
-            <button onclick="hideRoomPopup()" class="close-popup-btn">
-                <i class="fas fa-times"></i>
-            </button>
+            <div class="popup-header-actions">
+                <button onclick="showNewRoomCard()" class="popup-add-btn" title="Add Room">
+                    <i class="fas fa-plus"></i> <span>Add Room</span>
+                </button>
+                <button onclick="hideRoomPopup()" class="close-popup-btn">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
         </div>
         <div class="popup-content">
             <!-- Existing rooms container -->
             <div class="room-cards-container" id="room-list">
                 <!-- Room cards will be inserted here by JavaScript -->
-                <button onclick="showNewRoomCard()" class="add-room-btn">
-                    <i class="fas fa-plus"></i> Add Room
-                </button>
             </div>
             
             <!-- New Room Form (hidden by default) -->
