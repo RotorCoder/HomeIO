@@ -67,7 +67,7 @@ function thermostatCardHtml(t) {
         <div class="device-card thermostat-card ${usable ? 'device-online' : 'device-offline'}" id="thermostat-${id}"
              data-running="${escapeHtml(t.running || 'idle')}">
             <div class="device-info">
-                <div class="device-icon"><i class="fas fa-temperature-half thermostat-icon"></i></div>
+                <div class="device-icon"><i class="fas fa-2x fa-temperature-half thermostat-icon"></i></div>
                 <div class="device-details">
                     <h3>${escapeHtml(t.name)}</h3>
                     <p class="device-status">${Math.round(t.temp)}° · ${t.humidity}% · ${escapeHtml(thermostatStatus(t))}</p>
@@ -244,6 +244,9 @@ function showThermostatSettings(id) {
                             </div>`).join('')}
                         </div>
                     </div>
+                    <button type="button" class="history-btn" onclick="showThermostatHistory('${escapeHtml(t.id)}')">
+                        <i class="fas fa-chart-line"></i> History
+                    </button>
                     <p class="tstat-note">${t.connected ? `Last update from Sensi ${escapeHtml(formatLastSeen(parseLocalTimestamp(t.updated)))}` : 'The sensi-monitor service is not connected.'}</p>
                 </div>
             </div>
@@ -268,4 +271,200 @@ async function saveThermostatSettings(id) {
     } catch (error) {
         showError('Thermostat: ' + error.message);
     }
+}
+
+// History chart: current and set temperature as lines, with shaded bands while heat or cool ran and a
+// strip along the bottom while the fan ran. Built from sensi_history (one reading about every 30 s).
+const THERMOSTAT_CHART_COLORS = {
+    temp: '#f5b942',
+    set: '#cfcfcf',
+    heat: 'rgba(239, 68, 68, 0.22)',
+    cool: 'rgba(59, 130, 246, 0.22)',
+    fan: 'rgba(156, 163, 175, 0.7)'
+};
+let thermostatChart = null;
+let thermostatChartData = { points: [], bucket: 60 };
+
+const thermostatBandsPlugin = {
+    id: 'thermostatBands',
+    beforeDatasetsDraw(chart) {
+        const { ctx, chartArea, scales: { x } } = chart;
+        const { points, bucket } = thermostatChartData;
+        const strip = 6;
+        ctx.save();
+        points.forEach(point => {
+            const left = Math.max(x.getPixelForValue(point.t * 1000), chartArea.left);
+            const right = Math.min(x.getPixelForValue((point.t + bucket) * 1000), chartArea.right);
+            if (right <= left) return;
+            if (point.heat || point.cool) {
+                ctx.fillStyle = point.heat ? THERMOSTAT_CHART_COLORS.heat : THERMOSTAT_CHART_COLORS.cool;
+                ctx.fillRect(left, chartArea.top, right - left, chartArea.bottom - chartArea.top - strip);
+            }
+            if (point.fan) {
+                ctx.fillStyle = THERMOSTAT_CHART_COLORS.fan;
+                ctx.fillRect(left, chartArea.bottom - strip, right - left, strip);
+            }
+        });
+        ctx.restore();
+    }
+};
+
+function formatRunTime(seconds) {
+    const minutes = Math.round(seconds / 60);
+    if (minutes < 60) return `${minutes}m`;
+    return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
+function showThermostatHistory(id) {
+    const t = thermostatById(id);
+    document.getElementById('thermostat-history-popup')?.remove();
+    const popup = document.createElement('div');
+    popup.className = 'popup-overlay';
+    popup.id = 'thermostat-history-popup';
+    popup.innerHTML = `
+        <div class="popup-container">
+            <div class="popup-header">
+                <h3><i class="fas fa-chart-line"></i> ${escapeHtml(t ? t.name : 'Thermostat')} History</h3>
+                <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="popup-content">
+                <div class="tstat-history">
+                    <div class="login-history-ranges">
+                        ${[[24, '24 hours'], [168, '7 days'], [720, '30 days']].map(([hours, label]) => `
+                            <button class="login-range-btn" data-hours="${hours}" onclick="loadThermostatHistory('${escapeHtml(id)}', ${hours})">${label}</button>
+                        `).join('')}
+                    </div>
+                    <div class="login-summary" id="tstat-history-summary"></div>
+                    <div class="tstat-history-chart"><canvas id="tstat-history-canvas"></canvas></div>
+                    <div class="tstat-history-legend">
+                        <span><i class="tstat-swatch" style="background:${THERMOSTAT_CHART_COLORS.temp}"></i> Temperature</span>
+                        <span><i class="tstat-swatch tstat-swatch-dashed"></i> Set temperature</span>
+                        <span><i class="tstat-swatch" style="background:${THERMOSTAT_CHART_COLORS.heat}"></i> Heating</span>
+                        <span><i class="tstat-swatch" style="background:${THERMOSTAT_CHART_COLORS.cool}"></i> Cooling</span>
+                        <span><i class="tstat-swatch" style="background:${THERMOSTAT_CHART_COLORS.fan}"></i> Fan running</span>
+                    </div>
+                    <p class="tstat-note" id="tstat-history-note"></p>
+                </div>
+            </div>
+        </div>`;
+    document.body.appendChild(popup);
+    popup.style.display = 'block';
+    loadThermostatHistory(id, 24);
+}
+
+async function loadThermostatHistory(id, hours) {
+    document.querySelectorAll('#thermostat-history-popup .login-range-btn').forEach(button =>
+        button.classList.toggle('active', Number(button.dataset.hours) === hours));
+    const summary = document.getElementById('tstat-history-summary');
+    const note = document.getElementById('tstat-history-note');
+    try {
+        const response = await apiFetch(`thermostat-history?id=${encodeURIComponent(id)}&hours=${hours}`);
+        if (!response.success) throw new Error(response.error || 'Failed to load history');
+        thermostatChartData = { points: response.points, bucket: response.bucket };
+        const s = response.summary;
+        summary.innerHTML = `
+            <div class="login-tile"><div class="login-tile-value">${formatRunTime(s.heat_seconds)}</div><div>Heat ran</div></div>
+            <div class="login-tile"><div class="login-tile-value">${formatRunTime(s.cool_seconds)}</div><div>Cool ran</div></div>
+            <div class="login-tile"><div class="login-tile-value">${formatRunTime(s.fan_seconds)}</div><div>Fan ran</div></div>
+            <div class="login-tile"><div class="login-tile-value">${s.avg_temp !== null ? Math.round(s.avg_temp) + '°' : '—'}</div><div>Average temp</div></div>`;
+        note.textContent = s.since
+            ? `Recorded since ${parseLocalTimestamp(s.since).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.`
+            : 'No readings yet.';
+        drawThermostatChart(hours);
+    } catch (error) {
+        console.error('Thermostat history error:', error);
+        note.textContent = error.message;
+    }
+}
+
+function drawThermostatChart(hours) {
+    const canvas = document.getElementById('tstat-history-canvas');
+    if (!canvas) return;
+    if (thermostatChart) thermostatChart.destroy();
+    const points = thermostatChartData.points;
+    const ink = '#9e9e9e';
+    const now = Date.now();
+    const series = field => points.map(p => ({ x: p.t * 1000, y: p[field] }));
+
+    thermostatChart = new Chart(canvas.getContext('2d'), {
+        type: 'line',
+        data: {
+            datasets: [
+                {
+                    label: 'Temperature',
+                    data: series('temp'),
+                    borderColor: THERMOSTAT_CHART_COLORS.temp,
+                    backgroundColor: THERMOSTAT_CHART_COLORS.temp,
+                    borderWidth: 2,
+                    tension: 0.3,
+                    pointRadius: 0,
+                    pointHoverRadius: 3
+                },
+                {
+                    label: 'Set temperature',
+                    data: series('set_temp'),
+                    borderColor: THERMOSTAT_CHART_COLORS.set,
+                    backgroundColor: THERMOSTAT_CHART_COLORS.set,
+                    borderWidth: 1.5,
+                    borderDash: [5, 4],
+                    stepped: true,
+                    pointRadius: 0,
+                    pointHoverRadius: 3,
+                    spanGaps: true
+                }
+            ]
+        },
+        plugins: [thermostatBandsPlugin],
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            interaction: { mode: 'index', intersect: false },
+            scales: {
+                x: {
+                    type: 'time',
+                    min: now - hours * 3600000,
+                    max: now,
+                    time: { tooltipFormat: hours > 24 ? 'EEE MMM d h:mm a' : 'h:mm a' },
+                    grid: { display: false },
+                    ticks: {
+                        color: ink,
+                        maxRotation: 0,
+                        autoSkipPadding: 16,
+                        font: { size: 11 },
+                        // Time scales pass the formatted label first; the timestamp is in ticks[index]
+                        callback: (label, index, ticks) => {
+                            const date = new Date(ticks[index].value);
+                            return hours > 24
+                                ? date.toLocaleDateString([], { month: 'numeric', day: 'numeric' })
+                                : date.toLocaleTimeString([], { hour: 'numeric' });
+                        }
+                    }
+                },
+                y: {
+                    grace: 1,
+                    grid: { color: 'rgba(158, 158, 158, 0.15)' },
+                    ticks: { color: ink, font: { size: 11 }, callback: value => `${value}°` }
+                }
+            },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: context => context.parsed.y === null ? null
+                            : ` ${context.dataset.label}  ${context.parsed.y}°`,
+                        afterBody: items => {
+                            const point = points[items[0].dataIndex];
+                            if (!point) return [];
+                            const running = [point.heat && 'Heating', point.cool && 'Cooling', point.fan && 'Fan'].filter(Boolean);
+                            return [running.length ? `Running: ${running.join(', ')}` : 'Idle',
+                                point.humidity !== null ? `Humidity: ${point.humidity}%` : ''].filter(Boolean);
+                        }
+                    }
+                }
+            }
+        }
+    });
 }

@@ -29,6 +29,28 @@ function ensureSensiTable($pdo) {
     static $checked = false;
     if (!$checked) {
         $pdo->exec("ALTER TABLE sensi_thermostats ADD COLUMN IF NOT EXISTS fan_until DATETIME NULL");
+
+        // One row per reading from Sensi (every refresh, about every 30 seconds). Demand columns are
+        // Sensi's 0-100 output levels: above 0 means heating, cooling or the fan is running.
+        $pdo->exec("CREATE TABLE IF NOT EXISTS sensi_history (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            thermostat_id VARCHAR(64) NOT NULL,
+            recorded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            temp DECIMAL(5,1),
+            humidity INT,
+            mode VARCHAR(10),
+            set_temp INT,
+            heat_set INT,
+            cool_set INT,
+            fan_mode VARCHAR(10),
+            heat_demand TINYINT UNSIGNED,
+            aux_demand TINYINT UNSIGNED,
+            cool_demand TINYINT UNSIGNED,
+            fan_demand TINYINT UNSIGNED,
+            hold VARCHAR(20),
+            online TINYINT(1),
+            KEY idx_thermostat_time (thermostat_id, recorded_at)
+        )");
         $checked = true;
     }
 }

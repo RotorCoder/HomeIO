@@ -628,6 +628,7 @@ html[data-theme="dark"] .tstat-note {
 	color: var(--d-muted);
 }
 
+html[data-theme="dark"] .tstat-history-chart,
 html[data-theme="dark"] .tstat-picker,
 html[data-theme="dark"] .tstat-option,
 html[data-theme="dark"] .tstat-picker-cancel {

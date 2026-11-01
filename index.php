@@ -19,8 +19,8 @@ header("X-Frame-Options: SAMEORIGIN");
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=20261101e">
-        <link rel="stylesheet" href="assets/css/dark.css?v=20261031e">
+        <link rel="stylesheet" href="assets/css/styles.css?v=20261101f">
+        <link rel="stylesheet" href="assets/css/dark.css?v=20261101a">
         <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.7.1/chart.min.js" integrity="sha384-7NrRHqlWUj2hJl3a/dZj/a1GxuQc56mJ3aYsEnydBYrY1jR+RSt6SBvK3sHfj+mJ" crossorigin="anonymous"></script>
         <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js" integrity="sha384-cVMg8E3QFwTvGCDuK+ET4PD341jF3W8nO1auiXfuZNQkzbUUiBGLsIQUE+b1mxws" crossorigin="anonymous"></script>
         <script src="js/theme.js?v=20261027d"></script>
@@ -59,7 +59,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/all-temps.js?v=20261028"></script>
         <script src="js/weather.js?v=20261028"></script>
         <script src="js/windows.js?v=20261031b"></script>
-        <script src="js/thermostat.js?v=20261101a"></script>
+        <script src="js/thermostat.js?v=20261101c"></script>
         <script src="js/main.js?v=20261028"></script>
         <script src="js/rooms.js?v=20261031g"></script>
         <script src="js/icon-picker.js?v=20261024"></script>

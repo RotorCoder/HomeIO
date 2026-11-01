@@ -219,6 +219,22 @@ function storeSensiState($pdo, $devices, $log) {
         $line = sprintf("State: %s° %s%% %s, heat %s / cool %s, fan %s, %s, %s",
             $s['display_temp'] ?? '?', $s['humidity'] ?? '?', $s['operating_mode'] ?? '?',
             $s['current_heat_temp'] ?? '?', $s['current_cool_temp'] ?? '?', $s['fan_mode'] ?? '?', $running, $s['status'] ?? '?');
+        // Every reading is kept in sensi_history: set temperature, current temperature, and whether heat,
+        // cool and the fan are running
+        $mode = $s['operating_mode'] ?? null;
+        $setTemp = in_array($mode, ['heat', 'aux'], true) ? ($s['current_heat_temp'] ?? null)
+            : ($mode === 'cool' ? ($s['current_cool_temp'] ?? null) : null);
+        $pdo->prepare("
+            INSERT INTO sensi_history (thermostat_id, temp, humidity, mode, set_temp, heat_set, cool_set, fan_mode,
+                heat_demand, aux_demand, cool_demand, fan_demand, hold, online)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ")->execute([
+            $device['icd_id'], $s['display_temp'] ?? null, $s['humidity'] ?? null, $mode, $setTemp,
+            $s['current_heat_temp'] ?? null, $s['current_cool_temp'] ?? null, $s['fan_mode'] ?? null,
+            (int)($demand['heat'] ?? 0), (int)($demand['aux'] ?? 0), (int)($demand['cool'] ?? 0), (int)($demand['fan'] ?? 0),
+            $s['hold_mode'] ?? null, ($s['status'] ?? '') === 'online' ? 1 : 0
+        ]);
+
         // Fan turned On (here, in the Sensi app or at the thermostat) starts the timer; Auto clears it
         $pdo->prepare("
             UPDATE sensi_thermostats SET fan_until = CASE

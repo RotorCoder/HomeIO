@@ -3257,6 +3257,69 @@ body {
 	font-size: .95rem;
 }
 
+/* Thermostat history chart */
+.tstat-history {
+	max-width: 1100px;
+	margin: 0 auto;
+	padding: .5rem;
+}
+
+.tstat-history-chart {
+	position: relative;
+	height: 360px;
+	padding: .75rem;
+	border-radius: 8px;
+	background: white;
+	box-shadow: 0 2px 5px rgba(0, 0, 0, .1);
+}
+
+.tstat-history-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .4rem 1rem;
+	margin-top: .6rem;
+	font-size: .8rem;
+}
+
+.tstat-history-legend span {
+	display: inline-flex;
+	align-items: center;
+	gap: .35rem;
+}
+
+.tstat-swatch {
+	display: inline-block;
+	width: 14px;
+	height: 10px;
+	border-radius: 2px;
+}
+
+.tstat-swatch-dashed {
+	height: 0;
+	border-top: 2px dashed #cfcfcf;
+}
+
+#thermostat-config-form .history-btn {
+	margin-top: .5rem;
+}
+
+/* Also defined when Sensors loads; here so the thermostat's History button is styled before that */
+.history-btn {
+	padding: .5rem 1rem;
+	background: #3498DB;
+	color: white;
+	border: none;
+	border-radius: 4px;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: .5rem;
+}
+
+.history-btn:hover {
+	background: #2980B9;
+}
+
 /* "Resume schedule" while a hold is on */
 .tstat-picker-action {
 	padding: .8rem;

@@ -147,6 +147,77 @@ class SensiRoutes {
             }
         });
 
+        // Readings from sensi_history for the chart, averaged into buckets so a month stays light, plus how long
+        // heat, cool and the fan ran. hours: 24, 168 (7 days) or 720 (30 days).
+        $this->app->get('/thermostat-history', function (Request $request, Response $response) use ($config) {
+            try {
+                $params = $request->getQueryParams();
+                validateRequiredParams($params, ['id']);
+                $hours = (int)($params['hours'] ?? 24);
+                $bucket = [24 => 60, 168 => 600, 720 => 1800][$hours] ?? null;
+                if (!$bucket) {
+                    throw new Exception('hours must be 24, 168 or 720');
+                }
+                $pdo = getDatabaseConnection($config);
+                ensureSensiTable($pdo);
+
+                $stmt = $pdo->prepare("
+                    SELECT FLOOR(UNIX_TIMESTAMP(recorded_at) / :bucket) * :bucket2 AS t,
+                           ROUND(AVG(temp), 1) AS temp,
+                           ROUND(AVG(humidity)) AS humidity,
+                           MAX(set_temp) AS set_temp,
+                           MAX(heat_demand > 0 OR aux_demand > 0) AS heat,
+                           MAX(cool_demand > 0) AS cool,
+                           MAX(fan_demand > 0) AS fan
+                    FROM sensi_history
+                    WHERE thermostat_id = :id AND recorded_at > NOW() - INTERVAL :hours HOUR
+                    GROUP BY t ORDER BY t
+                ");
+                $stmt->execute(['bucket' => $bucket, 'bucket2' => $bucket, 'id' => $params['id'], 'hours' => $hours]);
+                $points = array_map(fn($r) => [
+                    't' => (int)$r['t'],
+                    'temp' => $r['temp'] !== null ? (float)$r['temp'] : null,
+                    'humidity' => $r['humidity'] !== null ? (int)$r['humidity'] : null,
+                    'set_temp' => $r['set_temp'] !== null ? (int)$r['set_temp'] : null,
+                    'heat' => (bool)$r['heat'],
+                    'cool' => (bool)$r['cool'],
+                    'fan' => (bool)$r['fan']
+                ], $stmt->fetchAll(PDO::FETCH_ASSOC));
+
+                // Run time: each reading counts until the next one, capped so a gap (service down) isn't counted
+                $stmt = $pdo->prepare("
+                    SELECT COALESCE(SUM(IF(heat_demand > 0 OR aux_demand > 0, gap, 0)), 0) AS heat,
+                           COALESCE(SUM(IF(cool_demand > 0, gap, 0)), 0) AS cool,
+                           COALESCE(SUM(IF(fan_demand > 0, gap, 0)), 0) AS fan,
+                           ROUND(AVG(temp), 1) AS avg_temp,
+                           MIN(recorded_at) AS since
+                    FROM (
+                        SELECT heat_demand, aux_demand, cool_demand, fan_demand, temp, recorded_at,
+                               LEAST(COALESCE(TIMESTAMPDIFF(SECOND, recorded_at,
+                                   LEAD(recorded_at) OVER (ORDER BY recorded_at)), 30), 120) AS gap
+                        FROM sensi_history
+                        WHERE thermostat_id = ? AND recorded_at > NOW() - INTERVAL ? HOUR
+                    ) readings
+                ");
+                $stmt->execute([$params['id'], $hours]);
+                $summary = $stmt->fetch(PDO::FETCH_ASSOC);
+
+                return sendSuccessResponse($response, [
+                    'points' => $points,
+                    'bucket' => $bucket,
+                    'summary' => [
+                        'heat_seconds' => (int)$summary['heat'],
+                        'cool_seconds' => (int)$summary['cool'],
+                        'fan_seconds' => (int)$summary['fan'],
+                        'avg_temp' => $summary['avg_temp'] !== null ? (float)$summary['avg_temp'] : null,
+                        'since' => $summary['since']
+                    ]
+                ]);
+            } catch (Exception $e) {
+                return sendErrorResponse($response, $e);
+            }
+        });
+
         $this->app->post('/thermostat-settings', function (Request $request, Response $response) use ($config) {
             try {
                 $data = json_decode($request->getBody()->getContents(), true);
