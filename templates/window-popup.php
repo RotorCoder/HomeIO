@@ -3,7 +3,7 @@
 <div id="window-popup" class="popup-overlay" style="display: none;">
     <div class="popup-container">
         <div class="popup-header">
-            <h3>Windows</h3>
+            <h3><i class="fas fa-wind"></i> Windows</h3>
             <button onclick="hideWindowPopup()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>

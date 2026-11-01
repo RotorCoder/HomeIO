@@ -3,7 +3,7 @@
 <div id="user-popup" class="popup-overlay" style="display: none;">
     <div class="popup-container">
         <div class="popup-header">
-            <h3><i class="fas fa-users"></i> User Management</h3>
+            <h3><i class="fas fa-users"></i> Users</h3>
             <button onclick="hideUserPopup()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>

@@ -174,7 +174,8 @@ function showThermostatModePicker(id) {
     showThermostatPicker('Mode', THERMOSTAT_MODES, t.mode, value => sendThermostatCommand(id, 'mode', value));
 }
 
-// Settings (from the ⚙ button, or tap and hold on phones): which rooms show the thermostat
+// Settings (from the ⚙ button, or tap and hold on phones): which rooms show the thermostat.
+// Ticking a room saves straight away.
 function showThermostatSettings(id) {
     const t = thermostatById(id);
     if (!t) return;
@@ -189,13 +190,13 @@ function showThermostatSettings(id) {
                 <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content">
-                <div id="device-config-form">
+                <div id="thermostat-config-form" onchange="saveThermostatSettings('${escapeHtml(t.id)}')">
                     <div class="form-group">
-                        <label>Brand:</label>
+                        <label>Brand</label>
                         <input type="text" value="Sensi${t.model ? ' · ' + escapeHtml(t.model) : ''}" readonly>
                     </div>
                     <div class="form-group">
-                        <label>Rooms:</label>
+                        <label>Rooms <span class="room-saved" aria-live="polite"></span></label>
                         <div class="checkbox-list full-list">
                             ${roomList.filter(r => Number(r.id) !== 1).map(r => `
                             <div class="checkbox-item">
@@ -207,10 +208,6 @@ function showThermostatSettings(id) {
                     </div>
                     <p class="tstat-note">${t.connected ? `Last update from Sensi ${escapeHtml(formatLastSeen(parseLocalTimestamp(t.updated)))}` : 'The sensi-monitor service is not connected.'}</p>
                 </div>
-            </div>
-            <div class="buttons">
-                <button onclick="this.closest('.popup-overlay').remove()" class="cancel-btn">Cancel</button>
-                <button onclick="saveThermostatSettings('${escapeHtml(t.id)}')" class="save-btn">Save</button>
             </div>
         </div>`;
     document.body.appendChild(popup);
@@ -225,7 +222,10 @@ async function saveThermostatSettings(id) {
         if (!response.success) throw new Error(response.error || 'Failed to save');
         const t = thermostatById(id);
         if (t) t.rooms = rooms;
-        popup.remove();
+        const saved = popup.querySelector('.room-saved');
+        saved.textContent = 'Saved';
+        clearTimeout(saved.hideTimer);
+        saved.hideTimer = setTimeout(() => { saved.textContent = ''; }, 1500);
         checkForUpdates();  // the change shows through the normal refresh
     } catch (error) {
         showError('Thermostat: ' + error.message);

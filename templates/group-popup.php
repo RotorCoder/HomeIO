@@ -3,7 +3,7 @@
 <div id="group-popup" class="popup-overlay" style="display: none;">
     <div class="popup-container">
         <div class="popup-header">
-            <h3>Group Management</h3>
+            <h3><i class="fas fa-layer-group"></i> Groups</h3>
             <button onclick="hideGroupPopup()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>

@@ -3,7 +3,7 @@
 <div id="room-popup" class="popup-overlay" style="display: none;">
     <div class="popup-container">
         <div class="popup-header">
-            <h3>Room Management</h3>
+            <h3><i class="fas fa-home"></i> Rooms</h3>
             <button onclick="hideRoomPopup()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>

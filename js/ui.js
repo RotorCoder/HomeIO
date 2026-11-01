@@ -117,7 +117,7 @@ function showDefaultRoomDevices() {
     popup.innerHTML = `
         <div class="popup-container">
             <div class="popup-header">
-                <h3>All Devices</h3>
+                <h3><i class="fas fa-list"></i> Devices</h3>
                 <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn">
                     <i class="fas fa-times"></i>
                 </button>
@@ -195,7 +195,7 @@ async function showServicesManagement() {
     popup.innerHTML = `
         <div class="popup-container">
             <div class="popup-header">
-                <h3><i class="fas fa-server"></i> System Services</h3>
+                <h3><i class="fas fa-gears"></i> Services</h3>
                 <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn">
                     <i class="fas fa-times"></i>
                 </button>
@@ -538,14 +538,14 @@ async function rebootHost() {
 // Settings shown as the phone's settings tab and as the desktop sidebar
 const SETTINGS_ITEMS = [
     { icon: 'fa-list', label: 'Devices', action: 'showDefaultRoomDevices()' },
-    { icon: 'fa-object-group', label: 'Groups', action: 'showGroupManagement()' },
+    { icon: 'fa-layer-group', label: 'Groups', action: 'showGroupManagement()' },
     { icon: 'fa-home', label: 'Rooms', action: 'showRoomManagement()' },
     { icon: 'fa-temperature-half', label: 'Temperature & Humidity', action: 'showAllTempHistory()' },
     { icon: 'fa-cloud-sun', label: 'Weather', action: 'showWeather()' },
-    { icon: 'fa-temperature-half', label: 'Sensors', action: 'showThermometerManagement()' },
+    { icon: 'fa-tower-broadcast', label: 'Sensors', action: 'showThermometerManagement()' },
     { icon: 'fa-gamepad', label: 'Remotes', action: 'showRemoteManagement()' },
     { icon: 'fa-gears', label: 'Services', action: 'showServicesManagement()' },
-    { icon: 'fa-user', label: 'Users', action: 'showUserManagement()' },
+    { icon: 'fa-users', label: 'Users', action: 'showUserManagement()' },
     { icon: 'fa-shield-halved', label: 'Login History', action: 'showLoginHistory()' },
     { icon: 'fa-right-from-bracket', label: 'Logout', action: "window.location.href='logout.php'" }
 ];

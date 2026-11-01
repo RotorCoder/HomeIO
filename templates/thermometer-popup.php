@@ -3,7 +3,7 @@
 <div id="thermometer-popup" class="popup-overlay" style="display: none;">
     <div class="popup-container">
         <div class="popup-header">
-            <h3>Sensor Management</h3>
+            <h3><i class="fas fa-tower-broadcast"></i> Sensors</h3>
             <button onclick="hideThermometerPopup()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>

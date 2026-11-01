@@ -107,6 +107,7 @@ async function showConfigMenu(deviceId) {
             }
         }
 
+// Every setting saves as soon as it changes (text and number fields on Enter or leaving the field)
 async function saveDeviceConfig() {
     const deviceId = document.getElementById('config-device-id').value;
     const deviceElement = document.getElementById(`device-${deviceId}`);
@@ -158,7 +159,10 @@ async function saveDeviceConfig() {
             throw new Error(configResponse.error || 'Failed to update device configuration');
         }
         
-        hideConfigMenu();
+        const saved = document.getElementById('config-saved');
+        saved.textContent = 'Saved';
+        clearTimeout(saved.hideTimer);
+        saved.hideTimer = setTimeout(() => { saved.textContent = ''; }, 1500);
         loadInitialData();
         
     } catch (error) {
@@ -183,10 +187,25 @@ function updateConfigIconPreview() {
 function resetConfigIcon() {
     document.getElementById('config-icon').value = '';
     updateConfigIconPreview();
+    saveDeviceConfig();
+}
+
+let configSaveTimer = null;
+function queueDeviceConfigSave() {
+    clearTimeout(configSaveTimer);
+    configSaveTimer = setTimeout(saveDeviceConfig, 300);  // ticking several boxes quickly sends one save
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    document.getElementById('config-icon')?.addEventListener('input', updateConfigIconPreview);
+    // The icon picker sets the hidden field and fires "input"
+    document.getElementById('config-icon')?.addEventListener('input', () => {
+        updateConfigIconPreview();
+        queueDeviceConfigSave();
+    });
+    document.getElementById('device-config-form')?.addEventListener('change', e => {
+        if (!e.target.readOnly) queueDeviceConfigSave();
+    });
+    document.getElementById('device-config-form')?.addEventListener('submit', e => e.preventDefault());
 });
 
 function handleGroupActionChange() {

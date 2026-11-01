@@ -133,7 +133,7 @@ function renderWindowPopup() {
         <p class="window-muted">
             Target ${s.target}°F. Opens when outside is ${s.margin}° better than inside, or ${s.range_low}-${s.range_high}°F
             when inside is near target. Closes when outside humidity is above ${s.humidity_limit}% or rain is likely.
-            Changes show after holding for 15 minutes. The inside sensor is set in Sensor Management.
+            Changes show after holding for 15 minutes. The inside sensor is set in Sensors (Use for window indicator).
         </p>`;
 
     renderWindowChart(a.timeline);

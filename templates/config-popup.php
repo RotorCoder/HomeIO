@@ -16,19 +16,23 @@
                 <input type="hidden" id="config-device-name">
                 
                 <div class="form-group">
-                    <label>Preferred Name:</label>
-                    <input type="text" id="config-preferred-name" style="width: 100%;">
+                    <label for="config-preferred-name">Name</label>
+                    <div class="room-input-group">
+                        <input type="text" id="config-preferred-name" class="room-input" placeholder="Name from the app"
+                               onkeydown="if (event.key === 'Enter') this.blur()">
+                        <span class="room-saved" id="config-saved" aria-live="polite"></span>
+                    </div>
                 </div>
 
                 <!-- Device icon override (not shown for groups) -->
                 <div class="form-group device-icon-setting">
-                    <label>Icon:</label>
+                    <label>Icon</label>
                     <div class="room-input-group">
-                        <button type="button" class="icon-preview" title="Choose icon" onclick="openIconPicker(this.nextElementSibling)">
+                        <button type="button" class="icon-preview" title="Change icon" onclick="openIconPicker(this.nextElementSibling)">
                             <i id="config-icon-preview" class="fa-solid fa-plug"></i>
                         </button>
-                        <input type="text" id="config-icon" class="room-input" placeholder="Default">
-                        <button type="button" class="config-icon-reset" onclick="resetConfigIcon()">Default</button>
+                        <input type="hidden" id="config-icon">
+                        <button type="button" class="config-icon-reset" onclick="resetConfigIcon()">Use default</button>
                     </div>
                     <label class="config-checkbox">
                         <input type="checkbox" id="config-spin"> Spin icon when on
@@ -37,11 +41,11 @@
         
                 <div class="form-group" style="display: flex; gap: 10px;">
                     <div style="flex: 1;">
-                        <label>Brand:</label>
+                        <label>Brand</label>
                         <input type="text" id="config-brand" readonly style="width: 100%;">
                     </div>
                     <div style="flex: 1;">
-                        <label>Model:</label>
+                        <label>Model</label>
                         <input type="text" id="config-model" readonly style="width: 100%;">
                     </div>
                 </div>
@@ -49,14 +53,14 @@
                 <div id="config-error-message" class="config-error-message" style="display: none;"></div>
 
                 <div class="form-group">
-                    <label>Rooms:</label>
+                    <label>Rooms</label>
                     <div id="config-rooms" class="checkbox-list">
                         <!-- Room checkboxes will be populated by JavaScript -->
                     </div>
                 </div>
 
                 <div class="form-group">
-                    <label>Groups:</label>
+                    <label>Groups</label>
                     <div id="config-groups" class="checkbox-list">
                         <!-- Group checkboxes will be populated by JavaScript -->
                     </div>
@@ -65,19 +69,19 @@
                 <!-- Regular device settings -->
                 <div id="regular-config-elements">
                     <div class="form-group brightness-setting">
-                        <label>Low Brightness (%):</label>
+                        <label>Low brightness (%)</label>
                         <input type="number" id="config-low" min="1" max="100">
                     </div>
                     <div class="form-group brightness-setting">
-                        <label>Medium Brightness (%):</label>
+                        <label>Medium brightness (%)</label>
                         <input type="number" id="config-medium" min="1" max="100">
                     </div>
                     <div class="form-group brightness-setting">
-                        <label>High Brightness (%):</label>
+                        <label>High brightness (%)</label>
                         <input type="number" id="config-high" min="1" max="100">
                     </div>
                     <div class="form-group color-temp-setting">
-                        <label for="config-color-temp">Light color when turned on:</label>
+                        <label for="config-color-temp">Light color when turned on</label>
                         <select id="config-color-temp">
                             <option value="">Leave as is</option>
                             <option value="2700">Warm</option>
@@ -90,9 +94,5 @@
             </form>
         </div>
 
-        <div class="buttons">
-            <button type="button" class="cancel-btn" onclick="hideConfigMenu()">Cancel</button>
-            <button type="button" class="save-btn" onclick="saveDeviceConfig()">Save</button>
-        </div>
     </div>
 </div>

@@ -51,15 +51,15 @@ header("X-Frame-Options: SAMEORIGIN");
             };
         </script>
         <script src="js/api-secure.js?v=20261028d"></script>
-        <script src="js/ui.js?v=20261031a"></script>
+        <script src="js/ui.js?v=20261031b"></script>
         <script src="js/devices.js?v=20261028b"></script>
         <script src="js/groups.js?v=20261031a"></script>
-        <script src="js/config.js?v=20261028"></script>
-        <script src="js/temperature.js?v=20261031a"></script>
+        <script src="js/config.js?v=20261031a"></script>
+        <script src="js/temperature.js?v=20261031b"></script>
         <script src="js/all-temps.js?v=20261028"></script>
         <script src="js/weather.js?v=20261028"></script>
-        <script src="js/windows.js?v=20261031a"></script>
-        <script src="js/thermostat.js?v=20261028g"></script>
+        <script src="js/windows.js?v=20261031b"></script>
+        <script src="js/thermostat.js?v=20261031a"></script>
         <script src="js/main.js?v=20261028"></script>
         <script src="js/rooms.js?v=20261031e"></script>
         <script src="js/icon-picker.js?v=20261024"></script>

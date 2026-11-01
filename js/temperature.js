@@ -406,7 +406,7 @@ async function loadThermometerList() {
                     <div class="room-card-header" onclick="toggleThermometerCard('${therm.mac}')">
                         <div class="room-card-header-content">
                             <i class="fas fa-temperature-half"></i>
-                            <span>${displayName}</span>
+                            <span class="thermometer-title">${escapeHtml(displayName)}</span>
                             ${stale ? `<span class="sensor-stale-badge" title="No update in over ${SENSOR_STALE_MINUTES} minutes"><i class="fas fa-triangle-exclamation"></i> ${age === null ? 'No data' : formatAge(age) + ' ago'}</span>` : ''}
                         </div>
                         <div class="current-readings">
@@ -416,19 +416,22 @@ async function loadThermometerList() {
                         </div>
                     </div>
                     <div class="room-card-content">
-                        Name
-                        <div class="room-input-group">
-                            <input type="text" class="room-input thermometer-name" 
-                                   value="${displayName}" 
-                                   placeholder="Display Name">
+                        <div class="group-rooms-field">
+                            <label>Name</label>
+                            <div class="room-input-group">
+                                <input type="text" class="room-input thermometer-name" value="${escapeHtml(displayName)}"
+                                       data-saved="${escapeHtml(displayName)}" placeholder="Display Name"
+                                       onkeydown="if (event.key === 'Enter') this.blur()">
+                                <span class="room-saved" aria-live="polite"></span>
+                            </div>
                         </div>
-                        Room
-                        <div class="room-input-group">
+                        <div class="group-rooms-field">
+                            <label>Room</label>
                             <select class="room-input thermometer-room">
                                 <option value="">No Room</option>
                                 ${data.rooms.map(room => `
                                     <option value="${room.id}" ${room.id == therm.room_id ? 'selected' : ''}>
-                                        ${room.room_name}
+                                        ${escapeHtml(room.room_name)}
                                     </option>
                                 `).join('')}
                             </select>
@@ -444,9 +447,6 @@ async function loadThermometerList() {
                             <small>Last Update: ${age === null ? 'Never' : new Date(String(therm.updated).replace(' ', 'T')).toLocaleString() + ' (' + formatAge(age) + ' ago)'}</small>
                         </div>
                         <div class="room-actions">
-                            <button onclick="saveThermometer('${therm.mac}')" class="room-save-btn">
-                                <i class="fas fa-save"></i> Save
-                            </button>
                             <button onclick="showTempHistory('${therm.mac}', '${safeName}')" class="history-btn">
                                 <i class="fas fa-chart-line"></i> History
                             </button>
@@ -551,17 +551,22 @@ function toggleThermometerCard(mac) {
     }
 }
 
+// Name and room save as soon as they change, keeping the card open
 async function saveThermometer(mac) {
     const card = document.querySelector(`div[data-mac="${mac}"]`);
     if (!card) return;
 
-    const displayName = card.querySelector('.thermometer-name').value;
+    const nameInput = card.querySelector('.thermometer-name');
+    const displayName = nameInput.value.trim();
     const room = card.querySelector('.thermometer-room').value;
+    if (!displayName) {
+        nameInput.value = nameInput.dataset.saved;  // a sensor needs a name
+        return;
+    }
 
     try {
         const response = await apiFetch('update-thermometer', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 mac: mac,
                 display_name: displayName,
@@ -573,13 +578,28 @@ async function saveThermometer(mac) {
             throw new Error(response.error || 'Failed to update thermometer');
         }
 
-        await Promise.all([
-            loadThermometerList(),
-            loadInitialData()
-        ]);
+        nameInput.value = nameInput.dataset.saved = displayName;
+        card.querySelector('.thermometer-title').textContent = displayName;
+        const saved = card.querySelector('.room-saved');
+        saved.textContent = 'Saved';
+        clearTimeout(saved.hideTimer);
+        saved.hideTimer = setTimeout(() => { saved.textContent = ''; }, 1500);
+        await loadInitialData();
 
     } catch (error) {
         console.error('Error saving thermometer:', error);
         showError('Failed to save thermometer: ' + error.message);
     }
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+    // Sensor cards save a name change (Enter or leaving the field) or a room pick straight away
+    document.getElementById('thermometer-list')?.addEventListener('change', e => {
+        const card = e.target.closest('.room-card[data-mac]');
+        if (!card) return;
+        const nameChanged = e.target.matches('.thermometer-name') && e.target.value.trim() !== e.target.dataset.saved;
+        if (nameChanged || e.target.matches('.thermometer-room')) {
+            saveThermometer(card.dataset.mac);
+        }
+    });
+});
