@@ -4231,15 +4231,10 @@ button.icon-preview:hover {
     color: #6b7280;
 }
 
-.remote-title {
-    display: flex;
-    flex-direction: column;
-    line-height: 1.2;
-}
-
-.remote-title small {
-    font-size: 0.75rem;
-    font-weight: 400;
+/* Card header shows just the remote's name; model, buttons and last press sit at the top of the card */
+.remote-details {
+    margin-bottom: .75rem;
+    font-size: .8rem;
     color: #6b7280;
 }
 

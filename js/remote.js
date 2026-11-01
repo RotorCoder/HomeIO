@@ -98,13 +98,11 @@ async function loadRemoteButtonMappings() {
                     <div class="room-card-header" onclick="toggleRemoteCard(this.parentElement.dataset.remote)">
                         <div class="room-card-header-content">
                             <i class="fas fa-gamepad"></i>
-                            <span class="remote-title">
-                                ${escapeHtml(remoteDisplayNames[remoteName] || remoteName)}
-                                <small>${remoteHidden.has(remoteName) ? 'Hidden · ' : ''}${escapeHtml(remoteDetails(remoteName, mappings))}</small>
-                            </span>
+                            <span class="remote-title">${escapeHtml(remoteDisplayNames[remoteName] || remoteName)}</span>
                         </div>
                     </div>
                     <div class="room-card-content">
+                        <div class="remote-details">${remoteHidden.has(remoteName) ? 'Hidden · ' : ''}${escapeHtml(remoteDetails(remoteName, mappings))}</div>
                         <div class="group-rooms-field">
                             <label>Name</label>
                             <div class="remote-rename room-input-group">
@@ -560,7 +558,7 @@ async function saveRemoteName(remoteName, displayName) {
             const input = card.querySelector('.remote-name-input');
             input.value = input.dataset.saved = name;
             const title = card.querySelector('.remote-title');
-            if (title && title.firstChild) title.firstChild.textContent = (name || remoteName) + ' ';
+            if (title) title.textContent = name || remoteName;
             const saved = card.querySelector('.room-saved');
             saved.textContent = 'Saved';
             clearTimeout(saved.hideTimer);
