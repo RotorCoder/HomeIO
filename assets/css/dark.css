@@ -613,11 +613,11 @@ html[data-theme="dark"] .service-usage.busy {
 
 /* Sensi thermostat */
 html[data-theme="dark"] .thermostat-card[data-running="heat"] .thermostat-icon {
-	color: #fdba74;
+	color: #f87171;
 }
 
 html[data-theme="dark"] .thermostat-card[data-running="cool"] .thermostat-icon {
-	color: #7cb7ff;
+	color: #60a5fa;
 }
 
 html[data-theme="dark"] .thermostat-card .thermostat-hold {

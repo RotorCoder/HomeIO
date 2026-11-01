@@ -231,7 +231,7 @@ function showThermostatSettings(id) {
                 <div id="thermostat-config-form" onchange="saveThermostatSettings('${escapeHtml(t.id)}')">
                     <div class="form-group">
                         <label>Brand</label>
-                        <input type="text" value="Sensi${t.model ? ' · ' + escapeHtml(t.model) : ''}" readonly>
+                        <div class="tstat-brand">Sensi${t.model ? ' · ' + escapeHtml(t.model) : ''}</div>
                     </div>
                     <div class="form-group">
                         <label>Rooms <span class="room-saved" aria-live="polite"></span></label>

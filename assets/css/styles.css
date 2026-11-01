@@ -3161,12 +3161,13 @@ body {
 	line-height: 1.1;
 }
 
+/* Icon red while heating, blue while cooling */
 .thermostat-card[data-running="heat"] .thermostat-icon {
-	color: #e67e22;
+	color: #dc2626;
 }
 
 .thermostat-card[data-running="cool"] .thermostat-icon {
-	color: #2a78d6;
+	color: #2563eb;
 }
 
 .thermostat-card .fa-fan {
@@ -3255,6 +3256,12 @@ body {
 
 .tstat-picker-cancel {
 	font-size: .95rem;
+}
+
+/* Thermostat settings: brand and model as plain text, wrapping when long */
+.tstat-brand {
+	padding: .4rem 0;
+	overflow-wrap: anywhere;
 }
 
 /* Thermostat history chart */
