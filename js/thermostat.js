@@ -20,6 +20,11 @@ function thermostatSetpoint(t) {
     return null;
 }
 
+// The blower is moving air: fan set to On, or the system heating, cooling or running the fan
+function thermostatFanSpinning(t) {
+    return t.online && (t.fan === 'on' || ['heat', 'cool', 'fan'].includes(t.running));
+}
+
 function thermostatModeLabel(t) {
     return { heat: 'Heat', cool: 'Cool', off: 'Off', auto: 'Auto', aux: 'Aux heat' }[t.mode] || '—';
 }
@@ -56,17 +61,19 @@ function thermostatCardHtml(t) {
                 <div class="device-details">
                     <h3>${escapeHtml(t.name)}</h3>
                     <p class="device-status">${Math.round(t.temp)}° · ${t.humidity}% · ${escapeHtml(thermostatStatus(t))}</p>
-                    ${t.online && thermostatHoldNote(t) ? `<p class="device-status thermostat-hold"><i class="fas fa-hand"></i> ${escapeHtml(thermostatHoldNote(t))}</p>` : ''}
                 </div>
                 <button onclick="showThermostatSettings('${id}')" class="config-btn" title="Settings">
-                    <i class="fas fa-cog"></i>
+                    <i class="fas fa-xl fa-cog"></i>
                 </button>
             </div>
             <div class="device-controls device-controls-power">
                 <button class="btn thermostat-setpoint" onclick="showThermostatTempPicker('${id}')"
-                        ${usable && setpoint !== null ? '' : 'disabled'} title="Set temperature">${setpointLabel}</button>
+                        ${usable && setpoint !== null ? '' : 'disabled'} title="Set temperature">
+                    <span>${setpointLabel}</span>
+                    ${usable && thermostatHoldNote(t) ? `<small class="thermostat-hold">${escapeHtml(thermostatHoldNote(t))}</small>` : ''}
+                </button>
                 <button class="btn ${t.fan === 'on' ? 'active' : ''}" data-level="fan" onclick="toggleThermostatFan('${id}')"
-                        ${usable ? '' : 'disabled'} title="Fan on or auto"><i class="fas fa-fan"></i> ${t.fan === 'on' ? 'On' : 'Auto'}</button>
+                        ${usable ? '' : 'disabled'} title="Fan on or auto"><i class="fas fa-fan ${thermostatFanSpinning(t) ? 'fa-spin' : ''}"></i> ${t.fan === 'on' ? 'On' : 'Auto'}</button>
                 <button class="btn" onclick="showThermostatModePicker('${id}')" ${usable ? '' : 'disabled'}
                         title="Mode">${escapeHtml(thermostatModeLabel(t))}</button>
             </div>
@@ -189,7 +196,7 @@ function showThermostatSettings(id) {
                     </div>
                     <div class="form-group">
                         <label>Rooms:</label>
-                        <div class="checkbox-list">
+                        <div class="checkbox-list full-list">
                             ${roomList.filter(r => Number(r.id) !== 1).map(r => `
                             <div class="checkbox-item">
                                 <input type="checkbox" id="tstat-room-${r.id}" value="${r.id}"

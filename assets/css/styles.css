@@ -1890,8 +1890,9 @@ body {
     margin-top: 5px;
 }
 
-/* Show every room instead of the usual scrolling box */
-.checkbox-list.group-rooms {
+/* Show every room instead of the usual scrolling box (group editor, thermostat settings) */
+.checkbox-list.group-rooms,
+.checkbox-list.full-list {
     max-height: none;
     overflow: visible;
 }
@@ -2915,8 +2916,14 @@ body {
 
 /* Sensi thermostat card and its pickers */
 .thermostat-card .thermostat-setpoint {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 1px;
 	font-weight: 600;
 	font-size: 1.05rem;
+	line-height: 1.1;
 }
 
 .thermostat-card[data-running="heat"] .thermostat-icon {
@@ -2927,9 +2934,15 @@ body {
 	color: #2a78d6;
 }
 
+.thermostat-card .fa-fan {
+	margin-right: .4rem;
+}
+
 .thermostat-card .thermostat-hold {
-	font-size: .8rem;
+	font-size: .68rem;
+	font-weight: 500;
 	color: #b45309;
+	white-space: nowrap;
 }
 
 .tstat-note {

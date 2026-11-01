@@ -6,6 +6,7 @@ require_once __DIR__ . '/config/config.php';
 const AUTH_VERSION = 2;                 // sessions created before this scheme are rejected
 const REMEMBER_COOKIE = 'homeio_remember';
 const REMEMBER_DAYS = 30;
+const REMEMBER_GRACE_SECONDS = 300;    // the previous validator still works this long after a rotation
 const MAX_FAILED_LOGINS = 5;            // per username + IP ...
 const FAILED_LOGIN_WINDOW_MINUTES = 15; // ... within this window
 
@@ -86,7 +87,9 @@ function authIssueRememberToken($userId) {
     authSetRememberCookie("$selector:$validator", $expires);
 }
 
-// Restore a session from the remember-me cookie, rotating the validator on every use
+// Restore a session from the remember-me cookie, rotating the validator on every use.
+// Requests sent together (a phone page waking up fires several) all carry the same cookie: the first
+// rotates it, and the rest still get in with the previous validator for REMEMBER_GRACE_SECONDS.
 function authTryRememberCookie() {
     $cookie = $_COOKIE[REMEMBER_COOKIE] ?? '';
     if (!preg_match('/^([a-f0-9]{24}):([a-f0-9]{64})$/', $cookie, $m)) {
@@ -95,13 +98,17 @@ function authTryRememberCookie() {
     [, $selector, $validator] = $m;
 
     $pdo = authDb();
+    $pdo->exec("ALTER TABLE user_sessions
+        ADD COLUMN IF NOT EXISTS prev_refresh_token VARCHAR(255) NULL,
+        ADD COLUMN IF NOT EXISTS rotated_at DATETIME NULL");
     $stmt = $pdo->prepare("
-        SELECT us.id AS session_id, us.refresh_token, u.id, u.username, u.is_admin
+        SELECT us.id AS session_id, us.refresh_token, us.prev_refresh_token,
+               us.rotated_at > NOW() - INTERVAL ? SECOND AS in_grace, u.id, u.username, u.is_admin
         FROM user_sessions us
         JOIN users u ON u.id = us.user_id
         WHERE us.token = ? AND us.is_active = 1 AND us.expires_at > NOW()
     ");
-    $stmt->execute([$selector]);
+    $stmt->execute([REMEMBER_GRACE_SECONDS, $selector]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$row) {
@@ -109,21 +116,27 @@ function authTryRememberCookie() {
         return null;
     }
 
-    if (!hash_equals($row['refresh_token'], hash('sha256', $validator))) {
-        // Valid selector with a wrong validator means the cookie was copied and already used: revoke it
+    $hash = hash('sha256', $validator);
+    if (hash_equals($row['refresh_token'], $hash)) {
+        $newValidator = bin2hex(random_bytes(32));
+        $expires = time() + REMEMBER_DAYS * 86400;
+        $rotate = $pdo->prepare("
+            UPDATE user_sessions
+            SET prev_refresh_token = refresh_token, refresh_token = ?, rotated_at = NOW(),
+                expires_at = FROM_UNIXTIME(?), last_active_at = NOW()
+            WHERE id = ? AND refresh_token = ?
+        ");
+        $rotate->execute([hash('sha256', $newValidator), $expires, $row['session_id'], $hash]);
+        // No row changed means a parallel request rotated it first; its response sets the new cookie
+        if ($rotate->rowCount() > 0) {
+            authSetRememberCookie("$selector:$newValidator", $expires);
+        }
+    } elseif (!($row['in_grace'] && $row['prev_refresh_token'] && hash_equals($row['prev_refresh_token'], $hash))) {
+        // An old validator outside the grace window means the cookie was copied and already used: revoke it
         $pdo->prepare("UPDATE user_sessions SET is_active = 0 WHERE id = ?")->execute([$row['session_id']]);
         authSetRememberCookie('', time() - 3600);
         return null;
     }
-
-    $newValidator = bin2hex(random_bytes(32));
-    $expires = time() + REMEMBER_DAYS * 86400;
-    $pdo->prepare("
-        UPDATE user_sessions
-        SET refresh_token = ?, expires_at = FROM_UNIXTIME(?), last_active_at = NOW()
-        WHERE id = ?
-    ")->execute([hash('sha256', $newValidator), $expires, $row['session_id']]);
-    authSetRememberCookie("$selector:$newValidator", $expires);
 
     authLoginUser($row);
     return $row;

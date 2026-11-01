@@ -1,9 +1,10 @@
 <?php
 // Sensi thermostat monitor (systemd service sensi-monitor).
 //
-// Keeps one live connection to Sensi's cloud: stores each thermostat's state in sensi_thermostats as Sensi
-// pushes it, and sends queued commands (command_queue brand 'sensi') over the same connection the moment
-// the API wakes it. Sensi has no official API; this follows the community Home Assistant integration
+// Sensi only sends a thermostat's state when a connection opens; an open connection gets no further updates.
+// So, like the community integration, this reconnects every SENSI_REFRESH_SECONDS to read the current state
+// (and SENSI_CONFIRM_SECONDS after sending a command, to pick up the thermostat's confirmation), stores it in
+// sensi_thermostats, and sends queued commands (command_queue brand 'sensi') the moment the API wakes it. Sensi has no official API; this follows the community Home Assistant integration
 // (github.com/rfc5841/sensif): an OAuth refresh token (copied once from manager.sensicomfort.com, stored
 // in settings as sensi_refresh_token) buys 4-hour access tokens, and each refresh rotates the refresh token.
 require_once __DIR__ . '/../config/config.php';
@@ -19,7 +20,9 @@ const SENSI_PATH = '/thermostat/?transport=websocket&capabilities=display_humidi
     . 'continuous_backlight,degrees_fc,display_time,circulating_fan,operating_mode_settings,keypad_lockout';
 const SENSI_TOKEN_MARGIN = 900;       // refresh the access token this long before it expires
 const SENSI_REJECTED_WAIT = 300;      // after Sensi rejects the refresh token, try again this much later
-const SENSI_RECONNECT_WAIT = 5;
+const SENSI_RECONNECT_WAIT = 5;       // after an error
+const SENSI_REFRESH_SECONDS = 30;     // reconnect this often to read the current state
+const SENSI_CONFIRM_SECONDS = 10;     // re-read this soon after sending a command (sooner returns the old state)
 
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
@@ -179,8 +182,10 @@ class SensiSocket {
     }
 }
 
-// Store the state Sensi pushed; rooms (set in HomeIO) are left alone
+// Store the state Sensi sent; rooms (set in HomeIO) are left alone. Returns whether it included any state.
 function storeSensiState($pdo, $devices, $log) {
+    static $lastLogged = [];
+    $found = false;
     $stmt = $pdo->prepare("
         INSERT INTO sensi_thermostats (id, name, model, temp, humidity, scale, mode, heat_set, cool_set, fan, running, online, rooms, state)
         VALUES (:id, :name, :model, :temp, :humidity, :scale, :mode, :heat_set, :cool_set, :fan, :running, :online, '[]', :state)
@@ -190,6 +195,7 @@ function storeSensiState($pdo, $devices, $log) {
     ");
     foreach ($devices as $device) {
         if (empty($device['icd_id']) || !isset($device['state'])) continue;  // the first message can be just the device list
+        $found = true;
         $s = $device['state'];
         $demand = $s['demand_status'] ?? [];
         $running = ($demand['heat'] ?? 0) > 0 || ($demand['aux'] ?? 0) > 0 ? 'heat'
@@ -209,14 +215,19 @@ function storeSensiState($pdo, $devices, $log) {
             'online' => ($s['status'] ?? '') === 'online' ? 1 : 0,
             'state' => json_encode($s)
         ]);
-        // One line per update, so the log shows how often Sensi reports
-        $log->logInfoMsg(sprintf("State: %s° %s%% %s, heat %s / cool %s, fan %s, %s, %s",
+        // Logged when something changed, so the log shows each change without a line every refresh
+        $line = sprintf("State: %s° %s%% %s, heat %s / cool %s, fan %s, %s, %s",
             $s['display_temp'] ?? '?', $s['humidity'] ?? '?', $s['operating_mode'] ?? '?',
-            $s['current_heat_temp'] ?? '?', $s['current_cool_temp'] ?? '?', $s['fan_mode'] ?? '?', $running, $s['status'] ?? '?'));
+            $s['current_heat_temp'] ?? '?', $s['current_cool_temp'] ?? '?', $s['fan_mode'] ?? '?', $running, $s['status'] ?? '?');
+        if (($lastLogged[$device['icd_id']] ?? '') !== $line) {
+            $log->logInfoMsg($line);
+            $lastLogged[$device['icd_id']] = $line;
+        }
     }
+    return $found;
 }
 
-// Send every queued command over the open connection
+// Send every queued command over the open connection; returns how many were sent
 function sendSensiCommands($pdo, $socket, $log) {
     $commands = $pdo->query("SELECT id, command FROM command_queue WHERE brand = 'sensi' AND status = 'pending' ORDER BY id")
         ->fetchAll(PDO::FETCH_ASSOC);
@@ -225,6 +236,7 @@ function sendSensiCommands($pdo, $socket, $log) {
         $pdo->prepare("UPDATE command_queue SET status = 'completed', processed_at = NOW() WHERE id = ?")->execute([$command['id']]);
         $log->logInfoMsg("Sent Sensi command: {$command['command']}");
     }
+    return count($commands);
 }
 
 $log->logInfoMsg("Starting Sensi monitor");
@@ -233,14 +245,19 @@ if ($wake) {
     stream_set_blocking($wake, false);
 }
 
+$failed = true;  // log the first connection and the first one after an error, not every refresh
 while (true) {
     $socket = null;
+    $planned = false;
     try {
         $pdo = sensiDb($config);
         ensureSensiTable($pdo);
         $token = sensiAccessToken($pdo, $log);
         $socket = new SensiSocket($token);
-        $log->logInfoMsg("Connected to Sensi");
+        if ($failed) {
+            $log->logInfoMsg("Connected to Sensi");
+            $failed = false;
+        }
 
         $pingInterval = 25;
         $serverPings = false;   // newer socket.io servers ping us; older ones expect our pings
@@ -248,6 +265,7 @@ while (true) {
         $lastHeartbeat = 0;
         $lastQueueCheck = 0;
         $ready = false;
+        $refreshAt = time() + SENSI_REFRESH_SECONDS;
 
         while (true) {
             $now = time();
@@ -256,7 +274,7 @@ while (true) {
                 $lastHeartbeat = $now;
             }
             if (tokenExpiry($token) - $now < SENSI_TOKEN_MARGIN) {
-                $log->logInfoMsg("Access token expiring; reconnecting with a fresh one");
+                $planned = true;  // the next connection refreshes the token first
                 break;
             }
             if (!$serverPings && $now - $lastPing >= $pingInterval) {
@@ -264,8 +282,14 @@ while (true) {
                 $lastPing = $now;
             }
             if ($ready && $now - $lastQueueCheck >= 5) {  // safety net in case a wake-up is missed
-                sendSensiCommands($pdo, $socket, $log);
+                if (sendSensiCommands($pdo, $socket, $log)) {
+                    $refreshAt = min($refreshAt, $now + SENSI_CONFIRM_SECONDS);
+                }
                 $lastQueueCheck = $now;
+            }
+            if ($now >= $refreshAt) {
+                $planned = true;
+                break;
             }
 
             $read = [$socket->sock];
@@ -279,7 +303,9 @@ while (true) {
                 do {
                     $data = @stream_socket_recvfrom($wake, 16);
                 } while ($data !== false && $data !== '');
-                if ($ready) sendSensiCommands($pdo, $socket, $log);
+                if ($ready && sendSensiCommands($pdo, $socket, $log)) {
+                    $refreshAt = min($refreshAt, time() + SENSI_CONFIRM_SECONDS);
+                }
             }
 
             if ($socket->hasBufferedData() || in_array($socket->sock, $read, true)) {
@@ -297,7 +323,9 @@ while (true) {
                     $pingInterval = max(5, (int)(($open['pingInterval'] ?? 25000) / 1000));
                 } elseif ($message === '40') {
                     $ready = true;
-                    sendSensiCommands($pdo, $socket, $log);
+                    if (sendSensiCommands($pdo, $socket, $log)) {
+                        $refreshAt = min($refreshAt, time() + SENSI_CONFIRM_SECONDS);
+                    }
                 } elseif (str_starts_with($message, '44')) {
                     $log->logInfoMsg("Sensi says the access token is no longer valid; refreshing");
                     sensiAccessToken($pdo, $log, true);
@@ -312,7 +340,11 @@ while (true) {
         }
     } catch (Throwable $e) {
         $log->logErrorMsg("Sensi monitor: " . $e->getMessage());
+        $failed = true;
     }
     if ($socket) $socket->close();
-    sleep(SENSI_RECONNECT_WAIT);
+    if (!$planned) {
+        $failed = true;
+        sleep(SENSI_RECONNECT_WAIT);
+    }
 }
