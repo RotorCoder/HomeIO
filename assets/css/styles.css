@@ -3961,7 +3961,7 @@ button.icon-preview:hover {
 	#thermometer-list,
 	#remote-list,
 	.services-cards #services-list {
-		grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
 		align-items: start;
 		gap: 1rem;
 		max-width: 1500px;
@@ -3982,6 +3982,40 @@ button.icon-preview:hover {
 
 	:is(#room-list, #group-list, #user-list, #thermometer-list, #remote-list, .services-cards) .room-card-header {
 		cursor: default;
+		gap: .75rem;
+		padding: .75rem 1rem;
+	}
+
+	/* Header: the name takes the free space and shortens with "…"; the right side keeps its size */
+	:is(#room-list, #group-list, #user-list, #thermometer-list, #remote-list, .services-cards) .room-card-header-content {
+		flex: 1;
+		min-width: 0;
+		gap: .6rem;
+	}
+
+	:is(#room-list, #group-list, #user-list, #thermometer-list, #remote-list, .services-cards) .room-card-header-content > span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	:is(#room-list, #group-list, #user-list, #thermometer-list, #remote-list, .services-cards) .room-card-header > :last-child:not(.room-card-header-content) {
+		flex-shrink: 0;
+	}
+
+	/* Devices popup: same minimum card width as the management screens */
+	#all-devices-list {
+		grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+	}
+
+	/* Sensor readings sized to their text instead of fixed columns */
+	#thermometer-list .current-readings {
+		gap: .6rem;
+		padding-right: 0;
+	}
+
+	#thermometer-list .current-readings > span {
+		width: auto;
 	}
 
 	/* The stale-sensor banner spans the whole row */
