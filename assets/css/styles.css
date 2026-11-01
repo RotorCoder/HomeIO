@@ -3350,7 +3350,27 @@ button.icon-preview:hover {
     color: #155724;
 }
 
-/* User management */
+/* User management: collapsible cards like groups; role badge and last login on the right of the header */
+.user-header-right {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    flex-shrink: 0;
+}
+
+.user-last-seen {
+    font-size: .75rem;
+    color: #6b7280;
+}
+
+.user-password-btn {
+    flex: none;
+}
+
+[data-user-id] .user-meta {
+    margin-bottom: 12px;
+}
+
 .users-wrap {
     max-width: 960px;
     margin: 0 auto;

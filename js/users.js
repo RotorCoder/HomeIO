@@ -1,7 +1,5 @@
 // js/users.js
 
-let currentUserId = null;
-
 function showUserManagement() {
     const popup = document.getElementById('user-popup');
     if (!popup) {
@@ -16,104 +14,202 @@ function hideUserPopup() {
     document.getElementById('user-popup').style.display = 'none';
 }
 
-function showNewUserCard() {
-    // Reset form
-    document.getElementById('user-form-title').textContent = 'Add New User';
-    document.getElementById('user-id').value = '';
-    document.getElementById('username').value = '';
-    document.getElementById('password').value = '';
-    document.getElementById('is-admin').value = '0';
-    document.getElementById('password').required = true;
-    document.getElementById('password-help').style.display = 'none';
-    
-    // Show the form
-    document.getElementById('new-user-form').style.display = 'block';
-}
+let usersById = new Map();  // user rows from the last load, so a change sends the whole user
 
-function hideNewUserForm() {
-    document.getElementById('new-user-form').style.display = 'none';
-}
+function toggleUserCard(userId) {
+    window.event?.stopPropagation();
 
-function editUser(userId) {
-    currentUserId = userId;
-    
-    // Get user data
-    const userCard = document.querySelector(`div[data-user-id="${userId}"]`);
-    if (!userCard) {
-        console.error('User card not found');
-        return;
+    // Collapse the other user cards
+    document.querySelectorAll('.room-card[data-user-id]').forEach(card => {
+        if (card.dataset.userId !== userId.toString()) {
+            card.classList.remove('expanded');
+            const content = card.querySelector('.room-card-content');
+            if (content) {
+                content.style.display = 'none';
+            }
+        }
+    });
+
+    const clickedCard = document.querySelector(`div[data-user-id="${userId}"]`);
+    if (clickedCard) {
+        clickedCard.classList.toggle('expanded');
+        const content = clickedCard.querySelector('.room-card-content');
+        if (content) {
+            content.style.display = clickedCard.classList.contains('expanded') ? 'block' : 'none';
+        }
     }
-    
-    const username = userCard.dataset.username;
-    const isAdmin = userCard.dataset.isAdmin;
-    
-    // Update form
-    document.getElementById('user-form-title').textContent = 'Edit User';
-    document.getElementById('user-id').value = userId;
-    document.getElementById('username').value = username;
-    document.getElementById('is-admin').value = isAdmin;
-    document.getElementById('password').required = false;
-    document.getElementById('password').value = '';
-    document.getElementById('password-help').style.display = 'block';
-    
-    // Show the form
-    document.getElementById('new-user-form').style.display = 'block';
 }
 
-async function saveUser() {
-    const userId = document.getElementById('user-id').value;
-    const username = document.getElementById('username').value;
-    const password = document.getElementById('password').value;
-    const isAdmin = document.getElementById('is-admin').value;
-    
+function showNewUserCard() {
+    const addButton = document.querySelector('button[onclick="showNewUserCard()"]');
+    const userList = document.getElementById('user-list');
+    if (addButton) {
+        addButton.style.setProperty('display', 'none', 'important');
+    }
+
+    let form = document.getElementById('new-user-form');
+    if (!form) {
+        form = document.createElement('div');
+        form.id = 'new-user-form';
+        form.className = 'room-card expanded';
+        form.innerHTML = `
+            <div class="room-card-content" style="display: block;">
+                <div class="group-rooms-field">
+                    <label for="new-user-name">Username</label>
+                    <input type="text" id="new-user-name" class="room-input" autocomplete="off">
+                </div>
+                <div class="group-rooms-field">
+                    <label for="new-user-password">Password</label>
+                    <input type="password" id="new-user-password" class="room-input" autocomplete="new-password"
+                           onkeydown="if (event.key === 'Enter') saveNewUser()">
+                </div>
+                <div class="group-rooms-field">
+                    <label for="new-user-admin">Role</label>
+                    <select id="new-user-admin" class="room-input">
+                        <option value="0">Regular user</option>
+                        <option value="1">Administrator</option>
+                    </select>
+                </div>
+                <div class="room-actions">
+                    <button onclick="cancelNewUser()" class="room-delete-btn">
+                        <i class="fas fa-times"></i> Cancel
+                    </button>
+                    <button onclick="saveNewUser()" class="room-save-btn">
+                        <i class="fas fa-plus"></i> Create
+                    </button>
+                </div>
+            </div>
+        `;
+    }
+
+    form.querySelector('#new-user-name').value = '';
+    form.querySelector('#new-user-password').value = '';
+    form.querySelector('#new-user-admin').value = '0';
+    form.style.display = 'block';
+    userList.appendChild(form);
+    form.scrollIntoView({ behavior: 'smooth' });
+    form.querySelector('#new-user-name').focus();
+}
+
+function cancelNewUser() {
+    const form = document.getElementById('new-user-form');
+    if (form) {
+        form.style.display = 'none';
+    }
+    const addButton = document.querySelector('button[onclick="showNewUserCard()"]');
+    if (addButton) {
+        addButton.style.removeProperty('display');
+    }
+}
+
+async function saveNewUser() {
+    const username = document.getElementById('new-user-name').value.trim();
+    const password = document.getElementById('new-user-password').value;
+    const isAdmin = document.getElementById('new-user-admin').value;
+
     if (!username) {
         showError('Username is required');
         return;
     }
-    
-    if (!userId && !password) {
+    if (!password) {
         showError('Password is required for new users');
         return;
     }
-    
+
     try {
         const response = await apiFetch('update-user', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-                id: userId || null,
-                username: username,
-                password: password || null,
-                is_admin: isAdmin
-            })
+            body: JSON.stringify({ id: null, username, password, is_admin: isAdmin })
         });
-        
         if (!response.success) {
-            throw new Error(response.error || 'Failed to save user');
+            throw new Error(response.error || 'Failed to create user');
         }
-        
-        hideNewUserForm();
+
+        cancelNewUser();
         await loadUserList();
-        
+        const newUserId = Number(response.user_id);
+        if (newUserId) {
+            toggleUserCard(newUserId);
+            document.querySelector(`div[data-user-id="${newUserId}"]`)?.scrollIntoView({ block: 'nearest' });
+        }
+
     } catch (error) {
-        console.error('Error saving user:', error);
-        showError('Failed to save user: ' + error.message);
+        console.error('Error creating user:', error);
+        showError('Failed to create user: ' + error.message);
     }
 }
 
+function showUserSaved(card, text = 'Saved') {
+    const saved = card?.querySelector('.room-saved');
+    if (!saved) return;
+    saved.textContent = text;
+    clearTimeout(saved.hideTimer);
+    saved.hideTimer = setTimeout(() => { saved.textContent = ''; }, 1500);
+}
+
+// Username and role save as soon as they change; a password only when "Set password" is pressed
+async function saveUser(userId, { password = null } = {}) {
+    const card = document.querySelector(`div[data-user-id="${userId}"]`);
+    const user = usersById.get(String(userId));
+    if (!card || !user) return;
+
+    const nameInput = card.querySelector('.user-name-input');
+    const roleSelect = card.querySelector('.user-role-select');
+    const username = nameInput.value.trim();
+    if (!username) {
+        nameInput.value = user.username;  // a user needs a name
+        return;
+    }
+    if (roleSelect.value === '0' && Number(user.is_admin) === 1 &&
+        !confirm(`Remove administrator access from ${user.username}?`)) {
+        roleSelect.value = '1';
+        return;
+    }
+
+    try {
+        const response = await apiFetch('update-user', {
+            method: 'POST',
+            body: JSON.stringify({ id: user.id, username, password, is_admin: roleSelect.value })
+        });
+        if (!response.success) {
+            throw new Error(response.error || 'Failed to save user');
+        }
+
+        user.username = username;
+        user.is_admin = Number(roleSelect.value);
+        card.querySelector('.room-card-header-content').innerHTML = userHeaderHtml(user);
+        card.querySelector('.user-header-right .user-role').outerHTML = userRoleHtml(user);
+        showUserSaved(card, password ? 'Password set' : 'Saved');
+        if (password) card.querySelector('.user-password-input').value = '';
+
+    } catch (error) {
+        console.error('Error saving user:', error);
+        showError('Failed to save user: ' + error.message);
+        nameInput.value = user.username;
+        roleSelect.value = String(Number(user.is_admin));
+    }
+}
+
+function setUserPassword(userId) {
+    const card = document.querySelector(`div[data-user-id="${userId}"]`);
+    const password = card?.querySelector('.user-password-input').value;
+    if (!password) {
+        showError('Enter a new password first');
+        return;
+    }
+    saveUser(userId, { password });
+}
+
 async function deleteUser(userId) {
-    if (!confirm('Are you sure you want to delete this user? This cannot be undone.')) {
+    window.event?.stopPropagation();
+    const user = usersById.get(String(userId));
+    if (!confirm(`Delete ${user ? user.username : 'this user'}? This cannot be undone.`)) {
         return;
     }
     
     try {
         const response = await apiFetch('delete-user', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
             body: JSON.stringify({
                 id: userId
             })
@@ -150,6 +246,16 @@ function timeAgo(value) {
     return days === 1 ? 'yesterday' : days + ' days ago';
 }
 
+function userHeaderHtml(user) {
+    const isAdmin = Number(user.is_admin) === 1;
+    return `<i class="fas ${isAdmin ? 'fa-user-shield' : 'fa-user'}"></i><span>${escapeHtml(user.username)}</span>`;
+}
+
+function userRoleHtml(user) {
+    const isAdmin = Number(user.is_admin) === 1;
+    return `<span class="user-role ${isAdmin ? 'user-role-admin' : ''}">${isAdmin ? 'Admin' : 'User'}</span>`;
+}
+
 async function loadUserList() {
     const userList = document.getElementById('user-list');
     if (!userList) {
@@ -164,41 +270,92 @@ async function loadUserList() {
         }
 
         const sortedUsers = response.users.sort((a, b) => a.username.localeCompare(b.username));
+        usersById = new Map(sortedUsers.map(user => [String(user.id), user]));
 
-        userList.innerHTML = sortedUsers.map(user => {
-            const isAdmin = user.is_admin == 1;
+        const cardsHtml = sortedUsers.map(user => {
             const ago = timeAgo(user.last_login);
             return `
-                <div class="user-card"
-                     data-user-id="${user.id}"
-                     data-username="${escapeHtml(user.username)}"
-                     data-is-admin="${user.is_admin}">
-                    <div class="user-card-header">
-                        <div class="user-avatar"><i class="fas ${isAdmin ? 'fa-user-shield' : 'fa-user'}"></i></div>
-                        <div class="user-name">${escapeHtml(user.username)}</div>
-                        <span class="user-role ${isAdmin ? 'user-role-admin' : ''}">${isAdmin ? 'Admin' : 'User'}</span>
+                <div class="room-card" data-user-id="${user.id}">
+                    <div class="room-card-header" onclick="toggleUserCard(${user.id})">
+                        <div class="room-card-header-content">${userHeaderHtml(user)}</div>
+                        <div class="user-header-right">
+                            ${ago ? `<small class="user-last-seen" title="Last login">${ago}</small>` : ''}
+                            ${userRoleHtml(user)}
+                        </div>
                     </div>
-                    <div class="user-meta">
-                        <div><span>Last login</span>${formatUserDate(user.last_login)}${ago ? ` <small>(${ago})</small>` : ''}</div>
-                        <div><span>Created</span>${formatUserDate(user.created_at)}</div>
-                    </div>
-                    <div class="user-card-actions">
-                        <button onclick="editUser(${user.id})" class="room-save-btn">
-                            <i class="fas fa-edit"></i> Edit
-                        </button>
-                        <button onclick="deleteUser(${user.id})" class="room-delete-btn">
-                            <i class="fas fa-trash"></i> Delete
-                        </button>
+                    <div class="room-card-content">
+                        <div class="group-rooms-field">
+                            <label>Username</label>
+                            <div class="room-input-group">
+                                <input type="text" class="room-input user-name-input" value="${escapeHtml(user.username)}"
+                                       autocomplete="off" onkeydown="if (event.key === 'Enter') this.blur()">
+                                <span class="room-saved" aria-live="polite"></span>
+                            </div>
+                        </div>
+                        <div class="group-rooms-field">
+                            <label>Role</label>
+                            <select class="room-input user-role-select">
+                                <option value="0" ${Number(user.is_admin) === 1 ? '' : 'selected'}>Regular user</option>
+                                <option value="1" ${Number(user.is_admin) === 1 ? 'selected' : ''}>Administrator</option>
+                            </select>
+                        </div>
+                        <div class="group-rooms-field">
+                            <label>New password</label>
+                            <div class="room-input-group">
+                                <input type="password" class="room-input user-password-input" autocomplete="new-password"
+                                       onkeydown="if (event.key === 'Enter') setUserPassword(${user.id})">
+                                <button onclick="setUserPassword(${user.id})" class="devices-btn user-password-btn">
+                                    <i class="fas fa-key"></i> Set
+                                </button>
+                            </div>
+                        </div>
+                        <div class="user-meta">
+                            <div><span>Last login</span>${formatUserDate(user.last_login)}${ago ? ` <small>(${ago})</small>` : ''}</div>
+                            <div><span>Created</span>${formatUserDate(user.created_at)}</div>
+                        </div>
+                        <div class="room-actions">
+                            <button onclick="deleteUser(${user.id})" class="room-delete-btn">
+                                <i class="fas fa-trash"></i> Delete user
+                            </button>
+                        </div>
                     </div>
                 </div>
             `;
         }).join('');
+
+        const addButton = userList.querySelector('.add-room-btn');
+        userList.querySelectorAll('.room-card[data-user-id]').forEach(card => card.remove());
+        if (addButton) {
+            addButton.insertAdjacentHTML('beforebegin', cardsHtml);
+        } else {
+            userList.innerHTML = cardsHtml;
+        }
 
     } catch (error) {
         console.error('Error loading users:', error);
         showError('Failed to load users: ' + error.message);
     }
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+    const userList = document.getElementById('user-list');
+    userList?.addEventListener('click', e => {
+        if (e.target.closest('button')) {
+            e.stopPropagation();
+        }
+    });
+
+    // Username (on Enter or leaving the field) and role save as soon as they change
+    userList?.addEventListener('change', e => {
+        const card = e.target.closest('.room-card[data-user-id]');
+        if (!card) return;
+        const user = usersById.get(card.dataset.userId);
+        const nameChanged = e.target.matches('.user-name-input') && user && e.target.value.trim() !== user.username;
+        if (nameChanged || e.target.matches('.user-role-select')) {
+            saveUser(card.dataset.userId);
+        }
+    });
+});
 
 // Login attempt history (admin only)
 const LOGIN_RESULT_LABELS = {
