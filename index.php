@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/auth.php';
-authRequirePage();
+$homeioUser = authRequirePage();
 
 // If we got here, the user is logged in
 header("Strict-Transport-Security: max-age=31536000; includeSubDomains; preload");
@@ -19,11 +19,15 @@ header("X-Frame-Options: SAMEORIGIN");
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=20261101p">
-        <link rel="stylesheet" href="assets/css/dark.css?v=20261101p">
+        <link rel="stylesheet" href="assets/css/styles.css?v=20261101r">
+        <link rel="stylesheet" href="assets/css/dark.css?v=20261101q">
         <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.7.1/chart.min.js" integrity="sha384-7NrRHqlWUj2hJl3a/dZj/a1GxuQc56mJ3aYsEnydBYrY1jR+RSt6SBvK3sHfj+mJ" crossorigin="anonymous"></script>
         <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js" integrity="sha384-cVMg8E3QFwTvGCDuK+ET4PD341jF3W8nO1auiXfuZNQkzbUUiBGLsIQUE+b1mxws" crossorigin="anonymous"></script>
         <script src="js/theme.js?v=20261027d"></script>
+        <script>
+            // The logged-in user, so the menu can leave out admin-only screens (the server enforces it too)
+            window.homeioUser = <?= json_encode(['username' => $homeioUser['username'], 'is_admin' => (bool)$homeioUser['is_admin']]) ?>;
+        </script>
     </head>
     <body>
         <?php require_once __DIR__ . '/config/config.php'; ?>
@@ -51,7 +55,7 @@ header("X-Frame-Options: SAMEORIGIN");
             };
         </script>
         <script src="js/api-secure.js?v=20261028d"></script>
-        <script src="js/ui.js?v=20261101c"></script>
+        <script src="js/ui.js?v=20261101d"></script>
         <script src="js/devices.js?v=20261028b"></script>
         <script src="js/groups.js?v=20261101j"></script>
         <script src="js/config.js?v=20261101j"></script>

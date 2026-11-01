@@ -749,3 +749,7 @@ html[data-theme="dark"] .activity-row.activity-head {
 html[data-theme="dark"] .activity-user { color: #7cb7ff; }
 html[data-theme="dark"] .activity-remote { color: #c4b5fd; }
 html[data-theme="dark"] .activity-auto { color: #fcd34d; }
+
+html[data-theme="dark"] .tab-content .config-content .config-group-title {
+	color: var(--d-muted);
+}

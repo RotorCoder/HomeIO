@@ -603,20 +603,38 @@ async function rebootHost() {
 }
 
 // Settings shown as the phone's settings tab and as the desktop sidebar
+// Menu items in groups (a heading on the phone Configuration tab and the expanded sidebar, a divider
+// when the sidebar is collapsed). admin: left out for users who aren't administrators.
+const SETTINGS_GROUPS = { home: 'Home', climate: 'Climate', system: 'System', account: '' };
 const SETTINGS_ITEMS = [
-    { icon: 'fa-list', label: 'Devices', action: 'showDefaultRoomDevices()' },
-    { icon: 'fa-clock-rotate-left', label: 'Activity', action: 'showActivity()' },
-    { icon: 'fa-layer-group', label: 'Groups', action: 'showGroupManagement()' },
-    { icon: 'fa-home', label: 'Rooms', action: 'showRoomManagement()' },
-    { icon: 'fa-temperature-half', label: 'Temperature & Humidity', action: 'showAllTempHistory()' },
-    { icon: 'fa-cloud-sun', label: 'Weather', action: 'showWeather()' },
-    { icon: 'fa-tower-broadcast', label: 'Sensors', action: 'showThermometerManagement()', alert: 'sensors' },
-    { icon: 'fa-gamepad', label: 'Remotes', action: 'showRemoteManagement()' },
-    { icon: 'fa-gears', label: 'Services', action: 'showServicesManagement()', alert: 'services' },
-    { icon: 'fa-users', label: 'Users', action: 'showUserManagement()' },
-    { icon: 'fa-shield-halved', label: 'Login History', action: 'showLoginHistory()' },
-    { icon: 'fa-right-from-bracket', label: 'Logout', action: "window.location.href='logout.php'" }
+    { group: 'home', icon: 'fa-list', label: 'Devices', action: 'showDefaultRoomDevices()' },
+    { group: 'home', icon: 'fa-home', label: 'Rooms', action: 'showRoomManagement()' },
+    { group: 'home', icon: 'fa-layer-group', label: 'Groups', action: 'showGroupManagement()' },
+    { group: 'home', icon: 'fa-gamepad', label: 'Remotes', action: 'showRemoteManagement()' },
+    { group: 'climate', icon: 'fa-temperature-half', label: 'Temperature & Humidity', action: 'showAllTempHistory()' },
+    { group: 'climate', icon: 'fa-cloud-sun', label: 'Weather', action: 'showWeather()' },
+    { group: 'climate', icon: 'fa-tower-broadcast', label: 'Sensors', action: 'showThermometerManagement()', alert: 'sensors' },
+    { group: 'system', icon: 'fa-clock-rotate-left', label: 'Activity', action: 'showActivity()' },
+    { group: 'system', icon: 'fa-gears', label: 'Services', action: 'showServicesManagement()', alert: 'services' },
+    { group: 'system', icon: 'fa-shield-halved', label: 'Login History', action: 'showLoginHistory()', admin: true },
+    { group: 'system', icon: 'fa-users', label: 'Users', action: 'showUserManagement()', admin: true },
+    { group: 'account', icon: 'fa-right-from-bracket', label: 'Logout', action: "window.location.href='logout.php'" }
 ];
+
+function visibleSettingsItems() {
+    const isAdmin = !!(window.homeioUser && window.homeioUser.is_admin);
+    return SETTINGS_ITEMS.filter(item => !item.admin || isAdmin);
+}
+
+// Calls render(items, groupKey, title) per group, in order, and joins the results
+function settingsByGroup(render) {
+    const items = visibleSettingsItems();
+    return Object.entries(SETTINGS_GROUPS)
+        .map(([key, title]) => [key, title, items.filter(item => item.group === key)])
+        .filter(([, , list]) => list.length)
+        .map(([key, title, list]) => render(list, key, title))
+        .join('');
+}
 
 // Warning triangles after menu labels (e.g. Sensors when one stops reporting), by alert name: tooltip text or ''
 const menuAlerts = {};
@@ -642,11 +660,13 @@ function generateConfigContent() {
             <span><i class="fas fa-cog"></i> Configuration</span>
         </h2>
         <div class="config-content">
-            ${SETTINGS_ITEMS.map(item => `
+            ${settingsByGroup((items, key, title) => `
+            ${title ? `<div class="config-group-title">${title}</div>` : '<div class="config-group-title config-group-gap"></div>'}
+            ${items.map(item => `
             <button class="config-button" onclick="${item.action}">
                 <i class="fas fa-xl ${item.icon}"></i>
                 <span>${item.label}${menuAlertHtml(item)}</span>
-            </button>`).join('')}
+            </button>`).join('')}`)}
         </div>
     </div>`;
 }
@@ -667,9 +687,11 @@ function generateDesktopSidebar() {
             <i class="fas fa-bars"></i>
             <span>HomeIO</span>
         </button>
-        ${SETTINGS_ITEMS.map(item => `
+        ${settingsByGroup((items, key, title) => `
+        ${key !== 'account' ? `<div class="desktop-sidebar-group">${title}</div>` : ''}
+        ${items.map(item => `
         <button class="desktop-sidebar-item" onclick="${item.action}" title="${item.label}">
             <i class="fas ${item.icon}"></i>
             <span>${item.label}</span>${menuAlertHtml(item)}
-        </button>`).join('')}`;
+        </button>`).join('')}`)}`;
 }

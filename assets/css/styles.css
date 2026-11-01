@@ -14,10 +14,12 @@ body {
 }
 
 .container {
-	
 	margin: 0 auto;
 	padding: 0.5rem;
 	padding-top: 0;
+	/* Room for the fixed room bar along the bottom on phones, so the last items (like Logout) can scroll
+	   clear of it. Desktop sets its own padding. */
+	padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 /* Tabs styling */
@@ -549,6 +551,26 @@ body {
 	/* Logout sits at the bottom */
 	.desktop-sidebar-item:last-child {
 		margin-top: auto;
+	}
+
+	/* Group headings; collapsed to icons they become a thin divider */
+	.desktop-sidebar-group {
+		padding: 1rem 1.25rem .3rem;
+		font-size: .7rem;
+		font-weight: 600;
+		letter-spacing: .06em;
+		text-transform: uppercase;
+		color: #9e9e9e;
+		white-space: nowrap;
+		overflow: hidden;
+	}
+
+	html:not(.sidebar-expanded) .desktop-sidebar-group {
+		height: 1px;
+		margin: .5rem .9rem;
+		padding: 0;
+		background: #555;
+		font-size: 0;
 	}
 
 	.container {
@@ -1941,6 +1963,21 @@ body {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: .5rem;
+}
+
+/* Group headings across the phone Configuration tab's grid of buttons */
+.tab-content .config-content .config-group-title {
+	grid-column: 1 / -1;
+	margin: .75rem 0 0 .15rem;
+	font-size: .75rem;
+	font-weight: 600;
+	letter-spacing: .06em;
+	text-transform: uppercase;
+	color: #6b7280;
+}
+
+.tab-content .config-content .config-group-gap {
+	margin-top: .25rem;
 }
 
 .tab-content .config-content .config-button {
