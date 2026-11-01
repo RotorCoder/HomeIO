@@ -2444,12 +2444,7 @@ body {
 }
 
 .log-entry {
-    padding: 4px 0;
-    border-bottom: 1px solid #e0e0e0;
-}
-
-.log-entry:last-child {
-    border-bottom: none;
+    padding: 2px 0;
 }
 
 .user-menu {
