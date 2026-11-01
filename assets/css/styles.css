@@ -3776,7 +3776,8 @@ button.icon-preview:hover {
     align-items: flex-start;
     gap: 8px;
     padding: 10px 12px;
-    margin-bottom: 8px;
+    max-width: 600px;
+    margin: 0 auto 8px;
     background: #fff3cd;
     border: 1px solid #f0c36d;
     border-radius: 8px;
@@ -4091,6 +4092,11 @@ button.icon-preview:hover {
 		height: auto;
 	}
 
+	/* Same width as the sensor grid below it */
+	.sensor-stale-banner {
+		max-width: 1500px;
+	}
+
 	:is(#room-list, #group-list, #user-list, #thermometer-list, #remote-list, .services-cards) .room-card .room-card-content {
 		display: block !important;
 		animation: none;
@@ -4119,6 +4125,34 @@ button.icon-preview:hover {
 		flex-shrink: 0;
 	}
 
+	/* Every card in a screen as tall as its tallest (all rows share one height), with the card's
+	   bottom buttons (Delete, History, service controls) lined up along the bottom */
+	:is(#room-list, #group-list, #user-list, #thermometer-list, #remote-list, .services-cards #services-list) {
+		grid-auto-rows: 1fr;
+		align-items: stretch;
+	}
+
+	:is(#room-list, #group-list, #user-list, #thermometer-list, #remote-list, .services-cards #services-list) .room-card {
+		display: flex;
+		flex-direction: column;
+	}
+
+	:is(#room-list, #group-list, #user-list, #thermometer-list, #remote-list, .services-cards #services-list) .room-card .room-card-content {
+		display: flex !important;
+		flex-direction: column;
+		flex: 1;
+	}
+
+	:is(#room-list, #group-list, #user-list, #thermometer-list, #remote-list, .services-cards #services-list) .room-card-content > :is(.room-actions, .service-actions):last-child {
+		margin-top: auto;
+		padding-top: 1rem;
+	}
+
+	/* The built-in default room has nothing to edit, so it stays its natural size */
+	#room-list .room-card.system-default {
+		align-self: start;
+	}
+
 	/* Devices popup: same minimum card width as the management screens */
 	#all-devices-list {
 		grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
@@ -4134,8 +4168,4 @@ button.icon-preview:hover {
 		width: auto;
 	}
 
-	/* The stale-sensor banner spans the whole row */
-	#thermometer-list .sensor-stale-banner {
-		grid-column: 1 / -1;
-	}
 }

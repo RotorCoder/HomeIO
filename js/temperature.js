@@ -480,14 +480,16 @@ async function loadThermometerList() {
             </div>
         ` : '';
 
-        thermometerList.querySelectorAll('.sensor-stale-banner').forEach(el => el.remove());
+        // The banner sits above the card grid (inside it, it would get a full card-height row on desktop)
+        thermometerList.parentElement.querySelectorAll('.sensor-stale-banner').forEach(el => el.remove());
+        if (staleBanner) thermometerList.insertAdjacentHTML('beforebegin', staleBanner);
         const addButton = thermometerList.querySelector('.add-room-btn');
         if (addButton) {
             const cards = thermometerList.querySelectorAll('.room-card');
             cards.forEach(card => card.remove());
-            addButton.insertAdjacentHTML('beforebegin', staleBanner + thermometerCardsHtml);
+            addButton.insertAdjacentHTML('beforebegin', thermometerCardsHtml);
         } else {
-            thermometerList.innerHTML = staleBanner + thermometerCardsHtml;
+            thermometerList.innerHTML = thermometerCardsHtml;
         }
         if (typeof renderWindowSensorSetting === 'function') renderWindowSensorSetting();
         updateSensorMenuAlert(data.thermometers);
