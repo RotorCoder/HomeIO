@@ -53,6 +53,7 @@ html[data-theme="dark"] .tab-content .device-card .device-controls .btn:not(.act
 html[data-theme="dark"] .device-card,
 html[data-theme="dark"] .device-info,
 html[data-theme="dark"] #device-config-form,
+html[data-theme="dark"] #thermostat-config-form,
 html[data-theme="dark"] .config-button,
 html[data-theme="dark"] .tab-content .config-content .config-button,
 html[data-theme="dark"] .chart-container,
@@ -715,6 +716,20 @@ html[data-theme="dark"] .service-feedback.failed {
 html[data-theme="dark"] .history-table th,
 html[data-theme="dark"] .history-table td {
 	border-bottom-color: var(--d-border);
+}
+
+/* The readings table under a sensor's history chart: a dark card like the chart above it */
+html[data-theme="dark"] .history-table-container {
+	background: var(--d-surface);
+	box-shadow: none;
+}
+
+html[data-theme="dark"] .history-table {
+	color: var(--d-text);
+}
+
+html[data-theme="dark"] .history-table th {
+	background: var(--d-surface);
 }
 
 html[data-theme="dark"] .history-stat {

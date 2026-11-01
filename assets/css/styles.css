@@ -144,7 +144,9 @@ body {
 	color: #6b7280;
 }
 
-#device-config-form {
+/* The settings panel in the device and thermostat settings popups */
+#device-config-form,
+#thermostat-config-form {
 	max-width: 600px;
 	margin: 0 auto;
 	background: white;
@@ -696,10 +698,12 @@ body {
 	border-bottom: 1px solid #eee;
 }
 
+/* Headings stay at the top while scrolling, on a solid background so rows don't show through */
 .history-table th {
 	position: sticky;
 	top: 0;
-	background: inherit;
+	z-index: 1;
+	background: white;
 	font-weight: 600;
 }
 
@@ -4356,6 +4360,11 @@ button.icon-preview:hover {
 	/* The built-in default room has nothing to edit, so it stays its natural size */
 	#room-list .room-card.system-default {
 		align-self: start;
+	}
+
+	/* Sensor history readings: most of the screen tall instead of a small 300px box */
+	.history-table-container {
+		max-height: 70vh;
 	}
 
 	/* Devices popup: same minimum card width as the management screens */
