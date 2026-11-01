@@ -201,10 +201,12 @@ async function showServicesManagement() {
                 </button>
             </div>
             <div class="popup-content">
-                <div id="server-stats" class="server-stats"></div>
-                <div class="services-container" id="services-list">
-                    <div class="loading-state">
-                        <i class="fas fa-spinner fa-spin"></i> Loading services...
+                <div class="room-cards-container services-cards">
+                    ${serverCardHtml()}
+                    <div class="room-cards-container" id="services-list">
+                        <div class="loading-state">
+                            <i class="fas fa-spinner fa-spin"></i> Loading services...
+                        </div>
                     </div>
                 </div>
             </div>
@@ -213,6 +215,7 @@ async function showServicesManagement() {
     document.body.appendChild(popup);
 
     // Server stats refresh every 5 seconds until the popup is closed
+    openServiceCard = null;
     systemStats = null;
     loadSystemStats();
     const statsTimer = setInterval(() => {
@@ -325,11 +328,9 @@ async function controlService(serviceName, action) {
             throw new Error(response.error || 'Failed to control service');
         }
 
-        // Instead of creating a new popup, refresh the services list in the existing popup
+        // Refresh the list in place; the open card stays open
         const servicesList = document.getElementById('services-list');
         if (servicesList) {
-            servicesList.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading services...</div>';
-            
             // Fetch updated service statuses
             const updatedResponse = await apiFetch('service-status');
             if (!updatedResponse.success) {
@@ -345,50 +346,87 @@ async function controlService(serviceName, action) {
     }
 }
 
-// Add a new helper function to update the services list
+// Services and the server are collapsible cards like Group Management: status and usage in the
+// header, the buttons inside. Which card is open survives refreshes.
+let openServiceCard = null;
+
+function toggleServiceCard(key) {
+    openServiceCard = openServiceCard === key ? null : key;
+    applyOpenServiceCard();
+}
+
+function applyOpenServiceCard() {
+    document.querySelectorAll('.room-card[data-service-card]').forEach(card => {
+        const open = card.dataset.serviceCard === openServiceCard;
+        card.classList.toggle('expanded', open);
+        const content = card.querySelector('.room-card-content');
+        if (content) content.style.display = open ? 'block' : 'none';
+    });
+}
+
 function updateServicesList(servicesList, services) {
     servicesList.innerHTML = services.map(service => {
-        const statusClass = service.status === 'active' ? 'status-active' : 
-                            service.status === 'inactive' ? 'status-inactive' : 'status-other';
-        
+        const running = service.status === 'active';
+        const statusClass = running ? 'status-active' : service.status === 'inactive' ? 'status-inactive' : 'status-other';
+        const name = escapeHtml(service.name);
         return `
-            <div class="service-card">
-                <div class="service-header">
-                    <div class="service-title">
-                        ${service.title}
+            <div class="room-card service-room-card" data-service-card="${name}">
+                <div class="room-card-header" onclick="toggleServiceCard('${name}')">
+                    <div class="room-card-header-content">
+                        <i class="fas ${running ? 'fa-circle-check' : 'fa-circle-xmark'} service-state-icon ${statusClass}"></i>
+                        <span>${escapeHtml(service.title)}</span>
                     </div>
-                    <span class="status-badge ${statusClass}">
-                        ${service.status === 'active' ? 
-                          '<i class="fas fa-check-circle"></i> Running' : 
-                          '<i class="fas fa-times-circle"></i> Stopped'}
-                    </span>
+                    <div class="service-header-right">
+                        <small class="service-usage service-usage-compact" data-service-usage="${name}"></small>
+                        <span class="status-badge ${statusClass}">${running ? 'Running' : 'Stopped'}</span>
+                    </div>
                 </div>
-                <div class="service-usage" data-service-usage="${service.name}"></div>
-                
-                <div class="service-actions">
-                    <button onclick="controlService('${service.name}', 'start')" 
-                            class="service-btn start-btn" 
-                            ${service.status === 'active' ? 'disabled' : ''}>
-                        <i class="fas fa-play"></i> Start
-                    </button>
-                    <button onclick="controlService('${service.name}', 'stop')" 
-                            class="service-btn stop-btn" 
-                            ${service.status !== 'active' ? 'disabled' : ''}>
-                        <i class="fas fa-stop"></i> Stop
-                    </button>
-                    <button onclick="controlService('${service.name}', 'restart')" 
-                            class="service-btn restart-btn">
-                        <i class="fas fa-redo"></i> Restart
-                    </button>
-                    <button onclick="showServiceLogs('${service.name}')" 
-                            class="service-btn logs-btn">
-                        <i class="fas fa-file-alt"></i> Logs
-                    </button>
+                <div class="room-card-content">
+                    <div class="service-usage" data-service-usage="${name}"></div>
+                    <div class="service-actions">
+                        <button onclick="controlService('${name}', 'start')" class="service-btn start-btn" ${running ? 'disabled' : ''}>
+                            <i class="fas fa-play"></i> Start
+                        </button>
+                        <button onclick="controlService('${name}', 'stop')" class="service-btn stop-btn" ${running ? '' : 'disabled'}>
+                            <i class="fas fa-stop"></i> Stop
+                        </button>
+                        <button onclick="controlService('${name}', 'restart')" class="service-btn restart-btn">
+                            <i class="fas fa-redo"></i> Restart
+                        </button>
+                        <button onclick="showServiceLogs('${name}')" class="service-btn logs-btn">
+                            <i class="fas fa-file-alt"></i> Logs
+                        </button>
+                    </div>
                 </div>
             </div>
         `;
     }).join('');
+    applyOpenServiceCard();
     renderServiceUsage();
+}
+
+// The server card is drawn once; each stats refresh only fills in its summary and meters
+function serverCardHtml() {
+    return `
+        <div class="room-card server-room-card" data-service-card="server">
+            <div class="room-card-header" onclick="toggleServiceCard('server')">
+                <div class="room-card-header-content">
+                    <i class="fas fa-server"></i>
+                    <span>Linux Server</span>
+                </div>
+                <div class="service-header-right">
+                    <small class="server-summary" id="server-summary"></small>
+                </div>
+            </div>
+            <div class="room-card-content" style="display: none;">
+                <div id="server-stats" class="server-stats"></div>
+                <div class="service-actions server-actions">
+                    <button onclick="rebootHost()" class="service-btn stop-btn">
+                        <i class="fas fa-power-off"></i> Restart Server
+                    </button>
+                </div>
+            </div>
+        </div>`;
 }
 
 // Latest /system-stats response and the one before it, for per-service CPU % between refreshes
@@ -439,22 +477,16 @@ function renderServerStats() {
     const memoryPercent = memory.total ? memory.used / memory.total * 100 : 0;
     const diskPercent = disk.total ? disk.used / disk.total * 100 : 0;
 
+    const summary = document.getElementById('server-summary');
+    if (summary) {
+        summary.textContent = `CPU ${Math.round(cpu.percent)}% · Mem ${Math.round(memoryPercent)}% · Disk ${Math.round(diskPercent)}% · Up ${formatUptime(uptime)}`;
+    }
+
     container.innerHTML = `
-        <div class="service-card server-stats-card">
-            <div class="service-header">
-                <div class="service-title"><i class="fas fa-server"></i> Linux Server</div>
-                <span class="server-uptime">Up ${formatUptime(uptime)}</span>
-            </div>
-            <div class="server-meters">
-                ${meter('CPU', cpu.percent, `Load ${cpu.load.map(l => l.toFixed(2)).join(' · ')} on ${cpu.cores} core${cpu.cores === 1 ? '' : 's'}`)}
-                ${meter('Memory', memoryPercent, `${formatBytes(memory.used)} of ${formatBytes(memory.total)}${memory.swap_used > 0 ? ` · swap ${formatBytes(memory.swap_used)}` : ''}`)}
-                ${meter('Disk', diskPercent, `${formatBytes(disk.used)} of ${formatBytes(disk.total)}`)}
-            </div>
-            <div class="service-actions">
-                <button onclick="rebootHost()" class="service-btn stop-btn">
-                    <i class="fas fa-power-off"></i> Restart Server
-                </button>
-            </div>
+        <div class="server-meters">
+            ${meter('CPU', cpu.percent, `Load ${cpu.load.map(l => l.toFixed(2)).join(' · ')} on ${cpu.cores} core${cpu.cores === 1 ? '' : 's'}`)}
+            ${meter('Memory', memoryPercent, `${formatBytes(memory.used)} of ${formatBytes(memory.total)}${memory.swap_used > 0 ? ` · swap ${formatBytes(memory.swap_used)}` : ''}`)}
+            ${meter('Disk', diskPercent, `${formatBytes(disk.used)} of ${formatBytes(disk.total)}`)}
         </div>`;
 }
 

@@ -600,6 +600,7 @@ html[data-theme="dark"] .server-meter-bar.high span {
 }
 
 html[data-theme="dark"] .server-uptime,
+html[data-theme="dark"] .server-summary,
 html[data-theme="dark"] .server-meter small,
 html[data-theme="dark"] .service-usage {
 	color: var(--d-muted);
