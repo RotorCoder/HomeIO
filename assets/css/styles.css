@@ -3377,6 +3377,118 @@ body {
 	overflow-wrap: anywhere;
 }
 
+/* Activity: actions grouped by day, newest first */
+.activity-wrap {
+	max-width: 800px;
+	margin: 0 auto;
+	padding: .5rem;
+}
+
+.activity-day {
+	margin: 1rem 0 .4rem;
+	font-size: .9rem;
+	font-weight: 600;
+}
+
+.activity-group {
+	border-radius: 8px;
+	background: white;
+	box-shadow: 0 2px 5px rgba(0, 0, 0, .1);
+	overflow: hidden;
+}
+
+.activity-row {
+	display: flex;
+	align-items: center;
+	gap: .75rem;
+	padding: .55rem .9rem;
+	border-bottom: 1px solid #eee;
+}
+
+.activity-row:last-child {
+	border-bottom: none;
+}
+
+/* An action that arrived while the page was open fades in from a highlight */
+.activity-row.activity-new {
+	animation: activity-new 3s ease-out;
+}
+
+@keyframes activity-new {
+	from { background: rgba(245, 158, 11, .3); }
+	to { background: transparent; }
+}
+
+.activity-time {
+	flex: none;
+	width: 4.5rem;
+	font-size: .8rem;
+	color: #6b7280;
+	font-variant-numeric: tabular-nums;
+}
+
+.activity-source-icon {
+	flex: none;
+	width: 1.2rem;
+	text-align: center;
+}
+
+.activity-user { color: #2563eb; }
+.activity-remote { color: #7c3aed; }
+.activity-auto { color: #d97706; }
+
+/* Phones: "Device action" on one line, who did it underneath */
+.activity-text {
+	min-width: 0;
+}
+
+.activity-by {
+	display: block;
+	font-size: .75rem;
+	color: #6b7280;
+}
+
+.activity-head {
+	display: none;
+}
+
+/* Desktop: a wider table with Time, Device, Action and By columns */
+@media (min-width: 1024px) {
+	.activity-wrap {
+		max-width: 1200px;
+	}
+
+	.activity-text {
+		flex: 1;
+		display: grid;
+		grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+		gap: 1rem;
+		align-items: center;
+	}
+
+	.activity-text > * {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.activity-by {
+		font-size: .875rem;
+	}
+
+	.activity-row.activity-head {
+		display: flex;
+		padding-top: .45rem;
+		padding-bottom: .45rem;
+		font-size: .75rem;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: .03em;
+		color: #6b7280;
+		background: rgba(0, 0, 0, .03);
+	}
+}
+
 /* Thermostat history chart */
 .tstat-history {
 	max-width: 1100px;

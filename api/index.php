@@ -12,6 +12,7 @@ require __DIR__ . '/govee.php';
 require __DIR__ . '/hue.php';
 require __DIR__ . '/vesync.php';
 require __DIR__ . '/../shared/command_wake.php';
+require __DIR__ . '/../shared/activity.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 require __DIR__ . '/sensi.php';
@@ -100,6 +101,11 @@ function getDatabaseConnection($config) {
 }
 
 // Small key/value store for app settings and the weather cache
+// Who made a request, for the Activity log: the logged-in user api-proxy passes along, else "API"
+function requestUser(Request $request) {
+    return substr($request->getHeaderLine('X-HomeIO-User'), 0, 50) ?: 'API';
+}
+
 function getSetting($pdo, $name) {
     ensureSettingsTable($pdo);
     $stmt = $pdo->prepare("SELECT value FROM settings WHERE name = ?");
@@ -870,6 +876,14 @@ $app->post('/queue-command', function (Request $request, Response $response) use
         
         
         wakeCommandProcessor();  // brand comes from the devices table, so wake every processor
+
+        $nameStmt = $data['type'] === 'group'
+            ? $pdo->prepare("SELECT name FROM device_groups WHERE id = ?")
+            : $pdo->prepare("SELECT COALESCE(NULLIF(preferredName, ''), device_name) FROM devices WHERE device = ?");
+        $nameStmt->execute([$data['id']]);
+        logActivity($pdo, 'user', requestUser($request), $data['type'], (string)$data['id'], $nameStmt->fetchColumn() ?: null,
+            ['name' => $data['command'], 'value' => $data['value']]);
+
         return sendSuccessResponse($response, ['message' => 'Device command queued successfully']);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
@@ -1547,6 +1561,80 @@ $app->post('/rename-remote', function (Request $request, Response $response) use
         }
 
         return sendSuccessResponse($response, ['message' => 'Remote name saved']);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+// Activity: device actions by people (activity_log), remotes (remote_buttons presses that ran a command)
+// and automations, newest first. days: 1, 7 or 30.
+$app->get('/activity', function (Request $request, Response $response) use ($config) {
+    try {
+        $days = (int)($request->getQueryParams()['days'] ?? 1);
+        if (!in_array($days, [1, 7, 30], true)) {
+            throw new Exception('days must be 1, 7 or 30');
+        }
+        $pdo = getDatabaseConnection($config);
+        ensureActivityTable($pdo);
+
+        $stmt = $pdo->prepare("
+            SELECT created_at AS at, source_type, source_name, NULL AS button, target_type, target_id, target_name, command
+            FROM activity_log
+            WHERE created_at > NOW() - INTERVAL ? DAY
+            UNION ALL
+            SELECT rb.timestamp, 'remote', COALESCE(rn.display_name, rb.remote_name), rb.button_number,
+                   rb.target_type, rb.target_id, NULL, rb.command
+            FROM remote_buttons rb
+            LEFT JOIN remote_names rn ON rn.remote_name = rb.remote_name
+            WHERE rb.timestamp > NOW() - INTERVAL ? DAY AND rb.status = 'executed' AND rb.target_type IN ('device', 'group')
+            ORDER BY at DESC
+            LIMIT 1000
+        ");
+        $stmt->execute([$days, $days]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        // Current names, so a renamed device shows its new name
+        $names = [
+            'device' => $pdo->query("SELECT device, COALESCE(NULLIF(preferredName, ''), device_name) FROM devices")->fetchAll(PDO::FETCH_KEY_PAIR),
+            'group' => $pdo->query("SELECT id, name FROM device_groups")->fetchAll(PDO::FETCH_KEY_PAIR),
+            'thermostat' => []
+        ];
+        try {
+            $names['thermostat'] = $pdo->query("SELECT id, name FROM sensi_thermostats")->fetchAll(PDO::FETCH_KEY_PAIR);
+        } catch (PDOException $e) {
+            // no thermostat table yet
+        }
+
+        $entries = array_map(function ($row) use ($names) {
+            $command = json_decode($row['command'] ?? '', true) ?: [];
+            return [
+                'at' => $row['at'],
+                'source_type' => $row['source_type'],
+                'source_name' => $row['source_name'],
+                'button' => $row['button'] !== null ? (int)$row['button'] : null,
+                'target_type' => $row['target_type'],
+                'target_name' => $names[$row['target_type']][$row['target_id']] ?? $row['target_name'] ?? $row['target_id'],
+                'action' => describeActivityCommand($command)
+            ];
+        }, $rows);
+
+        return sendSuccessResponse($response, ['entries' => $entries, 'limited' => count($entries) === 1000]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+// Changes whenever a new action is logged (by a person, an automation or a remote press), so the open
+// Activity page knows when to reload without fetching the whole list every few seconds
+$app->get('/activity-version', function (Request $request, Response $response) use ($config) {
+    try {
+        $pdo = getDatabaseConnection($config);
+        ensureActivityTable($pdo);
+        $version = $pdo->query("
+            SELECT CONCAT((SELECT COALESCE(MAX(id), 0) FROM activity_log), ':',
+                          (SELECT COALESCE(MAX(id), 0) FROM remote_buttons WHERE status = 'executed'))
+        ")->fetchColumn();
+        return sendSuccessResponse($response, ['version' => $version]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }

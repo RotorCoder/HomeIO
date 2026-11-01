@@ -726,3 +726,26 @@ html[data-theme="dark"] .remote-hide-btn {
 	background: rgba(255, 255, 255, .1);
 	color: var(--d-text);
 }
+
+html[data-theme="dark"] .activity-group {
+	background: var(--d-surface);
+	box-shadow: none;
+}
+
+html[data-theme="dark"] .activity-row {
+	border-bottom-color: var(--d-border);
+}
+
+html[data-theme="dark"] .activity-time,
+html[data-theme="dark"] .activity-by,
+html[data-theme="dark"] .activity-row.activity-head {
+	color: var(--d-muted);
+}
+
+html[data-theme="dark"] .activity-row.activity-head {
+	background: rgba(255, 255, 255, .04);
+}
+
+html[data-theme="dark"] .activity-user { color: #7cb7ff; }
+html[data-theme="dark"] .activity-remote { color: #c4b5fd; }
+html[data-theme="dark"] .activity-auto { color: #fcd34d; }

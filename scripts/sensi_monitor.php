@@ -10,6 +10,7 @@
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
 require_once __DIR__ . '/../shared/command_wake.php';
+require_once __DIR__ . '/../shared/activity.php';
 require_once __DIR__ . '/../shared/sensi.php';
 
 const SENSI_OAUTH_URL = 'https://oauth.sensiapi.io/token';
@@ -259,6 +260,7 @@ function expireSensiFanTimers($pdo, $log) {
             ->execute([$id, json_encode(['set_fan_mode', ['value' => 'auto', 'icd_id' => $id]])]);
         $pdo->prepare("UPDATE sensi_thermostats SET fan = 'auto', fan_until = NULL WHERE id = ?")->execute([$id]);
         $log->logInfoMsg("Fan timer ended for $id: back to Auto");
+        logActivity($pdo, 'auto', 'Fan timer', 'thermostat', $id, null, ['name' => 'fan', 'value' => 'auto']);
     }
 }
 

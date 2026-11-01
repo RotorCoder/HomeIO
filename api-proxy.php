@@ -24,7 +24,7 @@ if ($endpointName === false || !preg_match('#^[a-z0-9-]+$#', $endpointName)) {
     exit;
 }
 
-authRequireApi(in_array($endpointName, ADMIN_ENDPOINTS, true));
+$user = authRequireApi(in_array($endpointName, ADMIN_ENDPOINTS, true));
 session_write_close(); // don't hold the session lock while waiting on the API
 
 // Construct the full API URL 
@@ -49,7 +49,8 @@ curl_setopt_array($ch, [
     CURLOPT_CUSTOMREQUEST => $method,
     CURLOPT_HTTPHEADER => [
         'Content-Type: application/json',
-        'X-API-Key: ' . $config['homeio_api_key'] // Add API key from server-side config
+        'X-API-Key: ' . $config['homeio_api_key'], // Add API key from server-side config
+        'X-HomeIO-User: ' . str_replace(["\r", "\n"], '', $user['username'])  // for the Activity log
     ]
 ]);
 

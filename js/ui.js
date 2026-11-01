@@ -605,6 +605,7 @@ async function rebootHost() {
 // Settings shown as the phone's settings tab and as the desktop sidebar
 const SETTINGS_ITEMS = [
     { icon: 'fa-list', label: 'Devices', action: 'showDefaultRoomDevices()' },
+    { icon: 'fa-clock-rotate-left', label: 'Activity', action: 'showActivity()' },
     { icon: 'fa-layer-group', label: 'Groups', action: 'showGroupManagement()' },
     { icon: 'fa-home', label: 'Rooms', action: 'showRoomManagement()' },
     { icon: 'fa-temperature-half', label: 'Temperature & Humidity', action: 'showAllTempHistory()' },

@@ -125,6 +125,7 @@ class SensiRoutes {
                         $pdo->prepare("UPDATE sensi_thermostats SET state = JSON_SET(COALESCE(state, '{}'), '$.hold_mode', 'off') WHERE id = ?")
                             ->execute([$thermostat['id']]);
                         wakeCommandProcessor('sensi');
+                        logActivity($pdo, 'user', requestUser($request), 'thermostat', $thermostat['id'], $thermostat['name'], ['name' => 'resume']);
                         return sendSuccessResponse($response, ['message' => 'Resuming the schedule']);
                     default:
                         throw new Exception('Invalid action');
@@ -140,6 +141,8 @@ class SensiRoutes {
                         ->execute([$value, SENSI_FAN_TIMER_SECONDS, $thermostat['id']]);
                 }
                 wakeCommandProcessor('sensi');
+                logActivity($pdo, 'user', requestUser($request), 'thermostat', $thermostat['id'], $thermostat['name'],
+                    ['name' => $data['action'], 'value' => $value]);
 
                 return sendSuccessResponse($response, ['message' => 'Thermostat command queued']);
             } catch (Exception $e) {
