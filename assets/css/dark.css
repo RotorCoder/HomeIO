@@ -720,3 +720,9 @@ html[data-theme="dark"] .history-table td {
 html[data-theme="dark"] .history-stat {
 	box-shadow: none;
 }
+
+html[data-theme="dark"] .popup-secondary-btn,
+html[data-theme="dark"] .remote-hide-btn {
+	background: rgba(255, 255, 255, .1);
+	color: var(--d-text);
+}

@@ -40,6 +40,7 @@ async function loadRemoteButtonMappings() {
         }
 
         remoteDisplayNames = response.names || {};
+        remoteHidden = new Set(response.hidden || []);
 
         // What the Hue app makes Hue remote buttons do; the screen still works if the bridge can't be reached
         hueRemoteActions = {};
@@ -78,17 +79,28 @@ async function loadRemoteButtonMappings() {
             });
         });
 
+        // Hidden remotes are left out unless "Show hidden" is on
+        const hiddenCount = Object.keys(remoteGroups).filter(name => remoteHidden.has(name)).length;
+        const toggle = document.getElementById('remote-hidden-toggle');
+        if (toggle) {
+            toggle.hidden = hiddenCount === 0;
+            toggle.innerHTML = showHiddenRemotes
+                ? '<i class="fas fa-eye-slash"></i> <span>Hide hidden</span>'
+                : `<i class="fas fa-eye"></i> <span>Show hidden (${hiddenCount})</span>`;
+        }
+
         // Generate HTML for each remote
         const remoteList = document.getElementById('remote-list');
         remoteList.innerHTML = Object.entries(remoteGroups)
+            .filter(([remoteName]) => showHiddenRemotes || !remoteHidden.has(remoteName))
             .map(([remoteName, mappings]) => `
-                <div class="room-card" data-remote="${escapeHtml(remoteName)}">
+                <div class="room-card ${remoteHidden.has(remoteName) ? 'remote-is-hidden' : ''}" data-remote="${escapeHtml(remoteName)}">
                     <div class="room-card-header" onclick="toggleRemoteCard(this.parentElement.dataset.remote)">
                         <div class="room-card-header-content">
                             <i class="fas fa-gamepad"></i>
                             <span class="remote-title">
                                 ${escapeHtml(remoteDisplayNames[remoteName] || remoteName)}
-                                <small>${escapeHtml(remoteDetails(remoteName, mappings))}</small>
+                                <small>${remoteHidden.has(remoteName) ? 'Hidden · ' : ''}${escapeHtml(remoteDetails(remoteName, mappings))}</small>
                             </span>
                         </div>
                     </div>
@@ -106,9 +118,16 @@ async function loadRemoteButtonMappings() {
                                 <span class="room-saved" aria-live="polite"></span>
                             </div>
                         </div>
-                        <button class="remote-history-btn" data-remote="${escapeHtml(remoteName)}" onclick="showRemoteHistory(this.dataset.remote)">
-                            <i class="fas fa-clock-rotate-left"></i> Press History
-                        </button>
+                        <div class="remote-card-buttons">
+                            <button class="remote-history-btn" data-remote="${escapeHtml(remoteName)}" onclick="showRemoteHistory(this.dataset.remote)">
+                                <i class="fas fa-clock-rotate-left"></i> Press History
+                            </button>
+                            <button class="remote-hide-btn" data-remote="${escapeHtml(remoteName)}"
+                                    onclick="setRemoteHidden(this.dataset.remote, ${remoteHidden.has(remoteName) ? 'false' : 'true'})"
+                                    title="${remoteHidden.has(remoteName) ? 'Show this remote in the list again' : 'Leave this remote out of the list; its buttons keep working'}">
+                                <i class="fas ${remoteHidden.has(remoteName) ? 'fa-eye' : 'fa-eye-slash'}"></i> ${remoteHidden.has(remoteName) ? 'Unhide' : 'Hide'}
+                            </button>
+                        </div>
                         <div class="button-mappings">
                             ${mappings.sort((a, b) => a.button_number - b.button_number)
                                      .map(mapping => createButtonMappingHtml(mapping))
@@ -498,6 +517,27 @@ async function showRemoteHistory(remoteName) {
 
 // Preferred names for remotes, keyed by the remote's hardware/Hue name
 let remoteDisplayNames = {};
+let remoteHidden = new Set();     // remotes left out of the list
+let showHiddenRemotes = false;    // "Show hidden" in the popup header
+
+function toggleShowHiddenRemotes() {
+    showHiddenRemotes = !showHiddenRemotes;
+    loadRemoteButtonMappings();
+}
+
+// Hide or unhide a remote; only the list is affected, its buttons keep working
+async function setRemoteHidden(remoteName, hidden) {
+    try {
+        const response = await apiFetch('hide-remote', {
+            method: 'POST',
+            body: JSON.stringify({ remote: remoteName, hidden })
+        });
+        if (!response.success) throw new Error(response.error || 'Failed to save');
+        await loadRemoteButtonMappings();
+    } catch (error) {
+        showError('Failed to change the remote: ' + error.message);
+    }
+}
 
 // Saves when the name field changes (Enter or leaving it); a blank name goes back to the remote's own name
 async function saveRemoteName(remoteName, displayName) {

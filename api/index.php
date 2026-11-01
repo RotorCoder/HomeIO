@@ -1513,7 +1513,8 @@ $app->get('/remote-mappings', function (Request $request, Response $response) us
         return sendSuccessResponse($response, [
             'mappings' => $mappings,
             'names' => (object)$names,
-            'stats' => (object)$stats
+            'stats' => (object)$stats,
+            'hidden' => json_decode(getSetting($pdo, 'remote_hidden') ?? '[]', true) ?: []
         ]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
@@ -1546,6 +1547,24 @@ $app->post('/rename-remote', function (Request $request, Response $response) use
         }
 
         return sendSuccessResponse($response, ['message' => 'Remote name saved']);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+// Hide or show a remote in the Remotes list (its buttons keep working either way)
+$app->post('/hide-remote', function (Request $request, Response $response) use ($config) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true);
+        validateRequiredParams($data, ['remote']);
+        $pdo = getDatabaseConnection($config);
+        $hidden = json_decode(getSetting($pdo, 'remote_hidden') ?? '[]', true) ?: [];
+        $hidden = array_values(array_diff($hidden, [(string)$data['remote']]));
+        if (!empty($data['hidden'])) {
+            $hidden[] = (string)$data['remote'];
+        }
+        setSetting($pdo, 'remote_hidden', json_encode($hidden));
+        return sendSuccessResponse($response, ['hidden' => $hidden]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }

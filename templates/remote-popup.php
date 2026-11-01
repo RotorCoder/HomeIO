@@ -4,9 +4,12 @@
     <div class="popup-container">
         <div class="popup-header">
             <h3><i class="fas fa-gamepad"></i> Remotes</h3>
-            <button onclick="hideRemotePopup()" class="close-popup-btn">
-                <i class="fas fa-times"></i>
-            </button>
+            <div class="popup-header-actions">
+                <button id="remote-hidden-toggle" class="popup-add-btn popup-secondary-btn" onclick="toggleShowHiddenRemotes()" hidden></button>
+                <button onclick="hideRemotePopup()" class="close-popup-btn">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
         </div>
         <div class="popup-content">
             <!-- Remote cards container -->

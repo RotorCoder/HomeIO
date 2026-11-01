@@ -1459,6 +1459,52 @@ body {
 	background: #15803d;
 }
 
+/* Same shape, neutral colour (e.g. "Show hidden" on Remotes) */
+.popup-secondary-btn {
+	background: #e5e7eb;
+	color: #374151;
+}
+
+.popup-secondary-btn:hover {
+	background: #d1d5db;
+}
+
+.popup-add-btn[hidden] {
+	display: none;
+}
+
+/* Remotes: Press History and Hide side by side; a hidden remote (when shown) is faded */
+.remote-card-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .5rem;
+	margin-bottom: 10px;
+}
+
+.remote-card-buttons .remote-history-btn {
+	margin-bottom: 0;
+}
+
+.remote-hide-btn {
+	padding: .5rem 1rem;
+	border: none;
+	border-radius: 4px;
+	background: #e5e7eb;
+	color: #374151;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: .4rem;
+}
+
+.remote-hide-btn:hover {
+	background: #d1d5db;
+}
+
+.room-card.remote-is-hidden {
+	opacity: .6;
+}
+
 .add-room-btn {
 	background: #16a34a;
 	color: white;
