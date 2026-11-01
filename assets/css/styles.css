@@ -18,8 +18,16 @@ body {
 	padding: 0.5rem;
 	padding-top: 0;
 	/* Room for the fixed room bar along the bottom on phones, so the last items (like Logout) can scroll
-	   clear of it. Desktop sets its own padding. */
-	padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+	   clear of it. --tabbar-height is the bar's measured height (ui.js), including the phone's navigation
+	   area; the fallback is close to it. Desktop sets its own padding. */
+	padding-bottom: var(--tabbar-height, calc(4.4rem + env(safe-area-inset-bottom, 0px)));
+}
+
+/* The room bar's height above already covers the phone's navigation area */
+@media (max-width: 1023px) {
+	body {
+		padding-bottom: 0;
+	}
 }
 
 /* Tabs styling */
@@ -1977,6 +1985,7 @@ body {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: .5rem;
+    margin-bottom: .75rem;  /* a little space between Logout and the room bar */
 }
 
 /* Group headings across the phone Configuration tab's grid of buttons */

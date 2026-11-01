@@ -671,6 +671,22 @@ function generateConfigContent() {
     </div>`;
 }
 
+// Keep --tabbar-height equal to the phone room bar's real height, so pages end exactly above it
+(function trackTabBarHeight() {
+    const update = () => {
+        const bar = document.getElementById('tabs');
+        if (bar && bar.offsetHeight) {
+            document.documentElement.style.setProperty('--tabbar-height', bar.offsetHeight + 'px');
+        }
+    };
+    document.addEventListener('DOMContentLoaded', () => {
+        update();
+        const bar = document.getElementById('tabs');
+        if (bar && window.ResizeObserver) new ResizeObserver(update).observe(bar);
+    });
+    window.addEventListener('resize', update);
+})();
+
 // Desktop sidebar shows icons only until expanded; the choice is remembered per browser
 const SIDEBAR_EXPANDED_KEY = 'homeio-sidebar-expanded';
 try {
