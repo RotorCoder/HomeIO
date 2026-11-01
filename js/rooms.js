@@ -195,6 +195,24 @@ async function moveRoom(roomId, direction) {
     }
 }
 
+// The picker section a device belongs in, from what it can do rather than its name
+function roomPickerCategory(device) {
+    let cmds = [];
+    try { cmds = JSON.parse(device.supportCmds || '[]'); } catch (e) { cmds = []; }
+    const icon = device.icon || '';
+    const dimmable = ['brightness', 'color', 'colorTem'].some(cmd => cmds.includes(cmd));
+    if (/fan/.test(icon) || Number(device.spin_when_on) === 1 || (!dimmable && /\bfan\b/i.test(device.device_name))) {
+        return 'Fans';
+    }
+    if (dimmable || /lightbulb|lamp/.test(icon)) {
+        return 'Lights';
+    }
+    if (device.brand === 'vesync' && /^(LUH|LV-|LAP|Core|Classic|Dual)/i.test(device.model || '')) {
+        return 'Appliances';  // VeSync humidifiers and purifiers
+    }
+    return 'Plugs & switches';
+}
+
 async function loadRoomDeviceList(roomId) {
     try {
         const response = await apiFetch('all-devices');
@@ -208,80 +226,91 @@ async function loadRoomDeviceList(roomId) {
         roomPickerGroups = response.groups || [];
         const devices = response.devices || [];
         const deviceNames = new Map(devices.map(d => [d.device, d.device_name]));
+        const roomNames = new Map((response.rooms || rooms || []).map(r => [Number(r.id), r.room_name]));
+        const here = Number(roomId);
 
-        // Groups first, each with the devices it contains
-        const groupItems = roomPickerGroups.map(group => {
-            const groupRooms = JSON.parse(group.rooms || '[]').map(Number);
-            if (groupRooms.includes(Number(roomId))) {
-                currentRoomGroups.add(String(group.id));
-            }
-            const members = JSON.parse(group.devices || '[]')
-                .map(id => deviceNames.get(id))
-                .filter(name => name)
-                .join(', ');
+        // One row: checkbox, name, then the other rooms it's in and any extra detail
+        const item = (kind, value, name, roomIds, detail = '') => {
+            const ids = roomIds.map(Number);
+            const others = ids.filter(id => id !== here && id !== 1 && roomNames.has(id)).map(id => roomNames.get(id));
             return `
-                <div class="group-picker-item">
+                <div class="device-picker-item" data-search="${escapeHtml((name + ' ' + others.join(' ')).toLowerCase())}"
+                     data-elsewhere="${others.length ? 1 : 0}">
                     <label>
-                        <input type="checkbox" data-kind="group" value="${group.id}"
-                               ${currentRoomGroups.has(String(group.id)) ? 'checked' : ''}>
-                        <span>${escapeHtml(group.name)}</span>
+                        <input type="checkbox" data-kind="${kind}" value="${escapeHtml(String(value))}" ${ids.includes(here) ? 'checked' : ''}>
+                        <span class="picker-text">
+                            <span>${escapeHtml(name)}</span>
+                            ${detail ? `<small class="picker-sub">${escapeHtml(detail)}</small>` : ''}
+                            ${others.length ? `<small class="picker-sub picker-rooms"><i class="fas fa-door-open"></i> ${escapeHtml(others.join(', '))}</small>` : ''}
+                        </span>
                     </label>
-                    ${members ? `<div class="group-details">${escapeHtml(members)}</div>` : ''}
                 </div>`;
-        });
-
-        // Then devices by type
-        const deviceGroups = {
-            'Lights': [],
-            'Fans': [],
-            'Outlets': [],
-            'Other': []
         };
-        devices.forEach(device => {
-            const roomIds = device.room_ids ? device.room_ids.split(',').map(Number) : [];
-            deviceRoomIds.set(device.device, roomIds);
-            if (roomIds.includes(Number(roomId))) {
-                currentRoomDevices.add(device.device);
-            }
-
-            const deviceName = device.device_name.toLowerCase();
-            if (deviceName.includes('light') || deviceName.includes('lamp')) {
-                deviceGroups['Lights'].push(device);
-            } else if (deviceName.includes('fan')) {
-                deviceGroups['Fans'].push(device);
-            } else if (deviceName.includes('outlet') || deviceName.includes('plug')) {
-                deviceGroups['Outlets'].push(device);
-            } else {
-                deviceGroups['Other'].push(device);
-            }
-        });
-
-        const deviceItem = (kind, value, name, checked) => `
-            <div class="device-picker-item">
-                <label>
-                    <input type="checkbox" data-kind="${kind}" value="${escapeHtml(value)}" ${checked ? 'checked' : ''}>
-                    <span>${escapeHtml(name)}</span>
-                </label>
-            </div>`;
         const section = (title, items) => items.length ? `
             <div class="device-picker-group">
                 <h4>${title} (${items.length})</h4>
                 ${items.join('')}
             </div>` : '';
 
+        // Groups first, with the devices each contains
+        const groupItems = roomPickerGroups.map(group => {
+            const groupRooms = JSON.parse(group.rooms || '[]').map(Number);
+            if (groupRooms.includes(here)) {
+                currentRoomGroups.add(String(group.id));
+            }
+            const members = JSON.parse(group.devices || '[]')
+                .map(id => deviceNames.get(id))
+                .filter(name => name)
+                .join(', ');
+            return item('group', group.id, group.name, groupRooms, members);
+        });
+
+        const categories = { 'Lights': [], 'Fans': [], 'Plugs & switches': [], 'Appliances': [] };
+        devices
+            .slice()
+            .sort((a, b) => a.device_name.localeCompare(b.device_name))
+            .forEach(device => {
+                const roomIds = device.room_ids ? device.room_ids.split(',').map(Number) : [];
+                deviceRoomIds.set(device.device, roomIds);
+                if (roomIds.includes(here)) {
+                    currentRoomDevices.add(device.device);
+                }
+                categories[roomPickerCategory(device)].push(item('device', device.device, device.device_name, roomIds));
+            });
+
         const thermostats = window.thermostats || [];
+        document.getElementById('room-picker-search').value = '';
+        document.getElementById('room-picker-unplaced').checked = false;
         document.getElementById('room-device-picker-list').innerHTML =
             section('Groups', groupItems) +
-            Object.entries(deviceGroups)
-                .map(([title, list]) => section(title, list.map(d =>
-                    deviceItem('device', d.device, d.device_name, currentRoomDevices.has(d.device)))))
-                .join('') +
-            section('Thermostats', thermostats.map(t =>
-                deviceItem('thermostat', t.id, t.name, (t.rooms || []).map(Number).includes(Number(roomId)))));
+            Object.entries(categories).map(([title, items]) => section(title, items)).join('') +
+            section('Thermostats', thermostats.map(t => item('thermostat', t.id, t.name, t.rooms || [])));
+        filterRoomPicker();
 
     } catch (error) {
         console.error('Error loading devices:', error);
         showError('Failed to load devices: ' + error.message);
+    }
+}
+
+// Search box and "Not in other rooms": hide rows (and then empty sections) that don't match
+function filterRoomPicker() {
+    const words = document.getElementById('room-picker-search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const unplacedOnly = document.getElementById('room-picker-unplaced').checked;
+    const list = document.getElementById('room-device-picker-list');
+    list.querySelectorAll('.device-picker-item').forEach(row => {
+        const matches = words.every(word => row.dataset.search.includes(word));
+        row.hidden = !matches || (unplacedOnly && row.dataset.elsewhere === '1');
+    });
+    let anyShown = false;
+    list.querySelectorAll('.device-picker-group').forEach(group => {
+        const shown = group.querySelector('.device-picker-item:not([hidden])') !== null;
+        group.hidden = !shown;
+        anyShown = anyShown || shown;
+    });
+    list.querySelector('.room-picker-empty')?.remove();
+    if (!anyShown) {
+        list.insertAdjacentHTML('beforeend', '<p class="room-picker-empty">Nothing matches.</p>');
     }
 }
 
@@ -807,3 +836,55 @@ async function removeFromRoom(roomId, index) {
     }
     renderRoomContents(roomId);  // from what the room actually shows now
 }
+
+// Open Room Management with one room's card already expanded
+let roomSettingsOpenedAt = 0;
+async function openRoomSettings(roomId) {
+    if (Date.now() - roomSettingsOpenedAt < 1000) return;  // a long press can also fire contextmenu
+    roomSettingsOpenedAt = Date.now();
+    showRoomManagement();
+    await loadRoomList();
+    toggleRoomCard(Number(roomId));
+    document.querySelector(`div[data-room-id="${roomId}"]`)?.scrollIntoView({ block: 'nearest' });
+}
+
+// Tap and hold a room tab (right-click on a computer) to edit that room
+(function setupRoomTabLongPress() {
+    const HOLD_MS = 500;
+    const MOVE_TOLERANCE = 10;
+    let timer = null;
+    let startX = 0;
+    let startY = 0;
+    const roomTab = target => {
+        const tab = target.closest?.('.tab[data-room]');
+        return tab && /^\d+$/.test(tab.dataset.room) ? tab : null;
+    };
+    const cancel = () => {
+        clearTimeout(timer);
+        timer = null;
+    };
+
+    document.addEventListener('pointerdown', event => {
+        const tab = roomTab(event.target);
+        if (!tab || event.button !== 0) return;
+        startX = event.clientX;
+        startY = event.clientY;
+        cancel();
+        timer = setTimeout(() => {
+            timer = null;
+            if (navigator.vibrate) navigator.vibrate(30);
+            openRoomSettings(tab.dataset.room);
+        }, HOLD_MS);
+    });
+    document.addEventListener('pointermove', event => {
+        if (timer && Math.hypot(event.clientX - startX, event.clientY - startY) > MOVE_TOLERANCE) cancel();
+    });
+    ['pointerup', 'pointercancel', 'scroll'].forEach(type => document.addEventListener(type, cancel, true));
+    document.addEventListener('contextmenu', event => {
+        const tab = roomTab(event.target);
+        if (!tab) return;
+        event.preventDefault();
+        cancel();
+        openRoomSettings(tab.dataset.room);
+    });
+})();

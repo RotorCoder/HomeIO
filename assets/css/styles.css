@@ -1143,6 +1143,56 @@ body {
 	background: #0369a1;
 }
 
+/* Devices & Groups picker: search and filter above the list; each row can show its other rooms */
+.room-picker-tools {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem 1rem;
+	max-width: 600px;
+	margin: 0 auto;
+	padding: 1rem .5rem 0;
+}
+
+.room-picker-tools .room-input {
+	flex: 1 1 220px;
+	width: auto;
+}
+
+.room-picker-toggle {
+	display: flex;
+	align-items: center;
+	gap: .4rem;
+	font-size: .9rem;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.picker-text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.picker-sub {
+	font-size: .75rem;
+	color: #6b7280;
+}
+
+.picker-rooms i {
+	margin-right: .15rem;
+}
+
+.device-picker-item[hidden],
+.device-picker-group[hidden] {
+	display: none;
+}
+
+.room-picker-empty {
+	text-align: center;
+	color: #6b7280;
+}
+
 /* "Saved" note beside a room's name after it autosaves */
 .room-saved {
 	flex: none;

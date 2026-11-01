@@ -52,6 +52,13 @@
             </button>
         </div>
         <div class="popup-content">
+            <div class="room-picker-tools">
+                <input type="search" id="room-picker-search" class="room-input" placeholder="Search devices, groups or rooms"
+                       oninput="filterRoomPicker()">
+                <label class="room-picker-toggle">
+                    <input type="checkbox" id="room-picker-unplaced" onchange="filterRoomPicker()"> Not in other rooms
+                </label>
+            </div>
             <div class="device-list-container">
                 <div id="room-device-picker-list" class="device-picker-list">
                     <!-- Devices will be populated here -->

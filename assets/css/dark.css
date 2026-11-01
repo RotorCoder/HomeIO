@@ -135,6 +135,7 @@ html[data-theme="dark"] .form-group label,
 html[data-theme="dark"] .config-field label,
 html[data-theme="dark"] .group-members h4,
 html[data-theme="dark"] .device-picker-group h4,
+html[data-theme="dark"] .room-contents-title,
 html[data-theme="dark"] .group-title,
 html[data-theme="dark"] .group-name,
 html[data-theme="dark"] .manage-devices,
@@ -365,6 +366,8 @@ html[data-theme="dark"] .room-order-item {
 }
 
 html[data-theme="dark"] .room-order-icon,
+html[data-theme="dark"] .picker-sub,
+html[data-theme="dark"] .room-picker-empty,
 html[data-theme="dark"] .room-order-empty {
 	color: var(--d-muted);
 }
