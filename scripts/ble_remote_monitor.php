@@ -25,6 +25,7 @@ function getDatabaseConnection($dbConfig) {
 }
 
 function addUnmappedButton($pdo, $remoteName, $buttonNumber) {
+    global $log;
     $stmt = $pdo->prepare("
         INSERT INTO remote_button_mappings 
         (remote_name, button_number, command_name, mapped) 

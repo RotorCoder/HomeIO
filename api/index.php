@@ -1684,11 +1684,17 @@ $app->get('/service-status', function (Request $request, Response $response) {
             exec("systemctl is-active $serviceName.service 2>&1", $output, $returnVar);
             $status = trim(implode('', $output));
             $output = [];
+
+            // When it last started, so a restart visibly resets "Running since"
+            exec("systemctl show $serviceName.service -p ActiveEnterTimestamp --value 2>&1", $output);
+            $since = strtotime(trim(implode('', $output)));
+            $output = [];
             
             $serviceStatuses[] = [
                 'name' => $serviceName,
                 'title' => $serviceTitle,
-                'status' => $status
+                'status' => $status,
+                'since' => $status === 'active' && $since ? $since : null
             ];
         }
 

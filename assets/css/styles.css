@@ -2196,6 +2196,40 @@ body {
 	white-space: nowrap;
 }
 
+/* Result of the last Start/Stop/Restart, and when the service last started */
+.service-feedback:empty {
+	display: none;
+}
+
+.service-feedback {
+	margin-bottom: .5rem;
+	padding: .45rem .7rem;
+	border-radius: 6px;
+	font-size: .85rem;
+	font-weight: 500;
+}
+
+.service-feedback.working {
+	background: #e5e7eb;
+	color: #374151;
+}
+
+.service-feedback.ok {
+	background: #dcfce7;
+	color: #166534;
+}
+
+.service-feedback.failed {
+	background: #fee2e2;
+	color: #991b1b;
+}
+
+.service-since {
+	font-size: .8rem;
+	color: #6b7280;
+	margin-bottom: .25rem;
+}
+
 .service-room-card .service-usage {
 	margin-top: 0;
 }

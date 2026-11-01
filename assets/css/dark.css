@@ -602,6 +602,7 @@ html[data-theme="dark"] .server-meter-bar.high span {
 
 html[data-theme="dark"] .server-uptime,
 html[data-theme="dark"] .server-summary,
+html[data-theme="dark"] .service-since,
 html[data-theme="dark"] .server-meter small,
 html[data-theme="dark"] .service-usage {
 	color: var(--d-muted);
@@ -705,4 +706,19 @@ html[data-theme="dark"] .device-icon i[style*="--icon-on)"] {
 	.room-header {
 		margin-top: .5rem;
 	}
+}
+
+html[data-theme="dark"] .service-feedback.working {
+	background: rgba(255, 255, 255, .08);
+	color: var(--d-text);
+}
+
+html[data-theme="dark"] .service-feedback.ok {
+	background: rgba(22, 163, 74, .2);
+	color: #86efac;
+}
+
+html[data-theme="dark"] .service-feedback.failed {
+	background: rgba(220, 38, 38, .2);
+	color: #fca5a5;
 }

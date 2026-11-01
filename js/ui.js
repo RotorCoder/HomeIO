@@ -317,33 +317,78 @@ async function refreshServiceLogs(serviceName) {
     }
 }
 
+// Result of the last Start/Stop/Restart per service, shown on its card: { text, ok, at }
+const serviceFeedback = {};
+const SERVICE_FEEDBACK_MS = 60000;
+const SERVICE_ACTION_WORDS = {
+    start: ['Starting…', 'Started'],
+    stop: ['Stopping…', 'Stopped'],
+    restart: ['Restarting…', 'Restarted']
+};
+
+// Start, stop or restart a service. The card shows a spinner while it runs, then whether it worked,
+// checked a couple of seconds later so a service that dies straight away shows as failed.
 async function controlService(serviceName, action) {
+    const [doing, done] = SERVICE_ACTION_WORDS[action];
+    const card = document.querySelector(`.room-card[data-service-card="${CSS.escape(serviceName)}"]`);
+    card?.querySelectorAll('.service-btn').forEach(button => { button.disabled = true; });
+    const clicked = card?.querySelector(`.service-btn[onclick*="'${action}'"]`);
+    if (clicked) clicked.innerHTML = `<i class="fas fa-spinner fa-spin"></i> ${doing}`;
+    delete serviceFeedback[serviceName];
+    const feedback = card?.querySelector('.service-feedback');
+    if (feedback) {
+        feedback.className = 'service-feedback working';
+        feedback.innerHTML = `<i class="fas fa-spinner fa-spin"></i> ${doing}`;
+    }
+
     try {
         const response = await apiFetch('control-service', {
             method: 'POST',
             body: JSON.stringify({ service: serviceName, action })
         });
-
         if (!response.success) {
             throw new Error(response.error || 'Failed to control service');
         }
 
-        // Refresh the list in place; the open card stays open
-        const servicesList = document.getElementById('services-list');
-        if (servicesList) {
-            // Fetch updated service statuses
-            const updatedResponse = await apiFetch('service-status');
-            if (!updatedResponse.success) {
-                throw new Error(updatedResponse.error || 'Failed to load service status');
-            }
-            
-            // Update the existing services list with new data
-            updateServicesList(servicesList, updatedResponse.services);
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        const updatedResponse = await apiFetch('service-status');
+        if (!updatedResponse.success) {
+            throw new Error(updatedResponse.error || 'Failed to load service status');
         }
+        const service = updatedResponse.services.find(s => s.name === serviceName);
+        const expected = action === 'stop' ? 'inactive' : 'active';
+        const time = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+        serviceFeedback[serviceName] = service && service.status === expected
+            ? { ok: true, text: `${done} at ${time}`, at: Date.now() }
+            : { ok: false, text: `${done.replace(/ed$/, '')} didn't take: the service is ${service ? service.status : 'unknown'}. Check Logs.`, at: Date.now() };
+
+        const servicesList = document.getElementById('services-list');
+        if (servicesList) updateServicesList(servicesList, updatedResponse.services);
     } catch (error) {
         console.error('Error:', error);
-        showError(error.message);
+        serviceFeedback[serviceName] = { ok: false, text: error.message, at: Date.now() };
+        const servicesList = document.getElementById('services-list');
+        const status = await apiFetch('service-status');
+        if (servicesList && status.success) updateServicesList(servicesList, status.services);
     }
+}
+
+function serviceFeedbackHtml(name) {
+    const feedback = serviceFeedback[name];
+    if (!feedback || Date.now() - feedback.at > SERVICE_FEEDBACK_MS) return '';
+    return `<i class="fas ${feedback.ok ? 'fa-circle-check' : 'fa-circle-exclamation'}"></i> ${escapeHtml(feedback.text)}`;
+}
+
+// "Running since 12:21 PM (3 min)" or "Running since Oct 30"
+function serviceSinceText(since) {
+    if (!since) return '';
+    const start = new Date(since * 1000);
+    const minutes = Math.floor((Date.now() - start) / 60000);
+    const when = Date.now() - start < 86400000
+        ? start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+        : start.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    const age = minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min` : minutes < 1440 ? `${Math.floor(minutes / 60)} h` : `${Math.floor(minutes / 1440)} days`;
+    return `Running since ${when} (${age})`;
 }
 
 // Services and the server are collapsible cards like Group Management: status in the header, usage
@@ -382,6 +427,8 @@ function updateServicesList(servicesList, services) {
                     </div>
                 </div>
                 <div class="room-card-content">
+                    <div class="service-feedback ${serviceFeedback[service.name] ? (serviceFeedback[service.name].ok ? 'ok' : 'failed') : ''}">${serviceFeedbackHtml(service.name)}</div>
+                    ${running ? `<div class="service-since">${serviceSinceText(service.since)}</div>` : ''}
                     <div class="service-usage" data-service-usage="${name}"></div>
                     <div class="service-actions">
                         <button onclick="controlService('${name}', 'start')" class="service-btn start-btn" ${running ? 'disabled' : ''}>
