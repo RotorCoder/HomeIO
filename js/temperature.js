@@ -484,7 +484,7 @@ async function loadThermometerList() {
 
         const staleNames = allThermometers
             .filter(therm => {
-                if (therm.hidden) return false;
+                if (therm.hidden || therm.alert_muted) return false;  // muted: warned on its own card only
                 const age = minutesSince(therm.updated);
                 return age === null || age >= SENSOR_STALE_MINUTES;
             })

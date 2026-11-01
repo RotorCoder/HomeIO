@@ -59,7 +59,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/devices.js?v=20261028b"></script>
         <script src="js/groups.js?v=20261101j"></script>
         <script src="js/config.js?v=20261101j"></script>
-        <script src="js/temperature.js?v=20261101l"></script>
+        <script src="js/temperature.js?v=20261101m"></script>
         <script src="js/all-temps.js?v=20261028"></script>
         <script src="js/weather.js?v=20261101j"></script>
         <script src="js/windows.js?v=20261101j"></script>
