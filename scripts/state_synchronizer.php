@@ -4,6 +4,8 @@ require $config['sharedpath'].'/logger.php';
 
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
+const SYNC_GRACE_SECONDS = 5;  // after a command completes, wait this long for the device to report its new state
+
 // Define database connection function locally since it's not available in scripts
 function getDatabaseConnection($config) {
     return new PDO(
@@ -24,13 +26,19 @@ try {
             
             // Find all devices where current state doesn't match preferred state
             // and there are no pending or processing commands for the device.
+            // A command that just completed also counts for a few seconds: the light has changed but its
+            // updater may not have reported it yet (Hue's event stream lags the command slightly), and
+            // syncing in that gap briefly flips the button back to the old state.
             // preferredColorTem is a setting (the warmth HomeIO turns lights on at), so it isn't synced here.
             $stmt = $pdo->prepare("
                 UPDATE devices d
                 LEFT JOIN (
-                    SELECT device 
+                    SELECT DISTINCT device 
                     FROM command_queue 
                     WHERE status IN ('pending', 'processing')
+                       OR (status = 'completed'
+                           AND created_at > NOW() - INTERVAL 60 SECOND
+                           AND processed_at > NOW() - INTERVAL " . SYNC_GRACE_SECONDS . " SECOND)
                 ) q ON d.device = q.device
                 SET 
                     d.preferredPowerState = d.powerState,
