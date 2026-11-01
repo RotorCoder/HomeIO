@@ -288,7 +288,7 @@ $app->post('/update-device-group', function (Request $request, Response $respons
             $groupId = $pdo->lastInsertId();
         }
 
-        return sendSuccessResponse($response, ['message' => 'Group updated successfully']);
+        return sendSuccessResponse($response, ['message' => 'Group updated successfully', 'group_id' => (int)($groupId ?? $data['id'])]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }

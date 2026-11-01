@@ -283,20 +283,24 @@ function renderWindowChart(hours) {
     });
 }
 
-// Inside-sensor picker for the window indicator, at the top of Sensor Management
+// "Use for window indicator" checkboxes on the Sensor Management cards: exactly one inside sensor
+// is used, so ticking one moves it there and the ticked one can't be cleared
 function renderWindowSensorSetting() {
-    const container = document.getElementById('window-sensor-setting');
-    if (!container || !windowAdvice) return;
-    const a = windowAdvice;
-    const options = a.sensors.map(s =>
-        `<option value="${escapeHtml(s.mac)}"${a.inside && s.mac === a.inside.mac ? ' selected' : ''}>${escapeHtml(s.name)}</option>`
-    ).join('');
-    container.innerHTML = `
-        <div class="config-field">
-            <label for="window-inside-sensor"><i class="fas fa-wind"></i> Window indicator inside sensor</label>
-            <select id="window-inside-sensor" onchange="saveWindowSensor(this.value)">${options}</select>
-            <small class="window-muted">Compared with the Outside sensor and the forecast to suggest when to open windows.</small>
-        </div>`;
+    const insideMac = windowAdvice?.inside?.mac;
+    document.querySelectorAll('.window-inside-check').forEach(cb => {
+        cb.checked = cb.dataset.mac === insideMac;
+    });
+}
+
+async function toggleWindowSensor(checkbox) {
+    if (!checkbox.checked) {
+        checkbox.checked = true;  // tick another sensor to switch
+        return;
+    }
+    document.querySelectorAll('.window-inside-check').forEach(cb => {
+        cb.checked = cb === checkbox;
+    });
+    await saveWindowSensor(checkbox.dataset.mac);
 }
 
 async function saveWindowSensor(mac) {
@@ -306,10 +310,10 @@ async function saveWindowSensor(mac) {
             body: JSON.stringify({ inside_mac: mac })
         });
         if (!response.success) throw new Error(response.error || 'Failed to save');
-        await loadWindowAdvice();
     } catch (error) {
         showError('Failed to save inside sensor: ' + error.message);
     }
+    await loadWindowAdvice();  // also puts the checkboxes back if the save failed
 }
 
 document.addEventListener('DOMContentLoaded', () => {

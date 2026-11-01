@@ -21,14 +21,15 @@
             <div id="new-group-form" class="room-card" style="display: none;">
                 <div class="room-card-content">
                     <div class="room-input-group">
-                        <input type="text" id="new-group-name" placeholder="Group Name" class="room-input">
+                        <input type="text" id="new-group-name" placeholder="Group Name" class="room-input"
+                               onkeydown="if (event.key === 'Enter') saveNewGroup()">
                     </div>
                     <div class="room-actions">
                         <button onclick="cancelNewGroup()" class="room-delete-btn">
                             <i class="fas fa-times"></i> Cancel
                         </button>
                         <button onclick="saveNewGroup()" class="room-save-btn">
-                            <i class="fas fa-save"></i> Save
+                            <i class="fas fa-plus"></i> Create
                         </button>
                     </div>
                 </div>
@@ -47,6 +48,13 @@
             </button>
         </div>
         <div class="popup-content">
+            <div class="room-picker-tools">
+                <input type="search" id="group-picker-search" class="room-input" placeholder="Search devices or groups"
+                       oninput="filterGroupPicker()">
+                <label class="room-picker-toggle">
+                    <input type="checkbox" id="group-picker-ungrouped" onchange="filterGroupPicker()"> Not in a group
+                </label>
+            </div>
             <div class="device-list-container">
                 <div id="group-device-picker-list" class="device-picker-list">
                     <!-- Devices will be populated here -->

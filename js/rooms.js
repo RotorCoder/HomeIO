@@ -195,8 +195,8 @@ async function moveRoom(roomId, direction) {
     }
 }
 
-// The picker section a device belongs in, from what it can do rather than its name
-function roomPickerCategory(device) {
+// The picker section a device belongs in, from what it can do rather than its name (room and group pickers)
+function devicePickerCategory(device) {
     let cmds = [];
     try { cmds = JSON.parse(device.supportCmds || '[]'); } catch (e) { cmds = []; }
     const icon = device.icon || '';
@@ -275,7 +275,7 @@ async function loadRoomDeviceList(roomId) {
                 if (roomIds.includes(here)) {
                     currentRoomDevices.add(device.device);
                 }
-                categories[roomPickerCategory(device)].push(item('device', device.device, device.device_name, roomIds));
+                categories[devicePickerCategory(device)].push(item('device', device.device, device.device_name, roomIds));
             });
 
         const thermostats = window.thermostats || [];
@@ -295,9 +295,17 @@ async function loadRoomDeviceList(roomId) {
 
 // Search box and "Not in other rooms": hide rows (and then empty sections) that don't match
 function filterRoomPicker() {
-    const words = document.getElementById('room-picker-search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const unplacedOnly = document.getElementById('room-picker-unplaced').checked;
-    const list = document.getElementById('room-device-picker-list');
+    filterDevicePicker(
+        document.getElementById('room-device-picker-list'),
+        document.getElementById('room-picker-search').value,
+        document.getElementById('room-picker-unplaced').checked
+    );
+}
+
+// Shared by the room and group pickers: rows carry data-search text and data-elsewhere="1"
+// when they already belong somewhere else
+function filterDevicePicker(list, query, unplacedOnly) {
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     list.querySelectorAll('.device-picker-item').forEach(row => {
         const matches = words.every(word => row.dataset.search.includes(word));
         row.hidden = !matches || (unplacedOnly && row.dataset.elsewhere === '1');

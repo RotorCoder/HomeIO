@@ -9,8 +9,6 @@
             </button>
         </div>
         <div class="popup-content">
-            <div id="window-sensor-setting" class="window-sensor-setting"></div>
-
             <!-- Existing thermometers container -->
             <div class="room-cards-container" id="thermometer-list">
                 <!-- Thermometer cards will be inserted here by JavaScript -->

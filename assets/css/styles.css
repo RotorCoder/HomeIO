@@ -1193,6 +1193,20 @@ body {
 	color: #6b7280;
 }
 
+/* Sensor Management: the inside sensor the window indicator uses */
+.window-inside-toggle {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+	margin: .5rem 0;
+	cursor: pointer;
+}
+
+.window-inside-toggle input {
+	width: 18px;
+	height: 18px;
+}
+
 /* "Saved" note beside a room's name after it autosaves */
 .room-saved {
 	flex: none;
@@ -1208,6 +1222,19 @@ body {
 
 .remove-from-room-btn:hover:not(:disabled) {
 	color: #dc2626;
+}
+
+/* Group member list: the main device's star is filled; "main" tag after its name */
+.order-btn.group-main-btn:disabled {
+	opacity: 1;
+	color: #f59e0b;
+	cursor: default;
+}
+
+.group-main-device .room-order-name small {
+	margin-left: .35rem;
+	font-size: .7rem;
+	color: #f59e0b;
 }
 
 /* A room's devices and groups, in order, inside its expanded card */

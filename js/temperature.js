@@ -433,6 +433,11 @@ async function loadThermometerList() {
                                 `).join('')}
                             </select>
                         </div>
+                        ${isOutsideSensor(displayName) ? '' : `
+                        <label class="window-inside-toggle" title="Compared with the Outside sensor and the forecast to suggest when to open windows. Tick another sensor to switch.">
+                            <input type="checkbox" class="window-inside-check" data-mac="${escapeHtml(therm.mac)}" onchange="toggleWindowSensor(this)">
+                            <i class="fas fa-wind"></i> Use for window indicator
+                        </label>`}
                         <div class="device-info">
                             <small>Model: ${therm.model || 'Unknown'}</small><br>
                             <small>MAC: ${therm.mac}</small><br>
@@ -473,6 +478,7 @@ async function loadThermometerList() {
         } else {
             thermometerList.innerHTML = staleBanner + thermometerCardsHtml;
         }
+        if (typeof renderWindowSensorSetting === 'function') renderWindowSensorSetting();
 
         const style = document.createElement('style');
         style.textContent = `
