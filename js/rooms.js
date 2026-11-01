@@ -80,7 +80,8 @@ async function saveRoom(roomId) {
 }
 
 async function deleteRoom(roomId) {
-    if (!confirm('Are you sure you want to delete this room? This cannot be undone.')) {
+    const roomName = rooms.find(r => String(r.id) === String(roomId))?.room_name || 'this room';
+    if (!confirm(`Delete the room "${roomName}"? Its devices and groups stay in their other rooms and in Devices. This cannot be undone.`)) {
         return;
     }
 

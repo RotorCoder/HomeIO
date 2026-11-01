@@ -66,7 +66,7 @@ function renderWindowPopup() {
     const container = document.getElementById('window-advice-content');
     const a = windowAdvice;
     if (!a) {
-        container.innerHTML = '<p class="window-muted">Loading...</p>';
+        container.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading forecast...</div>';
         return;
     }
 

@@ -48,7 +48,7 @@
 <div id="room-device-picker-popup" class="popup-overlay" style="display: none;">
     <div class="popup-container">
         <div class="popup-header">
-            <h3>Devices &amp; Groups for <span id="device-picker-room-name"></span></h3>
+            <h3><i class="fas fa-list-check"></i> Devices &amp; Groups in <span id="device-picker-room-name"></span></h3>
             <button onclick="hideRoomDevicePicker()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>

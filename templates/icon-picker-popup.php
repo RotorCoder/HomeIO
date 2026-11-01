@@ -3,7 +3,7 @@
 <div id="icon-picker-popup" class="popup-overlay" style="display: none;">
     <div class="popup-container">
         <div class="popup-header">
-            <h3>Choose an Icon</h3>
+            <h3><i class="fas fa-icons"></i> Choose an Icon</h3>
             <button onclick="hideIconPicker()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>

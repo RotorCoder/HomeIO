@@ -246,17 +246,6 @@ html[data-theme="dark"] .device-controls .btn.active[data-level] {
 }
 
 /* Login history and user tags */
-html[data-theme="dark"] .login-range-btn {
-	background: var(--d-surface);
-	color: var(--d-text);
-	border-color: var(--d-border);
-}
-
-html[data-theme="dark"] .login-range-btn.active {
-	background: var(--d-text);
-	color: var(--d-bg);
-}
-
 html[data-theme="dark"] .login-ip-lan,
 html[data-theme="dark"] .user-role {
 	background: var(--d-hover);
@@ -721,4 +710,13 @@ html[data-theme="dark"] .service-feedback.ok {
 html[data-theme="dark"] .service-feedback.failed {
 	background: rgba(220, 38, 38, .2);
 	color: #fca5a5;
+}
+
+html[data-theme="dark"] .history-table th,
+html[data-theme="dark"] .history-table td {
+	border-bottom-color: var(--d-border);
+}
+
+html[data-theme="dark"] .history-stat {
+	box-shadow: none;
 }

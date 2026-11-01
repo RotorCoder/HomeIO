@@ -3,7 +3,7 @@
 <div id="config-popup" class="popup-overlay" style="display: none;">
     <div class="popup-container">
         <div class="popup-header">
-            <h3 id="config-device-title">Device Configuration</h3>
+            <h3><i class="fas fa-cog"></i> <span id="config-device-title">Device Settings</span></h3>
             <button onclick="hideConfigMenu()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>

@@ -2,10 +2,20 @@
 
 async function showTempHistory(mac, deviceName) {
     const popup = document.getElementById('history-popup');
-    document.getElementById('history-device-title').textContent = `Temperature/Humidity - ${deviceName} `;
+    document.getElementById('history-device-title').textContent = `${deviceName} History`;
     popup.dataset.mac = mac;
+    setTempHistoryRange(24, false);
     popup.style.display = 'block';
     await loadTempHistory();
+}
+
+// Range buttons (24 hours / 7 days / 30 days): highlight the chosen one and reload unless told not to
+function setTempHistoryRange(hours, reload = true) {
+    const popup = document.getElementById('history-popup');
+    popup.dataset.hours = hours;
+    popup.querySelectorAll('#history-range button').forEach(button =>
+        button.classList.toggle('active', Number(button.dataset.hours) === hours));
+    if (reload) loadTempHistory();
 }
 
 function hideHistoryPopup() {
@@ -111,7 +121,7 @@ function calculateHourlyAverages(data, hours = 24) {
 async function loadTempHistory() {
     const popup = document.getElementById('history-popup');
     const mac = popup.dataset.mac;
-    const hours = document.getElementById('history-range').value;
+    const hours = popup.dataset.hours || '24';
     
     try {
         const response = await apiFetch(`thermometer-history?mac=${mac}&hours=${hours}`);
@@ -130,11 +140,8 @@ async function loadTempHistory() {
                 if (!batteryEl) {
                     batteryEl = document.createElement('div');
                     batteryEl.id = 'history-battery';
-                    batteryEl.style.cssText = 'margin-left: auto; font-weight:500; font-size: 0.9rem;';
-                    const controls = document.querySelector('.history-controls');
-                    controls.style.display = 'flex';
-                    controls.style.alignItems = 'center';
-                    controls.appendChild(batteryEl);
+                    batteryEl.className = 'history-battery';
+                    popup.querySelector('.history-controls').appendChild(batteryEl);
                 }
                 batteryEl.style.color = getBatteryColor(therm.battery);
                 batteryEl.innerHTML = `Battery: ${therm.battery}% <i class="fas ${getBatteryIcon(therm.battery)}"></i>`;
@@ -145,11 +152,7 @@ async function loadTempHistory() {
             const tbody = document.querySelector('#history-table tbody');
             const thead = document.querySelector('#history-table thead tr');
             
-            thead.innerHTML = `
-                <th style="padding: 8px; text-align: left; border-bottom: 1px solid #ddd;">Time</th>
-                <th style="padding: 8px; text-align: left; border-bottom: 1px solid #ddd;">Temperature</th>
-                <th style="padding: 8px; text-align: left; border-bottom: 1px solid #ddd;">Humidity</th>
-            `;
+            thead.innerHTML = '<th>Time</th><th>Temperature</th><th>Humidity</th>';
             
             tbody.innerHTML = [...historyData].reverse().map(record => {
                 const date = record.timestamp;
@@ -169,9 +172,9 @@ async function loadTempHistory() {
                 
                 return `
                     <tr>
-                        <td style="padding: 8px; border-bottom: 1px solid #ddd;">${formattedDate}</td>
-                        <td style="padding: 8px; border-bottom: 1px solid #ddd;">${temp}</td>
-                        <td style="padding: 8px; border-bottom: 1px solid #ddd;">${humidity}</td>
+                        <td>${formattedDate}</td>
+                        <td>${temp}</td>
+                        <td>${humidity}</td>
                     </tr>
                 `;
             }).join('');

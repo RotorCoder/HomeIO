@@ -277,7 +277,8 @@ async function removeFromGroup(groupId, deviceId) {
 
 async function deleteGroup(groupId) {
     window.event?.stopPropagation();
-    if (!confirm('Are you sure you want to delete this group? This cannot be undone.')) {
+    const groupName = groupsById.get(String(groupId))?.name || 'this group';
+    if (!confirm(`Delete the group "${groupName}"? Its devices stay, just no longer grouped. This cannot be undone.`)) {
         return;
     }
 

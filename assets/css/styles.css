@@ -601,8 +601,20 @@ body {
 
 }
 
+/* Time range row above the history charts (sensor, thermostat, login history): the same segmented
+   control as Temperature & Humidity, with room for extras like the sensor's battery on the right */
 .history-controls {
-	margin-bottom: 20px;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem 1rem;
+	margin-bottom: 1rem;
+}
+
+.history-battery {
+	margin-left: auto;
+	font-weight: 500;
+	font-size: .9rem;
 }
 
 .history-stats {
@@ -617,8 +629,9 @@ body {
 	align-items: baseline;
 	gap: 1rem;
 	padding: .6rem .75rem;
-	border: 1px solid #ddd;
 	border-radius: 8px;
+	background: white;
+	box-shadow: 0 2px 5px rgba(0, 0, 0, .1);
 }
 
 .history-stat-label {
@@ -630,11 +643,6 @@ body {
 	color: #6b7280;
 }
 
-.history-controls select {
-	padding: 8px;
-	border-radius: 4px;
-	border: 1px solid #ddd;
-}
 
 .chart-container {
 	background: white;
@@ -645,8 +653,32 @@ body {
 
 
 .history-table-container {
-	border: 1px solid #ddd;
-	border-radius: 4px;
+	margin-top: 1rem;
+	max-height: 300px;
+	overflow-y: auto;
+	border-radius: 8px;
+	background: white;
+	box-shadow: 0 2px 5px rgba(0, 0, 0, .1);
+}
+
+.history-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: .9rem;
+}
+
+.history-table th,
+.history-table td {
+	padding: .45rem .75rem;
+	text-align: left;
+	border-bottom: 1px solid #eee;
+}
+
+.history-table th {
+	position: sticky;
+	top: 0;
+	background: inherit;
+	font-weight: 600;
 }
 
 .thermometer-table {
@@ -2403,7 +2435,8 @@ body {
     margin-bottom: 15px;
 }
 
-.services-container .loading-state {
+/* Spinner + "Loading …" message, used by every popup */
+.loading-state {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -3508,27 +3541,6 @@ button.icon-preview:hover {
 }
 
 /* Login history */
-.login-history-ranges {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 12px;
-}
-
-.login-range-btn {
-    padding: 6px 14px;
-    border: 1px solid #333;
-    border-radius: 16px;
-    background: #fff;
-    color: #333;
-    cursor: pointer;
-}
-
-.login-range-btn.active {
-    background: #333;
-    color: #fff;
-}
-
 .login-summary {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));

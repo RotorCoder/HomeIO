@@ -224,7 +224,7 @@ function showThermostatSettings(id) {
     popup.innerHTML = `
         <div class="popup-container">
             <div class="popup-header">
-                <h3>${escapeHtml(t.name)}</h3>
+                <h3><i class="fas fa-cog"></i> ${escapeHtml(t.name)}</h3>
                 <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content">
@@ -331,10 +331,12 @@ function showThermostatHistory(id) {
             </div>
             <div class="popup-content">
                 <div class="tstat-history">
-                    <div class="login-history-ranges">
-                        ${[[24, '24 hours'], [168, '7 days'], [720, '30 days']].map(([hours, label]) => `
-                            <button class="login-range-btn" data-hours="${hours}" onclick="loadThermostatHistory('${escapeHtml(id)}', ${hours})">${label}</button>
-                        `).join('')}
+                    <div class="history-controls">
+                        <div class="at-range" role="group" aria-label="Time range">
+                            ${[[24, '24 hours'], [168, '7 days'], [720, '30 days']].map(([hours, label]) => `
+                                <button type="button" class="login-range-btn" data-hours="${hours}" onclick="loadThermostatHistory('${escapeHtml(id)}', ${hours})">${label}</button>
+                            `).join('')}
+                        </div>
                     </div>
                     <div class="login-summary" id="tstat-history-summary"></div>
                     <div class="tstat-history-chart"><canvas id="tstat-history-canvas"></canvas></div>

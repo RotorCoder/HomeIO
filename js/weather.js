@@ -60,7 +60,7 @@ function weatherTime(value, options) {
 async function showWeather() {
     document.getElementById('weather-popup').style.display = 'block';
     if (!weatherData) {
-        document.getElementById('weather-content').innerHTML = '<p class="weather-muted">Loading...</p>';
+        document.getElementById('weather-content').innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading weather...</div>';
     }
     await loadWeather();
 }

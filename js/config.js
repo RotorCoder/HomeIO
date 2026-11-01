@@ -239,7 +239,7 @@ async function loadAvailableGroups(model) {
 }
 
 async function deleteDeviceGroup(groupId) {
-    if (!confirm('Are you sure you want to delete this group? All devices will be ungrouped.')) {
+    if (!confirm('Delete this group? Its devices stay, just no longer grouped. This cannot be undone.')) {
         return;
     }
     

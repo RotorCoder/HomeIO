@@ -374,12 +374,12 @@ function showLoginHistory() {
                 </button>
             </div>
             <div class="popup-content">
-                <div class="login-history-ranges">
-                    ${[1, 7, 30, 90].map(d => `
-                        <button class="login-range-btn" data-days="${d}" onclick="loadLoginHistory(${d})">
-                            ${d === 1 ? '24 hours' : d + ' days'}
-                        </button>
-                    `).join('')}
+                <div class="history-controls">
+                    <div class="at-range" role="group" aria-label="Time range">
+                        ${[1, 7, 30, 90].map(d => `
+                            <button type="button" class="login-range-btn" data-days="${d}" onclick="loadLoginHistory(${d})">${d === 1 ? '24 hours' : d + ' days'}</button>
+                        `).join('')}
+                    </div>
                 </div>
                 <div id="login-history-body"></div>
             </div>
@@ -411,7 +411,7 @@ function ipLabel(ip) {
 async function loadLoginHistory(days) {
     const body = document.getElementById('login-history-body');
     if (!body) return;
-    document.querySelectorAll('.login-range-btn').forEach(btn =>
+    document.querySelectorAll('#login-history-popup .login-range-btn').forEach(btn =>
         btn.classList.toggle('active', Number(btn.dataset.days) === days));
     body.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading login history...</div>';
 
