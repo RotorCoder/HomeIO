@@ -43,7 +43,7 @@ try {
             }
             
             // Sleep for 300 seconds (5 minutes) before next update
-            sleep(300);
+            sleep(30); // picks up changes made in the VeSync app within 30 seconds; the API reuses its login token
             
         } catch (Exception $e) {
             $log->logErrorMsg("Error updating VeSync devices: " . $e->getMessage());

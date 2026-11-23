@@ -6,15 +6,14 @@ $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 try {
     $log->logInfoMsg("Starting Govee device updater");
     
-    // Every minute, check the device list for new devices (1 Govee call); every 5th minute, a full
-    // update with each device's state (1 + one per device). About 2,300 of the 10,000 daily calls.
-    $cycle = 0;
+    // Every minute, a full update with each device's state (1 Govee call + one per device), so changes made
+    // in the Govee app show up within a minute. With 4 devices that is about 7,200 of the 10,000 daily calls;
+    // each added device costs another 1,440 a day.
     while (true) {
         try {
-            $fullUpdate = $cycle++ % 5 === 0;
             $curl = curl_init();
             curl_setopt_array($curl, [
-                CURLOPT_URL => $config['internal_api_url'] . "update-govee-devices" . ($fullUpdate ? '' : '?new_only=1'),
+                CURLOPT_URL => $config['internal_api_url'] . "update-govee-devices",
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_CONNECTTIMEOUT => 10,
                 CURLOPT_TIMEOUT => 120,
@@ -38,11 +37,7 @@ try {
                 if ($result['success']) {
                     $devices = $result['devices'] ?? [];
                     $deviceCount = count($devices);
-                    if ($fullUpdate) {
-                        $log->logInfoMsg("Updated $deviceCount Govee devices. API timing: {$result['timing']['devices']['duration']}ms, DB timing: {$result['timing']['states']['duration']}ms");
-                    } elseif ($deviceCount > 0) {
-                        $log->logInfoMsg("Added $deviceCount new Govee devices");
-                    }
+                    $log->logInfoMsg("Updated $deviceCount Govee devices. API timing: {$result['timing']['devices']['duration']}ms, DB timing: {$result['timing']['states']['duration']}ms");
                 }
             } else {
                 $log->logErrorMsg("API request failed with code $httpCode: $response");

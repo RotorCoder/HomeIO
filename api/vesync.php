@@ -28,11 +28,14 @@ class VeSyncRoutes {
                 $result = measureExecutionTime(function() use ($vesyncInstance, &$timing) {
                     // Initialize VeSync login
                     $api_timing = measureExecutionTime(function() use ($vesyncInstance) {
-                        if (!$vesyncInstance->login()) {
+                        if (!$vesyncInstance->ensureSession()) {
                             throw new Exception('Failed to login to VeSync API');
                         }
-                        
+
                         $devices = $vesyncInstance->getDevices();
+                        if (!$devices && $vesyncInstance->refreshSession()) {
+                            $devices = $vesyncInstance->getDevices(); // the saved token had expired
+                        }
                         if (!$devices) {
                             throw new Exception('Failed to get devices from VeSync API');
                         }
@@ -136,7 +139,40 @@ class VeSyncRoutes {
         // Store token and account_id for subsequent requests
         $this->token = $result['result']['token'];
         $this->account_id = $result['result']['accountID'];
-        
+
+        return true;
+    }
+
+    // The updater polls every 30 seconds, and VeSync answers "request is too frequent" when every poll
+    // logs in, so the token is saved in the settings table and reused until VeSync rejects it.
+    private function ensureSession() {
+        if (isset($this->token, $this->account_id)) {
+            return true;
+        }
+        $pdo = getDatabaseConnection($this->config);
+        $saved = json_decode(getSetting($pdo, 'vesync_session') ?? '', true);
+        if (!empty($saved['token']) && !empty($saved['accountID'])) {
+            $this->token = $saved['token'];
+            $this->account_id = $saved['accountID'];
+            return true;
+        }
+        return $this->refreshSession();
+    }
+
+    // Log in again (after a request was rejected), at most once every 5 minutes so an outage or a
+    // changed password cannot turn into a login every poll
+    private function refreshSession() {
+        $pdo = getDatabaseConnection($this->config);
+        $lastLogin = (int)getSetting($pdo, 'vesync_last_login');
+        if (time() - $lastLogin < 300) {
+            return false;
+        }
+        setSetting($pdo, 'vesync_last_login', (string)time());
+        $this->token = $this->account_id = null;
+        if (!$this->login()) {
+            return false;
+        }
+        setSetting($pdo, 'vesync_session', json_encode(['token' => $this->token, 'accountID' => $this->account_id]));
         return true;
     }
 
@@ -418,18 +454,26 @@ class VeSyncRoutes {
                 ];
             }
 
-            if (!$this->login()) {
+            if (!$this->ensureSession()) {
                 throw new Exception('Failed to login to VeSync API for command processing');
             }
-            
+
             // Get next batch of commands with superseding logic
             $commands = $this->getNextBatchWithSuperseding($maxCommands);
-            
+
             $results = [];
             foreach ($commands as $command) {
                 try {
                     $cmd = json_decode($command['command'], true);
-                    $result = $this->sendCommand($command['device'], $command['model'], $cmd);
+                    try {
+                        $result = $this->sendCommand($command['device'], $command['model'], $cmd);
+                    } catch (Exception $e) {
+                        // The saved token may have expired: log in again and retry once
+                        if (!$this->refreshSession()) {
+                            throw $e;
+                        }
+                        $result = $this->sendCommand($command['device'], $command['model'], $cmd);
+                    }
                     
                     // Mark command as completed
                     $this->markCommandComplete($command['id'], true);
