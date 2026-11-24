@@ -235,6 +235,26 @@ class VeSyncRoutes {
         return $result['result']['list'];
     }
 
+    // Re-read one device now (the Refresh button), using the saved login like the updater
+    public function refreshDevice($deviceId) {
+        if (!$this->ensureSession()) {
+            throw new Exception('Failed to login to VeSync API');
+        }
+        $devices = $this->getDevices();
+        if (!$devices && $this->refreshSession()) {
+            $devices = $this->getDevices();
+        }
+        if (!$devices) {
+            throw new Exception('Failed to get devices from VeSync API');
+        }
+        foreach ($devices as $device) {
+            if ($device['cid'] === $deviceId) {
+                return $this->updateDeviceInDatabase(getDatabaseConnection($this->config), $device);
+            }
+        }
+        throw new Exception('VeSync no longer lists this device');
+    }
+
     private function updateDeviceInDatabase($pdo, $device) {
         $stmt = $pdo->prepare("SELECT * FROM devices WHERE device = ?");
         $stmt->execute([$device['cid']]);

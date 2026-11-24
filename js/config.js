@@ -46,6 +46,8 @@ async function showConfigMenu(deviceId) {
         // Icon override and spin setting apply to devices only; groups keep their default icon
         const isGroup = Boolean(deviceElement.dataset.groupId);
         popup.querySelector('.device-icon-setting').style.display = isGroup ? 'none' : '';
+        popup.querySelector('.device-refresh-setting').style.display = isGroup ? 'none' : '';
+        document.getElementById('config-refresh-status').textContent = '';
         if (!isGroup) {
             const deviceName = deviceElement.dataset.fullDeviceName;
             popup.dataset.defaultIcon = getDefaultDeviceIcon(deviceName);
@@ -106,6 +108,38 @@ async function showConfigMenu(deviceId) {
                 showError('Failed to load device configuration: ' + error.message);
             }
         }
+
+// Refresh button: re-read the device's state from its app now instead of waiting for the next update
+async function refreshConfigDevice() {
+    const deviceId = document.getElementById('config-device-id').value;
+    const button = document.getElementById('config-refresh-btn');
+    const status = document.getElementById('config-refresh-status');
+    const icon = button.querySelector('i');
+
+    button.disabled = true;
+    icon.classList.add('fa-spin');
+    status.textContent = '';
+    try {
+        const response = await apiFetch('refresh-device', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ device: deviceId })
+        });
+        if (!response.success) {
+            throw new Error(response.error || 'Failed to refresh device');
+        }
+        await loadInitialData();
+        status.textContent = 'Updated';
+        clearTimeout(status.hideTimer);
+        status.hideTimer = setTimeout(() => { status.textContent = ''; }, 1500);
+    } catch (error) {
+        showError('Failed to refresh device: ' + error.message);
+        console.error('Refresh error:', error);
+    } finally {
+        button.disabled = false;
+        icon.classList.remove('fa-spin');
+    }
+}
 
 // Every setting saves as soon as it changes (text and number fields on Enter or leaving the field)
 async function saveDeviceConfig() {

@@ -640,6 +640,30 @@ function updateGroupConfig($pdo, $data, $response) {
     return sendSuccessResponse($response, ['message' => 'Group updated successfully']);
 }
 
+// Refresh button in the device settings: re-read one device's state from its brand now instead of
+// waiting for the next background update
+$app->post('/refresh-device', function (Request $request, Response $response) use ($config, $log, $goveeRoutes, $hueRoutes, $vesyncRoutes) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true);
+        validateRequiredParams($data, ['device']);
+
+        $pdo = getDatabaseConnection($config);
+        $stmt = $pdo->prepare("SELECT brand FROM devices WHERE device = ?");
+        $stmt->execute([$data['device']]);
+        $brand = $stmt->fetchColumn();
+
+        $handlers = ['govee' => $goveeRoutes, 'hue' => $hueRoutes, 'vesync' => $vesyncRoutes];
+        if (!isset($handlers[$brand])) {
+            throw new Exception($brand ? "Refreshing $brand devices is not supported" : 'Unknown device');
+        }
+        $handlers[$brand]->refreshDevice($data['device']);
+
+        return sendSuccessResponse($response, ['device' => $data['device']]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
 $app->post('/update-device-config', function (Request $request, Response $response) use ($config) {
     try {
         $data = json_decode($request->getBody()->getContents(), true);

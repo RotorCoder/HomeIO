@@ -826,6 +826,20 @@ class GoveeRoutes {
         ];
     }
 
+    // Re-read one device now (the Refresh button): the device list for its details, then its state
+    public function refreshDevice($deviceId) {
+        $goveeResponse = $this->getDevices();
+        if ($goveeResponse['statusCode'] !== 200) {
+            throw new Exception('Failed to get devices from Govee API');
+        }
+        foreach (json_decode($goveeResponse['body'], true)['data']['devices'] ?? [] as $device) {
+            if ($device['device'] === $deviceId) {
+                return $this->updateDeviceDatabase($device);
+            }
+        }
+        throw new Exception('Govee no longer lists this device');
+    }
+
     public function updateDeviceDatabase($device) {
         if (!$this->pdo) {
             throw new Exception("Database connection not initialized");

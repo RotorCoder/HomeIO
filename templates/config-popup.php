@@ -14,7 +14,17 @@
                 <!-- Hidden inputs -->
                 <input type="hidden" id="config-device-id">
                 <input type="hidden" id="config-device-name">
-                
+
+                <!-- Re-read this device's state from its app now (not shown for groups) -->
+                <div class="form-group device-refresh-setting">
+                    <div class="room-input-group">
+                        <button type="button" id="config-refresh-btn" class="config-icon-reset" onclick="refreshConfigDevice()">
+                            <i class="fas fa-sync-alt"></i> Refresh
+                        </button>
+                        <span class="room-saved" id="config-refresh-status" aria-live="polite"></span>
+                    </div>
+                </div>
+
                 <div class="form-group">
                     <label for="config-preferred-name">Name</label>
                     <div class="room-input-group">

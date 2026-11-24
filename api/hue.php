@@ -521,6 +521,20 @@ class HueRoutes {
         return $connectivity;
     }
 
+    // Re-read one light from the bridge now (the Refresh button)
+    public function refreshDevice($deviceId) {
+        $hueResponse = $this->getDevices();
+        if ($hueResponse['statusCode'] !== 200) {
+            throw new Exception('Failed to get devices from Hue Bridge');
+        }
+        foreach (json_decode($hueResponse['body'], true)['data'] ?? [] as $device) {
+            if ($device['id'] === $deviceId) {
+                return $this->updateDeviceDatabase($device, $this->getConnectivity());
+            }
+        }
+        throw new Exception('The Hue Bridge no longer lists this light');
+    }
+
     public function updateDeviceDatabase($device, $connectivity = null) {
         if (!$this->pdo) {
             throw new Exception("Database connection not initialized");
