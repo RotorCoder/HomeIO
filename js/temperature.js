@@ -202,6 +202,7 @@ async function loadTempHistory() {
 
         window.tempHistoryChart = new Chart(ctx, {
             type: 'line',
+            plugins: [comfortZonesPlugin],  // temperature comfort bands behind the lines
             data: {
                 datasets: [
                     {

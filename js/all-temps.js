@@ -359,12 +359,17 @@ const allTempsBackdropPlugin = {
             if (right > left) ctx.fillRect(left, area.top, right - left, area.bottom - area.top);
         });
 
-        const [low, high] = ALL_TEMPS_COMFORT[chart.$field];
-        const top = Math.max(y.getPixelForValue(high), area.top);
-        const bottom = Math.min(y.getPixelForValue(low), area.bottom);
-        if (bottom > top) {
-            ctx.fillStyle = 'rgba(111, 207, 151, 0.07)';
-            ctx.fillRect(area.left, top, area.right - area.left, bottom - top);
+        if (chart.$field === 'temperature') {
+            // Cold to hot comfort bands (js/comfort-zones.js), a little fainter on this dark chart
+            drawComfortZones(chart, 'y', { fillOpacity: 0.09, labelOpacity: 0.6 });
+        } else {
+            const [low, high] = ALL_TEMPS_COMFORT[chart.$field];
+            const top = Math.max(y.getPixelForValue(high), area.top);
+            const bottom = Math.min(y.getPixelForValue(low), area.bottom);
+            if (bottom > top) {
+                ctx.fillStyle = 'rgba(111, 207, 151, 0.07)';
+                ctx.fillRect(area.left, top, area.right - area.left, bottom - top);
+            }
         }
 
         ctx.lineWidth = 1;

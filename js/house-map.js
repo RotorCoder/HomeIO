@@ -86,15 +86,11 @@ function houseMapMinutesOld(updated) {
     return isNaN(when) ? Infinity : (Date.now() - when) / 60000;
 }
 
-// Badge color from the temperature (°F): cold blue through comfortable green to hot red
+// Badge color from the comfort zone (js/comfort-zones.js), the same bands the temperature charts shade
+// (by the whole degrees the badge shows, so "68°" is never colored as Cool)
 function houseMapTempClass(temp) {
-    if (temp === null || temp === undefined || temp === '') return 'hm-none';
-    const t = Number(temp);
-    if (t < 50) return 'hm-cold';
-    if (t < 62) return 'hm-cool';
-    if (t <= 74) return 'hm-comfy';
-    if (t <= 80) return 'hm-warm';
-    return 'hm-hot';
+    const zone = comfortZoneFor(temp === null || temp === undefined || temp === '' ? temp : Math.round(Number(temp)));
+    return zone ? `hm-${zone.key}` : 'hm-none';
 }
 
 function houseMapBadgeHtml(sensor) {

@@ -648,6 +648,7 @@ const SETTINGS_ITEMS = [
     { group: 'home', icon: 'fa-home', label: 'Rooms', action: 'showRoomManagement()' },
     { group: 'home', icon: 'fa-layer-group', label: 'Groups', action: 'showGroupManagement()' },
     { group: 'home', icon: 'fa-gamepad', label: 'Remotes', action: 'showRemoteManagement()' },
+    { group: 'home', icon: 'fa-video', label: 'Cameras', action: 'showCameras()' },
     { group: 'climate', icon: 'fa-temperature-half', label: 'Temperature & Humidity', action: 'showAllTempHistory()' },
     { group: 'climate', icon: 'fa-map', label: 'House Map', action: 'showHouseMap()' },
     { group: 'climate', icon: 'fa-cloud-sun', label: 'Weather', action: 'showWeather()' },

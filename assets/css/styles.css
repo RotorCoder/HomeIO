@@ -4617,9 +4617,32 @@ button.icon-preview:hover {
 		align-self: start;
 	}
 
-	/* Sensor history readings: most of the screen tall instead of a small 300px box */
+	/* Sensor history: the screen stays put and only the readings table scrolls (no scrolling inside
+	   scrolling). The graph, range buttons and highs/lows keep their size; the table takes the rest of the
+	   window height, with its headings fixed at its top. */
+	#history-popup .popup-content {
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+	}
+
+	#history-popup .tstat-history {
+		flex: 1;
+		min-height: 0;
+		width: 100%;
+		display: flex;
+		flex-direction: column;
+	}
+
+	#history-popup .tstat-history > :not(.history-table-container) {
+		flex: none;
+	}
+
 	.history-table-container {
-		max-height: 70vh;
+		flex: 1;
+		min-height: 0;
+		max-height: none;
+		overflow-y: auto;
 	}
 
 	/* Devices popup: same minimum card width as the management screens */
@@ -4720,6 +4743,7 @@ button.icon-preview:hover {
 .house-map {
 	position: relative;
 	border-radius: 8px;
+	overflow: hidden;
 	background: #050b18;  /* the plan's own background, so nothing flashes while it loads */
 	box-shadow: 0 1px 3px rgba(0, 0, 0, .15);
 	user-select: none;
@@ -4730,7 +4754,6 @@ button.icon-preview:hover {
 	display: block;
 	width: 100%;
 	height: auto;
-	border-radius: 8px;  /* on the image: the tilted map can't clip (overflow would flatten the 3D) */
 	-webkit-touch-callout: none;  /* a long press starts Arrange, not the save-image menu */
 	pointer-events: none;         /* presses go to the map itself */
 }
@@ -4878,7 +4901,11 @@ button.icon-preview:hover {
 	}
 
 	.hm-humidity {
-		display: none;
+		font-size: .55rem;  /* still shown on phones, just smaller */
+	}
+
+	.hm-humidity i {
+		font-size: .5rem;
 	}
 }
 
@@ -4904,78 +4931,138 @@ button.icon-preview:hover {
 	outline-offset: 2px;
 }
 
-/* The sensor history opens from the House Map, which comes later in the page: keep it on top */
-#history-popup {
-	z-index: 1002;
-}
-
-/* House Map in 3D: each plan tilts back like a model seen from above and in front; readings counter-tilt
-   so they stand upright. While arranging, the plan lies flat so dragging lines up with the pointer. */
-.house-map-floor {
-	perspective: 1600px;
-	perspective-origin: 50% 0%;
-}
-
-.house-map,
-.house-map-badges {
-	transform-style: preserve-3d;
-}
-
-/* preserve-3d makes the badge layer the box badge positions are measured in, so it must cover the whole
-   plan: with no height, every badge's top: N% came out as 0 and readings couldn't move up or down */
-.house-map-badges {
-	position: absolute;
-	inset: 0;
-}
-
-.house-map {
-	--hm-tilt: 34deg;
-	transform: rotateX(var(--hm-tilt));
-	transform-origin: 50% 100%;
-	transition: transform .5s ease, box-shadow .5s ease;
-	box-shadow: 0 40px 50px -20px rgba(0, 0, 0, .55), 0 0 0 1px rgba(34, 211, 238, .25), 0 0 30px rgba(34, 211, 238, .12);
-	margin-top: -4%;  /* the tilt makes the plan look shorter; take back some of the space above it */
-}
-
-.house-map.editing {
-	--hm-tilt: 0deg;
-	margin-top: 0;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, .15);
-}
-
-.house-map-badge {
-	transform: translate(-50%, -50%) rotateX(calc(-1 * var(--hm-tilt))) translateZ(14px);
-	transition: transform .5s ease;
-}
-
-.house-map:not(.editing) .house-map-badge:hover {
-	transform: translate(-50%, -50%) rotateX(calc(-1 * var(--hm-tilt))) translateZ(14px) scale(1.06);
-}
-
-.house-map.editing .house-map-badge {
-	transform: translate(-50%, -50%);
-	transition: none;  /* dragging moves it directly */
-}
-
-/* Phones: a gentler tilt keeps the far rooms readable */
-@media (max-width: 700px) {
-	.house-map {
-		--hm-tilt: 24deg;
-		margin-top: -2%;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.house-map,
-	.house-map-badge {
-		transition: none;
-	}
-}
 
 /* Side by side the basement column is already narrower in proportion; use all of it */
 @media (min-width: 1300px) {
 	.house-map-floors .house-map-floor-basement .house-map,
 	.house-map-floors .house-map-floor-basement h4 {
 		width: 100%;
+	}
+}
+
+/* Desktop: temperature history graphs (sensors and thermostat) use the full width and about a third of
+   the window's height (at least 288px); the readings table follows below */
+@media (min-width: 1024px) {
+	.tstat-history {
+		max-width: none;
+	}
+
+	.tstat-history-chart {
+		height: 36vh;
+		min-height: 288px;
+	}
+}
+
+/* Cameras page */
+.cameras-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr));
+	align-items: start;  /* each card keeps its own height */
+	gap: 1rem;
+	max-width: 2200px;
+	margin: 0 auto;
+}
+
+.camera-card {
+	margin: 0;
+	border-radius: 8px;
+	overflow: hidden;
+	background: #0b0b0b;
+	box-shadow: 0 2px 5px rgba(0, 0, 0, .2);
+}
+
+.camera-card.wide {
+	grid-column: 1 / -1;
+}
+
+.camera-view {
+	position: relative;
+	aspect-ratio: var(--camera-ratio, 32 / 9);  /* set from the camera's picture; the Driveway camera is a panorama */
+	background: #000;
+	cursor: zoom-in;
+}
+
+.camera-view video,
+.camera-view img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	background: #000;
+}
+
+.camera-card figcaption {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: .5rem;
+	padding: .45rem .7rem;
+	color: #e5e7eb;
+	font-size: .9rem;
+}
+
+.camera-name {
+	font-weight: 600;
+}
+
+.camera-status {
+	color: #9ca3af;
+	font-size: .8rem;
+}
+
+.camera-status.live {
+	color: #f87171;
+	font-weight: 600;
+}
+
+.camera-status.live::before {
+	content: '';
+	display: inline-block;
+	width: .5rem;
+	height: .5rem;
+	margin-right: .35rem;
+	border-radius: 50%;
+	background: #ef4444;
+	animation: camera-live-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes camera-live-pulse {
+	50% { opacity: .3; }
+}
+
+.camera-message {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 1rem;
+	color: #9ca3af;
+	text-align: center;
+}
+
+.cameras-grid > .camera-message {
+	position: static;
+	grid-column: 1 / -1;
+	color: #4b5563;
+}
+
+/* Full size: the tapped camera fills the page; the others step aside */
+.cameras-grid.has-full {
+	grid-template-columns: 1fr;
+}
+
+.cameras-grid.has-full .camera-card:not(.full) {
+	display: none;
+}
+
+.camera-card.full .camera-view {
+	max-height: calc(100vh - 140px);
+	cursor: zoom-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.camera-status.live::before {
+		animation: none;
 	}
 }

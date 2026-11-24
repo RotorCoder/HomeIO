@@ -645,6 +645,21 @@ function updateGroupConfig($pdo, $data, $response) {
     return sendSuccessResponse($response, ['message' => 'Group updated successfully']);
 }
 
+// Cameras page: the configured cameras' ids and names (never their address or login)
+$app->get('/cameras', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $cameras = array_map(fn($camera) => [
+            'id' => $camera['id'],
+            'name' => $camera['name'] ?? $camera['id'],
+            'configured' => ($camera['user'] ?? '') !== '' && ($camera['password'] ?? '') !== '',
+            'live' => ($camera['type'] ?? '') !== 'port9000'  // those have no RTSP: snapshots only
+        ], $config['cameras'] ?? []);
+        return sendSuccessResponse($response, ['cameras' => $cameras]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
 // House Map: where each temperature reading sits, as {sensor id: {x, y, floor}} with x/y in percent of that
 // floor's plan and floor 'main' or 'basement' (sensor id: a thermometer's MAC or "thermostat:<id>");
 // sensors left out aren't on the map
