@@ -243,8 +243,12 @@ function renderConfigSchedules() {
                 <span class="schedule-item-action">${scheduleActionLabel(schedule.action)}</span>
                 <span class="schedule-item-days">${formatScheduleDays(schedule)}</span>
             </button>
-            <input type="checkbox" title="${schedule.enabled ? 'On (click to pause)' : 'Off (click to turn on)'}"
-                   ${schedule.enabled ? 'checked' : ''} onchange="toggleConfigSchedule(${schedule.id}, this.checked)">
+            <label class="schedule-switch" title="${schedule.enabled ? 'Click to disable' : 'Click to enable'}">
+                <input type="checkbox" ${schedule.enabled ? 'checked' : ''}
+                       onchange="toggleConfigSchedule(${schedule.id}, this.checked)">
+                <span class="schedule-switch-track" aria-hidden="true"></span>
+                <span class="schedule-switch-text"></span>
+            </label>
             <button type="button" class="schedule-delete" title="Delete" onclick="deleteConfigSchedule(${schedule.id})">
                 <i class="fas fa-trash-alt"></i>
             </button>
@@ -257,6 +261,7 @@ function resetScheduleForm() {
     document.getElementById('schedule-offset').value = '0';
     updateScheduleTriggerFields();
     document.getElementById('schedule-time').value = '18:00';
+    document.getElementById('schedule-enabled').checked = true;
     document.getElementById('schedule-action').selectedIndex = 0;
     document.querySelectorAll('#schedule-days button').forEach(button => button.classList.remove('selected'));
     document.querySelector('#schedule-save-btn i').className = 'fas fa-plus';
@@ -279,6 +284,7 @@ function editConfigSchedule(scheduleId) {
     }
     updateScheduleTriggerFields();
     if (schedule.trigger === 'time') document.getElementById('schedule-time').value = schedule.time;
+    document.getElementById('schedule-enabled').checked = schedule.enabled;
     const actionSelect = document.getElementById('schedule-action');
     actionSelect.value = schedule.action;
     if (actionSelect.selectedIndex === -1) {
@@ -321,7 +327,7 @@ async function saveConfigSchedule() {
         offset: trigger === 'time' ? 0 : Number(document.getElementById('schedule-offset').value),
         action: document.getElementById('schedule-action').value,
         days,
-        enabled: true
+        enabled: document.getElementById('schedule-enabled').checked
     };
     if (scheduleState.editingId) {
         body.id = scheduleState.editingId;

@@ -3814,11 +3814,75 @@ button.icon-preview:hover {
 	font-size: .85rem;
 }
 
-.form-group .schedule-item input[type="checkbox"] {
+/* Enabled/Disabled switch on each schedule and in the add/edit form */
+.schedule-switch {
+	position: relative;
 	flex: none;
-	width: 20px;
-	height: 20px;
-	padding: 0;
+	display: inline-flex;
+	align-items: center;
+	gap: .4rem;
+	cursor: pointer;
+	user-select: none;
+}
+
+.form-group .schedule-switch input {
+	position: absolute;
+	opacity: 0;
+	width: 1px;
+	height: 1px;
+}
+
+.schedule-switch-track {
+	position: relative;
+	width: 2.25rem;
+	height: 1.25rem;
+	border-radius: 999px;
+	background: #d1d5db;
+	transition: background .2s;
+}
+
+.schedule-switch-track::after {
+	content: '';
+	position: absolute;
+	top: .15rem;
+	left: .15rem;
+	width: .95rem;
+	height: .95rem;
+	border-radius: 50%;
+	background: white;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, .3);
+	transition: transform .2s;
+}
+
+.schedule-switch input:checked + .schedule-switch-track {
+	background: #16a34a;
+}
+
+.schedule-switch input:checked + .schedule-switch-track::after {
+	transform: translateX(1rem);
+}
+
+.schedule-switch input:focus-visible + .schedule-switch-track {
+	outline: 2px solid #2563eb;
+	outline-offset: 2px;
+}
+
+.schedule-switch-text {
+	min-width: 4.2rem;
+	font-size: .85rem;
+	color: #6b7280;
+}
+
+.schedule-switch-text::after {
+	content: 'Disabled';
+}
+
+.schedule-switch input:checked ~ .schedule-switch-text {
+	color: #15803d;
+}
+
+.schedule-switch input:checked ~ .schedule-switch-text::after {
+	content: 'Enabled';
 }
 
 .schedule-delete {

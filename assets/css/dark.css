@@ -783,6 +783,18 @@ html[data-theme="dark"] .schedule-item.editing {
 	border-color: var(--d-accent);
 }
 
+html[data-theme="dark"] .schedule-switch-track {
+	background: var(--d-border);
+}
+
+html[data-theme="dark"] .schedule-switch-text {
+	color: var(--d-muted);
+}
+
+html[data-theme="dark"] .schedule-switch input:checked ~ .schedule-switch-text {
+	color: #86efac;
+}
+
 html[data-theme="dark"] .schedule-delete {
 	color: #fca5a5;
 }

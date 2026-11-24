@@ -106,6 +106,11 @@
                         </div>
                         <div class="schedule-add-row">
                             <select id="schedule-action" aria-label="Action"></select>
+                            <label class="schedule-switch">
+                                <input type="checkbox" id="schedule-enabled" checked>
+                                <span class="schedule-switch-track" aria-hidden="true"></span>
+                                <span class="schedule-switch-text"></span>
+                            </label>
                         </div>
                         <div class="schedule-days" id="schedule-days" role="group" aria-label="Repeat on">
                             <button type="button" data-day="0" title="Sunday">S</button>
