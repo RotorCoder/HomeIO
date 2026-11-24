@@ -13,6 +13,8 @@ require __DIR__ . '/hue.php';
 require __DIR__ . '/vesync.php';
 require __DIR__ . '/../shared/command_wake.php';
 require __DIR__ . '/../shared/activity.php';
+require __DIR__ . '/../shared/device_commands.php';
+require __DIR__ . '/../shared/schedules.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 require __DIR__ . '/sensi.php';
@@ -190,7 +192,9 @@ $app->post('/delete-device-group', function (Request $request, Response $respons
         
         $stmt = $pdo->prepare("DELETE FROM device_groups WHERE id = ?");
         $stmt->execute([$data['groupId']]);
-        
+        ensureScheduleTable($pdo);
+        $pdo->prepare("DELETE FROM device_schedules WHERE target_type = 'group' AND target_id = ?")->execute([$data['groupId']]);
+
         return sendSuccessResponse($response, ['message' => 'Group deleted successfully']);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
@@ -640,6 +644,143 @@ function updateGroupConfig($pdo, $data, $response) {
     return sendSuccessResponse($response, ['message' => 'Group updated successfully']);
 }
 
+// Schedules shown in a device's or group's settings
+$app->get('/device-schedules', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $params = $request->getQueryParams();
+        validateRequiredParams($params, ['type', 'id']);
+
+        $pdo = getDatabaseConnection($config);
+        ensureScheduleTable($pdo);
+        $stmt = $pdo->prepare("
+            SELECT id, action, trigger_type AS `trigger`, TIME_FORMAT(run_time, '%H:%i') AS time, offset_minutes AS `offset`,
+                   days, run_date, enabled, last_run
+            FROM device_schedules WHERE target_type = ? AND target_id = ?
+            ORDER BY FIELD(trigger_type, 'sunrise', 'time', 'sunset'), run_time, offset_minutes, id
+        ");
+        $stmt->execute([$params['type'], $params['id']]);
+        $schedules = array_map(function ($row) {
+            $row['id'] = (int)$row['id'];
+            $row['offset'] = (int)$row['offset'];
+            $row['enabled'] = (bool)$row['enabled'];
+            $row['days'] = $row['days'] === '' ? [] : array_map('intval', explode(',', $row['days']));
+            return $row;
+        }, $stmt->fetchAll(PDO::FETCH_ASSOC));
+
+        // Today's sun times, shown next to the Sunrise/Sunset choices
+        $sun = scheduleSunTimes(scheduleNow()->format('Y-m-d'), $config['weather_location'] ?? null);
+        return sendSuccessResponse($response, [
+            'schedules' => $schedules,
+            'sun' => $sun ? ['sunrise' => $sun['sunrise']->format('H:i'), 'sunset' => $sun['sunset']->format('H:i')] : null
+        ]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+// Add a schedule, or change one (with id); saving (or re-enabling) never runs a time already past today
+$app->post('/save-device-schedule', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true);
+        $pdo = getDatabaseConnection($config);
+        ensureScheduleTable($pdo);
+
+        $existing = null;
+        if (!empty($data['id'])) {
+            $stmt = $pdo->prepare("SELECT * FROM device_schedules WHERE id = ?");
+            $stmt->execute([$data['id']]);
+            $existing = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$existing) {
+                throw new Exception('Schedule not found');
+            }
+        } else {
+            validateRequiredParams($data, ['type', 'target', 'action']);
+        }
+
+        $type = $existing['target_type'] ?? $data['type'];
+        $target = $existing['target_id'] ?? (string)$data['target'];
+        $action = $data['action'] ?? $existing['action'];
+        $trigger = $data['trigger'] ?? $existing['trigger_type'] ?? 'time';
+        $time = $data['time'] ?? ($existing ? substr($existing['run_time'], 0, 5) : null);
+        $offset = (int)($data['offset'] ?? $existing['offset_minutes'] ?? 0);
+        $days = isset($data['days'])
+            ? $data['days']
+            : ($existing['days'] === '' ? [] : array_map('intval', explode(',', $existing['days'])));
+        $enabled = isset($data['enabled']) ? (bool)$data['enabled'] : true;
+
+        if (!in_array($type, ['device', 'group'], true)) {
+            throw new Exception('Invalid device type');
+        }
+        if (!in_array($action, SCHEDULE_ACTIONS, true)) {
+            throw new Exception('Invalid action');
+        }
+        if (!in_array($trigger, SCHEDULE_TRIGGERS, true)) {
+            throw new Exception('Invalid trigger');
+        }
+        if ($trigger === 'time') {
+            if (!is_string($time) || !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) {
+                throw new Exception('Invalid time');
+            }
+            $offset = 0;
+        } else {
+            if (!scheduleSunTimes(scheduleNow()->format('Y-m-d'), $config['weather_location'] ?? null)) {
+                throw new Exception('Sunrise and sunset need the location (weather_location) set in config.php');
+            }
+            if (abs($offset) > SCHEDULE_MAX_OFFSET) {
+                throw new Exception('Offset must be within ' . SCHEDULE_MAX_OFFSET . ' minutes');
+            }
+            $time = '00:00';  // not used for sun times
+        }
+        if (!is_array($days)) {
+            throw new Exception('Invalid days');
+        }
+        $days = array_values(array_unique(array_map('intval', $days)));
+        foreach ($days as $day) {
+            if ($day < 0 || $day > 6) {
+                throw new Exception('Invalid day');
+            }
+        }
+        sort($days);
+        $daysStr = implode(',', $days);
+        $runDate = $daysStr === '' ? scheduleOnceDate($trigger, $time, $offset, $config['weather_location'] ?? null) : null;
+        $lastRun = scheduleNow()->format('Y-m-d H:i:s');
+
+        if ($existing) {
+            $pdo->prepare("
+                UPDATE device_schedules SET action = ?, trigger_type = ?, run_time = ?, offset_minutes = ?, days = ?,
+                    run_date = ?, enabled = ?, last_run = ?
+                WHERE id = ?
+            ")->execute([$action, $trigger, $time, $offset, $daysStr, $runDate, $enabled ? 1 : 0, $lastRun, $existing['id']]);
+            $id = (int)$existing['id'];
+        } else {
+            $pdo->prepare("
+                INSERT INTO device_schedules (target_type, target_id, action, trigger_type, run_time, offset_minutes, days,
+                    run_date, enabled, last_run, created_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ")->execute([$type, $target, $action, $trigger, $time, $offset, $daysStr, $runDate, $enabled ? 1 : 0, $lastRun,
+                requestUser($request)]);
+            $id = (int)$pdo->lastInsertId();
+        }
+
+        return sendSuccessResponse($response, ['id' => $id]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+$app->post('/delete-device-schedule', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true);
+        validateRequiredParams($data, ['id']);
+        $pdo = getDatabaseConnection($config);
+        ensureScheduleTable($pdo);
+        $pdo->prepare("DELETE FROM device_schedules WHERE id = ?")->execute([$data['id']]);
+        return sendSuccessResponse($response, ['id' => (int)$data['id']]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
 // Refresh button in the device settings: re-read one device's state from its brand now instead of
 // waiting for the next background update
 $app->post('/refresh-device', function (Request $request, Response $response) use ($config, $log, $goveeRoutes, $hueRoutes, $vesyncRoutes) {
@@ -853,64 +994,8 @@ $app->post('/queue-command', function (Request $request, Response $response) use
         validateRequiredParams($data, ['type', 'id', 'command', 'value']);
         
         $pdo = getDatabaseConnection($config);
-        
-        $devicesToUpdate = [];
-        switch($data['type']) {
-            case 'group':
-                $devicesToUpdate = getGroupDevices($pdo, $data['id']);
-                break;
-            case 'device':    
-                $devicesToUpdate = [$data['id']];
-                break;
-            default:
-                    throw new Exception('Invalid device type');
-        }
-        
-        foreach ($devicesToUpdate as $deviceId) {
-        
-            switch($data['command']) {
-                
-                case 'brightness':
-                    $brightness = (int)$data['value'];
-                    $stmt = $pdo->prepare("UPDATE devices SET preferredBrightness = ?, preferredPowerState = 'on' WHERE device = ?");
-                    $stmt->execute([$brightness, $deviceId]);
-                    break;
-                
-                case 'turn':
-                    $stmt = $pdo->prepare("UPDATE devices SET preferredPowerState = ? WHERE device = ?");
-                    $stmt->execute([$data['value'], $deviceId]);
-                    break;
-                
-                default:
-                    throw new Exception('Invalid command type');
-            }
-            
-            $stmt = $pdo->prepare("
-                INSERT INTO command_queue 
-                (device, model, command, brand) 
-                SELECT device, model, :command, brand
-                FROM devices
-                WHERE device = :device
-            ");
-            
-            $stmt->execute([
-                'command' => json_encode([
-                    'name' => $data['command'],
-                    'value' => $data['value']
-                ]),
-                'device' => $deviceId
-            ]);
-            
-        }
-        
-        
-        wakeCommandProcessor();  // brand comes from the devices table, so wake every processor
-
-        $nameStmt = $data['type'] === 'group'
-            ? $pdo->prepare("SELECT name FROM device_groups WHERE id = ?")
-            : $pdo->prepare("SELECT COALESCE(NULLIF(preferredName, ''), device_name) FROM devices WHERE device = ?");
-        $nameStmt->execute([$data['id']]);
-        logActivity($pdo, 'user', requestUser($request), $data['type'], (string)$data['id'], $nameStmt->fetchColumn() ?: null,
+        $targetName = queueDeviceCommand($pdo, $data['type'], $data['id'], $data['command'], $data['value']);
+        logActivity($pdo, 'user', requestUser($request), $data['type'], (string)$data['id'], $targetName,
             ['name' => $data['command'], 'value' => $data['value']]);
 
         return sendSuccessResponse($response, ['message' => 'Device command queued successfully']);

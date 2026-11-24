@@ -76,6 +76,57 @@
                     </div>
                 </div>
 
+                <!-- Turn on/off or to a brightness preset at a time of day, once or on chosen days -->
+                <div class="form-group schedule-setting">
+                    <label>Schedules</label>
+                    <div id="config-schedules" class="schedule-list"></div>
+                    <div class="schedule-add">
+                        <div class="schedule-add-row">
+                            <select id="schedule-trigger" aria-label="When" onchange="updateScheduleTriggerFields()">
+                                <option value="time">At a time</option>
+                                <option value="sunrise">At sunrise</option>
+                                <option value="sunset">At sunset</option>
+                            </select>
+                            <input type="time" id="schedule-time" value="18:00" aria-label="Time">
+                            <select id="schedule-offset" aria-label="Before or after" style="display: none;">
+                                <option value="-120">2 hours before</option>
+                                <option value="-90">1½ hours before</option>
+                                <option value="-60">1 hour before</option>
+                                <option value="-45">45 min before</option>
+                                <option value="-30">30 min before</option>
+                                <option value="-15">15 min before</option>
+                                <option value="0" selected>Exactly</option>
+                                <option value="15">15 min after</option>
+                                <option value="30">30 min after</option>
+                                <option value="45">45 min after</option>
+                                <option value="60">1 hour after</option>
+                                <option value="90">1½ hours after</option>
+                                <option value="120">2 hours after</option>
+                            </select>
+                        </div>
+                        <div class="schedule-add-row">
+                            <select id="schedule-action" aria-label="Action"></select>
+                        </div>
+                        <div class="schedule-days" id="schedule-days" role="group" aria-label="Repeat on">
+                            <button type="button" data-day="0" title="Sunday">S</button>
+                            <button type="button" data-day="1" title="Monday">M</button>
+                            <button type="button" data-day="2" title="Tuesday">T</button>
+                            <button type="button" data-day="3" title="Wednesday">W</button>
+                            <button type="button" data-day="4" title="Thursday">T</button>
+                            <button type="button" data-day="5" title="Friday">F</button>
+                            <button type="button" data-day="6" title="Saturday">S</button>
+                        </div>
+                        <div class="schedule-add-row">
+                            <button type="button" id="schedule-save-btn" class="config-icon-reset" onclick="saveConfigSchedule()">
+                                <i class="fas fa-plus"></i> <span>Add schedule</span>
+                            </button>
+                            <button type="button" id="schedule-cancel-btn" class="config-icon-reset" onclick="resetScheduleForm()" style="display: none;">Cancel</button>
+                            <span class="room-saved" id="schedule-status" aria-live="polite"></span>
+                        </div>
+                        <small class="schedule-hint">Pick days to repeat, or none to run once.</small>
+                    </div>
+                </div>
+
                 <!-- Regular device settings -->
                 <div id="regular-config-elements">
                     <div class="form-group brightness-setting">

@@ -68,6 +68,9 @@ async function showConfigMenu(deviceId) {
             field.style.display = supportedCmds.includes('colorTem') ? '' : 'none';
         });
 
+        setupConfigSchedules(isGroup ? 'group' : 'device', deviceId, supportedCmds.includes('brightness'),
+            { low: configData.low, medium: configData.medium, high: configData.high });
+
         // Set brightness values
         setInputValue('config-low', configData.low);
         setInputValue('config-medium', configData.medium);
@@ -108,6 +111,266 @@ async function showConfigMenu(deviceId) {
                 showError('Failed to load device configuration: ' + error.message);
             }
         }
+
+// Schedules: what the open settings popup is showing
+const scheduleState = { type: null, id: null, dimmable: false, presets: {}, schedules: [], sun: null, editingId: null };
+const SCHEDULE_DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function scheduleActionLabel(action) {
+    const presets = scheduleState.presets;
+    switch (action) {
+        case 'on': return 'Turn on';
+        case 'off': return 'Turn off';
+        case 'low': return `Low (${presets.low ?? 25}%)`;
+        case 'medium': return `Medium (${presets.medium ?? 50}%)`;
+        case 'high': return `High (${presets.high ?? 100}%)`;
+        default: return action;
+    }
+}
+
+// "18:05" -> "6:05 PM"
+function formatScheduleTime(time) {
+    const [hours, minutes] = time.split(':').map(Number);
+    return `${hours % 12 || 12}:${String(minutes).padStart(2, '0')} ${hours < 12 ? 'AM' : 'PM'}`;
+}
+
+// -30 -> "30 min before", 90 -> "1½ hours after"
+function formatScheduleOffset(offset) {
+    const minutes = Math.abs(offset);
+    const amount = minutes % 60 === 0
+        ? `${minutes / 60} hour${minutes === 60 ? '' : 's'}`
+        : minutes === 90 ? '1½ hours' : `${minutes} min`;
+    return `${amount} ${offset < 0 ? 'before' : 'after'}`;
+}
+
+// When a schedule runs: "6:05 PM", "Sunset", "30 min before sunrise"
+function formatScheduleWhen(schedule) {
+    if (schedule.trigger === 'sunrise' || schedule.trigger === 'sunset') {
+        const name = schedule.trigger === 'sunrise' ? 'sunrise' : 'sunset';
+        return schedule.offset
+            ? `${formatScheduleOffset(schedule.offset)} ${name}`
+            : name.charAt(0).toUpperCase() + name.slice(1);
+    }
+    return formatScheduleTime(schedule.time);
+}
+
+// Sunrise/sunset choices show today's time, e.g. "At sunset (5:13 PM today)"
+function updateScheduleSunLabels() {
+    const trigger = document.getElementById('schedule-trigger');
+    ['sunrise', 'sunset'].forEach(name => {
+        const option = trigger.querySelector(`option[value="${name}"]`);
+        const time = scheduleState.sun?.[name];
+        option.textContent = `At ${name}` + (time ? ` (${formatScheduleTime(time)} today)` : '');
+        option.disabled = !scheduleState.sun;
+    });
+}
+
+function updateScheduleTriggerFields() {
+    const sun = document.getElementById('schedule-trigger').value !== 'time';
+    document.getElementById('schedule-time').style.display = sun ? 'none' : '';
+    document.getElementById('schedule-offset').style.display = sun ? '' : 'none';
+}
+
+function formatScheduleDays(schedule) {
+    const days = schedule.days;
+    if (days.length === 0) {
+        if (!schedule.enabled) return 'Once';
+        const runDate = new Date(`${schedule.run_date}T00:00:00`);
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const diff = Math.round((runDate - today) / 86400000);
+        if (diff === 0) return 'Once, today';
+        if (diff === 1) return 'Once, tomorrow';
+        return 'Once, ' + runDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    }
+    const key = days.join(',');
+    if (key === '0,1,2,3,4,5,6') return 'Every day';
+    if (key === '1,2,3,4,5') return 'Weekdays';
+    if (key === '0,6') return 'Weekends';
+    return days.map(day => SCHEDULE_DAY_NAMES[day]).join(', ');
+}
+
+function setupConfigSchedules(type, id, dimmable, presets) {
+    Object.assign(scheduleState, { type, id: String(id), dimmable, presets, schedules: [] });
+
+    // Same choices as the device's card: Off/Low/Medium/High when it dims, otherwise Off/On
+    const actions = dimmable ? ['off', 'low', 'medium', 'high'] : ['off', 'on'];
+    document.getElementById('schedule-action').innerHTML = actions
+        .map(action => `<option value="${action}">${scheduleActionLabel(action)}</option>`).join('');
+
+    const daysBox = document.getElementById('schedule-days');
+    if (!daysBox.dataset.ready) {
+        daysBox.addEventListener('click', event => {
+            const button = event.target.closest('button[data-day]');
+            if (button) button.classList.toggle('selected');
+        });
+        daysBox.dataset.ready = '1';
+    }
+
+    resetScheduleForm();
+    document.getElementById('config-schedules').innerHTML = '';
+    loadConfigSchedules();
+}
+
+async function loadConfigSchedules() {
+    const { type, id } = scheduleState;
+    try {
+        const response = await apiFetch(`device-schedules?type=${type}&id=${encodeURIComponent(id)}`);
+        if (!response.success) {
+            throw new Error(response.error || 'Failed to load schedules');
+        }
+        if (scheduleState.type !== type || scheduleState.id !== id) return;  // another device was opened meanwhile
+        scheduleState.schedules = response.schedules;
+        scheduleState.sun = response.sun;
+        updateScheduleSunLabels();
+        renderConfigSchedules();
+    } catch (error) {
+        showError('Failed to load schedules: ' + error.message);
+        console.error('Schedule error:', error);
+    }
+}
+
+function renderConfigSchedules() {
+    const list = document.getElementById('config-schedules');
+    if (scheduleState.schedules.length === 0) {
+        list.innerHTML = '<div class="schedule-empty">No schedules</div>';
+        return;
+    }
+    list.innerHTML = scheduleState.schedules.map(schedule => `
+        <div class="schedule-item ${schedule.enabled ? '' : 'disabled'} ${schedule.id === scheduleState.editingId ? 'editing' : ''}">
+            <button type="button" class="schedule-item-text" title="Edit" onclick="editConfigSchedule(${schedule.id})">
+                <span class="schedule-item-time">${formatScheduleWhen(schedule)}</span>
+                <span class="schedule-item-action">${scheduleActionLabel(schedule.action)}</span>
+                <span class="schedule-item-days">${formatScheduleDays(schedule)}</span>
+            </button>
+            <input type="checkbox" title="${schedule.enabled ? 'On (click to pause)' : 'Off (click to turn on)'}"
+                   ${schedule.enabled ? 'checked' : ''} onchange="toggleConfigSchedule(${schedule.id}, this.checked)">
+            <button type="button" class="schedule-delete" title="Delete" onclick="deleteConfigSchedule(${schedule.id})">
+                <i class="fas fa-trash-alt"></i>
+            </button>
+        </div>`).join('');
+}
+
+function resetScheduleForm() {
+    scheduleState.editingId = null;
+    document.getElementById('schedule-trigger').value = 'time';
+    document.getElementById('schedule-offset').value = '0';
+    updateScheduleTriggerFields();
+    document.getElementById('schedule-time').value = '18:00';
+    document.getElementById('schedule-action').selectedIndex = 0;
+    document.querySelectorAll('#schedule-days button').forEach(button => button.classList.remove('selected'));
+    document.querySelector('#schedule-save-btn i').className = 'fas fa-plus';
+    document.querySelector('#schedule-save-btn span').textContent = 'Add schedule';
+    document.getElementById('schedule-cancel-btn').style.display = 'none';
+    renderConfigSchedules();
+}
+
+function editConfigSchedule(scheduleId) {
+    const schedule = scheduleState.schedules.find(item => item.id === scheduleId);
+    if (!schedule) return;
+    scheduleState.editingId = scheduleId;
+    document.getElementById('schedule-trigger').value = schedule.trigger;
+    const offsetSelect = document.getElementById('schedule-offset');
+    offsetSelect.value = String(schedule.offset);
+    if (offsetSelect.selectedIndex === -1) {
+        // an offset that isn't one of the choices (set through the API)
+        offsetSelect.insertAdjacentHTML('beforeend', `<option value="${schedule.offset}">${formatScheduleOffset(schedule.offset)}</option>`);
+        offsetSelect.value = String(schedule.offset);
+    }
+    updateScheduleTriggerFields();
+    if (schedule.trigger === 'time') document.getElementById('schedule-time').value = schedule.time;
+    const actionSelect = document.getElementById('schedule-action');
+    actionSelect.value = schedule.action;
+    if (actionSelect.selectedIndex === -1) {
+        // e.g. a brightness schedule on a device that no longer dims
+        actionSelect.insertAdjacentHTML('beforeend', `<option value="${schedule.action}">${scheduleActionLabel(schedule.action)}</option>`);
+        actionSelect.value = schedule.action;
+    }
+    document.querySelectorAll('#schedule-days button').forEach(button => {
+        button.classList.toggle('selected', schedule.days.includes(Number(button.dataset.day)));
+    });
+    document.querySelector('#schedule-save-btn i').className = 'fas fa-check';
+    document.querySelector('#schedule-save-btn span').textContent = 'Save schedule';
+    document.getElementById('schedule-cancel-btn').style.display = '';
+    renderConfigSchedules();
+}
+
+async function postSchedule(endpoint, body) {
+    const response = await apiFetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+    });
+    if (!response.success) {
+        throw new Error(response.error || 'Request failed');
+    }
+    return response;
+}
+
+async function saveConfigSchedule() {
+    const trigger = document.getElementById('schedule-trigger').value;
+    const time = document.getElementById('schedule-time').value;
+    if (trigger === 'time' && !time) {
+        showError('Pick a time for the schedule');
+        return;
+    }
+    const days = [...document.querySelectorAll('#schedule-days button.selected')].map(button => Number(button.dataset.day));
+    const body = {
+        trigger,
+        time: trigger === 'time' ? time : undefined,
+        offset: trigger === 'time' ? 0 : Number(document.getElementById('schedule-offset').value),
+        action: document.getElementById('schedule-action').value,
+        days,
+        enabled: true
+    };
+    if (scheduleState.editingId) {
+        body.id = scheduleState.editingId;
+    } else {
+        Object.assign(body, { type: scheduleState.type, target: scheduleState.id });
+    }
+
+    const button = document.getElementById('schedule-save-btn');
+    button.disabled = true;
+    try {
+        await postSchedule('save-device-schedule', body);
+        resetScheduleForm();
+        await loadConfigSchedules();
+        const status = document.getElementById('schedule-status');
+        status.textContent = 'Saved';
+        clearTimeout(status.hideTimer);
+        status.hideTimer = setTimeout(() => { status.textContent = ''; }, 1500);
+    } catch (error) {
+        showError('Failed to save schedule: ' + error.message);
+        console.error('Schedule error:', error);
+    } finally {
+        button.disabled = false;
+    }
+}
+
+async function toggleConfigSchedule(scheduleId, enabled) {
+    try {
+        await postSchedule('save-device-schedule', { id: scheduleId, enabled });
+    } catch (error) {
+        showError('Failed to update schedule: ' + error.message);
+        console.error('Schedule error:', error);
+    }
+    await loadConfigSchedules();
+}
+
+async function deleteConfigSchedule(scheduleId) {
+    const schedule = scheduleState.schedules.find(item => item.id === scheduleId);
+    if (schedule && !confirm(`Delete the "${formatScheduleWhen(schedule)}" schedule (${scheduleActionLabel(schedule.action)})?`)) {
+        return;
+    }
+    try {
+        await postSchedule('delete-device-schedule', { id: scheduleId });
+        if (scheduleState.editingId === scheduleId) resetScheduleForm();
+    } catch (error) {
+        showError('Failed to delete schedule: ' + error.message);
+        console.error('Schedule error:', error);
+    }
+    await loadConfigSchedules();
+}
 
 // Refresh button: re-read the device's state from its app now instead of waiting for the next update
 async function refreshConfigDevice() {
@@ -237,7 +500,8 @@ document.addEventListener('DOMContentLoaded', () => {
         queueDeviceConfigSave();
     });
     document.getElementById('device-config-form')?.addEventListener('change', e => {
-        if (!e.target.readOnly) queueDeviceConfigSave();
+        // Schedules save through their own buttons
+        if (!e.target.readOnly && !e.target.closest('.schedule-setting')) queueDeviceConfigSave();
     });
     document.getElementById('device-config-form')?.addEventListener('submit', e => e.preventDefault());
 });
