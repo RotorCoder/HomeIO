@@ -308,6 +308,19 @@ body {
 	margin-left: auto;
 }
 
+.house-map-button {
+	background: none;
+	border: none;
+	padding: 4px 6px;
+	font-size: 1.1rem;
+	cursor: pointer;
+	color: #0891b2;
+}
+
+.house-map-button:hover {
+	color: #0e7490;
+}
+
 .window-indicator {
 	background: none;
 	border: none;
@@ -4300,6 +4313,63 @@ button.icon-preview:hover {
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
+/* A remote button's actions in the button picker */
+.button-actions-list {
+    display: flex;
+    flex-direction: column;
+    gap: .35rem;
+    margin: 5px 0 .5rem;
+}
+
+.button-action-item {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .35rem .5rem;
+    border: 1px solid #e5e7eb;
+    border-radius: 4px;
+    background: #f9f9f9;
+}
+
+.button-action-item.editing {
+    border-color: #2563eb;
+}
+
+.button-action-text {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .2rem .6rem;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.button-action-number {
+    font-weight: 600;
+    color: #6b7280;
+}
+
+.button-action-target {
+    font-weight: 500;
+}
+
+.button-action-command {
+    color: #6b7280;
+    font-size: .85rem;
+}
+
+.button-action-editing {
+    margin: .75rem 0 0;
+    font-size: .95rem;
+}
+
 #button-target-popup .form-group {
     margin-bottom: 0.75rem;
 }
@@ -4567,4 +4637,345 @@ button.icon-preview:hover {
 		width: auto;
 	}
 
+}
+
+/* House Map: floor plan with temperature badges */
+.house-map-container .popup-content {
+	overflow-y: auto;
+}
+
+.house-map-toolbar {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: .5rem;
+	max-width: 1100px;
+	margin: 0 auto .5rem;
+}
+
+.house-map-updated,
+.house-map-edit-hint {
+	color: #4b5563;
+	font-size: .85rem;
+}
+
+.house-map-actions {
+	display: flex;
+	gap: .4rem;
+	margin-left: auto;
+}
+
+.house-map-save {
+	background: #dcfce7;
+	border-color: #16a34a;
+	color: #15803d;
+}
+
+/* Both floors: side by side on wide screens, stacked below that */
+.house-map-floors {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: 1rem;
+	max-width: 1100px;
+	margin: 0 auto;
+}
+
+@media (min-width: 1300px) {
+	.house-map-floors {
+		grid-template-columns: 549fr 437fr;  /* the plans' real widths in tenths of a foot: one scale for both */
+		max-width: 2200px;
+		align-items: start;
+	}
+
+	.house-map-container .house-map-toolbar,
+	.house-map-container .house-map-missing {
+		max-width: 2200px;
+	}
+}
+
+/* The two plans are drawn at different scales (main floor about 20.5 px per foot, basement about 28.2),
+   so the basement is shown at 79.6% of the main floor's width: rooms, walls and fireplaces then match in
+   size. Side by side, the column widths do the same. */
+.house-map-floor-basement .house-map {
+	width: 79.6%;
+	margin-left: auto;
+	margin-right: auto;
+}
+
+.house-map-floor-basement h4 {
+	width: 79.6%;
+	margin-left: auto;
+	margin-right: auto;
+}
+
+.house-map-floor h4 {
+	margin: 0 0 .35rem;
+	font-size: .8rem;
+	font-weight: 600;
+	letter-spacing: .12em;
+	text-transform: uppercase;
+	color: #4b5563;
+}
+
+.house-map {
+	position: relative;
+	border-radius: 8px;
+	background: #050b18;  /* the plan's own background, so nothing flashes while it loads */
+	box-shadow: 0 1px 3px rgba(0, 0, 0, .15);
+	user-select: none;
+	touch-action: manipulation;
+}
+
+.house-map img {
+	display: block;
+	width: 100%;
+	height: auto;
+	border-radius: 8px;  /* on the image: the tilted map can't clip (overflow would flatten the 3D) */
+	-webkit-touch-callout: none;  /* a long press starts Arrange, not the save-image menu */
+	pointer-events: none;         /* presses go to the map itself */
+}
+
+.house-map.editing {
+	outline: 2px dashed #2563eb;
+	outline-offset: -2px;
+}
+
+.house-map-badge {
+	position: absolute;
+	transform: translate(-50%, -50%);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	min-width: 4.5rem;
+	padding: .25rem .5rem .3rem;
+	border: 2px solid;
+	border-radius: 10px;
+	background: rgba(255, 255, 255, .94);
+	box-shadow: 0 2px 6px rgba(0, 0, 0, .25);
+	line-height: 1.1;
+	text-align: center;
+	white-space: nowrap;
+}
+
+.house-map.editing .house-map-badge {
+	cursor: grab;
+	touch-action: none;
+}
+
+.house-map-badge.dragging {
+	cursor: grabbing;
+	z-index: 2;
+	box-shadow: 0 6px 16px rgba(0, 0, 0, .35);
+}
+
+.hm-name {
+	font-size: .7rem;
+	font-weight: 600;
+	color: #374151;
+}
+
+.hm-temp {
+	font-size: 1.35rem;
+	font-weight: 700;
+}
+
+.hm-humidity {
+	font-size: .7rem;
+	color: #4b5563;
+}
+
+.hm-humidity i {
+	margin-right: .15rem;
+	font-size: .6rem;
+}
+
+.hm-remove,
+.hm-add {
+	border: none;
+	background: none;
+	color: #b91c1c;
+	cursor: pointer;
+	padding: 0 .15rem;
+}
+
+.hm-remove {
+	position: absolute;
+	top: -.6rem;
+	right: -.6rem;
+	width: 1.3rem;
+	height: 1.3rem;
+	border-radius: 50%;
+	background: white;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, .3);
+	font-size: .7rem;
+}
+
+.hm-add {
+	color: #15803d;
+}
+
+/* Temperature colors (border and number) */
+.hm-cold { border-color: #2563eb; } .hm-cold .hm-temp, .house-map-missing-item.hm-cold strong { color: #1d4ed8; }
+.hm-cool { border-color: #0891b2; } .hm-cool .hm-temp, .house-map-missing-item.hm-cool strong { color: #0e7490; }
+.hm-comfy { border-color: #16a34a; } .hm-comfy .hm-temp, .house-map-missing-item.hm-comfy strong { color: #15803d; }
+.hm-warm { border-color: #ea580c; } .hm-warm .hm-temp, .house-map-missing-item.hm-warm strong { color: #c2410c; }
+.hm-hot { border-color: #dc2626; } .hm-hot .hm-temp, .house-map-missing-item.hm-hot strong { color: #b91c1c; }
+.hm-none { border-color: #9ca3af; }
+
+/* No reading for a while: greyed out */
+.house-map-badge.hm-stale {
+	border-color: #9ca3af;
+	border-style: dashed;
+	opacity: .65;
+}
+
+.house-map-badge.hm-stale .hm-temp {
+	color: #6b7280;
+}
+
+.house-map-missing {
+	max-width: 1100px;
+	margin: .75rem auto 0;
+}
+
+.house-map-missing h4 {
+	margin: 0 0 .4rem;
+	font-size: .9rem;
+}
+
+.house-map-missing-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .4rem;
+}
+
+.house-map-missing-item {
+	display: inline-flex;
+	align-items: center;
+	gap: .4rem;
+	padding: .3rem .6rem;
+	border: 1px solid #d1d5db;
+	border-radius: 999px;
+	background: white;
+	font-size: .85rem;
+}
+
+/* Phones: smaller badges so they stay inside their rooms */
+@media (max-width: 700px) {
+	.house-map-badge {
+		min-width: 3rem;
+		padding: .15rem .3rem .2rem;
+		border-width: 1.5px;
+		border-radius: 7px;
+	}
+
+	.hm-name {
+		font-size: .55rem;
+	}
+
+	.hm-temp {
+		font-size: .95rem;
+	}
+
+	.hm-humidity {
+		display: none;
+	}
+}
+
+/* House Map readings open their history (outside Arrange) */
+.house-map:not(.editing) .house-map-badge,
+.house-map-missing-item[role="button"] {
+	cursor: pointer;
+}
+
+.house-map:not(.editing) .house-map-badge {
+	transition: transform .15s, box-shadow .15s;
+}
+
+.house-map:not(.editing) .house-map-badge:hover {
+	transform: translate(-50%, -50%) scale(1.06);
+	box-shadow: 0 4px 12px rgba(0, 0, 0, .35);
+	z-index: 1;
+}
+
+.house-map-badge:focus-visible,
+.house-map-missing-item:focus-visible {
+	outline: 3px solid #22d3ee;
+	outline-offset: 2px;
+}
+
+/* The sensor history opens from the House Map, which comes later in the page: keep it on top */
+#history-popup {
+	z-index: 1002;
+}
+
+/* House Map in 3D: each plan tilts back like a model seen from above and in front; readings counter-tilt
+   so they stand upright. While arranging, the plan lies flat so dragging lines up with the pointer. */
+.house-map-floor {
+	perspective: 1600px;
+	perspective-origin: 50% 0%;
+}
+
+.house-map,
+.house-map-badges {
+	transform-style: preserve-3d;
+}
+
+/* preserve-3d makes the badge layer the box badge positions are measured in, so it must cover the whole
+   plan: with no height, every badge's top: N% came out as 0 and readings couldn't move up or down */
+.house-map-badges {
+	position: absolute;
+	inset: 0;
+}
+
+.house-map {
+	--hm-tilt: 34deg;
+	transform: rotateX(var(--hm-tilt));
+	transform-origin: 50% 100%;
+	transition: transform .5s ease, box-shadow .5s ease;
+	box-shadow: 0 40px 50px -20px rgba(0, 0, 0, .55), 0 0 0 1px rgba(34, 211, 238, .25), 0 0 30px rgba(34, 211, 238, .12);
+	margin-top: -4%;  /* the tilt makes the plan look shorter; take back some of the space above it */
+}
+
+.house-map.editing {
+	--hm-tilt: 0deg;
+	margin-top: 0;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, .15);
+}
+
+.house-map-badge {
+	transform: translate(-50%, -50%) rotateX(calc(-1 * var(--hm-tilt))) translateZ(14px);
+	transition: transform .5s ease;
+}
+
+.house-map:not(.editing) .house-map-badge:hover {
+	transform: translate(-50%, -50%) rotateX(calc(-1 * var(--hm-tilt))) translateZ(14px) scale(1.06);
+}
+
+.house-map.editing .house-map-badge {
+	transform: translate(-50%, -50%);
+	transition: none;  /* dragging moves it directly */
+}
+
+/* Phones: a gentler tilt keeps the far rooms readable */
+@media (max-width: 700px) {
+	.house-map {
+		--hm-tilt: 24deg;
+		margin-top: -2%;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.house-map,
+	.house-map-badge {
+		transition: none;
+	}
+}
+
+/* Side by side the basement column is already narrower in proportion; use all of it */
+@media (min-width: 1300px) {
+	.house-map-floors .house-map-floor-basement .house-map,
+	.house-map-floors .house-map-floor-basement h4 {
+		width: 100%;
+	}
 }

@@ -78,6 +78,7 @@ html[data-theme="dark"] .icon-picker-controls,
 html[data-theme="dark"] .icon-picker-item,
 html[data-theme="dark"] .config-icon-reset,
 html[data-theme="dark"] .schedule-item,
+html[data-theme="dark"] .button-action-item,
 html[data-theme="dark"] .schedule-days button,
 html[data-theme="dark"] .login-tile,
 html[data-theme="dark"] .login-table-wrap,
@@ -637,6 +638,15 @@ html[data-theme="dark"] .tstat-option.active {
 	color: #86efac;
 }
 
+/* House Map button in the room headers */
+html[data-theme="dark"] .house-map-button {
+	color: #67e8f9;
+}
+
+html[data-theme="dark"] .house-map-button:hover {
+	color: #a5f3fc;
+}
+
 /* Window indicator and popup */
 html[data-theme="dark"] .window-indicator,
 html[data-theme="dark"] .window-status > i {
@@ -774,11 +784,14 @@ html[data-theme="dark"] .tab-content .config-content .config-group-title {
 
 /* Device schedules */
 html[data-theme="dark"] .schedule-empty,
+html[data-theme="dark"] .button-action-number,
+html[data-theme="dark"] .button-action-command,
 html[data-theme="dark"] .schedule-item-days,
 html[data-theme="dark"] .schedule-hint {
 	color: var(--d-muted);
 }
 
+html[data-theme="dark"] .button-action-item.editing,
 html[data-theme="dark"] .schedule-item.editing {
 	border-color: var(--d-accent);
 }
@@ -801,6 +814,39 @@ html[data-theme="dark"] .schedule-delete {
 
 html[data-theme="dark"] .schedule-days button.selected {
 	background-color: rgba(22, 163, 74, .2);
+	border-color: #16a34a;
+	color: #86efac;
+}
+
+/* House Map */
+html[data-theme="dark"] .house-map-missing-item {
+	background: var(--d-surface);
+	border-color: var(--d-border);
+	color: var(--d-text);
+}
+
+html[data-theme="dark"] .house-map-floor h4,
+html[data-theme="dark"] .house-map-updated,
+html[data-theme="dark"] .house-map-edit-hint,
+html[data-theme="dark"] .hm-humidity {
+	color: var(--d-muted);
+}
+
+html[data-theme="dark"] .house-map-badge {
+	background: rgba(36, 36, 36, .94);
+}
+
+html[data-theme="dark"] .hm-name {
+	color: var(--d-text);
+}
+
+html[data-theme="dark"] .hm-remove {
+	background: var(--d-surface);
+	color: #fca5a5;
+}
+
+html[data-theme="dark"] .house-map-save {
+	background: rgba(22, 163, 74, .2);
 	border-color: #16a34a;
 	color: #86efac;
 }

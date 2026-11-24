@@ -57,14 +57,21 @@ async function loadRemoteButtonMappings() {
             console.warn('Could not read Hue remote setup:', e);
         }
 
-        // Group mappings by remote name
+        // Group mappings by remote name, one entry per button with all its actions in order
         const remoteGroups = {};
-        response.mappings.forEach(mapping => {
-            if (!remoteGroups[mapping.remote_name]) {
-                remoteGroups[mapping.remote_name] = [];
-            }
-            remoteGroups[mapping.remote_name].push(mapping);
-        });
+        response.mappings
+            .sort((a, b) => (a.position || 0) - (b.position || 0))
+            .forEach(mapping => {
+                const list = remoteGroups[mapping.remote_name] || (remoteGroups[mapping.remote_name] = []);
+                let entry = list.find(m => m.button_number == mapping.button_number);
+                if (!entry) {
+                    entry = { ...mapping, actions: [] };
+                    list.push(entry);
+                }
+                if (mapping.mapped == 1 && mapping.target_id) {
+                    entry.actions.push(mapping);
+                }
+            });
 
         // List every Hue remote on the bridge, and every button the Hue app uses,
         // even ones not pressed since HomeIO started listening
@@ -136,6 +143,7 @@ async function loadRemoteButtonMappings() {
                                 <i class="fas ${remoteHidden.has(remoteName) ? 'fa-eye' : 'fa-eye-slash'}"></i> ${remoteHidden.has(remoteName) ? 'Unhide' : 'Hide'}
                             </button>
                         </div>
+                        ${copyFromHtml(remoteName, remoteGroups)}
                         <div class="button-mappings">
                             ${mappings.sort((a, b) => a.button_number - b.button_number)
                                      .map(mapping => createButtonMappingHtml(mapping))
@@ -225,6 +233,63 @@ function updateBrightnessLabels() {
         : 'Low, Medium and High follow this device\'s setting when pressed.';
 }
 
+let brightnessCommandOption = null;  // the Brightness command choice, while it's out of the list
+
+// Whether a target dims, from its supported commands; a group goes by its first light, like its card
+function targetDims(type, id) {
+    let deviceId = id;
+    if (type === 'group') {
+        const group = remoteTargetData.groups.find(g => String(g.id) === String(id));
+        let members = [];
+        try { members = JSON.parse(group?.devices || '[]') || []; } catch (e) { /* no members */ }
+        deviceId = members[0];
+    }
+    const device = remoteTargetData.devices.find(d => d.device === deviceId);
+    let commands = [];
+    try { commands = JSON.parse(device?.supportCmds || '[]') || []; } catch (e) { /* none */ }
+    return commands.includes('brightness');
+}
+
+// Offer brightness and Low/Medium/High only for targets that dim; runs when the target changes
+function updateTargetCommandOptions() {
+    const type = document.getElementById('button-target-type').value;
+    const id = document.getElementById('button-target-id').value;
+    const dims = targetDims(type, id);
+
+    // Removed from the list rather than hidden: Safari on iPhone ignores hidden <option>s
+    const commandSelect = document.getElementById('button-command-type');
+    if (!brightnessCommandOption) {
+        brightnessCommandOption = commandSelect.querySelector('option[value="brightness"]');
+    }
+    if (!dims && commandSelect.value === 'brightness') {
+        commandSelect.value = 'turn';
+    }
+    if (dims && !brightnessCommandOption.parentNode) {
+        commandSelect.appendChild(brightnessCommandOption);
+    } else if (!dims && brightnessCommandOption.parentNode) {
+        brightnessCommandOption.remove();
+    }
+
+    // Toggle steps: an on/off target can only go Off/On, so brightness steps become On
+    let hadBrightnessStep = false;
+    document.querySelectorAll('.toggle-states-options input').forEach(cb => {
+        if (BRIGHTNESS_PRESETS.includes(cb.value)) {
+            cb.closest('label').style.display = dims ? '' : 'none';
+            if (!dims && cb.checked) {
+                cb.checked = false;
+                hadBrightnessStep = true;
+            }
+        }
+    });
+    const toggles = [...document.querySelectorAll('.toggle-states-options input')];
+    if (!dims && (hadBrightnessStep || !toggles.some(cb => cb.checked))) {
+        toggles.forEach(cb => { if (cb.value === 'on' || (!hadBrightnessStep && cb.value === 'off')) cb.checked = true; });
+    }
+
+    updateBrightnessLabels();
+    handleCommandTypeChange();
+}
+
 function handleBrightnessLevelChange() {
     const custom = document.getElementById('button-brightness-level').value === 'custom';
     document.getElementById('button-command-value').style.display = custom ? '' : 'none';
@@ -263,13 +328,76 @@ function remoteDetails(remoteName, mappings) {
     return parts.join(' · ');
 }
 
+// Remotes whose buttons line up: Govee remotes of one model (name starts GV + model), Hue remotes of
+// one product. Null for anything else, which can't copy.
+function remoteKind(remoteName) {
+    const govee = /^GV(\d{4})/.exec(remoteName);
+    if (govee) return `govee:${govee[1]}`;
+    const hue = hueRemoteDevices[remoteName];
+    return hue ? `hue:${hue.product}` : null;
+}
+
+// "Copy settings from…" for a remote: other remotes of the same kind that have actions
+function copyFromHtml(remoteName, remoteGroups) {
+    const kind = remoteKind(remoteName);
+    if (!kind) return '';
+    const sources = Object.entries(remoteGroups)
+        .filter(([name, buttons]) => name !== remoteName && remoteKind(name) === kind
+            && buttons.some(button => (button.actions || []).length))
+        .map(([name, buttons]) => ({
+            name,
+            label: remoteDisplayNames[name] || name,
+            actions: buttons.reduce((sum, button) => sum + (button.actions || []).length, 0)
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label));
+    if (!sources.length) return '';
+    return `
+        <div class="group-rooms-field remote-copy-field">
+            <label>Copy settings</label>
+            <select class="room-input" data-remote="${escapeHtml(remoteName)}" onchange="copyRemoteSettings(this)">
+                <option value="">Copy all button actions from…</option>
+                ${sources.map(source => `<option value="${escapeHtml(source.name)}">${escapeHtml(source.label)} (${source.actions} action${source.actions === 1 ? '' : 's'})</option>`).join('')}
+            </select>
+        </div>`;
+}
+
+async function copyRemoteSettings(select) {
+    const from = select.value;
+    const to = select.dataset.remote;
+    select.value = '';
+    if (!from) return;
+    const fromLabel = remoteDisplayNames[from] || from;
+    const toLabel = remoteDisplayNames[to] || to;
+    if (!confirm(`Replace every button action on ${toLabel} with a copy of ${fromLabel}'s?\n\nActions ${toLabel} has now are removed.`)) {
+        return;
+    }
+    try {
+        const response = await apiFetch('copy-remote-mappings', {
+            method: 'POST',
+            body: JSON.stringify({ from, to })
+        });
+        if (!response.success) {
+            throw new Error(response.error || 'Failed to copy settings');
+        }
+        await loadRemoteButtonMappings();
+        // Keep the remote that was copied to open
+        const card = document.querySelector(`div[data-remote="${CSS.escape(to)}"]`);
+        if (card && !card.classList.contains('expanded')) toggleRemoteCard(to);
+    } catch (error) {
+        console.error('Error copying remote settings:', error);
+        showError('Failed to copy settings: ' + error.message);
+    }
+}
+
 // The Hue app's action for this button, if it has one
 function hueAction(mapping) {
     return (hueRemoteActions[mapping.remote_name] || {})[mapping.button_number] || null;
 }
 
 function createButtonMappingHtml(mapping) {
-    const mapped = mapping.mapped == 1 && mapping.target_id;
+    // The button's actions (the remotes list collects them; a Hue button not in the database has none)
+    const actions = mapping.actions || (mapping.mapped == 1 && mapping.target_id ? [mapping] : []);
+    const mapped = actions.length > 0;
     const hue = hueAction(mapping);
 
     // Set up in the Hue app: show what it does instead of HomeIO setup
@@ -287,21 +415,23 @@ function createButtonMappingHtml(mapping) {
         `;
     }
 
-    const targetName = mapped
-        ? (remoteTargetNames.get(`${mapping.target_type}:${mapping.target_id}`) || `Unknown ${mapping.target_type}`)
-        : '';
+    const actionHtml = actions.map((action, index) => {
+        const targetName = remoteTargetNames.get(`${action.target_type}:${action.target_id}`) || `Unknown ${action.target_type}`;
+        return `
+            <div class="button-target-name">
+                ${index === 0 ? holdTag(mapping.button_number) : ''}
+                <i class="fas ${action.target_type === 'group' ? 'fa-object-group' : 'fa-plug'}"></i>
+                ${escapeHtml(targetName)}
+            </div>
+            <div class="button-target-action">${escapeHtml(describeButtonCommand(action))}</div>`;
+    }).join('');
 
     return `
         <div class="button-mapping ${mapped ? '' : 'button-unmapped'}">
             <div class="button-number">${buttonBadge(mapping.button_number)}</div>
             <div class="button-target">
                 ${mapped ? `
-                    <div class="button-target-name">
-                        ${holdTag(mapping.button_number)}
-                        <i class="fas ${mapping.target_type === 'group' ? 'fa-object-group' : 'fa-plug'}"></i>
-                        ${escapeHtml(targetName)}
-                    </div>
-                    <div class="button-target-action">${escapeHtml(describeButtonCommand(mapping))}</div>
+                    ${actionHtml}
                     ${hue ? `<div class="button-hue-conflict"><i class="fas fa-triangle-exclamation"></i> Hue app also does: ${escapeHtml(hue)}</div>` : ''}
                 ` : `<div class="button-target-name">${holdTag(mapping.button_number)}Not set</div>`}
             </div>
@@ -336,6 +466,33 @@ function toggleRemoteCard(remoteName) {
     }
 }
 
+// The button picker edits a list of actions, run in order on each press; the form below the list shows one
+let pickerActions = [];
+let pickerEditing = 0;
+
+function defaultRemoteAction(previous) {
+    return {
+        target_type: previous?.target_type || 'device',
+        target_id: previous?.target_id || null,
+        command_name: 'toggle',
+        command_value: null,
+        toggle_states: []
+    };
+}
+
+// A saved mapping row as a picker action
+function rowToRemoteAction(row) {
+    let states = [];
+    try { states = JSON.parse(row.toggle_states || '[]') || []; } catch (e) { /* none */ }
+    return {
+        target_type: row.target_type || 'device',
+        target_id: row.target_id,
+        command_name: row.command_name || 'toggle',
+        command_value: row.command_value,
+        toggle_states: Array.isArray(states) ? states : []
+    };
+}
+
 async function showButtonTargetPicker(remoteName, buttonNumber) {
     currentRemoteName = remoteName;
     currentButtonNumber = buttonNumber;
@@ -345,43 +502,22 @@ async function showButtonTargetPicker(remoteName, buttonNumber) {
     document.getElementById('button-target-number').textContent = buttonLabel(buttonNumber);
 
     try {
-        // Get current mapping if it exists
+        // The button's current actions
         // Hue remote names have spaces ("Hue dimmer switch 4"), which break the URL unencoded
         const response = await apiFetch(`remote-mapping?remote=${encodeURIComponent(remoteName)}&button=${buttonNumber}`);
         if (!response.success) {
             throw new Error(response.error || 'Failed to load button mapping');
         }
-
-        const mapping = response.mapping;
-
-        // Set current values
-        document.getElementById('button-target-type').value = mapping?.target_type || 'device';
-        document.getElementById('button-command-type').value = mapping?.command_name || 'toggle';
-
-        // Load targets based on type
-        await loadTargets(mapping?.target_type || 'device', mapping?.target_id);
-
-        // Set command options (cleared first, so another button's settings don't carry over)
-        let states = [];
-        if (mapping?.command_name === 'toggle' && mapping?.toggle_states) {
-            try { states = JSON.parse(mapping.toggle_states) || []; } catch (e) { /* none */ }
+        const rows = response.mappings || (response.mapping ? [response.mapping] : []);
+        pickerActions = rows.filter(row => row.target_id).map(rowToRemoteAction);
+        if (!pickerActions.length) {
+            pickerActions = [defaultRemoteAction()];
         }
-        document.querySelectorAll('.toggle-states-options input').forEach(cb => {
-            cb.checked = states.includes(cb.value);
-        });
-        document.getElementById('button-turn-value').value =
-            mapping?.command_name === 'turn' && mapping.command_value === 'off' ? 'off' : 'on';
-        const level = mapping?.command_name === 'brightness' ? mapping.command_value : null;
-        document.getElementById('button-brightness-level').value =
-            !level ? 'medium' : BRIGHTNESS_PRESETS.includes(level) ? level : 'custom';
-        document.getElementById('button-command-value').value =
-            level && !BRIGHTNESS_PRESETS.includes(level) ? level : '';
+        pickerEditing = 0;
 
-        // Show appropriate command options
-        document.getElementById('button-target-id').onchange = updateBrightnessLabels;
-        updateBrightnessLabels();
-        handleBrightnessLevelChange();
-        handleCommandTypeChange();
+        await ensureRemoteTargetData();
+        await writeActionForm(pickerActions[0]);
+        renderPickerActions();
 
         // Show the popup
         document.getElementById('button-target-popup').style.display = 'block';
@@ -392,14 +528,164 @@ async function showButtonTargetPicker(remoteName, buttonNumber) {
     }
 }
 
+// Fill the form with one action
+async function writeActionForm(action) {
+    // Every command choice back in the list; the target then trims it
+    if (brightnessCommandOption && !brightnessCommandOption.parentNode) {
+        document.getElementById('button-command-type').appendChild(brightnessCommandOption);
+    }
+    document.getElementById('button-target-type').value = action.target_type;
+    document.getElementById('button-command-type').value = action.command_name;
+    await loadTargets(action.target_type, action.target_id);
+
+    const states = action.command_name === 'toggle' ? action.toggle_states : [];
+    document.querySelectorAll('.toggle-states-options input').forEach(cb => {
+        cb.checked = states.includes(cb.value);
+    });
+    document.getElementById('button-turn-value').value =
+        action.command_name === 'turn' && action.command_value === 'off' ? 'off' : 'on';
+    const level = action.command_name === 'brightness' ? action.command_value : null;
+    document.getElementById('button-brightness-level').value =
+        !level ? 'medium' : BRIGHTNESS_PRESETS.includes(level) ? level : 'custom';
+    document.getElementById('button-command-value').value =
+        level && !BRIGHTNESS_PRESETS.includes(level) ? level : '';
+
+    document.getElementById('button-target-id').onchange = () => {
+        updateTargetCommandOptions();
+        commitActionForm();
+        renderPickerActions();
+    };
+    handleBrightnessLevelChange();
+    updateTargetCommandOptions();
+}
+
+// The form as an action; error is set when it can't be saved yet
+function readActionForm() {
+    const action = {
+        target_type: document.getElementById('button-target-type').value,
+        target_id: document.getElementById('button-target-id').value || null,
+        command_name: document.getElementById('button-command-type').value,
+        command_value: null,
+        toggle_states: []
+    };
+    let error = null;
+    if (!action.target_id) {
+        error = 'Pick a target';
+    }
+    if (action.command_name === 'toggle') {
+        action.toggle_states = [...document.querySelectorAll('.toggle-states-options input:checked')].map(cb => cb.value);
+        if (!action.toggle_states.length) error = error || 'Select at least one toggle state';
+    } else if (action.command_name === 'turn') {
+        action.command_value = document.getElementById('button-turn-value').value;
+    } else if (action.command_name === 'brightness') {
+        // A preset name is stored as is and looked up in the device's settings at each press
+        action.command_value = document.getElementById('button-brightness-level').value;
+        if (action.command_value === 'custom') {
+            action.command_value = document.getElementById('button-command-value').value.trim();
+            const percent = Number(action.command_value);
+            if (!Number.isInteger(percent) || percent < 1 || percent > 100) {
+                error = error || 'Enter a brightness from 1 to 100%';
+            }
+        }
+    }
+    return { action, error };
+}
+
+// Why a stored action can't be saved yet, or null
+function remoteActionError(action) {
+    if (!action.target_id) return 'Pick a target';
+    if (action.command_name === 'toggle' && !(action.toggle_states || []).length) {
+        return 'Select at least one toggle state';
+    }
+    if (action.command_name === 'brightness' && !BRIGHTNESS_PRESETS.includes(action.command_value)) {
+        const percent = Number(action.command_value);
+        if (!Number.isInteger(percent) || percent < 1 || percent > 100) return 'Enter a brightness from 1 to 100%';
+    }
+    return null;
+}
+
+function commitActionForm() {
+    if (pickerActions[pickerEditing]) {
+        pickerActions[pickerEditing] = readActionForm().action;
+    }
+}
+
+// Picker action as the mapping shape describeButtonCommand reads
+function describePickerAction(action) {
+    return describeButtonCommand({
+        ...action,
+        toggle_states: JSON.stringify(action.toggle_states || [])
+    });
+}
+
+function renderPickerActions() {
+    const list = document.getElementById('button-actions-list');
+    list.innerHTML = pickerActions.map((action, index) => {
+        const target = action.target_id
+            ? (remoteTargetNames.get(`${action.target_type}:${action.target_id}`) || `Unknown ${action.target_type}`)
+            : 'No target yet';
+        return `
+            <div class="button-action-item ${index === pickerEditing ? 'editing' : ''}">
+                <button type="button" class="button-action-text" onclick="editPickerAction(${index})" title="Edit">
+                    <span class="button-action-number">${index + 1}</span>
+                    <span class="button-action-target">
+                        <i class="fas ${action.target_type === 'group' ? 'fa-object-group' : 'fa-plug'}"></i> ${escapeHtml(target)}
+                    </span>
+                    <span class="button-action-command">${escapeHtml(describePickerAction(action))}</span>
+                </button>
+                ${pickerActions.length > 1 ? `
+                    <button type="button" class="schedule-delete" title="Remove this action" onclick="removePickerAction(${index})">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>` : ''}
+            </div>`;
+    }).join('');
+    document.getElementById('button-action-editing').textContent = pickerActions.length > 1
+        ? `Action ${pickerEditing + 1} of ${pickerActions.length}`
+        : 'Action';
+    document.getElementById('button-add-action-btn').style.display = pickerActions.length >= 10 ? 'none' : '';
+}
+
+async function editPickerAction(index) {
+    if (index === pickerEditing) return;
+    commitActionForm();
+    pickerEditing = index;
+    await writeActionForm(pickerActions[index]);
+    renderPickerActions();
+}
+
+async function addPickerAction() {
+    commitActionForm();
+    pickerActions.push(defaultRemoteAction(pickerActions[pickerActions.length - 1]));
+    pickerEditing = pickerActions.length - 1;
+    await writeActionForm(pickerActions[pickerEditing]);
+    renderPickerActions();
+}
+
+async function removePickerAction(index) {
+    commitActionForm();
+    pickerActions.splice(index, 1);
+    if (pickerEditing >= pickerActions.length || pickerEditing === index) {
+        pickerEditing = Math.max(0, Math.min(index, pickerActions.length - 1));
+    } else if (pickerEditing > index) {
+        pickerEditing--;
+    }
+    await writeActionForm(pickerActions[pickerEditing]);
+    renderPickerActions();
+}
+
+// all-devices for names, presets and the target lists; loaded once per remotes screen
+async function ensureRemoteTargetData() {
+    if (remoteTargetData.devices.length || remoteTargetData.groups.length) return;
+    const response = await apiFetch('all-devices');
+    if (!response.success) {
+        throw new Error('Failed to load targets');
+    }
+    remoteTargetData = { devices: response.devices || [], groups: response.groups || [] };
+}
+
 async function loadTargets(type, selectedId = null) {
     try {
-        const response = await apiFetch('all-devices');
-        if (!response.success) {
-            throw new Error('Failed to load targets');
-        }
-
-        remoteTargetData = { devices: response.devices || [], groups: response.groups || [] };
+        await ensureRemoteTargetData();
         const targetSelect = document.getElementById('button-target-id');
         targetSelect.innerHTML = '';
 
@@ -408,7 +694,7 @@ async function loadTargets(type, selectedId = null) {
             // device's HomeIO name (a Hue plug renamed "Bedroom - Fan" next to an old VeSync "Bedroom - Fan")
             const displayName = d => d.preferredName || d.device_name;
             const brandName = { hue: 'Hue', govee: 'Govee', vesync: 'VeSync' };
-            response.devices
+            [...remoteTargetData.devices]
                 .sort((a, b) => displayName(a).localeCompare(displayName(b)))
                 .forEach(device => {
                     const option = document.createElement('option');
@@ -420,7 +706,7 @@ async function loadTargets(type, selectedId = null) {
                     targetSelect.appendChild(option);
                 });
         } else {
-            response.groups
+            [...remoteTargetData.groups]
                 .sort((a, b) => a.name.localeCompare(b.name))
                 .forEach(group => {
                     const option = document.createElement('option');
@@ -439,7 +725,11 @@ async function loadTargets(type, selectedId = null) {
 
 function handleTargetTypeChange() {
     const type = document.getElementById('button-target-type').value;
-    loadTargets(type).then(updateBrightnessLabels);
+    loadTargets(type).then(() => {
+        updateTargetCommandOptions();
+        commitActionForm();
+        renderPickerActions();
+    });
 }
 
 function handleCommandTypeChange() {
@@ -453,30 +743,13 @@ function handleCommandTypeChange() {
 
 async function saveButtonMapping() {
     try {
-        const targetType = document.getElementById('button-target-type').value;
-        const targetId = document.getElementById('button-target-id').value;
-        const commandType = document.getElementById('button-command-type').value;
-
-        let commandValue = null;
-        let toggleStates = null;
-
-        if (commandType === 'toggle') {
-            toggleStates = Array.from(document.querySelectorAll('.toggle-states-options input:checked'))
-                .map(cb => cb.value);
-            if (toggleStates.length === 0) {
-                throw new Error('Please select at least one toggle state');
-            }
-        } else if (commandType === 'turn') {
-            commandValue = document.getElementById('button-turn-value').value;
-        } else if (commandType === 'brightness') {
-            // A preset name is stored as is and looked up in the device's settings at each press
-            commandValue = document.getElementById('button-brightness-level').value;
-            if (commandValue === 'custom') {
-                commandValue = document.getElementById('button-command-value').value.trim();
-                const percent = Number(commandValue);
-                if (!Number.isInteger(percent) || percent < 1 || percent > 100) {
-                    throw new Error('Enter a brightness from 1 to 100%');
-                }
+        commitActionForm();
+        // Check every action, and open the first one that isn't ready
+        for (let index = 0; index < pickerActions.length; index++) {
+            const error = remoteActionError(pickerActions[index]);
+            if (error) {
+                await editPickerAction(index);
+                throw new Error(pickerActions.length > 1 ? `Action ${index + 1}: ${error}` : error);
             }
         }
 
@@ -485,11 +758,7 @@ async function saveButtonMapping() {
             body: JSON.stringify({
                 remote_name: currentRemoteName,
                 button_number: currentButtonNumber,
-                target_type: targetType,
-                target_id: targetId,
-                command_name: commandType,
-                command_value: commandValue,
-                toggle_states: toggleStates
+                actions: pickerActions
             })
         });
 
@@ -503,6 +772,24 @@ async function saveButtonMapping() {
     } catch (error) {
         console.error('Error saving button mapping:', error);
         showError('Failed to save button mapping: ' + error.message);
+    }
+}
+
+// Clear the button: it does nothing until set up again
+async function clearButtonMapping() {
+    if (!confirm(`Remove all actions from ${buttonLabel(currentButtonNumber).toLowerCase()}?`)) return;
+    try {
+        const response = await apiFetch('delete-remote-mapping', {
+            method: 'POST',
+            body: JSON.stringify({ remote_name: currentRemoteName, button_number: currentButtonNumber })
+        });
+        if (!response.success) {
+            throw new Error(response.error || 'Failed to clear the button');
+        }
+        hideButtonTargetPicker();
+        await loadRemoteButtonMappings();
+    } catch (error) {
+        showError('Failed to clear the button: ' + error.message);
     }
 }
 
@@ -565,8 +852,16 @@ async function showRemoteHistory(remoteName) {
             const action = describeSentCommand(press.command);
             let detail;
             if (target) {
-                detail = `<span class="remote-history-target"><i class="fas ${press.target_type === 'group' ? 'fa-object-group' : 'fa-plug'}"></i> ${escapeHtml(target)}</span>
-                          <span class="remote-history-action">${escapeHtml(action || 'No change')}</span>`;
+                // The first action, then any others the press ran
+                let extras = [];
+                try { extras = JSON.parse(press.extra_actions || '[]') || []; } catch (e) { /* none */ }
+                detail = [{ target_type: press.target_type, target_name: target, command: press.command }, ...extras.map(extra => ({
+                    target_type: extra.target_type,
+                    target_name: remoteTargetNames.get(`${extra.target_type}:${extra.target_id}`) || `Unknown ${extra.target_type}`,
+                    command: extra.command
+                }))].map(item => `
+                    <span class="remote-history-target"><i class="fas ${item.target_type === 'group' ? 'fa-object-group' : 'fa-plug'}"></i> ${escapeHtml(item.target_name)}</span>
+                    <span class="remote-history-action">${escapeHtml(describeSentCommand(item.command) || 'No change')}</span>`).join('<br>');
             } else if (press.status !== 'executed') {
                 detail = `<span class="remote-history-action">${escapeHtml(press.status)}</span>`;
             } else if (hueAction({ remote_name: remoteName, button_number: press.button_number })) {

@@ -15,6 +15,7 @@ require __DIR__ . '/../shared/command_wake.php';
 require __DIR__ . '/../shared/activity.php';
 require __DIR__ . '/../shared/device_commands.php';
 require __DIR__ . '/../shared/schedules.php';
+require __DIR__ . '/../shared/remote_actions.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 require __DIR__ . '/sensi.php';
@@ -643,6 +644,49 @@ function updateGroupConfig($pdo, $data, $response) {
 
     return sendSuccessResponse($response, ['message' => 'Group updated successfully']);
 }
+
+// House Map: where each temperature reading sits, as {sensor id: {x, y, floor}} with x/y in percent of that
+// floor's plan and floor 'main' or 'basement' (sensor id: a thermometer's MAC or "thermostat:<id>");
+// sensors left out aren't on the map
+$app->get('/house-map-layout', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $pdo = getDatabaseConnection($config);
+        $layout = json_decode(getSetting($pdo, 'house_map_layout') ?? '', true);
+        return sendSuccessResponse($response, ['layout' => is_array($layout) ? (object)$layout : null]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+$app->post('/save-house-map-layout', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true);
+        if (!isset($data['layout']) || !is_array($data['layout'])) {
+            throw new Exception('layout is required');
+        }
+        $layout = [];
+        foreach ($data['layout'] as $id => $spot) {
+            if (!is_string($id) || strlen($id) > 80 || !is_array($spot)
+                || !is_numeric($spot['x'] ?? null) || !is_numeric($spot['y'] ?? null)) {
+                throw new Exception('Invalid layout entry');
+            }
+            $floor = $spot['floor'] ?? 'main';
+            if (!in_array($floor, ['main', 'basement'], true)) {
+                throw new Exception('Invalid floor');
+            }
+            $layout[$id] = [
+                'x' => round(max(0, min(100, (float)$spot['x'])), 2),
+                'y' => round(max(0, min(100, (float)$spot['y'])), 2),
+                'floor' => $floor
+            ];
+        }
+        $pdo = getDatabaseConnection($config);
+        setSetting($pdo, 'house_map_layout', json_encode((object)$layout));
+        return sendSuccessResponse($response, ['layout' => (object)$layout]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
 
 // Schedules shown in a device's or group's settings
 $app->get('/device-schedules', function (Request $request, Response $response) use ($config, $log) {
@@ -1602,10 +1646,11 @@ $app->get('/remote-history', function (Request $request, Response $response) use
         }
         $limit = max(1, min(500, (int)($params['limit'] ?? 100)));
         $pdo = getDatabaseConnection($config);
+        ensureRemoteActionSchema($pdo);
 
         try {
             $stmt = $pdo->prepare("
-                SELECT id, button_number, status, timestamp, target_type, target_id, command
+                SELECT id, button_number, status, timestamp, target_type, target_id, command, extra_actions
                 FROM remote_buttons
                 WHERE remote_name = ?
                 ORDER BY timestamp DESC, id DESC
@@ -1715,14 +1760,16 @@ $app->get('/activity', function (Request $request, Response $response) use ($con
         }
         $pdo = getDatabaseConnection($config);
         ensureActivityTable($pdo);
+        ensureRemoteActionSchema($pdo);
 
         $stmt = $pdo->prepare("
-            SELECT created_at AS at, source_type, source_name, NULL AS button, target_type, target_id, target_name, command
+            SELECT created_at AS at, source_type, source_name, NULL AS button, target_type, target_id, target_name, command,
+                   NULL AS extra_actions
             FROM activity_log
             WHERE created_at > NOW() - INTERVAL ? DAY
             UNION ALL
             SELECT rb.timestamp, 'remote', COALESCE(rn.display_name, rb.remote_name), rb.button_number,
-                   rb.target_type, rb.target_id, NULL, rb.command
+                   rb.target_type, rb.target_id, NULL, rb.command, rb.extra_actions
             FROM remote_buttons rb
             LEFT JOIN remote_names rn ON rn.remote_name = rb.remote_name
             WHERE rb.timestamp > NOW() - INTERVAL ? DAY AND rb.status = 'executed' AND rb.target_type IN ('device', 'group')
@@ -1744,18 +1791,25 @@ $app->get('/activity', function (Request $request, Response $response) use ($con
             // no thermostat table yet
         }
 
-        $entries = array_map(function ($row) use ($names) {
-            $command = json_decode($row['command'] ?? '', true) ?: [];
-            return [
-                'at' => $row['at'],
-                'source_type' => $row['source_type'],
-                'source_name' => $row['source_name'],
-                'button' => $row['button'] !== null ? (int)$row['button'] : null,
-                'target_type' => $row['target_type'],
-                'target_name' => $names[$row['target_type']][$row['target_id']] ?? $row['target_name'] ?? $row['target_id'],
-                'action' => describeActivityCommand($command)
-            ];
-        }, $rows);
+        // A press that ran several actions shows one entry per action
+        $entries = [];
+        foreach ($rows as $row) {
+            $actions = [[$row['target_type'], $row['target_id'], $row['target_name'], json_decode($row['command'] ?? '', true) ?: []]];
+            foreach (json_decode($row['extra_actions'] ?? '', true) ?: [] as $extra) {
+                $actions[] = [$extra['target_type'] ?? null, $extra['target_id'] ?? null, null, $extra['command'] ?? []];
+            }
+            foreach ($actions as [$targetType, $targetId, $targetName, $command]) {
+                $entries[] = [
+                    'at' => $row['at'],
+                    'source_type' => $row['source_type'],
+                    'source_name' => $row['source_name'],
+                    'button' => $row['button'] !== null ? (int)$row['button'] : null,
+                    'target_type' => $targetType,
+                    'target_name' => $names[$targetType][$targetId] ?? $targetName ?? $targetId,
+                    'action' => describeActivityCommand($command)
+                ];
+            }
+        }
 
         return sendSuccessResponse($response, ['entries' => $entries, 'limited' => count($entries) === 1000]);
     } catch (Exception $e) {
@@ -1797,110 +1851,187 @@ $app->post('/hide-remote', function (Request $request, Response $response) use (
     }
 });
 
+// A button's actions, in order (mapping: the first, for older callers)
 $app->get('/remote-mapping', function (Request $request, Response $response) use ($config) {
     try {
         validateRequiredParams($request->getQueryParams(), ['remote', 'button']);
-        
+
         $pdo = getDatabaseConnection($config);
+        ensureRemoteActionSchema($pdo);
         $stmt = $pdo->prepare("
-            SELECT * FROM remote_button_mappings 
-            WHERE remote_name = ? AND button_number = ?
+            SELECT * FROM remote_button_mappings
+            WHERE remote_name = ? AND button_number = ? AND mapped = 1
+            ORDER BY position
         ");
         $stmt->execute([
             $request->getQueryParams()['remote'],
             $request->getQueryParams()['button']
         ]);
-        
-        $mapping = $stmt->fetch(PDO::FETCH_ASSOC);
-        return sendSuccessResponse($response, ['mapping' => $mapping]);
+
+        $mappings = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return sendSuccessResponse($response, ['mapping' => $mappings[0] ?? false, 'mappings' => $mappings]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }
 });
 
+// Check one action from the button picker; returns it ready to store
+function validateRemoteAction($action) {
+    foreach (['target_type', 'target_id', 'command_name'] as $field) {
+        if (empty($action[$field])) {
+            throw new Exception("Each action needs a $field");
+        }
+    }
+    if (!in_array($action['target_type'], ['device', 'group'], true)) {
+        throw new Exception('Invalid target type');
+    }
+    $value = $action['command_value'] ?? null;
+    $states = null;
+    switch ($action['command_name']) {
+        case 'toggle':
+            $states = array_values(array_intersect(['off', 'on', 'low', 'medium', 'high'], (array)($action['toggle_states'] ?? [])));
+            if (!$states) {
+                throw new Exception('A toggle needs at least one state');
+            }
+            $value = null;
+            break;
+        case 'turn':
+            if (!in_array($value, ['on', 'off'], true)) {
+                throw new Exception('On/Off must be on or off');
+            }
+            break;
+        case 'brightness':
+            // A preset (looked up in the device's settings at each press) or a fixed 1-100%
+            $value = strtolower(trim((string)$value));
+            if (ctype_digit($value) && (int)$value >= 1 && (int)$value <= 100) {
+                $value = (string)(int)$value;
+            } elseif (!in_array($value, ['low', 'medium', 'high'], true)) {
+                throw new Exception('Brightness must be Low, Medium, High or a percentage from 1 to 100');
+            }
+            break;
+        default:
+            throw new Exception('Invalid command type');
+    }
+    return [
+        'target_type' => $action['target_type'],
+        'target_id' => (string)$action['target_id'],
+        'command_name' => $action['command_name'],
+        'command_value' => $value,
+        'toggle_states' => $states !== null ? json_encode($states) : null
+    ];
+}
+
+// Save a button's actions: `actions` (a list, run in order) replaces whatever the button had.
+// A single action in the old top-level fields still works.
 $app->post('/update-remote-mapping', function (Request $request, Response $response) use ($config) {
     try {
         $data = json_decode($request->getBody()->getContents(), true);
-        validateRequiredParams($data, [
-            'remote_name', 'button_number', 'target_type', 
-            'target_id', 'command_name'
-        ]);
-
-        // Brightness is a preset (looked up in the device's settings at each press) or a fixed 1-100%
-        if ($data['command_name'] === 'brightness') {
-            $value = strtolower(trim((string)($data['command_value'] ?? '')));
-            if (in_array($value, ['low', 'medium', 'high'], true)) {
-                $data['command_value'] = $value;
-            } elseif (ctype_digit($value) && (int)$value >= 1 && (int)$value <= 100) {
-                $data['command_value'] = (string)(int)$value;
-            } else {
-                throw new Exception('Brightness must be Low, Medium, High or a percentage from 1 to 100');
-            }
+        validateRequiredParams($data, ['remote_name', 'button_number']);
+        $actions = $data['actions'] ?? [$data];
+        if (!is_array($actions) || !$actions) {
+            throw new Exception('Add at least one action');
         }
+        if (count($actions) > 10) {
+            throw new Exception('A button can have up to 10 actions');
+        }
+        $actions = array_map('validateRemoteAction', array_values($actions));
 
         $pdo = getDatabaseConnection($config);
-        
-        // Check if mapping exists
-        $stmt = $pdo->prepare("
-            SELECT * FROM remote_button_mappings 
-            WHERE remote_name = ? AND button_number = ?
-        ");
-        $stmt->execute([$data['remote_name'], $data['button_number']]);
-        $exists = $stmt->fetch();
-        
-        if ($exists) {
-            $stmt = $pdo->prepare("
-                UPDATE remote_button_mappings 
-                SET target_type = ?,
-                    target_id = ?,
-                    command_name = ?,
-                    command_value = ?,
-                    toggle_states = ?,
-                    mapped = 1
-                WHERE remote_name = ? AND button_number = ?
+        ensureRemoteActionSchema($pdo);
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare("DELETE FROM remote_button_mappings WHERE remote_name = ? AND button_number = ?")
+                ->execute([$data['remote_name'], $data['button_number']]);
+            $insert = $pdo->prepare("
+                INSERT INTO remote_button_mappings
+                (remote_name, button_number, position, target_type, target_id, command_name, command_value, toggle_states, mapped)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
             ");
-        } else {
-            $stmt = $pdo->prepare("
-                INSERT INTO remote_button_mappings 
-                (remote_name, button_number, target_type, target_id, 
-                 command_name, command_value, toggle_states, mapped)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 1)
-            ");
+            foreach ($actions as $position => $action) {
+                $insert->execute([
+                    $data['remote_name'], $data['button_number'], $position, $action['target_type'], $action['target_id'],
+                    $action['command_name'], $action['command_value'], $action['toggle_states']
+                ]);
+            }
+            $pdo->commit();
+        } catch (Exception $e) {
+            $pdo->rollBack();
+            throw $e;
         }
-        
-        $params = $exists ? [
-            $data['target_type'],
-            $data['target_id'],
-            $data['command_name'],
-            $data['command_value'],
-            json_encode($data['toggle_states']),
-            $data['remote_name'],
-            $data['button_number']
-        ] : [
-            $data['remote_name'],
-            $data['button_number'],
-            $data['target_type'],
-            $data['target_id'],
-            $data['command_name'],
-            $data['command_value'],
-            json_encode($data['toggle_states'])
-        ];
-        
-        $stmt->execute($params);
-        return sendSuccessResponse($response, ['message' => 'Mapping updated successfully']);
+        return sendSuccessResponse($response, ['message' => 'Mapping updated successfully', 'actions' => count($actions)]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }
 });
 
+// Copy every button action from one remote to another of the same kind, replacing the target's own.
+// Govee remote names start with their model (GV5125...), which must match; the screen only offers Hue
+// remotes of the same product.
+$app->post('/copy-remote-mappings', function (Request $request, Response $response) use ($config) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true);
+        validateRequiredParams($data, ['from', 'to']);
+        $from = (string)$data['from'];
+        $to = (string)$data['to'];
+        if ($from === $to) {
+            throw new Exception('Pick a different remote to copy from');
+        }
+        $goveeModel = fn($name) => preg_match('/^GV(\d{4})/', $name, $m) ? $m[1] : null;
+        if ($goveeModel($from) !== $goveeModel($to)) {
+            throw new Exception('Settings can only be copied between remotes of the same kind');
+        }
+
+        $pdo = getDatabaseConnection($config);
+        ensureRemoteActionSchema($pdo);
+        $stmt = $pdo->prepare("
+            SELECT button_number, position, target_type, target_id, command_name, command_value, toggle_states
+            FROM remote_button_mappings
+            WHERE remote_name = ? AND mapped = 1 AND target_id IS NOT NULL
+            ORDER BY button_number, position
+        ");
+        $stmt->execute([$from]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if (!$rows) {
+            throw new Exception('That remote has no actions to copy');
+        }
+
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare("DELETE FROM remote_button_mappings WHERE remote_name = ?")->execute([$to]);
+            $insert = $pdo->prepare("
+                INSERT INTO remote_button_mappings
+                (remote_name, button_number, position, target_type, target_id, command_name, command_value, toggle_states, mapped)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+            ");
+            foreach ($rows as $row) {
+                $insert->execute([$to, $row['button_number'], $row['position'], $row['target_type'], $row['target_id'],
+                    $row['command_name'], $row['command_value'], $row['toggle_states']]);
+            }
+            $pdo->commit();
+        } catch (Exception $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+
+        $buttons = count(array_unique(array_column($rows, 'button_number')));
+        return sendSuccessResponse($response, ['buttons' => $buttons, 'actions' => count($rows)]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+// Remove all of a button's actions; its first row stays as an unmapped button
 $app->post('/delete-remote-mapping', function (Request $request, Response $response) use ($config) {
     try {
         $data = json_decode($request->getBody()->getContents(), true);
         validateRequiredParams($data, ['remote_name', 'button_number']);
-        
+
         $pdo = getDatabaseConnection($config);
-        $stmt = $pdo->prepare("
-            UPDATE remote_button_mappings 
+        ensureRemoteActionSchema($pdo);
+        $pdo->prepare("DELETE FROM remote_button_mappings WHERE remote_name = ? AND button_number = ? AND position > 0")
+            ->execute([$data['remote_name'], $data['button_number']]);
+        $pdo->prepare("
+            UPDATE remote_button_mappings
             SET mapped = 0,
                 target_type = NULL,
                 target_id = NULL,
@@ -1908,9 +2039,7 @@ $app->post('/delete-remote-mapping', function (Request $request, Response $respo
                 command_value = NULL,
                 toggle_states = NULL
             WHERE remote_name = ? AND button_number = ?
-        ");
-        
-        $stmt->execute([$data['remote_name'], $data['button_number']]);
+        ")->execute([$data['remote_name'], $data['button_number']]);
         return sendSuccessResponse($response, ['message' => 'Mapping deleted successfully']);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);

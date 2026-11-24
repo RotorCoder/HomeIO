@@ -57,7 +57,9 @@ async function createTabs() {
                         <span><i class="fa-solid ${room_icon}"></i> ${room.room_name}</span>
                         <span class="room-header-right">
                             <span class="room-temp-info">${tempInfo}</span>
-                            ${windowIndicatorHtml()}
+                            <button type="button" class="house-map-button" onclick="showHouseMap()" title="House Map" aria-label="Open the House Map">
+                                <i class="fas fa-map"></i>
+                            </button>
                         </span>
                     </h2>
                     <div class="device-grid" id="room-${room.id}-devices"></div>
@@ -647,6 +649,7 @@ const SETTINGS_ITEMS = [
     { group: 'home', icon: 'fa-layer-group', label: 'Groups', action: 'showGroupManagement()' },
     { group: 'home', icon: 'fa-gamepad', label: 'Remotes', action: 'showRemoteManagement()' },
     { group: 'climate', icon: 'fa-temperature-half', label: 'Temperature & Humidity', action: 'showAllTempHistory()' },
+    { group: 'climate', icon: 'fa-map', label: 'House Map', action: 'showHouseMap()' },
     { group: 'climate', icon: 'fa-cloud-sun', label: 'Weather', action: 'showWeather()' },
     { group: 'climate', icon: 'fa-tower-broadcast', label: 'Sensors', action: 'showThermometerManagement()', alert: 'sensors' },
     { group: 'system', icon: 'fa-clock-rotate-left', label: 'Activity', action: 'showActivity()' },

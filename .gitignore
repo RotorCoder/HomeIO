@@ -32,3 +32,6 @@ config.php
 
 # Database dumps (contain home device data; repo is public)
 db_backup/
+
+# House floor plan for the House Map (a picture of the home; repo is public)
+config/house-map*

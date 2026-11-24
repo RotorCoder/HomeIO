@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
 require_once __DIR__ . '/../shared/command_wake.php';
+require_once __DIR__ . '/../shared/remote_actions.php';
 
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 $dbConfig = $config['db_config'];
@@ -59,47 +60,85 @@ function resolvePresetBrightness($pdo, $deviceId, $command) {
     return $command;
 }
 
+// The button's actions in order, each ['command' => [...], 'device' or 'group' => id]; null if it has none
 function getButtonMapping($pdo, $remoteName, $buttonNumber) {
-    // First try to get existing mapping
     $stmt = $pdo->prepare("
-        SELECT * 
-        FROM remote_button_mappings 
+        SELECT *
+        FROM remote_button_mappings
         WHERE remote_name = ? AND button_number = ?
+        ORDER BY position
     ");
     $stmt->execute([$remoteName, $buttonNumber]);
-    $mapping = $stmt->fetch();
-    
-    if (!$mapping) {
+    $rows = $stmt->fetchAll();
+
+    if (!$rows) {
         // If no mapping exists, add unmapped button entry
         addUnmappedButton($pdo, $remoteName, $buttonNumber);
         return null;
     }
 
-    // If button exists but is unmapped, return null
-    if (!$mapping['mapped']) {
+    $actions = [];
+    foreach ($rows as $mapping) {
+        if (!$mapping['mapped'] || !$mapping['target_type'] || !$mapping['target_id']) {
+            continue;
+        }
+        $command = ['name' => $mapping['command_name']];
+        if ($mapping['command_value']) {
+            $command['value'] = $mapping['command_value'];
+        }
+        if ($mapping['toggle_states']) {
+            $command['states'] = json_decode($mapping['toggle_states'], true);
+        }
+        $actions[] = ['command' => $command, $mapping['target_type'] => $mapping['target_id']];
+    }
+    return $actions ?: null;
+}
+
+// Run one action: queue its command for the target (each device of a group) and return
+// [target_type, target_id, command sent] for the press history, or null if the target is gone
+function runButtonAction($pdo, $action) {
+    if (isset($action['group'])) {
+        $groupId = $action['group'];
+        $devices = getGroupDevices($pdo, $groupId);
+        if (empty($devices)) {
+            return null;
+        }
+        $command = $action['command'];
+        if ($command['name'] === 'toggle' && isset($command['states'])) {
+            // Use first device in group to determine next state
+            $command = getNextToggleState($pdo, $devices[0], $command['states']);
+        }
+        // A preset brightness uses each light's own preset
+        $groupCommand = $command;
+        foreach ($devices as $deviceId) {
+            $command = resolvePresetBrightness($pdo, $deviceId, $groupCommand);
+            updateDevicePreferences($pdo, $deviceId, $command);
+            $pdo->prepare("
+                INSERT INTO command_queue (device, model, command, brand)
+                SELECT device, model, :command, brand FROM devices WHERE device = :device
+            ")->execute(['command' => json_encode($command), 'device' => $deviceId]);
+        }
+        wakeCommandProcessor();
+        return ['group', $groupId, $command];
+    }
+
+    $deviceId = $action['device'];
+    $stmt = $pdo->prepare("SELECT model, brand FROM devices WHERE device = ?");
+    $stmt->execute([$deviceId]);
+    $device = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$device) {
         return null;
     }
-
-    // Convert database record to command structure
-    $command = [
-        'name' => $mapping['command_name']
-    ];
-
-    if ($mapping['command_value']) {
-        $command['value'] = $mapping['command_value'];
+    if ($action['command']['name'] === 'toggle' && isset($action['command']['states'])) {
+        $command = getNextToggleState($pdo, $deviceId, $action['command']['states']);
+    } else {
+        $command = resolvePresetBrightness($pdo, $deviceId, $action['command']);
     }
-
-    if ($mapping['toggle_states']) {
-        $command['states'] = json_decode($mapping['toggle_states'], true);
-    }
-
-    // Only include target if it exists
-    $result = ['command' => $command];
-    if ($mapping['target_type'] && $mapping['target_id']) {
-        $result[$mapping['target_type']] = $mapping['target_id'];
-    }
-
-    return $result;
+    updateDevicePreferences($pdo, $deviceId, $command);
+    $pdo->prepare("INSERT INTO command_queue (device, model, command, brand) VALUES (?, ?, ?, ?)")
+        ->execute([$deviceId, $device['model'], json_encode($command), $device['brand']]);
+    wakeCommandProcessor($device['brand']);
+    return ['device', $deviceId, $command];
 }
 
 function getGroupDevices($pdo, $groupId) {
@@ -220,13 +259,16 @@ function getNextToggleState($pdo, $deviceId, $states) {
 }
 
 // Mark a press handled and record what it did, for the remote's press history
-function markButtonExecuted($pdo, $buttonId, $targetType = null, $targetId = null, $command = null) {
+// $extraActions: further [target_type, target_id, command] a press ran after the first
+function markButtonExecuted($pdo, $buttonId, $targetType = null, $targetId = null, $command = null, $extraActions = []) {
+    $extras = array_map(fn($a) => ['target_type' => $a[0], 'target_id' => $a[1], 'command' => $a[2]], $extraActions);
     try {
         $pdo->prepare("
             UPDATE remote_buttons
-            SET status = 'executed', target_type = ?, target_id = ?, command = ?
+            SET status = 'executed', target_type = ?, target_id = ?, command = ?, extra_actions = ?
             WHERE id = ?
-        ")->execute([$targetType, $targetId, $command ? json_encode($command) : null, $buttonId]);
+        ")->execute([$targetType, $targetId, $command ? json_encode($command) : null,
+            $extras ? json_encode($extras) : null, $buttonId]);
     } catch (PDOException $e) {
         // History columns not added yet: still mark the press handled
         $pdo->prepare("UPDATE remote_buttons SET status = 'executed' WHERE id = ?")->execute([$buttonId]);
@@ -259,6 +301,7 @@ function updateDevicePreferences($pdo, $deviceId, $command) {
 try {
     $log->logInfoMsg("Starting remote button monitor");
     $pdo = getDatabaseConnection($dbConfig);
+    ensureRemoteActionSchema($pdo);
     
     while (true) {
         try {
@@ -297,90 +340,26 @@ try {
                         $stmt->execute([$button['id']]);
 
                         if ($stmt->rowCount() > 0) {
-                            if (isset($mapping['group'])) {
-                                // Handle group command
-                                $groupId = $mapping['group'];
-                                $devices = getGroupDevices($pdo, $groupId);
-                                
-                                if ($mapping['command']['name'] === 'toggle' && isset($mapping['command']['states'])) {
-                                    if (!empty($devices)) {
-                                        // Use first device in group to determine next state
-                                        $command = getNextToggleState($pdo, $devices[0], $mapping['command']['states']);
-                                    }
-                                } else {
-                                    $command = $mapping['command'];
-                                }
-                                
-                                // Queue command and update preferences for each device in the group;
-                                // a preset brightness uses each light's own preset
-                                $groupCommand = $command ?? null;
-                                foreach ($devices as $deviceId) {
-                                    $command = resolvePresetBrightness($pdo, $deviceId, $groupCommand);
-
-                                    // Update device preferences first
-                                    updateDevicePreferences($pdo, $deviceId, $command);
-                                    
-                                    // Then queue the command
-                                    $stmt = $pdo->prepare("
-                                        INSERT INTO command_queue 
-                                        (device, model, command, brand) 
-                                        SELECT device, model, :command, brand
-                                        FROM devices
-                                        WHERE device = :device
-                                    ");
-                                    $stmt->execute([
-                                        'command' => json_encode($command),
-                                        'device' => $deviceId
-                                    ]);
-                                }
-                                wakeCommandProcessor();
-                            } else {
-                                // Handle individual device command
-                                $stmt = $pdo->prepare("
-                                    SELECT model, brand 
-                                    FROM devices 
-                                    WHERE device = ?
-                                ");
-                                $stmt->execute([$mapping['device']]);
-                                $device = $stmt->fetch(PDO::FETCH_ASSOC);
-
-                                if ($device) {
-                                    if ($mapping['command']['name'] === 'toggle' && isset($mapping['command']['states'])) {
-                                        $command = getNextToggleState($pdo, $mapping['device'], $mapping['command']['states']);
-                                    } else {
-                                        $command = resolvePresetBrightness($pdo, $mapping['device'], $mapping['command']);
-                                    }
-
-                                    // Update device preferences first
-                                    updateDevicePreferences($pdo, $mapping['device'], $command);
-
-                                    // Then queue the command
-                                    $stmt = $pdo->prepare("
-                                        INSERT INTO command_queue 
-                                        (device, model, command, brand) 
-                                        VALUES (?, ?, ?, ?)
-                                    ");
-                                    $stmt->execute([
-                                        $mapping['device'],
-                                        $device['model'],
-                                        json_encode($command),
-                                        $device['brand']
-                                    ]);
-                                    wakeCommandProcessor($device['brand']);
+                            // Run every action in order; each toggle works out its own next state
+                            $ran = [];
+                            foreach ($mapping as $action) {
+                                $result = runButtonAction($pdo, $action);
+                                if ($result) {
+                                    $ran[] = $result;
                                 }
                             }
 
-                            // Mark as executed, recording the target and the command actually sent
-                            markButtonExecuted(
-                                $pdo,
-                                $button['id'],
-                                isset($mapping['group']) ? 'group' : 'device',
-                                isset($mapping['group']) ? $mapping['group'] : $mapping['device'],
-                                $command ?? null
-                            );
+                            // History: the first action in the press's own columns, the rest in extra_actions
+                            [$targetType, $targetId, $command] = $ran[0] ?? [
+                                isset($mapping[0]['group']) ? 'group' : 'device',
+                                $mapping[0]['group'] ?? $mapping[0]['device'],
+                                null
+                            ];
+                            markButtonExecuted($pdo, $button['id'], $targetType, $targetId, $command, array_slice($ran, 1));
 
-                            $log->logInfoMsg("Command processed for " . 
-                                (isset($mapping['group']) ? "group {$mapping['group']}" : "device {$mapping['device']}"));
+                            $log->logInfoMsg("Button {$button['remote_name']} {$button['button_number']}: ran " . count($ran) .
+                                " of " . count($mapping) . " actions (" .
+                                implode(', ', array_map(fn($r) => "{$r[0]} {$r[1]}", $ran)) . ")");
                         }
                         
                         $pdo->commit();

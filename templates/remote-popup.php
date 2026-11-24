@@ -31,6 +31,15 @@
         </div>
         <div class="popup-content">
           <div class="button-target-form">
+            <!-- Everything this button does, in order; the form below edits the highlighted one -->
+            <div class="form-group">
+                <label>Actions (run in order):</label>
+                <div id="button-actions-list" class="button-actions-list"></div>
+                <button type="button" id="button-add-action-btn" class="config-icon-reset" onclick="addPickerAction()">
+                    <i class="fas fa-plus"></i> Add another action
+                </button>
+            </div>
+            <h4 class="button-action-editing" id="button-action-editing">Action</h4>
             <div class="form-group">
                 <label>Target Type:</label>
                 <select id="button-target-type" class="room-input" onchange="handleTargetTypeChange()">
@@ -83,6 +92,7 @@
           </div>
         </div>
         <div class="device-picker-buttons">
+            <button onclick="clearButtonMapping()" class="cancel-btn" title="Remove every action from this button">Clear button</button>
             <button onclick="hideButtonTargetPicker()" class="cancel-btn">Cancel</button>
             <button onclick="saveButtonMapping()" class="save-btn">Save Changes</button>
         </div>
