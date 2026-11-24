@@ -404,12 +404,18 @@ async function loadTargets(type, selectedId = null) {
         targetSelect.innerHTML = '';
 
         if (type === 'device') {
+            // The name HomeIO shows, plus brand and offline state: the app name alone can match another
+            // device's HomeIO name (a Hue plug renamed "Bedroom - Fan" next to an old VeSync "Bedroom - Fan")
+            const displayName = d => d.preferredName || d.device_name;
+            const brandName = { hue: 'Hue', govee: 'Govee', vesync: 'VeSync' };
             response.devices
-                .sort((a, b) => a.device_name.localeCompare(b.device_name))
+                .sort((a, b) => displayName(a).localeCompare(displayName(b)))
                 .forEach(device => {
                     const option = document.createElement('option');
                     option.value = device.device;
-                    option.textContent = device.device_name;
+                    const details = [brandName[device.brand] || device.brand];
+                    if (device.online == 0) details.push('offline');
+                    option.textContent = `${displayName(device)} (${details.join(', ')})`;
                     option.selected = device.device === selectedId;
                     targetSelect.appendChild(option);
                 });
