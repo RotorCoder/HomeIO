@@ -11,6 +11,7 @@ async function loadInitialData() {
         }
         window.apiResponse = response;  // Store the full response
         setThermostats(response.thermostats);
+        setCameras(response.cameras);
         handleDevicesUpdate(response.devices);
         document.getElementById('error-message').style.display = 'none';
     } catch (error) {

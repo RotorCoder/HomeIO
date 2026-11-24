@@ -166,6 +166,7 @@ function handleDevicesUpdate(devices) {
 
     // Thermostat cards go in after the devices and groups, then the saved card order applies to all of them
     if (typeof renderThermostatCards === 'function') renderThermostatCards();
+    if (typeof renderCameraRoomCards === 'function') renderCameraRoomCards();
 
     updatedRooms.forEach(roomId => applyRoomCardOrder(roomId));
 }

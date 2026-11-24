@@ -123,7 +123,7 @@ $params = [
 ];
 // A smaller picture for the page: the Driveway camera's full picture is 7680x2160 (about 3.6 MB). It keeps
 // its own shape, so small comes back 2560x720 (about 430 KB); it ignores larger requests and sends full size.
-$sizes = ['small' => [1280, 720]];
+$sizes = ['small' => [1280, 720], 'card' => [640, 480]];  // card (rooms): 1536x432, about 150 KB
 if (isset($sizes[$_GET['size'] ?? ''])) {
     [$params['width'], $params['height']] = $sizes[$_GET['size']];
 }

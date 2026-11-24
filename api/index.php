@@ -645,15 +645,41 @@ function updateGroupConfig($pdo, $data, $response) {
     return sendSuccessResponse($response, ['message' => 'Group updated successfully']);
 }
 
-// Cameras page: the configured cameras' ids and names (never their address or login)
+// The configured cameras, with the rooms that show each one (never a camera's address or login)
+function cameraList($pdo) {
+    global $config;
+    $rooms = json_decode(getSetting($pdo, 'camera_rooms') ?? '', true) ?: [];
+    return array_map(fn($camera) => [
+        'id' => $camera['id'],
+        'name' => $camera['name'] ?? $camera['id'],
+        'configured' => ($camera['user'] ?? '') !== '' && ($camera['password'] ?? '') !== '',
+        'live' => ($camera['type'] ?? '') !== 'port9000',  // those have no RTSP: snapshots only
+        'rooms' => $rooms[$camera['id']] ?? []
+    ], $config['cameras'] ?? []);
+}
+
+// Which rooms show a camera's card
+$app->post('/camera-rooms', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true);
+        validateRequiredParams($data, ['id', 'rooms']);
+        if (!in_array($data['id'], array_column($config['cameras'] ?? [], 'id'), true) || !is_array($data['rooms'])) {
+            throw new Exception('Unknown camera or invalid rooms');
+        }
+        $pdo = getDatabaseConnection($config);
+        $saved = json_decode(getSetting($pdo, 'camera_rooms') ?? '', true) ?: [];
+        $saved[$data['id']] = array_values(array_unique(array_map('intval', $data['rooms'])));
+        setSetting($pdo, 'camera_rooms', json_encode($saved));
+        return sendSuccessResponse($response, ['rooms' => $saved[$data['id']]]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+// Cameras page
 $app->get('/cameras', function (Request $request, Response $response) use ($config, $log) {
     try {
-        $cameras = array_map(fn($camera) => [
-            'id' => $camera['id'],
-            'name' => $camera['name'] ?? $camera['id'],
-            'configured' => ($camera['user'] ?? '') !== '' && ($camera['password'] ?? '') !== '',
-            'live' => ($camera['type'] ?? '') !== 'port9000'  // those have no RTSP: snapshots only
-        ], $config['cameras'] ?? []);
+        $cameras = cameraList(getDatabaseConnection($config));
         return sendSuccessResponse($response, ['cameras' => $cameras]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
@@ -1098,6 +1124,7 @@ $app->post('/send-command', function (Request $request, Response $response) use 
 // Everything the open page refreshes, in one request: devices, rooms and room temperatures
 function dashboardData($pdo) {
     return [
+        'cameras' => cameraList($pdo),
         'devices' => queryAllDevices($pdo),
         'rooms' => $pdo->query("SELECT id, room_name, tab_order, icon, card_order FROM rooms ORDER BY tab_order")->fetchAll(PDO::FETCH_ASSOC),
         'room_temperatures' => (object)queryRoomTemperatures($pdo),
@@ -1507,6 +1534,7 @@ $app->get('/all-devices', function (Request $request, Response $response) use ($
             'devices' => $devices,
             'groups' => $groups,
             'rooms' => $rooms,
+            'cameras' => cameraList($pdo),
             'thermostats' => queryThermostats($pdo)
         ]);
     } catch (Exception $e) {

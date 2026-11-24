@@ -260,6 +260,7 @@ async function autoUpdate() {
         }
 
         setThermostats(update.thermostats);
+        setCameras(update.cameras);
         handleDevicesUpdate(update.devices);
         renderAllDevices(update.devices);
         rooms = update.rooms;

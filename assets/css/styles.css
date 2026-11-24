@@ -5047,18 +5047,91 @@ button.icon-preview:hover {
 	color: #4b5563;
 }
 
-/* Full size: the tapped camera fills the page; the others step aside */
-.cameras-grid.has-full {
-	grid-template-columns: 1fr;
+/* Full screen camera */
+.camera-viewer {
+	position: fixed;
+	inset: 0;
+	z-index: 2000;
+	background: #000;
 }
 
-.cameras-grid.has-full .camera-card:not(.full) {
+.camera-viewer .camera-card {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	border-radius: 0;
+}
+
+.camera-viewer .camera-view {
+	flex: 1;
+	min-height: 0;
+	aspect-ratio: auto;
+	cursor: zoom-out;
+}
+
+.camera-viewer-close {
+	position: absolute;
+	top: .75rem;
+	right: .75rem;
+	width: 2.75rem;
+	height: 2.75rem;
+	border: none;
+	border-radius: 50%;
+	background: rgba(0, 0, 0, .55);
+	color: white;
+	font-size: 1.2rem;
+	cursor: pointer;
+}
+
+/* Camera cards in rooms take the whole picture's shape, so nothing is cropped. A panorama fills the room's
+   row: 1 / -1 covers the columns the room has, where "span 2" forced an extra one into one-column rooms. */
+.device-card.camera-room-card {
+	position: relative;
+	grid-row: span 2;
+	align-self: start;
+	height: auto;
+	aspect-ratio: 16 / 9;
+	overflow: hidden;
+	background: #0b0b0b;
+	cursor: zoom-in;
+}
+
+.device-card.camera-room-card.wide {
+	grid-column: 1 / -1;
+	grid-row: auto;
+	aspect-ratio: 32 / 9;
+}
+
+.camera-room-card > img {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+
+.camera-room-card > img[hidden] {
 	display: none;
 }
 
-.camera-card.full .camera-view {
-	max-height: calc(100vh - 140px);
-	cursor: zoom-out;
+.camera-room-info {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+	padding: 1.2rem .7rem .45rem;
+	background: linear-gradient(transparent, rgba(0, 0, 0, .75));
+}
+
+.camera-room-info .device-details {
+	flex: 1;
+	padding: 0;
+}
+
+.camera-room-card .camera-room-info :is(h3, i, .camera-status) {
+	margin: 0;
+	color: #f3f4f6;
 }
 
 @media (prefers-reduced-motion: reduce) {

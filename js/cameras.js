@@ -1,15 +1,13 @@
 // js/cameras.js
-// Cameras page. The grid plays each camera's small H.264 stream live (camera-live.php?quality=sub, relayed by
-// go2rtc), which every browser can play. Tapping a camera shows it full size: its full stream
-// (quality=main, H.265 on the Driveway camera) where the browser can play H.265, otherwise a snapshot
-// refreshed every 1.5 s (camera-snapshot.php?size=small, 2560x720). Any camera whose live video fails falls back to
-// snapshots. Everything stops when the page closes, so no stream is left running.
+// Cameras page and room cards. The page plays each camera's small H.264 stream live (camera-live.php?quality=sub,
+// relayed by go2rtc). Clicking a camera, there or in a room, opens it full screen: its full stream
+// (quality=main, H.265 on the Driveway camera) where the browser can play it, then the small stream, then
+// snapshots (camera-snapshot.php). Room cards are snapshots, refreshed only while on screen.
 
 const CAMERA_SNAPSHOT_MS = 1500;
 const CAMERA_LIVE_TIMEOUT_MS = 15000;
 
 let cameraList = [];
-let cameraTimers = {};
 
 // Whether this browser can play H.265 video in an MP4 (Chrome/Edge with hardware support, Safari)
 function cameraCanPlayH265() {
@@ -21,7 +19,6 @@ function cameraCanPlayH265() {
 async function showCameras() {
     document.getElementById('cameras-popup').style.display = 'block';
     const grid = document.getElementById('cameras-grid');
-    grid.classList.remove('has-full');
     grid.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading cameras...</div>';
     try {
         const response = await apiFetch('cameras');
@@ -38,9 +35,9 @@ async function showCameras() {
 
     grid.innerHTML = cameraList.map(camera => `
         <figure class="camera-card" data-id="${escapeHtml(camera.id)}">
-            <div class="camera-view" role="button" tabindex="0" title="Show full size"
-                 onclick="toggleCameraFull(this.closest('.camera-card'))"
-                 onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleCameraFull(this.closest('.camera-card')); }">
+            <div class="camera-view" role="button" tabindex="0" title="Full screen"
+                 onclick="openCameraViewer(this.closest('.camera-card').dataset.id)"
+                 onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openCameraViewer(this.closest('.camera-card').dataset.id); }">
                 ${camera.configured ? '' : '<div class="camera-message">Camera login not set up in config.php</div>'}
             </div>
             <figcaption>
@@ -76,22 +73,19 @@ function setCameraShape(card, width, height) {
     }
 }
 
-// What a card shows depends on whether it's full size: live sub stream in the grid; full size, the main
-// stream if H.265 plays here, otherwise snapshots
+// Live sub stream on the page; full screen tries the main stream first; cameras without RTSP use snapshots
 function startCamera(card) {
     stopCamera(card);
-    const full = card.classList.contains('full');
     const camera = cameraList.find(c => c.id === card.dataset.id);
-    if (!camera?.live || (full && !cameraCanPlayH265())) {
+    if (!camera?.live) {
         startCameraSnapshots(card, 'small');
     } else {
-        startCameraLive(card, full ? 'main' : 'sub');
+        startCameraLive(card, card.classList.contains('full') && cameraCanPlayH265() ? 'main' : 'sub');
     }
 }
 
 function stopCamera(card) {
-    clearTimeout(cameraTimers[card.dataset.id]);
-    delete cameraTimers[card.dataset.id];
+    clearTimeout(card.cameraTimer);
     card.dataset.session = String(Number(card.dataset.session || 0) + 1);  // ends older callbacks
     card.querySelectorAll('.camera-view video').forEach(video => {
         video.pause();
@@ -117,7 +111,11 @@ function startCameraLive(card, quality) {
     const fallBack = () => {
         if (card.dataset.session !== session) return;  // already stopped or switched
         stopCamera(card);
-        startCameraSnapshots(card, 'small');
+        if (quality === 'main') {
+            startCameraLive(card, 'sub');
+        } else {
+            startCameraSnapshots(card, 'small');
+        }
     };
     ['loadedmetadata', 'resize', 'playing'].forEach(type =>
         video.addEventListener(type, () => {
@@ -146,7 +144,7 @@ function startCameraSnapshots(card, size) {
     view.prepend(img);
 
     const next = () => {
-        cameraTimers[id] = setTimeout(load, document.hidden ? 5000 : CAMERA_SNAPSHOT_MS);
+        card.cameraTimer = setTimeout(load, document.hidden ? 5000 : CAMERA_SNAPSHOT_MS);
     };
     const load = () => {
         if (card.dataset.session !== session) return;
@@ -169,21 +167,121 @@ function startCameraSnapshots(card, size) {
     load();
 }
 
-function toggleCameraFull(card) {
-    const full = !card.classList.contains('full');
-    const grid = document.getElementById('cameras-grid');
-    grid.querySelectorAll('.camera-card.full').forEach(other => {
-        if (other !== card) {
-            other.classList.remove('full');
-            startCamera(other);
-        }
+// Full screen: one camera over everything, using the browser's own full screen where it has one (not iPhones)
+function openCameraViewer(id) {
+    const camera = cameraList.find(c => c.id === id);
+    if (!camera || !camera.configured) return;
+    closeCameraViewer();
+    document.querySelectorAll('#cameras-grid .camera-card').forEach(stopCamera);  // resumes on close
+
+    const viewer = document.createElement('div');
+    viewer.id = 'camera-viewer';
+    viewer.className = 'camera-viewer';
+    viewer.innerHTML = `
+        <figure class="camera-card full" data-id="${escapeHtml(camera.id)}">
+            <div class="camera-view" onclick="closeCameraViewer()" title="Close"></div>
+            <figcaption>
+                <span class="camera-name">${escapeHtml(camera.name)}</span>
+                <span class="camera-status"></span>
+            </figcaption>
+        </figure>
+        <button type="button" class="camera-viewer-close" onclick="closeCameraViewer()" aria-label="Close"><i class="fas fa-times"></i></button>`;
+    document.body.appendChild(viewer);
+    viewer.addEventListener('fullscreenchange', () => {
+        if (document.fullscreenElement !== viewer) closeCameraViewer();  // Esc or the browser's own exit
     });
-    card.classList.toggle('full', full);
-    grid.classList.toggle('has-full', full);
-    startCamera(card);
+    viewer.requestFullscreen?.().catch(() => { /* it still covers the page */ });
+    startCamera(viewer.querySelector('.camera-card'));
+}
+
+function closeCameraViewer() {
+    const viewer = document.getElementById('camera-viewer');
+    if (!viewer) return;
+    viewer.id = '';
+    stopCamera(viewer.querySelector('.camera-card'));
+    if (document.fullscreenElement === viewer) document.exitFullscreen().catch(() => {});
+    viewer.remove();
+    document.querySelectorAll('#cameras-grid .camera-card').forEach(card => {
+        if (cameraList.find(c => c.id === card.dataset.id)?.configured) startCamera(card);
+    });
 }
 
 document.addEventListener('keydown', event => {
-    const full = document.querySelector('#cameras-grid .camera-card.full');
-    if (event.key === 'Escape' && full) toggleCameraFull(full);
+    if (event.key === 'Escape') closeCameraViewer();
 });
+
+// Room cards. The dashboard redraws every room whenever anything changes, so the same elements are put
+// back each time rather than rebuilt, which would blank the pictures.
+const CAMERA_CARD_MS = 5000;
+const cameraRoomCards = new Map();   // "camera|room" -> card
+
+function setCameras(list) {
+    if (Array.isArray(list)) cameraList = list;
+}
+
+function cameraRoomCard(camera, roomId) {
+    const key = `${camera.id}|${roomId}`;
+    let card = cameraRoomCards.get(key);
+    if (!card) {
+        card = document.createElement('div');
+        card.className = 'device-card camera-room-card';
+        card.id = `camera-${camera.id}`;
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.innerHTML = `
+            <img alt="" hidden>
+            <div class="camera-room-info">
+                <div class="device-icon"><i class="fas fa-video"></i></div>
+                <div class="device-details"><h3></h3></div>
+                <span class="camera-status"></span>
+            </div>`;
+        card.addEventListener('click', () => openCameraViewer(camera.id));
+        card.addEventListener('keydown', event => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                openCameraViewer(camera.id);
+            }
+        });
+        cameraRoomCards.set(key, card);
+    }
+    card.querySelector('h3').textContent = camera.name;
+    card.title = `${camera.name}: full screen`;
+    return card;
+}
+
+// Called by handleDevicesUpdate after it redraws the room grids
+function renderCameraRoomCards() {
+    cameraList.forEach(camera => (camera.rooms || []).forEach(roomId => {
+        document.getElementById(`room-${roomId}-devices`)?.appendChild(cameraRoomCard(camera, roomId));
+    }));
+    refreshCameraRoomCards();
+}
+
+// New pictures for the cards on screen that are due one: not in other rooms, hidden tabs, or behind the
+// Cameras page or a full-screen camera
+function refreshCameraRoomCards() {
+    if (document.hidden || document.getElementById('camera-viewer')
+        || document.getElementById('cameras-popup')?.style.display === 'block') return;
+    cameraRoomCards.forEach((card, key) => {
+        if (!card.isConnected || card.offsetParent === null || card.cameraLoading || Date.now() < (card.cameraNext || 0)) return;
+        const id = key.split('|')[0];
+        const loader = new Image();
+        const done = ok => {
+            card.cameraLoading = false;
+            card.cameraNext = Date.now() + (ok ? CAMERA_CARD_MS : 15000);
+            card.querySelector('.camera-status').textContent = ok ? '' : 'Not answering';
+        };
+        card.cameraLoading = true;
+        loader.onload = () => {
+            const img = card.querySelector('img');
+            img.src = loader.src;
+            img.hidden = false;
+            card.classList.toggle('wide', loader.naturalWidth / loader.naturalHeight > 2.5);
+            done(true);
+        };
+        loader.onerror = () => done(false);
+        loader.src = `camera-snapshot.php?id=${encodeURIComponent(id)}&size=card&t=${Date.now()}`;
+    });
+}
+
+setInterval(refreshCameraRoomCards, 1000);

@@ -79,6 +79,14 @@ async function saveRoom(roomId) {
     }
 }
 
+// Redraw everything after rooms change, in order: the rooms (which start empty), then their devices, then
+// Room Management, whose "In this room" lists are read from the rooms on the dashboard
+async function reloadRooms() {
+    await fetchRooms();
+    await loadInitialData();
+    await loadRoomList();
+}
+
 async function deleteRoom(roomId) {
     const roomName = rooms.find(r => String(r.id) === String(roomId))?.room_name || 'this room';
     if (!confirm(`Delete the room "${roomName}"? Its devices and groups stay in their other rooms and in Devices. This cannot be undone.`)) {
@@ -101,11 +109,7 @@ async function deleteRoom(roomId) {
         }
 
         // Reload room list and main UI
-        await Promise.all([
-            loadRoomList(),
-            fetchRooms(),
-            createTabs()
-        ]);
+        await reloadRooms();
 
     } catch (error) {
         console.error('Error deleting room:', error);
@@ -141,13 +145,15 @@ function toggleRoomCard(roomId) {
         }
     }
 }
+let movingRoom = false;
 async function moveRoom(roomId, direction) {
     event.stopPropagation();
-    
+    if (movingRoom) return;  // one move at a time: the next one needs the new order
+
     const currentCard = document.querySelector(`div[data-room-id="${roomId}"]`);
     if (!currentCard) return;
 
-    const allCards = Array.from(document.querySelectorAll('.room-card:not(.system-default)'))
+    const allCards = Array.from(document.querySelectorAll('#room-list .room-card[data-room-id]:not(.system-default)'))
         .sort((a, b) => parseInt(a.dataset.tabOrder) - parseInt(b.dataset.tabOrder));
     
     const currentIndex = allCards.indexOf(currentCard);
@@ -158,9 +164,10 @@ async function moveRoom(roomId, direction) {
     const targetCard = allCards[targetIndex];
     const targetId = targetCard.dataset.roomId;
 
+    movingRoom = true;
     try {
         // Update both rooms' orders simultaneously
-        await Promise.all([
+        const results = await Promise.all([
             apiFetch('update-room', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -182,17 +189,17 @@ async function moveRoom(roomId, direction) {
                 })
             })
         ]);
+        const failed = results.find(result => !result.success);
+        if (failed) throw new Error(failed.error || 'Failed to save the order');
 
         // Reload room list and main UI
-        await Promise.all([
-            loadRoomList(),
-            fetchRooms(),
-            createTabs()
-        ]);
+        await reloadRooms();
 
     } catch (error) {
         console.error('Error moving room:', error);
         showError('Failed to move room: ' + error.message);
+    } finally {
+        movingRoom = false;
     }
 }
 
@@ -285,7 +292,8 @@ async function loadRoomDeviceList(roomId) {
         document.getElementById('room-device-picker-list').innerHTML =
             section('Groups', groupItems) +
             Object.entries(categories).map(([title, items]) => section(title, items)).join('') +
-            section('Thermostats', thermostats.map(t => item('thermostat', t.id, t.name, t.rooms || [])));
+            section('Thermostats', thermostats.map(t => item('thermostat', t.id, t.name, t.rooms || []))) +
+            section('Cameras', cameraList.map(c => item('camera', c.id, c.name, c.rooms || [])));
         filterRoomPicker();
 
     } catch (error) {
@@ -379,6 +387,16 @@ async function saveRoomDeviceSelection() {
                     if (r.success) t.rooms = rooms;
                     return r;
                 }));
+            } else if (cb.dataset.kind === 'camera') {
+                const camera = cameraList.find(c => c.id === cb.value);
+                if (!camera || cb.checked === (camera.rooms || []).map(Number).includes(roomId)) continue;
+                // One after another: they share one saved setting
+                const result = await apiFetch('camera-rooms', {
+                    method: 'POST',
+                    body: JSON.stringify({ id: camera.id, rooms: toggleRoom(camera.rooms || [], cb.checked) })
+                });
+                if (result.success) camera.rooms = result.rooms;
+                requests.push(result);
             }
         }
 
@@ -436,6 +454,7 @@ async function loadRoomList() {
             const isLast = index === sortedRooms.length - 1;
             // Everything the room shows: devices, groups and thermostats
             const deviceCount = (deviceCounts[room.id] || 0)
+                + cameraList.filter(c => (c.rooms || []).map(Number).includes(Number(room.id))).length
                 + (deviceResponse.groups || []).filter(g => JSON.parse(g.rooms || '[]').map(Number).includes(Number(room.id))).length
                 + (window.thermostats || []).filter(t => (t.rooms || []).map(Number).includes(Number(room.id))).length;
 
@@ -801,6 +820,11 @@ async function removeFromRoom(roomId, index) {
             const rooms = without(t.rooms);
             response = await apiFetch('thermostat-settings', { method: 'POST', body: JSON.stringify({ id: t.id, rooms }) });
             if (response.success) t.rooms = rooms;
+        } else if (item.key.startsWith('d:camera-')) {
+            const camera = cameraList.find(c => c.id === item.key.slice('d:camera-'.length));
+            if (!camera) throw new Error('Camera not found');
+            response = await apiFetch('camera-rooms', { method: 'POST', body: JSON.stringify({ id: camera.id, rooms: without(camera.rooms) }) });
+            if (response.success) camera.rooms = response.rooms;
         } else {
             const data = await apiFetch('all-devices');
             if (!data.success) throw new Error(data.error || 'Failed to load devices');
