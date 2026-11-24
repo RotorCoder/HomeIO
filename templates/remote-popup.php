@@ -60,9 +60,25 @@
                     <label><input type="checkbox" value="high"> High</label>
                 </div>
             </div>
-            <div id="command-value-container" class="form-group" style="display: none;">
-                <label>Command Value:</label>
-                <input type="text" id="button-command-value" class="room-input">
+            <div id="turn-value-container" class="form-group" style="display: none;">
+                <label>Turn:</label>
+                <select id="button-turn-value" class="room-input">
+                    <option value="on">On</option>
+                    <option value="off">Off</option>
+                </select>
+            </div>
+            <!-- Low/Medium/High use the target's own presets when pressed, so they follow its settings -->
+            <div id="brightness-value-container" class="form-group" style="display: none;">
+                <label>Brightness:</label>
+                <select id="button-brightness-level" class="room-input" onchange="handleBrightnessLevelChange()">
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                    <option value="custom">Custom %</option>
+                </select>
+                <input type="number" id="button-command-value" class="room-input" min="1" max="100"
+                       placeholder="1-100" aria-label="Brightness percentage" style="display: none; margin-top: .4rem;">
+                <small class="schedule-hint" id="button-brightness-hint"></small>
             </div>
           </div>
         </div>

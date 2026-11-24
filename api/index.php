@@ -1825,7 +1825,19 @@ $app->post('/update-remote-mapping', function (Request $request, Response $respo
             'remote_name', 'button_number', 'target_type', 
             'target_id', 'command_name'
         ]);
-        
+
+        // Brightness is a preset (looked up in the device's settings at each press) or a fixed 1-100%
+        if ($data['command_name'] === 'brightness') {
+            $value = strtolower(trim((string)($data['command_value'] ?? '')));
+            if (in_array($value, ['low', 'medium', 'high'], true)) {
+                $data['command_value'] = $value;
+            } elseif (ctype_digit($value) && (int)$value >= 1 && (int)$value <= 100) {
+                $data['command_value'] = (string)(int)$value;
+            } else {
+                throw new Exception('Brightness must be Low, Medium, High or a percentage from 1 to 100');
+            }
+        }
+
         $pdo = getDatabaseConnection($config);
         
         // Check if mapping exists

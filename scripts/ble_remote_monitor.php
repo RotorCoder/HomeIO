@@ -44,6 +44,21 @@ function addUnmappedButton($pdo, $remoteName, $buttonNumber) {
     }
 }
 
+// A brightness action can name a preset ("low", "medium", "high") instead of a percentage: it is looked
+// up in the device's own settings at each press, so changing a device's presets changes the button too
+function resolvePresetBrightness($pdo, $deviceId, $command) {
+    $level = $command['value'] ?? null;
+    if (($command['name'] ?? null) !== 'brightness' || !in_array($level, ['low', 'medium', 'high'], true)) {
+        return $command;
+    }
+    $stmt = $pdo->prepare("SELECT low, medium, high FROM devices WHERE device = ?");
+    $stmt->execute([$deviceId]);
+    $presets = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+    $defaults = ['low' => 25, 'medium' => 50, 'high' => 100];
+    $command['value'] = (int)($presets[$level] ?? $defaults[$level]);
+    return $command;
+}
+
 function getButtonMapping($pdo, $remoteName, $buttonNumber) {
     // First try to get existing mapping
     $stmt = $pdo->prepare("
@@ -296,8 +311,12 @@ try {
                                     $command = $mapping['command'];
                                 }
                                 
-                                // Queue command and update preferences for each device in the group
+                                // Queue command and update preferences for each device in the group;
+                                // a preset brightness uses each light's own preset
+                                $groupCommand = $command ?? null;
                                 foreach ($devices as $deviceId) {
+                                    $command = resolvePresetBrightness($pdo, $deviceId, $groupCommand);
+
                                     // Update device preferences first
                                     updateDevicePreferences($pdo, $deviceId, $command);
                                     
@@ -329,7 +348,7 @@ try {
                                     if ($mapping['command']['name'] === 'toggle' && isset($mapping['command']['states'])) {
                                         $command = getNextToggleState($pdo, $mapping['device'], $mapping['command']['states']);
                                     } else {
-                                        $command = $mapping['command'];
+                                        $command = resolvePresetBrightness($pdo, $mapping['device'], $mapping['command']);
                                     }
 
                                     // Update device preferences first

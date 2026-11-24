@@ -35,6 +35,7 @@ async function loadRemoteButtonMappings() {
         remoteTargetNames = new Map();
         const targets = await apiFetch('all-devices');
         if (targets.success) {
+            remoteTargetData = { devices: targets.devices || [], groups: targets.groups || [] };
             (targets.devices || []).forEach(d => remoteTargetNames.set('device:' + d.device, d.preferredName || d.device_name));
             (targets.groups || []).forEach(g => remoteTargetNames.set('group:' + g.id, g.name));
         }
@@ -177,8 +178,57 @@ function describeButtonCommand(mapping) {
         return states.length === 1 ? `Sets ${cap(states[0])}` : `Cycles ${states.map(cap).join(' → ')}`;
     }
     if (mapping.command_name === 'turn') return `Turns ${mapping.command_value || 'on/off'}`;
-    if (mapping.command_name === 'brightness') return `Brightness ${mapping.command_value}%`;
+    if (mapping.command_name === 'brightness') {
+        const level = mapping.command_value;
+        if (BRIGHTNESS_PRESETS.includes(level)) {
+            const percent = targetPresets(mapping.target_type, mapping.target_id)[level];
+            return `Sets ${cap(level)} (${percent}%)`;
+        }
+        return `Brightness ${level}%`;
+    }
     return mapping.command_name || '';
+}
+
+// Devices and groups from all-devices, for names and brightness presets
+let remoteTargetData = { devices: [], groups: [] };
+const BRIGHTNESS_PRESETS = ['low', 'medium', 'high'];
+
+// A target's current Low/Medium/High; a group shows its first light's, like its card
+function targetPresets(type, id) {
+    let deviceId = id;
+    if (type === 'group') {
+        const group = remoteTargetData.groups.find(g => String(g.id) === String(id));
+        let members = [];
+        try { members = JSON.parse(group?.devices || '[]') || []; } catch (e) { /* no members */ }
+        deviceId = members[0];
+    }
+    const device = remoteTargetData.devices.find(d => d.device === deviceId) || {};
+    return {
+        low: Number(device.low ?? 25),
+        medium: Number(device.medium ?? 50),
+        high: Number(device.high ?? 100)
+    };
+}
+
+// Show the selected target's percentages next to Low/Medium/High in the button picker
+function updateBrightnessLabels() {
+    const type = document.getElementById('button-target-type').value;
+    const id = document.getElementById('button-target-id').value;
+    const presets = targetPresets(type, id);
+    const levelSelect = document.getElementById('button-brightness-level');
+    BRIGHTNESS_PRESETS.forEach(level => {
+        levelSelect.querySelector(`option[value="${level}"]`).textContent =
+            `${level.charAt(0).toUpperCase() + level.slice(1)} (${presets[level]}% now)`;
+    });
+    document.getElementById('button-brightness-hint').textContent = type === 'group'
+        ? 'Low, Medium and High use each light\'s own setting when pressed.'
+        : 'Low, Medium and High follow this device\'s setting when pressed.';
+}
+
+function handleBrightnessLevelChange() {
+    const custom = document.getElementById('button-brightness-level').value === 'custom';
+    document.getElementById('button-command-value').style.display = custom ? '' : 'none';
+    document.getElementById('button-brightness-hint').style.display = custom ? 'none' : '';
 }
 
 let hueRemoteActions = {};
@@ -296,7 +346,8 @@ async function showButtonTargetPicker(remoteName, buttonNumber) {
 
     try {
         // Get current mapping if it exists
-        const response = await apiFetch(`remote-mapping?remote=${remoteName}&button=${buttonNumber}`);
+        // Hue remote names have spaces ("Hue dimmer switch 4"), which break the URL unencoded
+        const response = await apiFetch(`remote-mapping?remote=${encodeURIComponent(remoteName)}&button=${buttonNumber}`);
         if (!response.success) {
             throw new Error(response.error || 'Failed to load button mapping');
         }
@@ -310,17 +361,26 @@ async function showButtonTargetPicker(remoteName, buttonNumber) {
         // Load targets based on type
         await loadTargets(mapping?.target_type || 'device', mapping?.target_id);
 
-        // Set command options
+        // Set command options (cleared first, so another button's settings don't carry over)
+        let states = [];
         if (mapping?.command_name === 'toggle' && mapping?.toggle_states) {
-            const states = JSON.parse(mapping.toggle_states);
-            document.querySelectorAll('.toggle-states-options input').forEach(cb => {
-                cb.checked = states.includes(cb.value);
-            });
-        } else if (mapping?.command_value) {
-            document.getElementById('button-command-value').value = mapping.command_value;
+            try { states = JSON.parse(mapping.toggle_states) || []; } catch (e) { /* none */ }
         }
+        document.querySelectorAll('.toggle-states-options input').forEach(cb => {
+            cb.checked = states.includes(cb.value);
+        });
+        document.getElementById('button-turn-value').value =
+            mapping?.command_name === 'turn' && mapping.command_value === 'off' ? 'off' : 'on';
+        const level = mapping?.command_name === 'brightness' ? mapping.command_value : null;
+        document.getElementById('button-brightness-level').value =
+            !level ? 'medium' : BRIGHTNESS_PRESETS.includes(level) ? level : 'custom';
+        document.getElementById('button-command-value').value =
+            level && !BRIGHTNESS_PRESETS.includes(level) ? level : '';
 
         // Show appropriate command options
+        document.getElementById('button-target-id').onchange = updateBrightnessLabels;
+        updateBrightnessLabels();
+        handleBrightnessLevelChange();
         handleCommandTypeChange();
 
         // Show the popup
@@ -339,6 +399,7 @@ async function loadTargets(type, selectedId = null) {
             throw new Error('Failed to load targets');
         }
 
+        remoteTargetData = { devices: response.devices || [], groups: response.groups || [] };
         const targetSelect = document.getElementById('button-target-id');
         targetSelect.innerHTML = '';
 
@@ -359,7 +420,7 @@ async function loadTargets(type, selectedId = null) {
                     const option = document.createElement('option');
                     option.value = group.id;
                     option.textContent = group.name;
-                    option.selected = group.id === selectedId;
+                    option.selected = String(group.id) === String(selectedId);  // saved ids are strings
                     targetSelect.appendChild(option);
                 });
         }
@@ -372,16 +433,16 @@ async function loadTargets(type, selectedId = null) {
 
 function handleTargetTypeChange() {
     const type = document.getElementById('button-target-type').value;
-    loadTargets(type);
+    loadTargets(type).then(updateBrightnessLabels);
 }
 
 function handleCommandTypeChange() {
     const commandType = document.getElementById('button-command-type').value;
     const toggleStatesContainer = document.getElementById('toggle-states-container');
-    const commandValueContainer = document.getElementById('command-value-container');
 
     toggleStatesContainer.style.display = commandType === 'toggle' ? 'block' : 'none';
-    commandValueContainer.style.display = commandType !== 'toggle' ? 'block' : 'none';
+    document.getElementById('turn-value-container').style.display = commandType === 'turn' ? 'block' : 'none';
+    document.getElementById('brightness-value-container').style.display = commandType === 'brightness' ? 'block' : 'none';
 }
 
 async function saveButtonMapping() {
@@ -399,13 +460,17 @@ async function saveButtonMapping() {
             if (toggleStates.length === 0) {
                 throw new Error('Please select at least one toggle state');
             }
-        } else {
-            commandValue = document.getElementById('button-command-value').value;
-            if (!commandValue && commandType === 'turn') {
-                commandValue = 'off'; // Default value for turn command
-            }
-            if (!commandValue && commandType === 'brightness') {
-                throw new Error('Please enter a brightness value');
+        } else if (commandType === 'turn') {
+            commandValue = document.getElementById('button-turn-value').value;
+        } else if (commandType === 'brightness') {
+            // A preset name is stored as is and looked up in the device's settings at each press
+            commandValue = document.getElementById('button-brightness-level').value;
+            if (commandValue === 'custom') {
+                commandValue = document.getElementById('button-command-value').value.trim();
+                const percent = Number(commandValue);
+                if (!Number.isInteger(percent) || percent < 1 || percent > 100) {
+                    throw new Error('Enter a brightness from 1 to 100%');
+                }
             }
         }
 
