@@ -67,8 +67,17 @@ async function loadRemoteButtonMappings() {
 
         // List every Hue remote on the bridge, and every button the Hue app uses,
         // even ones not pressed since HomeIO started listening
-        Object.keys(hueRemoteDevices).forEach(remoteName => {
-            remoteGroups[remoteName] = remoteGroups[remoteName] || [];
+        // Hue remotes list every button and its hold, so ones the Hue app doesn't use can get an action
+        // before they're ever pressed
+        Object.entries(hueRemoteDevices).forEach(([remoteName, device]) => {
+            const list = remoteGroups[remoteName] || (remoteGroups[remoteName] = []);
+            for (let button = 1; button <= (device.buttons || 0); button++) {
+                [button, button + HOLD_OFFSET].forEach(number => {
+                    if (!list.some(m => m.button_number == number)) {
+                        list.push({ remote_name: remoteName, button_number: number, mapped: 0 });
+                    }
+                });
+            }
         });
         Object.entries(hueRemoteActions).forEach(([remoteName, buttons]) => {
             const list = remoteGroups[remoteName] || (remoteGroups[remoteName] = []);

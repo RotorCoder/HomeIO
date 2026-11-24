@@ -1537,6 +1537,14 @@ $app->get('/hue-remote-config', function (Request $request, Response $response) 
             if (isset($handler['action'])) {
                 return $describeAction($handler['action']);
             }
+            // One scene; with_off makes a second press turn the lights off
+            foreach (['recall_single_extended', 'recall_single'] as $single) {
+                if (isset($handler[$single])) {
+                    $actions = $handler[$single]['actions'] ?? $handler[$single];
+                    $text = $describeAction($actions[0]['action'] ?? null);
+                    return !empty($handler[$single]['with_off']['enabled']) ? "$text, again for off" : $text;
+                }
+            }
             foreach (['scene_cycle_extended', 'scene_cycle'] as $cycle) {
                 if (isset($handler[$cycle])) {
                     $slots = $handler[$cycle]['slots'] ?? $handler[$cycle];
@@ -1566,12 +1574,14 @@ $app->get('/hue-remote-config', function (Request $request, Response $response) 
                 if (!$number) continue;
                 $where = $names[$handlers['where'][0]['group']['rid'] ?? ''] ?? null;
                 $suffix = $where ? " ($where)" : '';
-                if (isset($handlers['on_short_release'])) {
+                // "Do nothing" in the Hue app leaves the press free for a HomeIO action
+                $active = fn($handler) => is_array($handler) && ($handler['action'] ?? null) !== 'do_nothing';
+                if ($active($handlers['on_short_release'] ?? null)) {
                     $result[$remote][$number] = $describe($handlers['on_short_release']) . $suffix;
                 }
-                if (isset($handlers['on_long_press'])) {
+                if ($active($handlers['on_long_press'] ?? null)) {
                     $result[$remote][$number + 10] = $describe($handlers['on_long_press']) . $suffix;
-                } elseif (isset($handlers['on_repeat'])) {
+                } elseif ($active($handlers['on_repeat'] ?? null)) {
                     $result[$remote][$number + 10] = 'Keeps going: ' . lcfirst($describe($handlers['on_repeat'])) . $suffix;
                 }
             }
