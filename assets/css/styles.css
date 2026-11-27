@@ -5614,6 +5614,10 @@ button.icon-preview:hover {
 	margin: .45rem 0;
 }
 
+.laundry-alert-row > select {
+	min-width: 7.5rem;  /* the minute choices line up */
+}
+
 .laundry-quiet {
 	display: inline-flex;
 	align-items: center;
