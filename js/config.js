@@ -6,6 +6,8 @@ function hideConfigMenu() {
     if (popup) {
         popup.style.display = 'none';
     }
+    const schedulePopup = document.getElementById('schedule-popup');
+    if (schedulePopup) schedulePopup.style.display = 'none';
 }
 
 async function showConfigMenu(deviceId) {
@@ -165,9 +167,34 @@ function updateScheduleSunLabels() {
     });
 }
 
+// The time picker: hour (1-12), minute and AM/PM, kept in sync with the hidden 24-hour "HH:MM" value
+function setScheduleTime(time) {
+    const [hours, minutes] = time.split(':').map(Number);
+    document.getElementById('schedule-hour').value = String(hours % 12 || 12);
+    document.getElementById('schedule-minute').value = String(minutes);
+    setScheduleHalf(hours < 12 ? 'AM' : 'PM');
+}
+
+function setScheduleHalf(half) {
+    document.querySelectorAll('#schedule-time-picker .schedule-ampm button').forEach(button => {
+        const on = button.dataset.half === half;
+        button.classList.toggle('selected', on);
+        button.setAttribute('aria-pressed', String(on));
+    });
+    updateScheduleTime();
+}
+
+function updateScheduleTime() {
+    const hour12 = Number(document.getElementById('schedule-hour').value);
+    const minutes = Number(document.getElementById('schedule-minute').value);
+    const pm = document.querySelector('#schedule-time-picker .schedule-ampm button.selected')?.dataset.half === 'PM';
+    const hours = (hour12 % 12) + (pm ? 12 : 0);
+    document.getElementById('schedule-time').value = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
 function updateScheduleTriggerFields() {
     const sun = document.getElementById('schedule-trigger').value !== 'time';
-    document.getElementById('schedule-time').style.display = sun ? 'none' : '';
+    document.getElementById('schedule-time-picker').style.display = sun ? 'none' : '';
     document.getElementById('schedule-offset').style.display = sun ? '' : 'none';
 }
 
@@ -238,12 +265,12 @@ function renderConfigSchedules() {
     }
     list.innerHTML = scheduleState.schedules.map(schedule => `
         <div class="schedule-item ${schedule.enabled ? '' : 'disabled'} ${schedule.id === scheduleState.editingId ? 'editing' : ''}">
-            <button type="button" class="schedule-item-text" title="Edit" onclick="editConfigSchedule(${schedule.id})">
+            <button type="button" class="schedule-item-text" title="Edit" onclick="openScheduleEditor(${schedule.id})">
                 <span class="schedule-item-time">${formatScheduleWhen(schedule)}</span>
                 <span class="schedule-item-action">${scheduleActionLabel(schedule.action)}</span>
                 <span class="schedule-item-days">${formatScheduleDays(schedule)}</span>
             </button>
-            <label class="schedule-switch" title="${schedule.enabled ? 'Click to disable' : 'Click to enable'}">
+            <label class="schedule-switch" title="${schedule.enabled ? 'Enabled (click to disable)' : 'Disabled (click to enable)'}">
                 <input type="checkbox" ${schedule.enabled ? 'checked' : ''}
                        onchange="toggleConfigSchedule(${schedule.id}, this.checked)">
                 <span class="schedule-switch-track" aria-hidden="true"></span>
@@ -260,14 +287,34 @@ function resetScheduleForm() {
     document.getElementById('schedule-trigger').value = 'time';
     document.getElementById('schedule-offset').value = '0';
     updateScheduleTriggerFields();
-    document.getElementById('schedule-time').value = '18:00';
+    setScheduleTime('18:00');
     document.getElementById('schedule-enabled').checked = true;
     document.getElementById('schedule-action').selectedIndex = 0;
-    document.querySelectorAll('#schedule-days button').forEach(button => button.classList.remove('selected'));
-    document.querySelector('#schedule-save-btn i').className = 'fas fa-plus';
-    document.querySelector('#schedule-save-btn span').textContent = 'Add schedule';
-    document.getElementById('schedule-cancel-btn').style.display = 'none';
+    // A new schedule starts on every day of the week; untick days to skip them, or all of them to run once
+    document.querySelectorAll('#schedule-days button').forEach(button => button.classList.add('selected'));
     renderConfigSchedules();
+}
+
+// The add/edit popup: a new schedule, or (with an id) the one tapped in the list
+function openScheduleEditor(scheduleId = null) {
+    if (scheduleId) {
+        editConfigSchedule(scheduleId);
+    } else {
+        resetScheduleForm();
+    }
+    document.getElementById('schedule-popup-title').textContent = scheduleId ? 'Edit schedule' : 'New schedule';
+    document.getElementById('schedule-delete-btn').style.display = scheduleId ? '' : 'none';
+    document.getElementById('schedule-popup').style.display = 'block';
+}
+
+function closeScheduleEditor() {
+    document.getElementById('schedule-popup').style.display = 'none';
+    resetScheduleForm();
+}
+
+async function deleteEditedSchedule() {
+    if (!scheduleState.editingId) return;
+    await deleteConfigSchedule(scheduleState.editingId);
 }
 
 function editConfigSchedule(scheduleId) {
@@ -283,7 +330,7 @@ function editConfigSchedule(scheduleId) {
         offsetSelect.value = String(schedule.offset);
     }
     updateScheduleTriggerFields();
-    if (schedule.trigger === 'time') document.getElementById('schedule-time').value = schedule.time;
+    setScheduleTime(schedule.trigger === 'time' ? schedule.time : '18:00');
     document.getElementById('schedule-enabled').checked = schedule.enabled;
     const actionSelect = document.getElementById('schedule-action');
     actionSelect.value = schedule.action;
@@ -295,9 +342,6 @@ function editConfigSchedule(scheduleId) {
     document.querySelectorAll('#schedule-days button').forEach(button => {
         button.classList.toggle('selected', schedule.days.includes(Number(button.dataset.day)));
     });
-    document.querySelector('#schedule-save-btn i').className = 'fas fa-check';
-    document.querySelector('#schedule-save-btn span').textContent = 'Save schedule';
-    document.getElementById('schedule-cancel-btn').style.display = '';
     renderConfigSchedules();
 }
 
@@ -339,7 +383,7 @@ async function saveConfigSchedule() {
     button.disabled = true;
     try {
         await postSchedule('save-device-schedule', body);
-        resetScheduleForm();
+        closeScheduleEditor();
         await loadConfigSchedules();
         const status = document.getElementById('schedule-status');
         status.textContent = 'Saved';
@@ -370,7 +414,7 @@ async function deleteConfigSchedule(scheduleId) {
     }
     try {
         await postSchedule('delete-device-schedule', { id: scheduleId });
-        if (scheduleState.editingId === scheduleId) resetScheduleForm();
+        if (scheduleState.editingId === scheduleId) closeScheduleEditor();
     } catch (error) {
         showError('Failed to delete schedule: ' + error.message);
         console.error('Schedule error:', error);

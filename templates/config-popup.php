@@ -80,55 +80,11 @@
                 <div class="form-group schedule-setting">
                     <label>Schedules</label>
                     <div id="config-schedules" class="schedule-list"></div>
-                    <div class="schedule-add">
-                        <div class="schedule-add-row">
-                            <select id="schedule-trigger" aria-label="When" onchange="updateScheduleTriggerFields()">
-                                <option value="time">At a time</option>
-                                <option value="sunrise">At sunrise</option>
-                                <option value="sunset">At sunset</option>
-                            </select>
-                            <input type="time" id="schedule-time" value="18:00" aria-label="Time">
-                            <select id="schedule-offset" aria-label="Before or after" style="display: none;">
-                                <option value="-120">2 hours before</option>
-                                <option value="-90">1½ hours before</option>
-                                <option value="-60">1 hour before</option>
-                                <option value="-45">45 min before</option>
-                                <option value="-30">30 min before</option>
-                                <option value="-15">15 min before</option>
-                                <option value="0" selected>Exactly</option>
-                                <option value="15">15 min after</option>
-                                <option value="30">30 min after</option>
-                                <option value="45">45 min after</option>
-                                <option value="60">1 hour after</option>
-                                <option value="90">1½ hours after</option>
-                                <option value="120">2 hours after</option>
-                            </select>
-                        </div>
-                        <div class="schedule-add-row">
-                            <select id="schedule-action" aria-label="Action"></select>
-                            <label class="schedule-switch">
-                                <input type="checkbox" id="schedule-enabled" checked>
-                                <span class="schedule-switch-track" aria-hidden="true"></span>
-                                <span class="schedule-switch-text"></span>
-                            </label>
-                        </div>
-                        <div class="schedule-days" id="schedule-days" role="group" aria-label="Repeat on">
-                            <button type="button" data-day="0" title="Sunday">S</button>
-                            <button type="button" data-day="1" title="Monday">M</button>
-                            <button type="button" data-day="2" title="Tuesday">T</button>
-                            <button type="button" data-day="3" title="Wednesday">W</button>
-                            <button type="button" data-day="4" title="Thursday">T</button>
-                            <button type="button" data-day="5" title="Friday">F</button>
-                            <button type="button" data-day="6" title="Saturday">S</button>
-                        </div>
-                        <div class="schedule-add-row">
-                            <button type="button" id="schedule-save-btn" class="config-icon-reset" onclick="saveConfigSchedule()">
-                                <i class="fas fa-plus"></i> <span>Add schedule</span>
-                            </button>
-                            <button type="button" id="schedule-cancel-btn" class="config-icon-reset" onclick="resetScheduleForm()" style="display: none;">Cancel</button>
-                            <span class="room-saved" id="schedule-status" aria-live="polite"></span>
-                        </div>
-                        <small class="schedule-hint">Pick days to repeat, or none to run once.</small>
+                    <div class="schedule-add-row">
+                        <button type="button" class="config-icon-reset" onclick="openScheduleEditor()">
+                            <i class="fas fa-plus"></i> Add schedule
+                        </button>
+                        <span class="room-saved" id="schedule-status" aria-live="polite"></span>
                     </div>
                 </div>
 
@@ -160,5 +116,84 @@
             </form>
         </div>
 
+    </div>
+</div>
+
+<!-- Add or edit one schedule, over the device settings (js/config.js: openScheduleEditor) -->
+<div id="schedule-popup" class="popup-overlay schedule-popup" style="display: none;">
+    <div class="popup-container">
+        <div class="popup-header">
+            <h3><i class="fas fa-clock"></i> <span id="schedule-popup-title">New schedule</span></h3>
+            <button type="button" onclick="closeScheduleEditor()" class="close-popup-btn" aria-label="Close">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <div class="popup-content">
+            <div class="form-group schedule-setting">
+                <div class="schedule-add">
+                    <div class="schedule-add-row">
+                        <select id="schedule-trigger" aria-label="When" onchange="updateScheduleTriggerFields()">
+                            <option value="time">At a time</option>
+                            <option value="sunrise">At sunrise</option>
+                            <option value="sunset">At sunset</option>
+                        </select>
+                        <!-- Hour, minute and AM/PM of our own: the phone's clock dial didn't show which half was picked.
+                             The 24-hour time the schedule saves is kept in the hidden input. -->
+                        <div class="schedule-time-picker" id="schedule-time-picker">
+                            <select id="schedule-hour" aria-label="Hour" onchange="updateScheduleTime()">
+                                <?php for ($h = 1; $h <= 12; $h++): ?><option value="<?= $h ?>"><?= $h ?></option><?php endfor; ?>
+                            </select>
+                            <span class="schedule-time-colon">:</span>
+                            <select id="schedule-minute" aria-label="Minute" onchange="updateScheduleTime()">
+                                <?php for ($m = 0; $m < 60; $m++): ?><option value="<?= $m ?>"><?= sprintf('%02d', $m) ?></option><?php endfor; ?>
+                            </select>
+                            <div class="schedule-ampm" role="group" aria-label="AM or PM">
+                                <button type="button" data-half="AM" onclick="setScheduleHalf('AM')">AM</button>
+                                <button type="button" data-half="PM" onclick="setScheduleHalf('PM')">PM</button>
+                            </div>
+                            <input type="hidden" id="schedule-time" value="18:00">
+                        </div>
+                        <select id="schedule-offset" aria-label="Before or after" style="display: none;">
+                            <option value="-120">2 hours before</option>
+                            <option value="-90">1½ hours before</option>
+                            <option value="-60">1 hour before</option>
+                            <option value="-45">45 min before</option>
+                            <option value="-30">30 min before</option>
+                            <option value="-15">15 min before</option>
+                            <option value="0" selected>Exactly</option>
+                            <option value="15">15 min after</option>
+                            <option value="30">30 min after</option>
+                            <option value="45">45 min after</option>
+                            <option value="60">1 hour after</option>
+                            <option value="90">1½ hours after</option>
+                            <option value="120">2 hours after</option>
+                        </select>
+                    </div>
+                    <div class="schedule-add-row">
+                        <select id="schedule-action" aria-label="Action"></select>
+                        <label class="schedule-switch" title="Enabled when green">
+                            <input type="checkbox" id="schedule-enabled" checked>
+                            <span class="schedule-switch-track" aria-hidden="true"></span>
+                            <span class="schedule-switch-text"></span>
+                        </label>
+                    </div>
+                    <div class="schedule-days" id="schedule-days" role="group" aria-label="Repeat on">
+                        <button type="button" data-day="0" title="Sunday">S</button>
+                        <button type="button" data-day="1" title="Monday">M</button>
+                        <button type="button" data-day="2" title="Tuesday">T</button>
+                        <button type="button" data-day="3" title="Wednesday">W</button>
+                        <button type="button" data-day="4" title="Thursday">T</button>
+                        <button type="button" data-day="5" title="Friday">F</button>
+                        <button type="button" data-day="6" title="Saturday">S</button>
+                    </div>
+                    <small class="schedule-hint">Repeats on the highlighted days. Tap a day to skip it; with none highlighted it runs once.</small>
+                </div>
+            </div>
+        </div>
+        <div class="device-picker-buttons">
+            <button type="button" id="schedule-delete-btn" class="cancel-btn schedule-delete-btn" onclick="deleteEditedSchedule()">Delete</button>
+            <button type="button" class="cancel-btn" onclick="closeScheduleEditor()">Cancel</button>
+            <button type="button" id="schedule-save-btn" class="save-btn" onclick="saveConfigSchedule()">Save</button>
+        </div>
     </div>
 </div>

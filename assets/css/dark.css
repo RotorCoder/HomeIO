@@ -850,3 +850,22 @@ html[data-theme="dark"] .house-map-save {
 	border-color: #16a34a;
 	color: #86efac;
 }
+
+
+/* Add/edit schedule dialog */
+html[data-theme="dark"] .schedule-popup .schedule-delete-btn {
+	color: #fca5a5;
+}
+
+
+html[data-theme="dark"] .schedule-ampm button {
+	background: var(--d-surface);
+	border-color: var(--d-border);
+	color: var(--d-text);
+}
+
+html[data-theme="dark"] .schedule-ampm button.selected {
+	background-color: rgba(22, 163, 74, .2);
+	border-color: #16a34a;
+	color: #86efac;
+}

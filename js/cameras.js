@@ -18,6 +18,7 @@ function cameraCanPlayH265() {
 
 async function showCameras() {
     document.getElementById('cameras-popup').style.display = 'block';
+    cameraRoomStopAll();
     const grid = document.getElementById('cameras-grid');
     grid.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading cameras...</div>';
     try {
@@ -48,6 +49,7 @@ async function showCameras() {
 
     grid.querySelectorAll('.camera-card').forEach(card => {
         setCameraShape(card, ...cameraRatio(card.dataset.id));
+        card.querySelector('.camera-view').style.setProperty('--zoom-transform', cameraZoomTransform(card.dataset.id));
         const camera = cameraList.find(c => c.id === card.dataset.id);
         if (camera && camera.configured) startCamera(card);
     });
@@ -189,13 +191,14 @@ function openCameraViewer(id) {
     if (!camera || !camera.configured) return;
     closeCameraViewer();
     document.querySelectorAll('#cameras-grid .camera-card').forEach(stopCamera);  // resumes on close
+    cameraRoomStopAll();  // one stream at a time; room cards resume on close
 
     const viewer = document.createElement('div');
     viewer.id = 'camera-viewer';
     viewer.className = 'camera-viewer';
     viewer.innerHTML = `
         <figure class="camera-card full" data-id="${escapeHtml(camera.id)}">
-            <div class="camera-view" onclick="closeCameraViewer()" title="Close"></div>
+            <div class="camera-view" title="Pinch, scroll or double-tap to zoom"></div>
             <figcaption>
                 <span class="camera-name">${escapeHtml(camera.name)}</span>
                 <span class="camera-status"></span>
@@ -203,6 +206,7 @@ function openCameraViewer(id) {
         </figure>
         <button type="button" class="camera-viewer-close" onclick="closeCameraViewer()" aria-label="Close"><i class="fas fa-times"></i></button>`;
     document.body.appendChild(viewer);
+    setupCameraZoom(viewer.querySelector('.camera-view'), camera.id);
     viewer.addEventListener('fullscreenchange', () => {
         if (document.fullscreenElement !== viewer) closeCameraViewer();  // Esc or the browser's own exit
     });
@@ -215,10 +219,174 @@ function openCameraViewer(id) {
     startCamera(viewer.querySelector('.camera-card'));
 }
 
+// Zoom in the full-screen view: pinch or mouse wheel zooms around that spot, one finger or the mouse drags
+// once zoomed, and a double tap or double click zooms in (or back out). The picture (live video or snapshot,
+// whichever is showing) is scaled with a CSS transform, and always kept covering the view.
+const CAMERA_MAX_ZOOM = 6;
+
+// A camera's zoom, kept in this browser so its cards show the same area after full screen closes:
+// s = scale, (u, v) = the point of the picture (0-1 across and down) at the middle of the view
+function cameraZoomGet(id) {
+    try {
+        const zoom = JSON.parse(localStorage.getItem(`cameraZoom:${id}`) || 'null');
+        if (zoom && zoom.s > 1) return { s: Math.min(CAMERA_MAX_ZOOM, zoom.s), u: zoom.u, v: zoom.v };
+    } catch (e) { /* storage blocked or bad value */ }
+    return { s: 1, u: 0.5, v: 0.5 };
+}
+
+function cameraZoomSet(id, zoom) {
+    try {
+        if (zoom.s > 1.01) {
+            localStorage.setItem(`cameraZoom:${id}`, JSON.stringify(zoom));
+        } else {
+            localStorage.removeItem(`cameraZoom:${id}`);
+        }
+    } catch (e) { /* storage blocked */ }
+    applyCameraZoomToCards(id);
+}
+
+// The zoom as a transform for a card, whose picture fills it exactly; percentages so card size doesn't matter
+function cameraZoomTransform(id) {
+    const { s, u, v } = cameraZoomGet(id);
+    if (s <= 1.01) return 'none';
+    const fit = (t, center) => Math.min(0, Math.max(1 - s, 0.5 - center * s)) * 100;
+    return `translate(${fit(0, u)}%, ${fit(0, v)}%) scale(${s})`;
+}
+
+// Room cards and Cameras page cards for this camera show its zoom
+function applyCameraZoomToCards(id) {
+    const transform = cameraZoomTransform(id);
+    cameraRoomCards.forEach((card, key) => {
+        if (key.split('|')[0] === id) card.style.setProperty('--zoom-transform', transform);
+    });
+    document.querySelectorAll('#cameras-grid .camera-card').forEach(card => {
+        if (card.dataset.id === id) card.querySelector('.camera-view').style.setProperty('--zoom-transform', transform);
+    });
+}
+
+function setupCameraZoom(view, id) {
+    const zoom = { s: 1, x: 0, y: 0 };
+    const pointers = new Map();
+    let pinch = null;
+    let lastTap = 0;
+    let lastPointerType = 'mouse';
+
+    // Where the picture sits in the view (it's fitted inside, with black bars on two sides)
+    const pictureBox = () => {
+        const w = view.clientWidth, h = view.clientHeight;
+        const media = view.querySelector('video, img');
+        let [pw, ph] = cameraRatio(id);
+        if (media?.videoWidth) [pw, ph] = [media.videoWidth, media.videoHeight];
+        else if (media?.naturalWidth) [pw, ph] = [media.naturalWidth, media.naturalHeight];
+        const ratio = pw / ph;
+        const width = w / h > ratio ? h * ratio : w;
+        const height = w / h > ratio ? h : w / ratio;
+        return { w, h, left: (w - width) / 2, top: (h - height) / 2, width, height };
+    };
+    const apply = (save = true) => {
+        const w = view.clientWidth, h = view.clientHeight;
+        zoom.s = Math.min(CAMERA_MAX_ZOOM, Math.max(1, zoom.s));
+        zoom.x = Math.min(0, Math.max(w * (1 - zoom.s), zoom.x));
+        zoom.y = Math.min(0, Math.max(h * (1 - zoom.s), zoom.y));
+        view.style.setProperty('--zoom-transform', `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})`);
+        view.classList.toggle('zoomed', zoom.s > 1.01);
+        if (save) {
+            const box = pictureBox();
+            const clamp = n => Math.min(1, Math.max(0, n));
+            cameraZoomSet(id, {
+                s: zoom.s,
+                u: clamp(((w / 2 - zoom.x) / zoom.s - box.left) / box.width),
+                v: clamp(((h / 2 - zoom.y) / zoom.s - box.top) / box.height)
+            });
+        }
+    };
+    // Start at the zoom saved for this camera
+    const restore = () => {
+        const saved = cameraZoomGet(id);
+        const box = pictureBox();
+        zoom.s = saved.s;
+        zoom.x = box.w / 2 - (box.left + saved.u * box.width) * saved.s;
+        zoom.y = box.h / 2 - (box.top + saved.v * box.height) * saved.s;
+        apply(false);
+    };
+    // Zoom to scale s, keeping the point (cx, cy) of the view where it is
+    const zoomAt = (s, cx, cy) => {
+        const next = Math.min(CAMERA_MAX_ZOOM, Math.max(1, s));
+        zoom.x = cx - (cx - zoom.x) * (next / zoom.s);
+        zoom.y = cy - (cy - zoom.y) * (next / zoom.s);
+        zoom.s = next;
+        apply();
+    };
+    const local = event => {
+        const rect = view.getBoundingClientRect();
+        return [event.clientX - rect.left, event.clientY - rect.top];
+    };
+
+    view.addEventListener('wheel', event => {
+        event.preventDefault();
+        zoomAt(zoom.s * Math.exp(-event.deltaY * 0.0015), ...local(event));
+    }, { passive: false });
+
+    view.addEventListener('dblclick', event => {
+        if (lastPointerType === 'touch') return;  // touch has its own double tap below; don't zoom twice
+        zoomAt(zoom.s > 1.01 ? 1 : 2.5, ...local(event));
+    });
+
+    view.addEventListener('pointerdown', event => {
+        lastPointerType = event.pointerType;
+        view.setPointerCapture(event.pointerId);
+        pointers.set(event.pointerId, local(event));
+        if (pointers.size === 2) {
+            const [a, b] = [...pointers.values()];
+            pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: zoom.s };
+        }
+        // Double tap on touch screens (where dblclick isn't reliable)
+        if (event.pointerType === 'touch' && pointers.size === 1) {
+            if (Date.now() - lastTap < 300) {
+                zoomAt(zoom.s > 1.01 ? 1 : 2.5, ...local(event));
+                lastTap = 0;
+            } else {
+                lastTap = Date.now();
+            }
+        }
+    });
+
+    view.addEventListener('pointermove', event => {
+        if (!pointers.has(event.pointerId)) return;
+        const before = pointers.get(event.pointerId);
+        const now = local(event);
+        pointers.set(event.pointerId, now);
+        if (pointers.size === 2 && pinch) {
+            const [a, b] = [...pointers.values()];
+            const distance = Math.hypot(a[0] - b[0], a[1] - b[1]);
+            if (pinch.d > 0) zoomAt(pinch.s * distance / pinch.d, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+        } else if (pointers.size === 1 && zoom.s > 1.01) {
+            zoom.x += now[0] - before[0];
+            zoom.y += now[1] - before[1];
+            apply();
+        }
+    });
+
+    const release = event => {
+        pointers.delete(event.pointerId);
+        if (pointers.size < 2) pinch = null;
+    };
+    view.addEventListener('pointerup', release);
+    view.addEventListener('pointercancel', release);
+    const resized = () => apply(false);
+    window.addEventListener('resize', resized);
+    view.cameraZoomCleanup = () => window.removeEventListener('resize', resized);
+    restore();
+    // The real picture size arrives with the picture; place the saved zoom again on it
+    view.addEventListener('loadedmetadata', restore, { capture: true, once: true });
+    view.addEventListener('load', restore, { capture: true, once: true });
+}
+
 function closeCameraViewer() {
     const viewer = document.getElementById('camera-viewer');
     if (!viewer) return;
     viewer.id = '';
+    viewer.querySelector('.camera-view').cameraZoomCleanup?.();
     stopCamera(viewer.querySelector('.camera-card'));
     if (document.fullscreenElement === viewer) document.exitFullscreen().catch(() => {});
     viewer.remove();
@@ -264,6 +432,7 @@ function cameraRoomCard(camera, roomId) {
             }
         });
         cameraRoomCards.set(key, card);
+        card.style.setProperty('--zoom-transform', cameraZoomTransform(camera.id));
     }
     if (!card.cameraShaped) {
         setCameraCardShape(card, camera.id, ...cameraRatio(camera.id));
@@ -287,19 +456,78 @@ function renderCameraRoomCards() {
     refreshCameraRoomCards();
 }
 
-// New pictures for the cards on screen that are due one: not in other rooms, hidden tabs, or behind the
-// Cameras page or a full-screen camera
+// Cards for cameras with RTSP play the small live stream while on screen; the rest (and these until the video
+// plays, or for a minute after it fails) show a snapshot every few seconds. Nothing loads for cards in other
+// rooms, hidden tabs, or behind the Cameras page or a full-screen camera.
+const CAMERA_LIVE_RETRY_MS = 60000;
+
+function stopCameraRoomVideo(card) {
+    const video = card.querySelector('video');
+    if (!video) return;
+    video.pause();
+    video.removeAttribute('src');  // closes the stream, so the server stops reading the camera
+    video.load();
+    video.remove();
+}
+
+function startCameraRoomVideo(card, id) {
+    const video = document.createElement('video');
+    video.muted = true;
+    video.autoplay = true;
+    video.playsInline = true;
+    video.setAttribute('playsinline', '');
+    const status = card.querySelector('.camera-status');
+    const failed = () => {
+        if (!video.isConnected) return;
+        stopCameraRoomVideo(card);
+        card.cameraLiveRetry = Date.now() + CAMERA_LIVE_RETRY_MS;
+        card.cameraNext = 0;  // a snapshot straight away
+    };
+    video.addEventListener('playing', () => {
+        card.classList.add('live');
+        status.textContent = 'Live';
+        status.classList.remove('camera-status-error');
+    });
+    video.addEventListener('error', failed);
+    video.addEventListener('ended', failed);
+    setTimeout(() => { if (video.isConnected && video.readyState < 2) failed(); }, CAMERA_LIVE_TIMEOUT_MS);
+    video.src = `camera-live.php?id=${encodeURIComponent(id)}&quality=sub`;
+    card.querySelector('img').after(video);
+    video.play().catch(() => { /* muted autoplay is allowed; real failures are handled above */ });
+}
+
 function refreshCameraRoomCards() {
-    if (document.hidden || document.getElementById('camera-viewer')
-        || document.getElementById('cameras-popup')?.style.display === 'block') return;
+    const allowed = !document.hidden && !document.getElementById('camera-viewer')
+        && document.getElementById('cameras-popup')?.style.display !== 'block';
     cameraRoomCards.forEach((card, key) => {
-        if (!card.isConnected || card.offsetParent === null || card.cameraLoading || Date.now() < (card.cameraNext || 0)) return;
         const id = key.split('|')[0];
+        const onScreen = allowed && card.isConnected && card.offsetParent !== null;
+        const live = cameraList.find(c => c.id === id)?.live && Date.now() >= (card.cameraLiveRetry || 0);
+        if (!onScreen || !live) {
+            if (card.querySelector('video')) {
+                stopCameraRoomVideo(card);
+                card.classList.remove('live');
+            }
+        } else if (!card.querySelector('video')) {
+            startCameraRoomVideo(card, id);
+        }
+        // A snapshot when due, unless the live video is playing
+        if (!onScreen || card.classList.contains('live') && card.querySelector('video')
+            || card.cameraLoading || Date.now() < (card.cameraNext || 0)) return;
+        card.classList.remove('live');
         const loader = new Image();
+        // The time of the latest picture, kept when the camera stops answering so its age shows
         const done = ok => {
             card.cameraLoading = false;
             card.cameraNext = Date.now() + (ok ? CAMERA_CARD_MS : 15000);
-            card.querySelector('.camera-status').textContent = ok ? '' : 'Not answering';
+            if (ok) card.cameraTaken = new Date();
+            if (card.classList.contains('live')) return;  // the video started meanwhile
+            const taken = card.cameraTaken
+                ? card.cameraTaken.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
+                : '';
+            const status = card.querySelector('.camera-status');
+            status.textContent = ok ? taken : (taken ? `Not answering · ${taken}` : 'Not answering');
+            status.classList.toggle('camera-status-error', !ok);
         };
         card.cameraLoading = true;
         loader.onload = () => {
@@ -315,4 +543,33 @@ function refreshCameraRoomCards() {
     });
 }
 
+// Stop at once when a full-screen camera or the Cameras page opens, rather than within the second
+const cameraRoomStopAll = () => cameraRoomCards.forEach(card => {
+    stopCameraRoomVideo(card);
+    card.classList.remove('live');
+});
+
 setInterval(refreshCameraRoomCards, 1000);
+
+// A hidden tab (phone asleep, another app or tab) drops every camera stream straight away: a phone can keep a
+// connection open without reading it, which ties up the camera until the server gives up minutes later
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    cameraRoomStopAll();
+    document.querySelectorAll('#cameras-grid .camera-card, #camera-viewer .camera-card').forEach(stopCamera);
+    document.getElementById('camera-viewer')?.setAttribute('data-paused', '1');
+});
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    // Back again: the Cameras page and an open full-screen camera pick up where they were (room cards do on
+    // their own, within a second)
+    const viewer = document.getElementById('camera-viewer');
+    if (viewer?.dataset.paused) {
+        delete viewer.dataset.paused;
+        startCamera(viewer.querySelector('.camera-card'));
+    } else if (document.getElementById('cameras-popup')?.style.display === 'block') {
+        document.querySelectorAll('#cameras-grid .camera-card').forEach(card => {
+            if (cameraList.find(c => c.id === card.dataset.id)?.configured) startCamera(card);
+        });
+    }
+});

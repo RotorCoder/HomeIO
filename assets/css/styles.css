@@ -3828,7 +3828,10 @@ button.icon-preview:hover {
 }
 
 /* Enabled/Disabled switch on each schedule and in the add/edit form */
-.schedule-switch {
+/* .form-group .schedule-switch: the form's ".form-group label { display: block }" otherwise wins, which collapsed
+   the track and left the knob over the word "Enabled" */
+.schedule-switch,
+.form-group .schedule-switch {
 	position: relative;
 	flex: none;
 	display: inline-flex;
@@ -3880,10 +3883,14 @@ button.icon-preview:hover {
 	outline-offset: 2px;
 }
 
+/* The switch's color says enabled (green) or disabled (grey); the word is kept for screen readers only */
 .schedule-switch-text {
-	min-width: 4.2rem;
-	font-size: .85rem;
-	color: #6b7280;
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
 }
 
 .schedule-switch-text::after {
@@ -4977,6 +4984,7 @@ button.icon-preview:hover {
 
 .camera-view {
 	position: relative;
+	overflow: hidden;  /* a zoomed picture stays inside its frame */
 	aspect-ratio: var(--camera-ratio, 32 / 9);  /* set from the camera's picture; the Driveway camera is a panorama */
 	background: #000;
 	cursor: zoom-in;
@@ -5066,7 +5074,26 @@ button.icon-preview:hover {
 	flex: 1;
 	min-height: 0;
 	aspect-ratio: auto;
-	cursor: zoom-out;
+	overflow: hidden;
+	cursor: zoom-in;
+	touch-action: none;  /* pinch and drag zoom the picture, not the page */
+	user-select: none;
+}
+
+/* Zoom: set by setupCameraZoom() in full screen, and kept on the camera's cards (js/cameras.js) */
+.camera-view :is(video, img),
+.camera-room-card > :is(img, video) {
+	transform-origin: 0 0;
+	transform: var(--zoom-transform, none);
+	will-change: transform;
+}
+
+.camera-viewer .camera-view.zoomed {
+	cursor: grab;
+}
+
+.camera-viewer .camera-view.zoomed:active {
+	cursor: grabbing;
 }
 
 .camera-viewer-close {
@@ -5106,10 +5133,38 @@ button.icon-preview:hover {
 	width: 100%;
 	height: 100%;
 	object-fit: contain;
+	transform-origin: 0 0;
+	transform: var(--zoom-transform, none);
 }
 
 .camera-room-card > img[hidden] {
 	display: none;
+}
+
+/* Live video sits over the snapshot, which shows until the video plays */
+.camera-room-card > video {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	transform-origin: 0 0;
+	transform: var(--zoom-transform, none);
+	background: transparent;
+}
+
+.camera-room-card .camera-room-info {
+	z-index: 1;
+}
+
+.camera-room-card.live .camera-status::before {
+	content: '';
+	display: inline-block;
+	width: .45rem;
+	height: .45rem;
+	margin-right: .3rem;
+	border-radius: 50%;
+	background: #ef4444;
 }
 
 .camera-room-info {
@@ -5134,8 +5189,96 @@ button.icon-preview:hover {
 	color: #f3f4f6;
 }
 
+.camera-room-card .camera-status {
+	flex: none;
+	font-size: .75rem;
+	font-variant-numeric: tabular-nums;  /* the time doesn't jiggle as it changes */
+	opacity: .85;
+}
+
+.camera-room-card .camera-room-info .camera-status-error {
+	color: #fca5a5;
+	opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.camera-status.live::before {
 		animation: none;
 	}
+}
+
+
+/* Add/edit schedule: a dialog over the device settings rather than another full-screen layer */
+#schedule-popup {
+	z-index: 1004;
+}
+
+.schedule-popup .popup-container {
+	top: 50%;
+	left: 50%;
+	right: auto;
+	bottom: auto;
+	width: min(92vw, 460px);
+	max-height: 90vh;
+	transform: translate(-50%, -50%);
+	border-radius: 10px;
+	overflow: hidden;
+	box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+}
+
+.schedule-popup .popup-content {
+	overflow-y: auto;
+}
+
+.schedule-popup .schedule-add {
+	margin-top: 0;
+}
+
+.schedule-popup .device-picker-buttons {
+	position: static;
+}
+
+/* Delete sits on its own at the left, away from Save */
+.schedule-popup .schedule-delete-btn {
+	margin-right: auto;
+	color: #b91c1c;
+}
+
+
+/* Schedule time: hour : minute, then AM / PM buttons (the selected half lights up like the day buttons) */
+.schedule-time-picker {
+	display: flex;
+	align-items: center;
+	gap: .3rem;
+}
+
+.schedule-time-picker select {
+	flex: none;
+	min-width: 4rem;
+}
+
+.schedule-time-colon {
+	font-weight: 600;
+}
+
+.schedule-ampm {
+	display: flex;
+	gap: .25rem;
+	margin-left: .3rem;
+}
+
+.schedule-ampm button {
+	min-width: 2.9rem;
+	height: 2.25rem;
+	border: 1px solid #d1d5db;
+	border-radius: 4px;
+	background: white;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.schedule-ampm button.selected {
+	background-color: #dcfce7;
+	border-color: #16a34a;
+	color: #15803d;
 }

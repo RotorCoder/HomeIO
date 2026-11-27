@@ -50,21 +50,36 @@ $path = $quality === 'main'
     : ($camera['rtsp_sub_path'] ?? sprintf('h264Preview_%02d_sub', $channel));
 $rtsp = sprintf('rtsp://%s:%s@%s:554/%s', rawurlencode($camera['user']), rawurlencode($camera['password']),
     $camera['host'], ltrim($path, '/'));
-$stream = "$id-$quality";
+// The name carries a fingerprint of the address (login included): go2rtc hides the login when it lists streams,
+// so the name is what says whether the stream it has is this one. A new password makes a new stream.
+$stream = "$id-$quality-" . substr(hash('sha256', $rtsp), 0, 10);
 
-// Register (or refresh) the stream with go2rtc; it only connects to the camera while someone watches.
-// go2rtc also tries to save new streams into its config file and answers 400 when it can't; it can never
-// write there (sandboxed, on purpose: the RTSP address holds the login), so check the stream list instead.
-$curl = curl_init(GO2RTC . '/api/streams?' . http_build_query(['name' => $stream, 'src' => $rtsp]));
-curl_setopt_array($curl, [CURLOPT_CUSTOMREQUEST => 'PUT', CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5]);
-$reply = curl_exec($curl);
-curl_close($curl);
-$curl = curl_init(GO2RTC . '/api/streams');
-curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5]);
-$streams = json_decode((string)curl_exec($curl), true);
-curl_close($curl);
-if ($reply === false || !is_array($streams) || !array_key_exists($stream, $streams)) {
+// Register the stream with go2rtc only when it doesn't have it, or has it with another address (e.g. a new
+// password). Every viewer then shares the one camera connection. Re-registering on every view replaced the
+// stream each time, and a replaced stream kept its own camera connection while an abandoned viewer still held
+// it, until the camera ran out of RTSP connections and live video stopped.
+$streamList = function () {
+    $curl = curl_init(GO2RTC . '/api/streams');
+    curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5]);
+    $streams = json_decode((string)curl_exec($curl), true);
+    curl_close($curl);
+    return is_array($streams) ? $streams : null;
+};
+$streams = $streamList();
+if ($streams === null) {
     liveError(502, 'The camera stream service (go2rtc) is not running');
+}
+if (!array_key_exists($stream, $streams)) {
+    // go2rtc also tries to save new streams into its config file and answers 400 when it can't; it can never
+    // write there (sandboxed, on purpose: the RTSP address holds the login), so check the stream list instead
+    $curl = curl_init(GO2RTC . '/api/streams?' . http_build_query(['name' => $stream, 'src' => $rtsp]));
+    curl_setopt_array($curl, [CURLOPT_CUSTOMREQUEST => 'PUT', CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5]);
+    curl_exec($curl);
+    curl_close($curl);
+    $streams = $streamList();
+    if (!is_array($streams) || !array_key_exists($stream, $streams)) {
+        liveError(502, 'The camera stream service (go2rtc) is not running');
+    }
 }
 
 // Pass the stream through as it arrives, until the viewer leaves
