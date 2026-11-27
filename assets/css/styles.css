@@ -5973,7 +5973,7 @@ button.icon-preview:hover {
 	flex-direction: column;
 	align-items: flex-end;
 	justify-content: space-between;
-	padding: .45rem .55rem;
+	padding: 1px;  /* the labels right in the picture's corners */
 	background: none;
 	pointer-events: none;  /* taps reach the card (full screen) */
 }
