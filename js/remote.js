@@ -109,6 +109,7 @@ async function loadRemoteButtonMappings() {
         // Generate HTML for each remote
         const remoteList = document.getElementById('remote-list');
         remoteList.innerHTML = Object.entries(remoteGroups)
+            .sort(([a], [b]) => compareRemotes(a, b))
             .filter(([remoteName]) => showHiddenRemotes || !remoteHidden.has(remoteName))
             .map(([remoteName, mappings]) => `
                 <div class="room-card ${remoteHidden.has(remoteName) ? 'remote-is-hidden' : ''}" data-remote="${escapeHtml(remoteName)}">
@@ -160,6 +161,15 @@ async function loadRemoteButtonMappings() {
 }
 
 let remoteTargetNames = new Map();
+
+// List order: remotes with a name you gave them first, by that name (numbers by value, so "Room 2" before
+// "Room 10"), then the rest by their hardware name
+function compareRemotes(a, b) {
+    const nameA = remoteDisplayNames[a];
+    const nameB = remoteDisplayNames[b];
+    if (!nameA !== !nameB) return nameA ? -1 : 1;
+    return (nameA || a).localeCompare(nameB || b, undefined, { numeric: true, sensitivity: 'base' });
+}
 
 // Hue remotes report a hold of button N as button N + 10
 const HOLD_OFFSET = 10;

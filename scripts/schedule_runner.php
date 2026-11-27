@@ -23,6 +23,7 @@ try {
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
     );
     runDueSchedules($pdo, $log, $config['weather_location'] ?? null);
+    runKeepSchedules($pdo, $log);
 } catch (Exception $e) {
     $log->logErrorMsg("Schedule runner error: " . $e->getMessage());
     exit(1);

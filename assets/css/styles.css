@@ -5332,3 +5332,17 @@ button.icon-preview:hover {
 	gap: .4rem;
 	margin-top: .5rem;
 }
+
+
+/* Keep during: From / Until labels before the time pickers */
+.schedule-time-label {
+	min-width: 2.8rem;
+	color: #4b5563;
+	font-size: .85rem;
+	font-weight: 500;
+}
+
+.schedule-time-label:empty,
+.schedule-time-label:has(> .schedule-keep-only[style*="none"]) {
+	display: none;
+}

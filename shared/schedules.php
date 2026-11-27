@@ -1,10 +1,13 @@
 <?php
 // Device schedules: turn a device or group on/off or to a brightness preset at a time of day, or at
-// sunrise/sunset (with an offset), once or on chosen days of the week. scripts/schedule_runner.php
+// sunrise/sunset (with an offset), once or on chosen days of the week. A "keep" schedule instead holds that
+// state for a time window (run_time to end_time, which may cross midnight) and puts it back if it changes. scripts/schedule_runner.php
 // (cron, every minute) runs whatever is due. Sun times use $config['weather_location'].
 
 const SCHEDULE_ACTIONS = ['on', 'off', 'low', 'medium', 'high'];
-const SCHEDULE_TRIGGERS = ['time', 'sunrise', 'sunset'];
+const SCHEDULE_TRIGGERS = ['time', 'sunrise', 'sunset', 'keep'];
+// A keep schedule corrects a device at most this often, so a device that won't stay put isn't flooded
+const SCHEDULE_KEEP_RETRY_SECONDS = 120;
 const SCHEDULE_MAX_OFFSET = 240;  // minutes before/after sunrise or sunset
 // A run missed by up to this long (server busy, rebooting) still happens; older ones are skipped
 const SCHEDULE_CATCHUP_SECONDS = 900;
@@ -36,7 +39,8 @@ function ensureScheduleTable($pdo) {
     // Tables made before sunrise/sunset schedules
     $pdo->exec("ALTER TABLE device_schedules
         ADD COLUMN IF NOT EXISTS trigger_type VARCHAR(8) NOT NULL DEFAULT 'time' AFTER action,
-        ADD COLUMN IF NOT EXISTS offset_minutes SMALLINT NOT NULL DEFAULT 0 AFTER run_time");
+        ADD COLUMN IF NOT EXISTS offset_minutes SMALLINT NOT NULL DEFAULT 0 AFTER run_time,
+        ADD COLUMN IF NOT EXISTS end_time TIME NULL AFTER offset_minutes");
     $done = true;
 }
 
@@ -117,7 +121,7 @@ function runDueSchedules($pdo, $log, $location) {
     $oldest = (clone $now)->modify('-' . SCHEDULE_CATCHUP_SECONDS . ' seconds')->format('Y-m-d H:i:s');
     $ran = 0;
 
-    $schedules = $pdo->query("SELECT * FROM device_schedules WHERE enabled = 1")->fetchAll(PDO::FETCH_ASSOC);
+    $schedules = $pdo->query("SELECT * FROM device_schedules WHERE enabled = 1 AND trigger_type <> 'keep'")->fetchAll(PDO::FETCH_ASSOC);
     foreach ($schedules as $schedule) {
         $repeating = $schedule['days'] !== '';
         if ($repeating) {
@@ -171,3 +175,70 @@ function runDueSchedules($pdo, $log, $location) {
     }
     return $ran;
 }
+
+// Whether a keep schedule's window is on now: from run_time to end_time on its days, a window that crosses
+// midnight belonging to the day it starts
+function scheduleKeepActive($schedule, DateTime $now) {
+    $days = $schedule['days'] === '' ? [] : explode(',', $schedule['days']);
+    $start = substr($schedule['run_time'], 0, 5);
+    $end = substr((string)$schedule['end_time'], 0, 5);
+    $time = $now->format('H:i');
+    $today = $now->format('w');
+    $yesterday = (clone $now)->modify('-1 day')->format('w');
+    if ($start < $end) {
+        return in_array($today, $days, true) && $time >= $start && $time < $end;
+    }
+    // Crosses midnight: the evening part is today's window, the morning part yesterday's
+    return ($time >= $start && in_array($today, $days, true)) || ($time < $end && in_array($yesterday, $days, true));
+}
+
+// Whether a device is already as the keep schedule wants (its last reported state); offline devices count as
+// fine, since a command can't reach them
+function scheduleKeepSatisfied($device, $name, $value) {
+    if (empty($device['online'])) return true;
+    $on = ($device['powerState'] ?? '') === 'on';
+    if ($name === 'turn') return $on === ($value === 'on');
+    return $on && abs((int)$device['brightness'] - (int)$value) <= 3;  // brightness: on, at that level
+}
+
+// Put back any device a keep schedule's window says should be otherwise; returns how many were corrected
+function runKeepSchedules($pdo, $log) {
+    ensureScheduleTable($pdo);
+    $now = scheduleNow();
+    $corrected = 0;
+    $schedules = $pdo->query("SELECT * FROM device_schedules WHERE enabled = 1 AND trigger_type = 'keep' AND end_time IS NOT NULL")
+        ->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($schedules as $schedule) {
+        if (!scheduleKeepActive($schedule, $now)) continue;
+        if ($schedule['last_run'] !== null && $now->getTimestamp() - strtotime($schedule['last_run']) < SCHEDULE_KEEP_RETRY_SECONDS) continue;
+
+        if ($schedule['target_type'] === 'group') {
+            $stmt = $pdo->prepare("SELECT devices FROM device_groups WHERE id = ?");
+            $stmt->execute([$schedule['target_id']]);
+            $members = json_decode($stmt->fetchColumn() ?: '[]', true) ?: [];
+        } else {
+            $members = [$schedule['target_id']];
+        }
+        foreach ($members as $deviceId) {
+            $stmt = $pdo->prepare("SELECT device, online, powerState, brightness FROM devices WHERE device = ?");
+            $stmt->execute([$deviceId]);
+            $device = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$device) continue;
+            // Each light's own preset, like the dashboard buttons
+            [$name, $value] = scheduleCommand($pdo, 'device', $deviceId, $schedule['action']);
+            if (scheduleKeepSatisfied($device, $name, $value)) continue;
+
+            $pdo->prepare("UPDATE device_schedules SET last_run = ? WHERE id = ?")->execute([$now->format('Y-m-d H:i:s'), $schedule['id']]);
+            try {
+                $targetName = queueDeviceCommand($pdo, 'device', $deviceId, $name, $value);
+                logActivity($pdo, 'auto', 'Schedule (keep)', 'device', $deviceId, $targetName, ['name' => $name, 'value' => $value]);
+                $log->logInfoMsg("Keep schedule {$schedule['id']}: put " . ($targetName ?? $deviceId) . " back to $name $value");
+                $corrected++;
+            } catch (Exception $e) {
+                $log->logErrorMsg("Keep schedule {$schedule['id']} failed: " . $e->getMessage());
+            }
+        }
+    }
+    return $corrected;
+}
+

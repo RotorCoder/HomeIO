@@ -836,7 +836,8 @@ function scheduleRows($pdo, $type = null, $id = null) {
     $where = $type !== null ? 'WHERE s.target_type = ? AND s.target_id = ?' : '';
     $stmt = $pdo->prepare("
         SELECT s.id, s.target_type, s.target_id, s.action, s.trigger_type AS `trigger`,
-               TIME_FORMAT(s.run_time, '%H:%i') AS time, s.offset_minutes AS `offset`, s.days, s.run_date, s.enabled,
+               TIME_FORMAT(s.run_time, '%H:%i') AS time, s.offset_minutes AS `offset`,
+               TIME_FORMAT(s.end_time, '%H:%i') AS end_time, s.days, s.run_date, s.enabled,
                s.last_run,
                CASE s.target_type
                    WHEN 'device' THEN (SELECT COALESCE(NULLIF(d.preferredName, ''), d.device_name) FROM devices d WHERE d.device = s.target_id)
@@ -886,6 +887,7 @@ $app->post('/save-device-schedule', function (Request $request, Response $respon
         $trigger = $data['trigger'] ?? $existing['trigger_type'] ?? 'time';
         $time = $data['time'] ?? ($existing ? substr($existing['run_time'], 0, 5) : null);
         $offset = (int)($data['offset'] ?? $existing['offset_minutes'] ?? 0);
+        $endTime = $data['end_time'] ?? ($existing && $existing['end_time'] ? substr($existing['end_time'], 0, 5) : null);
         $days = isset($data['days'])
             ? $data['days']
             : ($existing['days'] === '' ? [] : array_map('intval', explode(',', $existing['days'])));
@@ -900,8 +902,18 @@ $app->post('/save-device-schedule', function (Request $request, Response $respon
         if (!in_array($trigger, SCHEDULE_TRIGGERS, true)) {
             throw new Exception('Invalid trigger');
         }
-        if ($trigger === 'time') {
-            if (!is_string($time) || !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) {
+        $validTime = fn($t) => is_string($t) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $t);
+        if ($trigger === 'keep') {
+            // Hold the state from time to end_time
+            if (!$validTime($time) || !$validTime($endTime)) {
+                throw new Exception('Pick a start and end time');
+            }
+            if ($time === $endTime) {
+                throw new Exception('The start and end times must differ');
+            }
+            $offset = 0;
+        } elseif ($trigger === 'time') {
+            if (!$validTime($time)) {
                 throw new Exception('Invalid time');
             }
             $offset = 0;
@@ -925,23 +937,30 @@ $app->post('/save-device-schedule', function (Request $request, Response $respon
         }
         sort($days);
         $daysStr = implode(',', $days);
-        $runDate = $daysStr === '' ? scheduleOnceDate($trigger, $time, $offset, $config['weather_location'] ?? null) : null;
-        $lastRun = scheduleNow()->format('Y-m-d H:i:s');
+        if ($trigger === 'keep' && $daysStr === '') {
+            throw new Exception('Pick the days to keep it');
+        }
+        if ($trigger !== 'keep') {
+            $endTime = null;
+        }
+        $runDate = $daysStr === '' && $trigger !== 'keep' ? scheduleOnceDate($trigger, $time, $offset, $config['weather_location'] ?? null) : null;
+        // A keep schedule acts straight away if its window is on; the others never run a time already past
+        $lastRun = $trigger === 'keep' ? null : scheduleNow()->format('Y-m-d H:i:s');
 
         if ($existing) {
             $pdo->prepare("
-                UPDATE device_schedules SET action = ?, trigger_type = ?, run_time = ?, offset_minutes = ?, days = ?,
-                    run_date = ?, enabled = ?, last_run = ?
+                UPDATE device_schedules SET action = ?, trigger_type = ?, run_time = ?, offset_minutes = ?, end_time = ?,
+                    days = ?, run_date = ?, enabled = ?, last_run = ?
                 WHERE id = ?
-            ")->execute([$action, $trigger, $time, $offset, $daysStr, $runDate, $enabled ? 1 : 0, $lastRun, $existing['id']]);
+            ")->execute([$action, $trigger, $time, $offset, $endTime, $daysStr, $runDate, $enabled ? 1 : 0, $lastRun, $existing['id']]);
             $id = (int)$existing['id'];
         } else {
             $pdo->prepare("
-                INSERT INTO device_schedules (target_type, target_id, action, trigger_type, run_time, offset_minutes, days,
-                    run_date, enabled, last_run, created_by)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ")->execute([$type, $target, $action, $trigger, $time, $offset, $daysStr, $runDate, $enabled ? 1 : 0, $lastRun,
-                requestUser($request)]);
+                INSERT INTO device_schedules (target_type, target_id, action, trigger_type, run_time, offset_minutes,
+                    end_time, days, run_date, enabled, last_run, created_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ")->execute([$type, $target, $action, $trigger, $time, $offset, $endTime, $daysStr, $runDate, $enabled ? 1 : 0,
+                $lastRun, requestUser($request)]);
             $id = (int)$pdo->lastInsertId();
         }
 

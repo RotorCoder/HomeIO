@@ -869,3 +869,8 @@ html[data-theme="dark"] .schedule-ampm button.selected {
 	border-color: #16a34a;
 	color: #86efac;
 }
+
+
+html[data-theme="dark"] .schedule-time-label {
+	color: var(--d-muted);
+}

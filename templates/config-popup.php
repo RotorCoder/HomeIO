@@ -141,22 +141,40 @@
                             <option value="time">At a time</option>
                             <option value="sunrise">At sunrise</option>
                             <option value="sunset">At sunset</option>
+                            <option value="keep">Keep during</option>
                         </select>
                         <!-- Hour, minute and AM/PM of our own: the phone's clock dial didn't show which half was picked.
                              The 24-hour time the schedule saves is kept in the hidden input. -->
-                        <div class="schedule-time-picker" id="schedule-time-picker">
-                            <select id="schedule-hour" aria-label="Hour" onchange="updateScheduleTime()">
+                        <div class="schedule-time-picker" id="schedule-time-picker" data-prefix="schedule">
+                            <span class="schedule-time-label"><span class="schedule-keep-only">From</span></span>
+                            <select id="schedule-hour" aria-label="Hour" onchange="updateScheduleTime('schedule')">
                                 <?php for ($h = 1; $h <= 12; $h++): ?><option value="<?= $h ?>"><?= $h ?></option><?php endfor; ?>
                             </select>
                             <span class="schedule-time-colon">:</span>
-                            <select id="schedule-minute" aria-label="Minute" onchange="updateScheduleTime()">
+                            <select id="schedule-minute" aria-label="Minute" onchange="updateScheduleTime('schedule')">
                                 <?php for ($m = 0; $m < 60; $m++): ?><option value="<?= $m ?>"><?= sprintf('%02d', $m) ?></option><?php endfor; ?>
                             </select>
                             <div class="schedule-ampm" role="group" aria-label="AM or PM">
-                                <button type="button" data-half="AM" onclick="setScheduleHalf('AM')">AM</button>
-                                <button type="button" data-half="PM" onclick="setScheduleHalf('PM')">PM</button>
+                                <button type="button" data-half="AM" onclick="setScheduleHalf('AM', 'schedule')">AM</button>
+                                <button type="button" data-half="PM" onclick="setScheduleHalf('PM', 'schedule')">PM</button>
                             </div>
                             <input type="hidden" id="schedule-time" value="18:00">
+                        </div>
+                        <!-- Keep during: when the window ends -->
+                        <div class="schedule-time-picker" id="schedule-end-time-picker" data-prefix="schedule-end">
+                            <span class="schedule-time-label">Until</span>
+                            <select id="schedule-end-hour" aria-label="Hour" onchange="updateScheduleTime('schedule-end')">
+                                <?php for ($h = 1; $h <= 12; $h++): ?><option value="<?= $h ?>"><?= $h ?></option><?php endfor; ?>
+                            </select>
+                            <span class="schedule-time-colon">:</span>
+                            <select id="schedule-end-minute" aria-label="Minute" onchange="updateScheduleTime('schedule-end')">
+                                <?php for ($m = 0; $m < 60; $m++): ?><option value="<?= $m ?>"><?= sprintf('%02d', $m) ?></option><?php endfor; ?>
+                            </select>
+                            <div class="schedule-ampm" role="group" aria-label="AM or PM">
+                                <button type="button" data-half="AM" onclick="setScheduleHalf('AM', 'schedule-end')">AM</button>
+                                <button type="button" data-half="PM" onclick="setScheduleHalf('PM', 'schedule-end')">PM</button>
+                            </div>
+                            <input type="hidden" id="schedule-end-time" value="10:00">
                         </div>
                         <select id="schedule-offset" aria-label="Before or after" style="display: none;">
                             <option value="-120">2 hours before</option>
@@ -191,7 +209,7 @@
                         <button type="button" data-day="5" title="Friday">F</button>
                         <button type="button" data-day="6" title="Saturday">S</button>
                     </div>
-                    <small class="schedule-hint">Repeats on the highlighted days. Tap a day to skip it; with none highlighted it runs once.</small>
+                    <small class="schedule-hint" id="schedule-hint">Repeats on the highlighted days. Tap a day to skip it; with none highlighted it runs once.</small>
                 </div>
             </div>
         </div>

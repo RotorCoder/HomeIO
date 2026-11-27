@@ -118,14 +118,16 @@ async function showConfigMenu(deviceId) {
 const scheduleState = { type: null, id: null, dimmable: false, presets: {}, schedules: [], sun: null, editingId: null };
 const SCHEDULE_DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-function scheduleActionLabel(action) {
+// keep: worded for a "Keep during" schedule ("Keep off", "Keep at Low (25%)")
+function scheduleActionLabel(action, keep = false) {
     const presets = scheduleState.presets;
+    const level = name => `${name} (${presets[name.toLowerCase()] ?? { Low: 25, Medium: 50, High: 100 }[name]}%)`;
     switch (action) {
-        case 'on': return 'Turn on';
-        case 'off': return 'Turn off';
-        case 'low': return `Low (${presets.low ?? 25}%)`;
-        case 'medium': return `Medium (${presets.medium ?? 50}%)`;
-        case 'high': return `High (${presets.high ?? 100}%)`;
+        case 'on': return keep ? 'Keep on' : 'Turn on';
+        case 'off': return keep ? 'Keep off' : 'Turn off';
+        case 'low': return keep ? `Keep at ${level('Low')}` : level('Low');
+        case 'medium': return keep ? `Keep at ${level('Medium')}` : level('Medium');
+        case 'high': return keep ? `Keep at ${level('High')}` : level('High');
         default: return action;
     }
 }
@@ -153,6 +155,9 @@ function formatScheduleWhen(schedule) {
             ? `${formatScheduleOffset(schedule.offset)} ${name}`
             : name.charAt(0).toUpperCase() + name.slice(1);
     }
+    if (schedule.trigger === 'keep') {
+        return `${formatScheduleTime(schedule.time)} – ${formatScheduleTime(schedule.end_time || '00:00')}`;
+    }
     return formatScheduleTime(schedule.time);
 }
 
@@ -168,34 +173,47 @@ function updateScheduleSunLabels() {
 }
 
 // The time picker: hour (1-12), minute and AM/PM, kept in sync with the hidden 24-hour "HH:MM" value
-function setScheduleTime(time) {
+// A time picker (hour 1-12, minute, AM/PM) kept in sync with its hidden 24-hour "HH:MM" value. prefix picks
+// which one: 'schedule' (the time, or a keep window's start) or 'schedule-end' (a keep window's end).
+function setScheduleTime(time, prefix = 'schedule') {
     const [hours, minutes] = time.split(':').map(Number);
-    document.getElementById('schedule-hour').value = String(hours % 12 || 12);
-    document.getElementById('schedule-minute').value = String(minutes);
-    setScheduleHalf(hours < 12 ? 'AM' : 'PM');
+    document.getElementById(`${prefix}-hour`).value = String(hours % 12 || 12);
+    document.getElementById(`${prefix}-minute`).value = String(minutes);
+    setScheduleHalf(hours < 12 ? 'AM' : 'PM', prefix);
 }
 
-function setScheduleHalf(half) {
-    document.querySelectorAll('#schedule-time-picker .schedule-ampm button').forEach(button => {
+function setScheduleHalf(half, prefix = 'schedule') {
+    document.querySelectorAll(`#${prefix}-time-picker .schedule-ampm button`).forEach(button => {
         const on = button.dataset.half === half;
         button.classList.toggle('selected', on);
         button.setAttribute('aria-pressed', String(on));
     });
-    updateScheduleTime();
+    updateScheduleTime(prefix);
 }
 
-function updateScheduleTime() {
-    const hour12 = Number(document.getElementById('schedule-hour').value);
-    const minutes = Number(document.getElementById('schedule-minute').value);
-    const pm = document.querySelector('#schedule-time-picker .schedule-ampm button.selected')?.dataset.half === 'PM';
+function updateScheduleTime(prefix = 'schedule') {
+    const hour12 = Number(document.getElementById(`${prefix}-hour`).value);
+    const minutes = Number(document.getElementById(`${prefix}-minute`).value);
+    const pm = document.querySelector(`#${prefix}-time-picker .schedule-ampm button.selected`)?.dataset.half === 'PM';
     const hours = (hour12 % 12) + (pm ? 12 : 0);
-    document.getElementById('schedule-time').value = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+    document.getElementById(`${prefix}-time`).value = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
+// Show the fields the chosen kind needs: a time, a sun offset, or a keep window's start and end
 function updateScheduleTriggerFields() {
-    const sun = document.getElementById('schedule-trigger').value !== 'time';
+    const trigger = document.getElementById('schedule-trigger').value;
+    const keep = trigger === 'keep';
+    const sun = trigger === 'sunrise' || trigger === 'sunset';
     document.getElementById('schedule-time-picker').style.display = sun ? 'none' : '';
+    document.getElementById('schedule-end-time-picker').style.display = keep ? '' : 'none';
     document.getElementById('schedule-offset').style.display = sun ? '' : 'none';
+    document.querySelectorAll('#schedule-popup .schedule-keep-only').forEach(el => { el.style.display = keep ? '' : 'none'; });
+    document.querySelectorAll('#schedule-action option').forEach(option => {
+        option.textContent = scheduleActionLabel(option.value, keep);
+    });
+    document.getElementById('schedule-hint').textContent = keep
+        ? 'Keeps it that way during the window on the highlighted days: if it\'s changed, it\'s put back within about a minute.'
+        : 'Repeats on the highlighted days. Tap a day to skip it; with none highlighted it runs once.';
 }
 
 function formatScheduleDays(schedule) {
@@ -223,8 +241,9 @@ function setScheduleTarget(type, id, dimmable, presets) {
 
     // Same choices as the device's card: Off/Low/Medium/High when it dims, otherwise Off/On
     const actions = dimmable ? ['off', 'low', 'medium', 'high'] : ['off', 'on'];
+    const keep = document.getElementById('schedule-trigger')?.value === 'keep';
     document.getElementById('schedule-action').innerHTML = actions
-        .map(action => `<option value="${action}">${scheduleActionLabel(action)}</option>`).join('');
+        .map(action => `<option value="${action}">${scheduleActionLabel(action, keep)}</option>`).join('');
 
     const daysBox = document.getElementById('schedule-days');
     if (!daysBox.dataset.ready) {
@@ -279,7 +298,7 @@ function scheduleMinuteOfDay(schedule) {
         const sun = scheduleState.sun?.[schedule.trigger] || (schedule.trigger === 'sunrise' ? '06:30' : '18:00');
         const [h, m] = sun.split(':').map(Number);
         minutes = h * 60 + m + (schedule.offset || 0);
-    } else {
+    } else {  // a set time, or a keep window's start
         const [h, m] = String(schedule.time || '00:00').split(':').map(Number);
         minutes = h * 60 + m;
     }
@@ -301,7 +320,7 @@ function renderConfigSchedules() {
         <div class="schedule-item ${schedule.enabled ? '' : 'disabled'} ${schedule.id === scheduleState.editingId ? 'editing' : ''}">
             <button type="button" class="schedule-item-text" title="Edit" onclick="openScheduleEditor(${schedule.id})">
                 <span class="schedule-item-time">${formatScheduleWhen(schedule)}</span>
-                <span class="schedule-item-action">${scheduleActionLabel(schedule.action)}</span>
+                <span class="schedule-item-action">${scheduleActionLabel(schedule.action, schedule.trigger === 'keep')}</span>
                 <span class="schedule-item-days">${formatScheduleDays(schedule)}</span>
             </button>
             <label class="schedule-switch" title="${schedule.enabled ? 'Enabled (click to disable)' : 'Disabled (click to enable)'}">
@@ -317,12 +336,13 @@ function resetScheduleForm() {
     scheduleState.editingId = null;
     document.getElementById('schedule-trigger').value = 'time';
     document.getElementById('schedule-offset').value = '0';
-    updateScheduleTriggerFields();
     setScheduleTime('18:00');
+    setScheduleTime('10:00', 'schedule-end');
     document.getElementById('schedule-enabled').checked = true;
     document.getElementById('schedule-action').selectedIndex = 0;
     // A new schedule starts on every day of the week; untick days to skip them, or all of them to run once
     document.querySelectorAll('#schedule-days button').forEach(button => button.classList.add('selected'));
+    updateScheduleTriggerFields();
     renderConfigSchedules();
 }
 
@@ -362,8 +382,8 @@ function editConfigSchedule(scheduleId) {
         offsetSelect.insertAdjacentHTML('beforeend', `<option value="${schedule.offset}">${formatScheduleOffset(schedule.offset)}</option>`);
         offsetSelect.value = String(schedule.offset);
     }
-    updateScheduleTriggerFields();
-    setScheduleTime(schedule.trigger === 'time' ? schedule.time : '18:00');
+    setScheduleTime(schedule.trigger === 'time' || schedule.trigger === 'keep' ? schedule.time : '18:00');
+    setScheduleTime(schedule.trigger === 'keep' && schedule.end_time ? schedule.end_time : '10:00', 'schedule-end');
     document.getElementById('schedule-enabled').checked = schedule.enabled;
     const actionSelect = document.getElementById('schedule-action');
     actionSelect.value = schedule.action;
@@ -375,6 +395,7 @@ function editConfigSchedule(scheduleId) {
     document.querySelectorAll('#schedule-days button').forEach(button => {
         button.classList.toggle('selected', schedule.days.includes(Number(button.dataset.day)));
     });
+    updateScheduleTriggerFields();
     renderConfigSchedules();
 }
 
@@ -397,15 +418,27 @@ async function saveConfigSchedule() {
     }
     const trigger = document.getElementById('schedule-trigger').value;
     const time = document.getElementById('schedule-time').value;
-    if (trigger === 'time' && !time) {
+    const endTime = document.getElementById('schedule-end-time').value;
+    if ((trigger === 'time' || trigger === 'keep') && !time) {
         showError('Pick a time for the schedule');
         return;
     }
     const days = [...document.querySelectorAll('#schedule-days button.selected')].map(button => Number(button.dataset.day));
+    if (trigger === 'keep') {
+        if (time === endTime) {
+            showError('The start and end times must differ');
+            return;
+        }
+        if (!days.length) {
+            showError('Pick the days to keep it');
+            return;
+        }
+    }
     const body = {
         trigger,
-        time: trigger === 'time' ? time : undefined,
-        offset: trigger === 'time' ? 0 : Number(document.getElementById('schedule-offset').value),
+        time: trigger === 'time' || trigger === 'keep' ? time : undefined,
+        end_time: trigger === 'keep' ? endTime : undefined,
+        offset: trigger === 'time' || trigger === 'keep' ? 0 : Number(document.getElementById('schedule-offset').value),
         action: document.getElementById('schedule-action').value,
         days,
         enabled: document.getElementById('schedule-enabled').checked
@@ -770,7 +803,7 @@ function renderScheduleManager() {
                     <div class="schedule-item ${schedule.enabled ? '' : 'disabled'}">
                         <button type="button" class="schedule-item-text" title="Edit" onclick="editScheduleFromManager(${schedule.id})">
                             <span class="schedule-item-time">${formatScheduleWhen(schedule)}</span>
-                            <span class="schedule-item-action">${escapeHtml(scheduleManagerActionLabel(schedule.action, presets))}</span>
+                            <span class="schedule-item-action">${escapeHtml(scheduleManagerActionLabel(schedule.action, presets, schedule.trigger === 'keep'))}</span>
                             <span class="schedule-item-days">${formatScheduleDays(schedule)}</span>
                         </button>
                         <label class="schedule-switch" title="${schedule.enabled ? 'Enabled (click to disable)' : 'Disabled (click to enable)'}">
@@ -786,10 +819,10 @@ function renderScheduleManager() {
 }
 
 // The action label with this target's own preset percentages
-function scheduleManagerActionLabel(action, presets) {
+function scheduleManagerActionLabel(action, presets, keep = false) {
     const saved = scheduleState.presets;
     scheduleState.presets = presets;
-    const label = scheduleActionLabel(action);
+    const label = scheduleActionLabel(action, keep);
     scheduleState.presets = saved;
     return label;
 }
