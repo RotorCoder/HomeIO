@@ -1,28 +1,54 @@
 // js/house-map.js
-// House Map: both floor plans (house-map-image.php?floor=, logged-in only) with each temperature sensor's
-// latest reading placed where it is. Positions are percentages of their floor's image plus the floor,
-// saved by "Arrange" (settings house_map_layout); sensors without a position are listed under the maps.
+// House Map: both floor plans (house-map-image.php?floor=, logged-in only) with three layers, one shown at a time:
+//   temps   - each temperature sensor's latest reading; tapping one opens its history
+//   cameras - cameras placed where they are; tapping one shows its card (live or snapshots) under the plans
+//   devices - devices and groups placed where they are, with their state; tapping one shows its card (with buttons)
+// Positions are percentages of their floor's image plus the floor, one layout per layer, saved by Arrange (a long
+// press on a plan; settings house_map_layout / house_map_cameras / house_map_devices). In Arrange, things not on
+// the map are listed under it with a button per floor.
 
 const HOUSE_MAP_REFRESH_MS = 60000;
 const HOUSE_MAP_STALE_MINUTES = 30;   // same as the Sensors screen
 const HOUSE_MAP_FLOORS = { main: 'Main', basement: 'Basement' };
+const HOUSE_MAP_LAYERS = {
+    temps: { hint: 'Drag readings to where each sensor is.', empty: 'No sensors on the map yet.' },
+    cameras: { hint: 'Drag cameras to where they are. Add more from the list below.', empty: 'No cameras on the map yet. Hold the map to add them.' },
+    devices: { hint: 'Drag devices to where they are. Add more from the list below.', empty: 'No devices on the map yet. Hold the map to add them.' }
+};
 
-let houseMapLayout = {};      // sensor id -> {x, y, floor}; no floor means the main floor
+let houseMapLayer = 'temps';
+let houseMapLayouts = { temps: {}, cameras: {}, devices: {} };  // layer -> {id: {x, y, floor}}
+let houseMapSelected = { cameras: null, devices: null };       // the camera / device whose card shows
 let houseMapSensors = [];     // [{id, name, temp, humidity, updated, kind}]
+let houseMapDevices = [];     // the dashboard's device list
 let houseMapEditing = false;
-let houseMapEditStart = null; // the layout when Arrange started, for Cancel
+let houseMapEditStart = null; // the layer's layout when Arrange started, for Cancel
 let houseMapTimer = null;
 let houseMapDrag = null;
+let houseMapUpdatedText = '';
+
+try {
+    const saved = localStorage.getItem('houseMapLayer');
+    if (HOUSE_MAP_LAYERS[saved]) houseMapLayer = saved;
+    houseMapSelected = { ...houseMapSelected, ...JSON.parse(localStorage.getItem('houseMapSelected') || '{}') };
+} catch (e) { /* storage unavailable: start on temps with nothing picked */ }
+
+function houseMapLayout() {
+    return houseMapLayouts[houseMapLayer];
+}
 
 async function showHouseMap() {
     document.getElementById('house-map-popup').style.display = 'block';
     cancelHouseMapEdit();
     try {
         const response = await apiFetch('house-map-layout');
-        houseMapLayout = (response.success && response.layout) || {};
+        if (response.success) {
+            houseMapLayouts = { temps: {}, cameras: {}, devices: {}, ...(response.layers || { temps: response.layout || {} }) };
+        }
     } catch (error) {
         console.error('House map layout error:', error);
     }
+    setHouseMapLayer(houseMapLayer, false);
     await refreshHouseMap();
     clearInterval(houseMapTimer);
     houseMapTimer = setInterval(() => { if (!houseMapEditing) refreshHouseMap(); }, HOUSE_MAP_REFRESH_MS);
@@ -33,6 +59,27 @@ function hideHouseMap() {
     clearInterval(houseMapTimer);
     houseMapTimer = null;
     houseMapEditing = false;
+    document.getElementById('house-map-detail').replaceChildren();  // a camera card stops loading once detached
+}
+
+function houseMapOpen() {
+    return document.getElementById('house-map-popup')?.style.display === 'block';
+}
+
+// Temps / Cameras / Devices: show that layer (leaving Arrange without saving)
+function setHouseMapLayer(layer, render = true) {
+    if (!HOUSE_MAP_LAYERS[layer]) return;
+    if (houseMapEditing && layer !== houseMapLayer) cancelHouseMapEdit();
+    houseMapLayer = layer;
+    try { localStorage.setItem('houseMapLayer', layer); } catch (e) { /* not remembered */ }
+    document.querySelectorAll('#house-map-layers button').forEach(button => {
+        const on = button.dataset.layer === layer;
+        button.classList.toggle('active', on);
+        button.setAttribute('aria-selected', String(on));
+    });
+    document.getElementById('house-map-popup').dataset.layer = layer;
+    document.getElementById('house-map-edit-hint').textContent = HOUSE_MAP_LAYERS[layer].hint;
+    if (render) renderHouseMap();
 }
 
 function setHouseMapStatus(message) {
@@ -45,7 +92,7 @@ function houseMapSpotFloor(spot) {
     return spot.floor || 'main';
 }
 
-// Thermometers plus thermostats, as one list of readings
+// Thermometers plus thermostats, as one list of readings; and the devices for that layer
 async function refreshHouseMap() {
     try {
         const [therms, dashboard] = await Promise.all([apiFetch('thermometer-list'), apiFetch('dashboard-update')]);
@@ -71,14 +118,20 @@ async function refreshHouseMap() {
             kind: 'thermostat',
             offline: t.online === false
         }));
+        if (dashboard.devices) houseMapDevices = dashboard.devices;
         setHouseMapStatus('');
-        document.getElementById('house-map-updated').textContent =
-            `Updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+        houseMapUpdatedText = `Updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
         renderHouseMap();
     } catch (error) {
         console.error('House map error:', error);
         setHouseMapStatus('Could not load readings: ' + error.message);
     }
+}
+
+// From the dashboard's live update (js/api-secure.js): device states change on the map as they happen
+function houseMapDevicesChanged(devices) {
+    houseMapDevices = devices || houseMapDevices;
+    if (houseMapOpen() && houseMapLayer === 'devices' && !houseMapEditing) renderHouseMap();
 }
 
 function houseMapMinutesOld(updated) {
@@ -93,8 +146,36 @@ function houseMapTempClass(temp) {
     return zone ? `hm-${zone.key}` : 'hm-none';
 }
 
+// The things the current layer can place: {id, name} plus what each kind needs to draw itself
+function houseMapItems() {
+    if (houseMapLayer === 'cameras') {
+        return (typeof cameraList !== 'undefined' ? cameraList : []).map(camera => ({ id: camera.id, name: camera.name, camera }));
+    }
+    if (houseMapLayer === 'devices') {
+        // Devices, then groups (ids "group:<id>", so they can't clash with a device's), each sorted by name
+        const name = device => (device.preferredName || device.device_name || '').trim();
+        const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+        const deviceMap = new Map(houseMapDevices.map(device => [device.device, device]));
+        const groups = (window.apiResponse?.groups || [])
+            .map(group => groupCardDevice(group, deviceMap))
+            .filter(Boolean)
+            .map(group => ({ id: `group:${group.device}`, name: group.device_name, device: group, group: true }));
+        return [
+            ...houseMapDevices.map(device => ({ id: device.device, name: name(device), device })).sort(byName),
+            ...groups.sort(byName)
+        ];
+    }
+    return houseMapSensors;
+}
+
+function houseMapRemoveButton() {
+    return houseMapEditing ? `<button type="button" class="hm-remove" title="Take off the map"
+        onpointerdown="event.stopPropagation()" onclick="unplaceHouseMapItem(this.parentElement.dataset.id)">
+        <i class="fas fa-times"></i></button>` : '';
+}
+
 function houseMapBadgeHtml(sensor) {
-    const spot = houseMapLayout[sensor.id];
+    const spot = houseMapLayout()[sensor.id];
     const minutes = houseMapMinutesOld(sensor.updated);
     const stale = sensor.offline || minutes > HOUSE_MAP_STALE_MINUTES;
     const hasHumidity = sensor.humidity !== null && sensor.humidity !== undefined;
@@ -111,54 +192,123 @@ function houseMapBadgeHtml(sensor) {
             <span class="hm-name">${sensor.kind === 'thermostat' ? '<i class="fas fa-temperature-arrow-up"></i> ' : ''}${escapeHtml(sensor.name)}</span>
             <span class="hm-temp">${temp}</span>
             ${hasHumidity ? `<span class="hm-humidity"><i class="fas fa-droplet"></i>${Math.round(sensor.humidity)}%</span>` : ''}
-            ${houseMapEditing ? `<button type="button" class="hm-remove" title="Take off the map"
-                onpointerdown="event.stopPropagation()" onclick="unplaceHouseMapSensor(this.parentElement.dataset.id)">
-                <i class="fas fa-times"></i></button>` : ''}
+            ${houseMapRemoveButton()}
+        </div>`;
+}
+
+// A device's state for its marker: { cls, text }
+function houseMapDeviceState(device) {
+    if (!device.online) return { cls: 'hm-offline', text: 'Offline' };
+    if ((device.preferredPowerState || device.powerState) !== 'on') return { cls: 'hm-off', text: 'Off' };
+    let cmds = [];
+    try { cmds = JSON.parse(device.supportCmds || '[]') || []; } catch (e) { /* none */ }
+    return { cls: 'hm-on', text: cmds.includes('brightness') && device.preferredBrightness ? `${device.preferredBrightness}%` : 'On' };
+}
+
+// A camera or device on the map: its icon and name (a device also its state); tapping it shows its card
+function houseMapMarkerHtml(item) {
+    const spot = houseMapLayout()[item.id];
+    const selected = houseMapSelected[houseMapLayer] === item.id;
+    let icon = 'fa-video';
+    let state = { cls: 'hm-camera', text: '' };
+    if (item.device) {
+        icon = item.group ? 'fa-layer-group' : item.device.icon || getDefaultDeviceIcon(item.device.device_name);
+        state = houseMapDeviceState(item.device);
+    }
+    const label = `${item.name}${state.text ? `: ${state.text}` : ''}`;
+    const button = houseMapEditing ? '' : `role="button" tabindex="0" aria-pressed="${selected}" aria-label="${escapeHtml(label)}. Show card"`;
+    return `
+        <div class="house-map-badge hm-marker ${state.cls} ${selected ? 'hm-selected' : ''}"
+             style="left: ${spot.x}%; top: ${spot.y}%;" data-id="${escapeHtml(item.id)}" ${button} title="${escapeHtml(label)}">
+            <span class="hm-marker-icon"><i class="fa-solid ${escapeHtml(icon)}"></i></span>
+            <span class="hm-marker-text">
+                <span class="hm-name">${escapeHtml(item.name)}</span>
+                ${state.text ? `<span class="hm-state">${escapeHtml(state.text)}</span>` : ''}
+            </span>
+            ${houseMapRemoveButton()}
         </div>`;
 }
 
 function renderHouseMap() {
-    // Each floor's readings on its own plan
+    const layout = houseMapLayout();
+    const items = houseMapItems();
+    const temps = houseMapLayer === 'temps';
+    // Each floor's things on its own plan
     document.querySelectorAll('.house-map[data-floor]').forEach(map => {
         const floor = map.dataset.floor;
         const badges = map.querySelector('.house-map-badges');
-        badges.innerHTML = houseMapSensors
-            .filter(s => houseMapLayout[s.id] && houseMapSpotFloor(houseMapLayout[s.id]) === floor)
-            .map(houseMapBadgeHtml)
+        badges.innerHTML = items
+            .filter(item => layout[item.id] && houseMapSpotFloor(layout[item.id]) === floor)
+            .map(temps ? houseMapBadgeHtml : houseMapMarkerHtml)
             .join('');
         badges.querySelectorAll('.house-map-badge').forEach(badge => {
             if (houseMapEditing) {
                 badge.addEventListener('pointerdown', startHouseMapDrag);
             } else {
-                addHouseMapHistoryOpener(badge);
+                addHouseMapOpener(badge);
             }
         });
     });
 
-    // Sensors on neither floor: just listed, or with a button per floor while arranging
-    const missing = houseMapSensors.filter(s => !houseMapLayout[s.id]);
-    document.getElementById('house-map-missing').innerHTML = missing.length ? `
+    // Not on the map: temperatures are always listed (with their reading); cameras and devices only while
+    // arranging, to pick from. Arrange adds a button per floor.
+    const missing = items.filter(item => !layout[item.id]);
+    const showMissing = missing.length && (temps || houseMapEditing);
+    document.getElementById('house-map-missing').innerHTML = showMissing ? `
         <h4>Not on the map</h4>
         <div class="house-map-missing-list">
-            ${missing.map(sensor => `
-                <span class="house-map-missing-item ${houseMapTempClass(sensor.temp)}" data-id="${escapeHtml(sensor.id)}"
-                      ${houseMapEditing ? '' : `role="button" tabindex="0" title="Show history"`}>
-                    ${escapeHtml(sensor.name)}
-                    <strong>${sensor.temp !== null && sensor.temp !== undefined ? Math.round(sensor.temp) + '°' : '–'}</strong>
+            ${missing.map(item => `
+                <span class="house-map-missing-item ${temps ? houseMapTempClass(item.temp) : ''}" data-id="${escapeHtml(item.id)}"
+                      ${temps && !houseMapEditing ? `role="button" tabindex="0" title="Show history"` : ''}>
+                    ${item.group ? '<i class="fas fa-layer-group" title="Group"></i>' : ''}${escapeHtml(item.name)}
+                    ${temps ? `<strong>${item.temp !== null && item.temp !== undefined ? Math.round(item.temp) + '°' : '–'}</strong>` : ''}
                     ${houseMapEditing ? Object.entries(HOUSE_MAP_FLOORS).map(([floor, label]) => `
-                        <button type="button" class="hm-add" data-id="${escapeHtml(sensor.id)}" data-floor="${floor}"
-                            onclick="placeHouseMapSensor(this.dataset.id, this.dataset.floor)" title="Add to the ${label.toLowerCase()} plan">
+                        <button type="button" class="hm-add" data-id="${escapeHtml(item.id)}" data-floor="${floor}"
+                            onclick="placeHouseMapItem(this.dataset.id, this.dataset.floor)" title="Add to the ${label.toLowerCase()} plan">
                             <i class="fas fa-plus"></i> ${label}</button>`).join('') : ''}
                 </span>`).join('')}
         </div>` : '';
-    if (!houseMapEditing) {
-        document.querySelectorAll('#house-map-missing .house-map-missing-item').forEach(addHouseMapHistoryOpener);
+    if (temps && !houseMapEditing) {
+        document.querySelectorAll('#house-map-missing .house-map-missing-item').forEach(addHouseMapOpener);
+    }
+
+    // The last update's time, or how to get started on an empty layer
+    const placed = items.some(item => layout[item.id]);
+    const updated = document.getElementById('house-map-updated');
+    updated.hidden = houseMapEditing;
+    updated.textContent = !placed && !temps ? HOUSE_MAP_LAYERS[houseMapLayer].empty : houseMapUpdatedText;
+    renderHouseMapDetail();
+}
+
+// The picked camera's or device's card, under the plans
+function renderHouseMapDetail() {
+    const container = document.getElementById('house-map-detail');
+    const id = houseMapSelected[houseMapLayer];
+    const item = !houseMapEditing && id && houseMapLayout()[id] ? houseMapItems().find(i => i.id === id) : null;
+    if (!item) {
+        container.replaceChildren();
+        return;
+    }
+    if (item.camera) {
+        // The same card a room shows (js/cameras.js), kept as one node so its video carries on between redraws
+        const card = cameraRoomCard(item.camera, 'map');
+        card.classList.add('house-map-camera-card');
+        if (container.firstElementChild !== card) container.replaceChildren(card);
+        refreshCameraRoomCards();
+    } else {
+        container.innerHTML = `<div class="house-map-device-card">${createDeviceCard(item.device)}</div>`;
     }
 }
 
-// Click, Enter or Space on a reading opens its history: the sensor's chart, or the thermostat's
-function addHouseMapHistoryOpener(element) {
-    const open = () => showHouseMapHistory(element.dataset.id);
+// Click, Enter or Space: a reading opens its history; a camera or device shows (or hides) its card
+function addHouseMapOpener(element) {
+    const open = () => {
+        if (houseMapLayer === 'temps') {
+            showHouseMapHistory(element.dataset.id);
+        } else {
+            selectHouseMapItem(element.dataset.id);
+        }
+    };
     element.addEventListener('click', open);
     element.addEventListener('keydown', event => {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -166,6 +316,15 @@ function addHouseMapHistoryOpener(element) {
             open();
         }
     });
+}
+
+function selectHouseMapItem(id) {
+    houseMapSelected[houseMapLayer] = houseMapSelected[houseMapLayer] === id ? null : id;  // tap again to hide
+    try { localStorage.setItem('houseMapSelected', JSON.stringify(houseMapSelected)); } catch (e) { /* not remembered */ }
+    renderHouseMap();
+    if (houseMapSelected[houseMapLayer]) {
+        document.getElementById('house-map-detail').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
 }
 
 function showHouseMapHistory(id) {
@@ -185,8 +344,8 @@ function setHouseMapEditControls(editing) {
     document.getElementById('house-map-updated').hidden = editing;
 }
 
-// Long press (hold still for HOUSE_MAP_HOLD_MS) on either plan starts Arrange. Moving more than a few
-// pixels (scrolling) cancels it, and the click that ends a long press doesn't also open a history.
+// Long press (hold still for HOUSE_MAP_HOLD_MS) on either plan starts Arrange for the current layer. Moving more
+// than a few pixels (scrolling) cancels it, and the click that ends a long press doesn't also open anything.
 const HOUSE_MAP_HOLD_MS = 550;
 let houseMapHold = null;
 let houseMapSkipClick = false;
@@ -234,8 +393,7 @@ function setupHouseMapLongPress() {
 
     // Esc leaves Arrange without saving
     document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && houseMapEditing
-            && document.getElementById('house-map-popup').style.display === 'block') {
+        if (event.key === 'Escape' && houseMapEditing && houseMapOpen()) {
             cancelHouseMapEdit();
         }
     });
@@ -245,14 +403,14 @@ document.addEventListener('DOMContentLoaded', setupHouseMapLongPress);
 
 function startHouseMapEdit() {
     houseMapEditing = true;
-    houseMapEditStart = JSON.parse(JSON.stringify(houseMapLayout));
+    houseMapEditStart = JSON.parse(JSON.stringify(houseMapLayout()));
     setHouseMapEditControls(true);
     renderHouseMap();
 }
 
 function cancelHouseMapEdit() {
     if (houseMapEditing && houseMapEditStart) {
-        houseMapLayout = houseMapEditStart;
+        houseMapLayouts[houseMapLayer] = houseMapEditStart;
     }
     endHouseMapEdit();
 }
@@ -268,25 +426,25 @@ async function saveHouseMapLayout() {
     try {
         const response = await apiFetch('save-house-map-layout', {
             method: 'POST',
-            body: JSON.stringify({ layout: houseMapLayout })
+            body: JSON.stringify({ layer: houseMapLayer, layout: houseMapLayout() })
         });
         if (!response.success) {
             throw new Error(response.error || 'Failed to save the layout');
         }
-        houseMapLayout = response.layout || houseMapLayout;
+        houseMapLayouts[houseMapLayer] = response.layout || houseMapLayout();
         endHouseMapEdit();
     } catch (error) {
         showError('Failed to save the house map: ' + error.message);
     }
 }
 
-function placeHouseMapSensor(id, floor) {
-    houseMapLayout[id] = { x: 50, y: 50, floor };  // middle of that floor's plan, ready to drag
+function placeHouseMapItem(id, floor) {
+    houseMapLayout()[id] = { x: 50, y: 50, floor };  // middle of that floor's plan, ready to drag
     renderHouseMap();
 }
 
-function unplaceHouseMapSensor(id) {
-    delete houseMapLayout[id];
+function unplaceHouseMapItem(id) {
+    delete houseMapLayout()[id];
     renderHouseMap();
 }
 
@@ -309,7 +467,7 @@ function moveHouseMapDrag(event) {
     const rect = houseMapDrag.map.getBoundingClientRect();
     const x = Math.max(0, Math.min(100, (event.clientX - rect.left) / rect.width * 100));
     const y = Math.max(0, Math.min(100, (event.clientY - rect.top) / rect.height * 100));
-    houseMapLayout[houseMapDrag.id] = { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, floor: houseMapDrag.floor };
+    houseMapLayout()[houseMapDrag.id] = { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, floor: houseMapDrag.floor };
     houseMapDrag.badge.style.left = `${x}%`;
     houseMapDrag.badge.style.top = `${y}%`;
 }

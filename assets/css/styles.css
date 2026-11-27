@@ -5749,3 +5749,215 @@ button.icon-preview:hover {
 		padding-left: 2.4rem;  /* under the name */
 	}
 }
+
+
+/* House Map layers (js/house-map.js): Temps / Cameras / Devices */
+.house-map-layers button {
+	display: inline-flex;
+	align-items: center;
+	gap: .35rem;
+}
+
+/* Cameras and devices on the map: icon and name (a device also its state), in one compact chip */
+.house-map-badge.hm-marker {
+	flex-direction: row;
+	gap: .35rem;
+	min-width: 0;
+	padding: .25rem .5rem .25rem .35rem;
+	border-color: #9ca3af;
+	border-radius: 999px;
+	text-align: left;
+}
+
+.hm-marker-icon {
+	display: flex;
+	justify-content: center;
+	width: 1.1rem;
+	font-size: .9rem;
+	color: var(--icon-off);
+}
+
+.hm-marker-text {
+	display: flex;
+	flex-direction: column;
+	line-height: 1.1;
+}
+
+.hm-state {
+	font-size: .65rem;
+	color: #6b7280;
+}
+
+.hm-marker.hm-camera { border-color: #0ea5e9; }
+.hm-marker.hm-camera .hm-marker-icon { color: #0ea5e9; }
+.hm-marker.hm-on { border-color: #16a34a; }
+.hm-marker.hm-on .hm-marker-icon { color: var(--icon-on); }
+.hm-marker.hm-on .hm-state { color: #15803d; font-weight: 600; }
+.hm-marker.hm-offline { border-style: dashed; opacity: .6; }
+.hm-marker.hm-offline .hm-marker-icon { color: var(--icon-offline); }
+
+/* The one whose card shows below */
+.house-map-badge.hm-marker.hm-selected {
+	box-shadow: 0 0 0 3px #22d3ee, 0 2px 8px rgba(0, 0, 0, .35);
+	z-index: 1;
+}
+
+@media (max-width: 700px) {
+	.house-map-badge.hm-marker {
+		gap: .2rem;
+		padding: .12rem .35rem .12rem .25rem;
+	}
+
+	.hm-marker-icon {
+		width: .85rem;
+		font-size: .7rem;
+	}
+
+	.hm-state {
+		font-size: .5rem;
+	}
+}
+
+/* The picked camera's or device's card, under the plans */
+.house-map-detail {
+	max-width: 640px;
+	margin: .75rem auto 0;
+}
+
+.house-map-detail:empty {
+	display: none;
+}
+
+.house-map-detail .device-card.camera-room-card {
+	width: 100%;
+}
+
+
+/* House Map: a compact title bar, leaving more of the screen for the plans */
+#house-map-popup .popup-header {
+	padding: .35rem .75rem;
+}
+
+#house-map-popup .popup-header h3 {
+	margin: 0;
+	font-size: 1.05rem;
+}
+
+#house-map-popup .popup-header .close-popup-btn {
+	padding: .25rem .4rem;
+	font-size: 1.1rem;
+	line-height: 1;
+}
+
+
+/* The thermostat in the Sensors list: wired, so a plug where a battery level would be */
+.current-readings .battery.thermostat-wired {
+	color: #9ca3af;
+}
+
+
+/* Rooms menu: each room's sensors, a dropdown (closed: one line naming them; open: a checkbox per sensor) */
+.room-sensors {
+	margin: .6rem 0 .75rem;
+	border: 1px solid #e5e7eb;
+	border-radius: 6px;
+}
+
+.room-sensors > summary {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+	padding: .5rem .65rem;
+	cursor: pointer;
+	list-style: none;
+}
+
+.room-sensors > summary::-webkit-details-marker {
+	display: none;
+}
+
+.room-sensors > summary::after {
+	content: '\f078';  /* chevron-down */
+	margin-left: auto;
+	font-family: 'Font Awesome 6 Free';
+	font-size: .75rem;
+	font-weight: 900;
+	opacity: .6;
+	transition: transform .2s;
+}
+
+.room-sensors[open] > summary::after {
+	transform: rotate(180deg);
+}
+
+.room-sensors-label {
+	font-weight: 600;
+}
+
+.room-sensors-summary {
+	overflow: hidden;
+	color: #6b7280;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.room-sensors-hint {
+	display: block;
+	padding: 0 .65rem;
+	color: #6b7280;
+}
+
+.room-sensor-list {
+	display: flex;
+	flex-direction: column;
+	gap: .15rem;
+	padding: .25rem .4rem .5rem;
+}
+
+.form-group .room-sensor-item,
+.room-sensor-item {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+	padding: .3rem .25rem;
+	font-weight: 400;
+	cursor: pointer;
+}
+
+.room-sensor-item i {
+	width: 1.1em;
+	text-align: center;
+	color: #6b7280;
+}
+
+.room-sensor-item .picker-sub {
+	margin-left: auto;
+}
+
+
+/* Sensors menu: a sensor card's Rooms dropdown (the Rooms menu's look) */
+.sensor-rooms-picker .room-saved {
+	min-width: 0;
+}
+
+
+/* Power popup: costs at the electricity rate */
+.power-rate-btn {
+	padding: 0;
+	white-space: nowrap;
+	border: none;
+	background: none;
+	color: #6b7280;
+	font-size: .8rem;
+	cursor: pointer;
+}
+
+.power-rate-btn i {
+	margin-left: .2rem;
+	font-size: .7rem;
+}
+
+.power-cycle-cost {
+	display: block;
+	color: #6b7280;
+}

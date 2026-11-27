@@ -264,6 +264,7 @@ async function autoUpdate() {
         if (typeof setLaundry === 'function') setLaundry(update.laundry);
         handleDevicesUpdate(update.devices);
         renderAllDevices(update.devices);
+        if (typeof houseMapDevicesChanged === 'function') houseMapDevicesChanged(update.devices);
         rooms = update.rooms;
 
         for (const room of rooms) {

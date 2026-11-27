@@ -124,7 +124,7 @@ async function loadTempHistory() {
     const hours = popup.dataset.hours || '24';
     
     try {
-        const response = await apiFetch(`thermometer-history?mac=${mac}&hours=${hours}`);
+        const response = await apiFetch(`thermometer-history?mac=${encodeURIComponent(mac)}&hours=${hours}`);
         const data = await response;
         
         if (!data.success) {
@@ -410,13 +410,13 @@ async function loadThermometerList() {
         }
         const sortedThermometers = allThermometers.filter(therm => showHiddenSensors || !therm.hidden);
 
-        const thermometerCardsHtml = sortedThermometers.map(therm => {
+        const thermometerCards = sortedThermometers.map(therm => {
             const displayName = therm.display_name || therm.name;
             const safeName = displayName.replace(/'/g, "\\'");
             const age = minutesSince(therm.updated);
             const stale = !therm.hidden && (age === null || age >= SENSOR_STALE_MINUTES);
 
-            return `
+            return { name: displayName, html: `
                 <div class="room-card ${stale ? 'sensor-stale' : ''} ${therm.hidden ? 'remote-is-hidden' : ''}" data-mac="${therm.mac}">
                     <div class="room-card-header" onclick="toggleThermometerCard('${therm.mac}')">
                         <div class="room-card-header-content">
@@ -443,17 +443,7 @@ async function loadThermometerList() {
                                 <span class="room-saved" aria-live="polite"></span>
                             </div>
                         </div>
-                        <div class="group-rooms-field">
-                            <label>Room</label>
-                            <select class="room-input thermometer-room">
-                                <option value="">No Room</option>
-                                ${data.rooms.map(room => `
-                                    <option value="${room.id}" ${room.id == therm.room_id ? 'selected' : ''}>
-                                        ${escapeHtml(room.room_name)}
-                                    </option>
-                                `).join('')}
-                            </select>
-                        </div>
+                        ${sensorRoomsPickerHtml(data.rooms, therm.rooms || [])}
                         ${isOutsideSensor(displayName) || therm.hidden ? '' : `
                         <label class="window-inside-toggle" title="Compared with the Outside sensor and the forecast to suggest when to open windows. Tick another sensor to switch.">
                             <input type="checkbox" class="window-inside-check" data-mac="${escapeHtml(therm.mac)}" onchange="toggleWindowSensor(this)">
@@ -480,8 +470,14 @@ async function loadThermometerList() {
                         </div>
                     </div>
                 </div>
-            `;
-        }).join('');
+            ` };
+        });
+        // The thermostat reads temperature and humidity too, so it's listed among the sensors (by name)
+        const thermostatCards = (window.thermostats || []).map(t => ({ name: t.name || 'Thermostat', html: thermostatSensorCardHtml(t, data.rooms) }));
+        const thermometerCardsHtml = [...thermometerCards, ...thermostatCards]
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .map(card => card.html)
+            .join('');
 
         const staleNames = allThermometers
             .filter(therm => {
@@ -563,6 +559,98 @@ async function loadThermometerList() {
     }
 }
 
+// The thermostat's row in the Sensors list: its readings (wired, so no battery) and, opened, its history and
+// settings (its name and which rooms show its control card are set there). Room: the room whose header shows its
+// reading, like a thermometer's
+function thermostatSensorCardHtml(t, rooms = []) {
+    const id = escapeHtml(String(t.id));
+    const name = escapeHtml(t.name || 'Thermostat');
+    const age = minutesSince(t.updated);
+    const offline = t.online === false;
+    const reading = (value, unit) => value === null || value === undefined ? '–' : `${Math.round(value)}${unit}`;
+    return `
+        <div class="room-card thermostat-sensor-card ${offline ? 'sensor-stale' : ''}" data-mac="thermostat:${id}">
+            <div class="room-card-header" onclick="toggleThermometerCard('thermostat:${id}')">
+                <div class="room-card-header-content">
+                    <i class="fas fa-temperature-arrow-up"></i>
+                    <span class="thermometer-title">${name}</span>${/thermostat/i.test(t.name || 'Thermostat') ? '' : ' <small class="sensor-hidden-tag">Thermostat</small>'}
+                </div>
+                <div class="current-readings">
+                    <span class="temperature">${reading(t.temp, '°F')}</span>
+                    <span class="humidity">${reading(t.humidity, '%')}</span>
+                    <span class="battery thermostat-wired" title="Wired: no battery"><i class="fas fa-plug"></i></span>
+                </div>
+            </div>
+            ${offline ? `
+            <div class="sensor-stale-strip" onclick="toggleThermometerCard('thermostat:${id}')">
+                <i class="fas fa-triangle-exclamation"></i> Thermostat offline
+            </div>` : ''}
+            <div class="room-card-content">
+                ${sensorRoomsPickerHtml(rooms, t.sensor_rooms || [])}
+                <div class="sensor-details">
+                    <small>Model: ${escapeHtml(t.model || 'Sensi')}</small>
+                    <small>Last Update: ${age === null ? 'Never' : new Date(String(t.updated).replace(' ', 'T')).toLocaleString() + ' (' + formatAge(age) + ' ago)'}</small>
+                    <small>Its name, and the rooms that show its controls, are in the thermostat's settings.</small>
+                </div>
+                <div class="room-actions">
+                    <button onclick="showThermostatHistory('${id}')" class="history-btn">
+                        <i class="fas fa-chart-line"></i> History
+                    </button>
+                    <button class="remote-hide-btn" onclick="showThermostatSettings('${id}')">
+                        <i class="fas fa-gear"></i> Settings
+                    </button>
+                </div>
+            </div>
+        </div>`;
+}
+
+// A sensor card's Rooms: a dropdown (closed, one line naming them) with a checkbox per room; its reading shows in
+// every room ticked
+function sensorRoomsPickerHtml(rooms, selected) {
+    const ids = (selected || []).map(Number);
+    const names = rooms.filter(room => ids.includes(Number(room.id))).map(room => room.room_name);
+    return `
+        <details class="room-sensors sensor-rooms-picker">
+            <summary><span class="room-sensors-label">Rooms</span>
+                <span class="room-sensors-summary">${escapeHtml(names.length ? names.join(', ') : 'None')}</span>
+                <span class="room-saved" aria-live="polite"></span></summary>
+            <div class="room-sensor-list">
+                ${rooms.map(room => `
+                <label class="room-sensor-item">
+                    <input type="checkbox" class="sensor-room-check" value="${room.id}" ${ids.includes(Number(room.id)) ? 'checked' : ''}>
+                    <span>${escapeHtml(room.room_name)}</span>
+                </label>`).join('')}
+            </div>
+        </details>`;
+}
+
+// The rooms ticked on a sensor card, and its dropdown's line updated to match
+function sensorCardRooms(card) {
+    const checks = [...card.querySelectorAll('.sensor-room-check')];
+    const names = checks.filter(c => c.checked).map(c => c.parentElement.textContent.trim());
+    const summary = card.querySelector('.sensor-rooms-picker .room-sensors-summary');
+    if (summary) summary.textContent = names.length ? names.join(', ') : 'None';
+    return checks.filter(c => c.checked).map(c => Number(c.value));
+}
+
+// The thermostat card's rooms (its name is set in the thermostat's own settings)
+async function saveThermostatSensorRooms(card) {
+    const id = card.dataset.mac.slice('thermostat:'.length);
+    const rooms = sensorCardRooms(card);
+    const saved = card.querySelector('.sensor-rooms-picker .room-saved');
+    try {
+        const response = await apiFetch('thermostat-settings', { method: 'POST', body: JSON.stringify({ id, sensor_rooms: rooms }) });
+        if (!response.success) throw new Error(response.error || 'Failed to save');
+        const thermostat = (window.thermostats || []).find(t => String(t.id) === String(id));
+        if (thermostat) thermostat.sensor_rooms = rooms;
+        saved.textContent = 'Saved';
+        setTimeout(() => { saved.textContent = ''; }, 1500);
+        if (typeof autoUpdate === 'function') autoUpdate();  // the room headers pick it up now
+    } catch (error) {
+        showError('Failed to save the thermostat\'s rooms: ' + error.message);
+    }
+}
+
 function toggleThermometerCard(mac) {
     // Collapse the other thermometer cards only (forms and other popups' cards are .room-card too)
     document.querySelectorAll('.room-card[data-mac]').forEach(card => {
@@ -583,13 +671,14 @@ function toggleThermometerCard(mac) {
 }
 
 // Name and room save as soon as they change, keeping the card open
-async function saveThermometer(mac) {
+// nameChangedOnly: the name was what changed, so "Saved" shows by the name (else by the rooms)
+async function saveThermometer(mac, nameChangedOnly = false) {
     const card = document.querySelector(`div[data-mac="${mac}"]`);
     if (!card) return;
 
     const nameInput = card.querySelector('.thermometer-name');
     const displayName = nameInput.value.trim();
-    const room = card.querySelector('.thermometer-room').value;
+    const rooms = sensorCardRooms(card);
     if (!displayName) {
         nameInput.value = nameInput.dataset.saved;  // a sensor needs a name
         return;
@@ -601,7 +690,7 @@ async function saveThermometer(mac) {
             body: JSON.stringify({
                 mac: mac,
                 display_name: displayName,
-                room: room
+                rooms
             })
         });
         
@@ -611,7 +700,8 @@ async function saveThermometer(mac) {
 
         nameInput.value = nameInput.dataset.saved = displayName;
         card.querySelector('.thermometer-title').textContent = displayName;
-        const saved = card.querySelector('.room-saved');
+        const saved = card.querySelector(nameChangedOnly ? '.room-input-group .room-saved' : '.sensor-rooms-picker .room-saved')
+            || card.querySelector('.room-saved');
         saved.textContent = 'Saved';
         clearTimeout(saved.hideTimer);
         saved.hideTimer = setTimeout(() => { saved.textContent = ''; }, 1500);
@@ -624,13 +714,18 @@ async function saveThermometer(mac) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    // Sensor cards save a name change (Enter or leaving the field) or a room pick straight away
+    // Sensor cards save a name change (Enter or leaving the field) or a room tick straight away; the thermostat's
+    // card saves just its rooms
     document.getElementById('thermometer-list')?.addEventListener('change', e => {
         const card = e.target.closest('.room-card[data-mac]');
         if (!card) return;
+        if (card.dataset.mac.startsWith('thermostat:')) {
+            if (e.target.matches('.sensor-room-check')) saveThermostatSensorRooms(card);
+            return;
+        }
         const nameChanged = e.target.matches('.thermometer-name') && e.target.value.trim() !== e.target.dataset.saved;
-        if (nameChanged || e.target.matches('.thermometer-room')) {
-            saveThermometer(card.dataset.mac);
+        if (nameChanged || e.target.matches('.sensor-room-check')) {
+            saveThermometer(card.dataset.mac, nameChanged);
         }
     });
 });

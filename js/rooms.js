@@ -478,8 +478,9 @@ async function loadRoomList() {
             return;
         }
 
-        // Get device counts for each room
-        const deviceResponse = await apiFetch('all-devices');
+        // Get device counts for each room; the sensors for each room's Sensors list
+        const [deviceResponse, sensorResponse] = await Promise.all([apiFetch('all-devices'), apiFetch('thermometer-list')]);
+        setRoomSensors(sensorResponse, deviceResponse.thermostats);
         const deviceCounts = {};
         
         if (deviceResponse.success) {
@@ -551,6 +552,11 @@ async function loadRoomList() {
                                 <span class="device-count">${deviceCount}</span>
                             </button>
                         </div>
+                        <details class="room-sensors" id="room-sensors-box-${room.id}">
+                            <summary><span class="room-sensors-label">Sensors</span> <span class="room-sensors-summary"></span></summary>
+                            <small class="room-sensors-hint">Their readings show in the room's header.</small>
+                            <div class="room-sensor-list" id="room-sensors-${room.id}"></div>
+                        </details>
                         <div class="room-contents-title">In this room</div>
                         <div class="room-order-list" id="room-contents-${room.id}"></div>
                         <div class="room-actions">
@@ -571,10 +577,77 @@ async function loadRoomList() {
         sortedRooms.forEach(room => {
             if (room.id !== 1) renderRoomContents(room.id);
         });
+        renderAllRoomSensors();
 
     } catch (error) {
         console.error('Error loading room list:', error);
         showError('Failed to load room list: ' + error.message);
+    }
+}
+
+// Each room's Sensors list: every thermometer (not hidden) and thermostat, ticked when its reading shows in that
+// room's header. A sensor can read in several rooms: ticking adds this one, unticking takes just this one away.
+let roomSensors = [];   // [{id, name, kind: 'sensor' | 'thermostat', rooms: [room ids]}]
+
+function setRoomSensors(sensorResponse, thermostats) {
+    roomSensors = [
+        ...((sensorResponse?.success && sensorResponse.thermometers) || [])
+            .filter(t => !t.hidden)
+            .map(t => ({ id: t.mac, name: t.display_name || t.name, kind: 'sensor', rooms: (t.rooms || []).map(Number) })),
+        ...(thermostats || window.thermostats || [])
+            .map(t => ({ id: String(t.id), name: t.name || 'Thermostat', kind: 'thermostat', rooms: (t.sensor_rooms || []).map(Number) }))
+    ].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+}
+
+function renderAllRoomSensors() {
+    document.querySelectorAll('.room-sensor-list[id^="room-sensors-"]').forEach(list => {
+        renderRoomSensors(Number(list.id.slice('room-sensors-'.length)));
+    });
+}
+
+function renderRoomSensors(roomId) {
+    const list = document.getElementById(`room-sensors-${roomId}`);
+    if (!list) return;
+    // Closed, the dropdown's line names this room's sensors
+    const mine = roomSensors.filter(sensor => sensor.rooms.includes(Number(roomId))).map(sensor => sensor.name);
+    const summary = document.querySelector(`#room-sensors-box-${roomId} .room-sensors-summary`);
+    if (summary) summary.textContent = mine.length ? mine.join(', ') : 'None';
+    if (!roomSensors.length) {
+        list.innerHTML = '<div class="schedule-empty">No sensors</div>';
+        return;
+    }
+    list.innerHTML = roomSensors.map((sensor, index) => {
+        const here = sensor.rooms.includes(Number(roomId));
+        const others = sensor.rooms.filter(id => id !== Number(roomId)).map(getRoomName).filter(Boolean);
+        return `
+            <label class="room-sensor-item">
+                <input type="checkbox" ${here ? 'checked' : ''} onchange="setRoomSensor(${index}, ${Number(roomId)}, this.checked)">
+                <i class="fas ${sensor.kind === 'thermostat' ? 'fa-temperature-arrow-up' : 'fa-temperature-half'}"></i>
+                <span>${escapeHtml(sensor.name)}</span>
+                ${others.length ? `<small class="picker-sub">${here ? 'also' : ''} in ${escapeHtml(others.join(', '))}</small>` : ''}
+            </label>`;
+    }).join('');
+}
+
+async function setRoomSensor(index, roomId, checked) {
+    const sensor = roomSensors[index];
+    if (!sensor) return;
+    const rooms = checked ? [...new Set([...sensor.rooms, roomId])] : sensor.rooms.filter(id => id !== roomId);
+    try {
+        const response = sensor.kind === 'thermostat'
+            ? await apiFetch('thermostat-settings', { method: 'POST', body: JSON.stringify({ id: sensor.id, sensor_rooms: rooms }) })
+            : await apiFetch('update-thermometer', { method: 'POST', body: JSON.stringify({ mac: sensor.id, rooms }) });
+        if (!response.success) throw new Error(response.error || 'Failed to save');
+        sensor.rooms = rooms;
+        if (sensor.kind === 'thermostat') {
+            const thermostat = (window.thermostats || []).find(t => String(t.id) === sensor.id);
+            if (thermostat) thermostat.sensor_rooms = rooms;
+        }
+        renderAllRoomSensors();  // the other rooms' "also in" notes change too
+        if (typeof autoUpdate === 'function') autoUpdate();  // the room headers pick it up now
+    } catch (error) {
+        showError(`Failed to move ${sensor.name}: ${error.message}`);
+        renderRoomSensors(roomId);
     }
 }
 

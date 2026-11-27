@@ -12,12 +12,18 @@ function roomTempHtml(thermometers) {
         const displayName = therm.display_name || therm.name || 'Unknown Sensor';
         return `<span class="room-temp-info" 
                      data-mac="${escapeHtml(therm.mac)}" data-name="${escapeHtml(displayName)}"
-                     onclick="showTempHistory(this.dataset.mac, this.dataset.name)"
+                     onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"
                      title="${escapeHtml(displayName)}"
                      style="cursor: pointer; margin-left: 10px;">
             ${therm.temp}°F ${therm.humidity}%
         </span>`;
     }).join('');
+}
+
+// A room header reading: its temperature and humidity history, the same popup for a thermometer and the thermostat
+// ("thermostat:<id>", whose readings the server takes from sensi_history)
+function showRoomReadingHistory(mac, name) {
+    showTempHistory(mac, name);
 }
 
 async function createTabs() {

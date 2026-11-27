@@ -965,3 +965,28 @@ html[data-theme="dark"] .schedule-locked-tag,
 html[data-theme="dark"] .schedule-locked-note {
 	color: #fbbf24;
 }
+
+
+html[data-theme="dark"] .hm-state {
+	color: var(--d-muted);
+}
+
+html[data-theme="dark"] .hm-marker.hm-on .hm-state {
+	color: #4ade80;
+}
+
+
+html[data-theme="dark"] .room-sensors {
+	border-color: var(--d-border);
+}
+
+html[data-theme="dark"] .room-sensors-summary,
+html[data-theme="dark"] .room-sensors-hint {
+	color: var(--d-muted);
+}
+
+
+html[data-theme="dark"] .power-rate-btn,
+html[data-theme="dark"] .power-cycle-cost {
+	color: var(--d-muted);
+}

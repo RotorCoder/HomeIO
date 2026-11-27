@@ -1,6 +1,7 @@
 <!-- templates/house-map-popup.php -->
 
-<!-- Floor plan with each temperature sensor's reading where it sits; "Arrange" lets the badges be dragged -->
+<!-- Floor plans with three layers (js/house-map.js): temperatures, cameras or devices placed where they are.
+     A long press on a plan arranges the current layer; picking a camera or device shows its card under the plans. -->
 <div id="house-map-popup" class="popup-overlay" style="display: none;">
     <div class="popup-container house-map-container">
         <div class="popup-header">
@@ -11,8 +12,13 @@
         </div>
         <div class="popup-content">
             <div class="house-map-toolbar">
+                <div class="at-range house-map-layers" id="house-map-layers" role="tablist" aria-label="Map layer">
+                    <button type="button" data-layer="temps" onclick="setHouseMapLayer('temps')"><i class="fas fa-temperature-half"></i> Temps</button>
+                    <button type="button" data-layer="cameras" onclick="setHouseMapLayer('cameras')"><i class="fas fa-video"></i> Cameras</button>
+                    <button type="button" data-layer="devices" onclick="setHouseMapLayer('devices')"><i class="fas fa-plug"></i> Devices</button>
+                </div>
                 <span class="house-map-updated" id="house-map-updated"></span>
-                <span class="house-map-edit-hint" id="house-map-edit-hint" hidden>Drag readings to where each sensor is.</span>
+                <span class="house-map-edit-hint" id="house-map-edit-hint" hidden></span>
                 <!-- Arrange starts with a long press on a plan; Done saves and leaves it -->
                 <div class="house-map-actions">
                     <button type="button" class="config-icon-reset house-map-save" id="house-map-save-btn" onclick="saveHouseMapLayout()" hidden>
@@ -39,6 +45,8 @@
                     </div>
                 </section>
             </div>
+            <!-- The picked camera's or device's card -->
+            <div class="house-map-detail" id="house-map-detail"></div>
             <div class="house-map-missing" id="house-map-missing"></div>
             <div id="house-map-status" class="at-status" style="display: none;"></div>
         </div>

@@ -50,6 +50,31 @@ function hidePowerHistory() {
     document.getElementById('power-popup')?.remove();
 }
 
+// "$0.21" for kWh at the rate ($ per kWh); under a cent shows as "<$0.01"
+function formatEnergyCost(kwh, rate) {
+    const cost = kwh * rate;
+    if (cost > 0 && cost < 0.005) return '<$0.01';
+    return '$' + cost.toFixed(cost >= 100 ? 0 : 2);
+}
+
+// The rate costs use, changed from the Energy figure ("at $0.25/kWh")
+async function editElectricityRate(current) {
+    const answer = prompt('What does electricity cost you, in dollars per kWh?', String(current));
+    if (answer === null) return;
+    const rate = Number(String(answer).replace(/[$\s]/g, ''));
+    if (!isFinite(rate) || rate < 0 || rate > 5) {
+        showError('Enter a rate like 0.25 (dollars per kWh)');
+        return;
+    }
+    try {
+        const response = await apiFetch('electricity-rate', { method: 'POST', body: JSON.stringify({ rate }) });
+        if (!response.success) throw new Error(response.error || 'Failed to save the rate');
+        loadPowerHistory(powerHistoryHours);
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
 function formatWatts(watts) {
     if (watts === null || watts === undefined) return '–';
     return watts >= 100 ? `${Math.round(watts)} W` : `${Number(watts).toFixed(1)} W`;
@@ -102,6 +127,12 @@ function renderPowerStats(data, hours) {
             <span class="history-stat-label">Energy</span>
             <span><i class="fas fa-plug"></i> ≈ ${data.energy_kwh.toFixed(data.energy_kwh < 10 ? 2 : 1)} kWh</span>
             <span><small>${hours === 24 ? 'last 24 hours' : hours === 168 ? 'last 7 days' : 'last 30 days'}</small></span>
+        </div>
+        <div class="history-stat">
+            <span class="history-stat-label">Cost</span>
+            <span><i class="fas fa-dollar-sign"></i> ${formatEnergyCost(data.energy_kwh, data.rate)}</span>
+            <span><button type="button" class="power-rate-btn" onclick="editElectricityRate(${data.rate})"
+                title="Change the rate">$${Number(data.rate).toFixed(2)}/kWh&nbsp;<i class="fas fa-pen"></i></button></span>
         </div>`;
 }
 
@@ -128,13 +159,13 @@ function renderPowerCycles(data, hours) {
             <tr${cycle.ended_at ? '' : ' class="power-cycle-running"'}>
                 <td>${escapeHtml(when)}</td>
                 <td>${cycle.ended_at ? formatApplianceMinutes(cycle.minutes) : `Running ${formatApplianceMinutes(cycle.minutes)}`}</td>
-                <td>${cycle.energy_kwh.toFixed(2)} kWh</td>
+                <td>${cycle.energy_kwh.toFixed(2)} kWh <small class="power-cycle-cost">${formatEnergyCost(cycle.energy_kwh, data.rate)}</small></td>
                 <td>${formatWatts(cycle.peak_power)}</td>
             </tr>`;
     }).join('');
     container.innerHTML = `
         <h4 class="power-cycles-title">${data.cycles.length} cycle${data.cycles.length === 1 ? '' : 's'} in ${period}
-            <small>${total.toFixed(2)} kWh</small></h4>
+            <small>${total.toFixed(2)} kWh · ${formatEnergyCost(total, data.rate)}</small></h4>
         <div class="history-table-container">
             <table class="history-table power-cycles-table">
                 <thead><tr><th>Started</th><th>Length</th><th>Energy</th><th>Peak</th></tr></thead>

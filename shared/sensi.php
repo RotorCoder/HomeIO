@@ -31,6 +31,8 @@ function ensureSensiTable($pdo) {
         // Times that must survive daylight-saving changes are Unix times, not local DATETIMEs: when the
         // clocks fall back, a local time in the repeated hour is ambiguous and can be read an hour late
         $pdo->exec("ALTER TABLE sensi_thermostats ADD COLUMN IF NOT EXISTS fan_off_at INT UNSIGNED NULL");
+        // The room whose header shows its reading, like a thermometer's room (its control card's rooms are 'rooms')
+        $pdo->exec("ALTER TABLE sensi_thermostats ADD COLUMN IF NOT EXISTS sensor_room INT NULL");
         $pdo->exec("ALTER TABLE command_queue ADD COLUMN IF NOT EXISTS not_before INT UNSIGNED NULL");
 
         // One row per reading from Sensi (every refresh, about every 30 seconds). Demand columns are

@@ -479,6 +479,16 @@ $app->post('/delete-room', function (Request $request, Response $response) use (
         if ($stmt->rowCount() === 0) {
             throw new Exception('Room not found or cannot be deleted');
         }
+
+        // Sensors reading in it now read in their other rooms only
+        ensureSensorRooms($pdo);
+        $gone = (int)$data['id'];
+        foreach ($pdo->query("SELECT mac, rooms FROM thermometers WHERE rooms LIKE '%$gone%'")->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            saveSensorRooms($pdo, 'sensor', $row['mac'], array_diff(sensorRoomList($row['rooms']), [$gone]));
+        }
+        foreach ($pdo->query("SELECT id, sensor_rooms FROM sensi_thermostats WHERE sensor_rooms LIKE '%$gone%'")->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            saveSensorRooms($pdo, 'thermostat', $row['id'], array_diff(sensorRoomList($row['sensor_rooms']), [$gone]));
+        }
         
         return sendSuccessResponse($response, ['message' => 'Room deleted successfully']);
         
@@ -883,14 +893,22 @@ $app->get('/cameras', function (Request $request, Response $response) use ($conf
     }
 });
 
-// House Map: where each temperature reading sits, as {sensor id: {x, y, floor}} with x/y in percent of that
-// floor's plan and floor 'main' or 'basement' (sensor id: a thermometer's MAC or "thermostat:<id>");
-// sensors left out aren't on the map
+// House Map: where things sit on the floor plans, one layout per layer, each {id: {x, y, floor}} with x/y in percent
+// of that floor's plan and floor 'main' or 'basement'. Layers: temps (a thermometer's MAC or "thermostat:<id>",
+// settings house_map_layout), cameras (camera or view id, house_map_cameras), devices (device id, house_map_devices).
+// Anything left out isn't on that layer.
+const HOUSE_MAP_LAYERS = ['temps' => 'house_map_layout', 'cameras' => 'house_map_cameras', 'devices' => 'house_map_devices'];
+
 $app->get('/house-map-layout', function (Request $request, Response $response) use ($config, $log) {
     try {
         $pdo = getDatabaseConnection($config);
-        $layout = json_decode(getSetting($pdo, 'house_map_layout') ?? '', true);
-        return sendSuccessResponse($response, ['layout' => is_array($layout) ? (object)$layout : null]);
+        $layers = [];
+        foreach (HOUSE_MAP_LAYERS as $layer => $setting) {
+            $layout = json_decode(getSetting($pdo, $setting) ?? '', true);
+            $layers[$layer] = (object)(is_array($layout) ? $layout : []);
+        }
+        // 'layout' (the temps layer) for a page that hasn't reloaded since layers came in
+        return sendSuccessResponse($response, ['layers' => $layers, 'layout' => $layers['temps']]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }
@@ -901,6 +919,10 @@ $app->post('/save-house-map-layout', function (Request $request, Response $respo
         $data = json_decode($request->getBody()->getContents(), true);
         if (!isset($data['layout']) || !is_array($data['layout'])) {
             throw new Exception('layout is required');
+        }
+        $layer = $data['layer'] ?? 'temps';
+        if (!isset(HOUSE_MAP_LAYERS[$layer])) {
+            throw new Exception('Invalid layer');
         }
         $layout = [];
         foreach ($data['layout'] as $id => $spot) {
@@ -919,8 +941,8 @@ $app->post('/save-house-map-layout', function (Request $request, Response $respo
             ];
         }
         $pdo = getDatabaseConnection($config);
-        setSetting($pdo, 'house_map_layout', json_encode((object)$layout));
-        return sendSuccessResponse($response, ['layout' => (object)$layout]);
+        setSetting($pdo, HOUSE_MAP_LAYERS[$layer], json_encode((object)$layout));
+        return sendSuccessResponse($response, ['layer' => $layer, 'layout' => (object)$layout]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }
@@ -1488,6 +1510,7 @@ $app->get('/room-temperature', function (Request $request, Response $response) u
 $app->get('/thermometer-list', function (Request $request, Response $response) use ($config) {
     try {
         $pdo = getDatabaseConnection($config);
+        ensureSensorRooms($pdo);
         
         $stmt = $pdo->prepare("
             SELECT 
@@ -1496,6 +1519,7 @@ $app->get('/thermometer-list', function (Request $request, Response $response) u
                 t.display_name,
                 t.model,
                 t.room as room_id,
+                t.rooms,
                 r.room_name,
                 t.temp,
                 t.humidity,
@@ -1516,6 +1540,7 @@ $app->get('/thermometer-list', function (Request $request, Response $response) u
         foreach ($thermometers as &$thermometer) {
             $thermometer['alert_muted'] = in_array($thermometer['mac'], $muted, true);
             $thermometer['hidden'] = in_array($thermometer['mac'], $hidden, true);
+            $thermometer['rooms'] = sensorRoomList($thermometer['rooms']);  // every room showing its reading
         }
         unset($thermometer);
         
@@ -1557,19 +1582,16 @@ $app->post('/update-thermometer', function (Request $request, Response $response
             setSetting($pdo, 'sensor_hidden', json_encode($hidden));
         }
 
+        // The rooms showing its reading: a list ('rooms'), or one room ('room', '' for none) from an older page
+        if (array_key_exists('rooms', $data) && is_array($data['rooms'])) {
+            saveSensorRooms($pdo, 'sensor', $data['mac'], $data['rooms']);
+        } elseif (array_key_exists('room', $data)) {
+            saveSensorRooms($pdo, 'sensor', $data['mac'], $data['room'] ? [$data['room']] : []);
+        }
+
         if (array_key_exists('display_name', $data)) {
-            $stmt = $pdo->prepare("
-                UPDATE thermometers 
-                SET display_name = ?,
-                    room = ?
-                WHERE mac = ?
-            ");
-            
-            $stmt->execute([
-                $data['display_name'] ?: null,
-                $data['room'] ?: null,
-                $data['mac']
-            ]);
+            $pdo->prepare("UPDATE thermometers SET display_name = ? WHERE mac = ?")
+                ->execute([$data['display_name'] ?: null, $data['mac']]);
         }
         
         return sendSuccessResponse($response, ['message' => 'Thermometer updated successfully']);
@@ -1586,6 +1608,29 @@ $app->get('/thermometer-history', function (Request $request, Response $response
         $hours = isset($request->getQueryParams()['hours']) ? (int)$request->getQueryParams()['hours'] : 24;
 
         $pdo = getDatabaseConnection($config);
+
+        // The thermostat ("thermostat:<id>", a room header reading) has its temperature and humidity in
+        // sensi_history, in the same shape, so the same history popup shows it
+        if (strpos($mac, 'thermostat:') === 0) {
+            ensureSensiTable($pdo);
+            $id = substr($mac, strlen('thermostat:'));
+            $stmt = $pdo->prepare("SELECT name FROM sensi_thermostats WHERE id = ?");
+            $stmt->execute([$id]);
+            $name = $stmt->fetchColumn();
+            $format = $hours == 1 ? '%Y-%m-%d %H:%i:%s' : '%Y-%m-%d %H:%i';
+            $stmt = $pdo->prepare("
+                SELECT temp AS temperature, humidity, NULL AS battery, NULL AS rssi,
+                       DATE_FORMAT(recorded_at, '$format') AS timestamp
+                FROM sensi_history
+                WHERE thermostat_id = ? AND recorded_at >= DATE_SUB(NOW(), INTERVAL ? HOUR) AND temp IS NOT NULL
+                ORDER BY recorded_at DESC
+            ");
+            $stmt->execute([$id, max(1, $hours)]);
+            return sendSuccessResponse($response, [
+                'history' => $stmt->fetchAll(PDO::FETCH_ASSOC),
+                'device_name' => $name ?: 'Thermostat'
+            ]);
+        }
         
         // Get device name and room info
         $stmt = $pdo->prepare("
@@ -1776,6 +1821,39 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
     }
 });
 
+// A sensor's reading can show in several rooms' headers: thermometers.rooms and sensi_thermostats.sensor_rooms
+// hold JSON lists of room ids. They replaced the single room / sensor_room columns, which are copied over once
+// and then kept as the first room listed (for anything still reading them).
+function ensureSensorRooms($pdo) {
+    static $done = false;
+    if ($done) return;
+    ensureSensiTable($pdo);
+    $pdo->exec("ALTER TABLE thermometers ADD COLUMN IF NOT EXISTS rooms TEXT NULL");
+    $pdo->exec("UPDATE thermometers SET rooms = IF(room IS NULL, '[]', JSON_ARRAY(room)) WHERE rooms IS NULL");
+    $pdo->exec("ALTER TABLE sensi_thermostats ADD COLUMN IF NOT EXISTS sensor_rooms TEXT NULL");
+    $pdo->exec("UPDATE sensi_thermostats SET sensor_rooms = IF(sensor_room IS NULL, '[]', JSON_ARRAY(sensor_room)) WHERE sensor_rooms IS NULL");
+    $done = true;
+}
+
+// A rooms list as stored (JSON) or sent (array): unique room ids
+function sensorRoomList($rooms) {
+    $list = is_array($rooms) ? $rooms : (json_decode((string)$rooms, true) ?: []);
+    return array_values(array_unique(array_filter(array_map('intval', is_array($list) ? $list : []))));
+}
+
+// Save a thermometer's or the thermostat's rooms ($kind 'sensor' or 'thermostat')
+function saveSensorRooms($pdo, $kind, $id, array $rooms) {
+    ensureSensorRooms($pdo);
+    $rooms = sensorRoomList($rooms);
+    $first = $rooms[0] ?? null;
+    if ($kind === 'thermostat') {
+        $pdo->prepare("UPDATE sensi_thermostats SET sensor_rooms = ?, sensor_room = ? WHERE id = ?")->execute([json_encode($rooms), $first, $id]);
+    } else {
+        $pdo->prepare("UPDATE thermometers SET rooms = ?, room = ? WHERE mac = ?")->execute([json_encode($rooms), $first, $id]);
+    }
+    return $rooms;
+}
+
 // Shared by /all-devices and /dashboard-update
 function queryAllDevices($pdo) {
     $stmt = $pdo->prepare("
@@ -1815,9 +1893,10 @@ function deviceMeasuresPower($device) {
 
 // Latest reading of each sensor assigned to a room, as room id => sensors (one room when $room is given)
 function queryRoomTemperatures($pdo, $room = null) {
+    ensureSensorRooms($pdo);
     $stmt = $pdo->prepare("
         SELECT 
-            t.room,
+            t.rooms,
             t.mac,
             t.name,
             t.display_name,
@@ -1831,18 +1910,29 @@ function queryRoomTemperatures($pdo, $room = null) {
             FROM thermometer_history
             GROUP BY mac
         ) latest ON th.mac = latest.mac AND th.timestamp = latest.max_timestamp
-        WHERE t.room IS NOT NULL" . ($room !== null ? " AND t.room = ?" : "") . "
+        WHERE t.rooms IS NOT NULL AND t.rooms <> '[]'
         ORDER BY t.display_name, t.name
     ");
-    $stmt->execute($room !== null ? [$room] : []);
+    $stmt->execute();
     $byRoom = [];
     $hidden = hiddenSensorMacs($pdo);
+    $add = function ($row) use (&$byRoom, $room) {
+        $rooms = sensorRoomList($row['rooms']);
+        unset($row['rooms']);
+        foreach ($rooms as $roomId) {
+            if ($room === null || (int)$room === $roomId) $byRoom[$roomId][] = $row;
+        }
+    };
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-        if (in_array($row['mac'], $hidden, true)) continue;
-        $roomId = $row['room'];
-        unset($row['room']);
-        $byRoom[$roomId][] = $row;
+        if (!in_array($row['mac'], $hidden, true)) $add($row);
     }
+    // The thermostat reads in its rooms too, after their thermometers; "thermostat:<id>" tells the page to open the
+    // thermostat's history
+    $rows = $pdo->query("SELECT sensor_rooms AS rooms, CONCAT('thermostat:', id) AS mac, name, name AS display_name,
+                                ROUND(temp) AS temp, humidity, updated
+                         FROM sensi_thermostats WHERE sensor_rooms IS NOT NULL AND sensor_rooms <> '[]' AND temp IS NOT NULL
+                         ORDER BY name")->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($rows as $row) $add($row);
     return $byRoom;
 }
 
@@ -2232,6 +2322,28 @@ $app->get('/activity', function (Request $request, Response $response) use ($con
     }
 });
 
+// What electricity costs, in dollars per kWh (settings electricity_rate; set from the Power popup)
+const ELECTRICITY_RATE_DEFAULT = 0.25;
+
+function electricityRate($pdo) {
+    $rate = getSetting($pdo, 'electricity_rate');
+    return $rate !== null && is_numeric($rate) ? (float)$rate : ELECTRICITY_RATE_DEFAULT;
+}
+
+$app->post('/electricity-rate', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        $rate = $data['rate'] ?? null;
+        if (!is_numeric($rate) || $rate < 0 || $rate > 5) {
+            throw new Exception('The rate must be between $0 and $5 per kWh');
+        }
+        setSetting(getDatabaseConnection($config), 'electricity_rate', (string)round((float)$rate, 4));
+        return sendSuccessResponse($response, ['rate' => round((float)$rate, 4)]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
 // A plug's power draw over the last 24, 168 or 720 hours, averaged into steps (2 min, 15 min or 1 hour) with
 // each step's peak, plus its latest reading. energy_kwh estimates use over the period (readings ~1 a minute).
 $app->get('/power-history', function (Request $request, Response $response) use ($config) {
@@ -2298,6 +2410,7 @@ $app->get('/power-history', function (Request $request, Response $response) use 
             'step' => $step,
             'points' => $points,
             'energy_kwh' => round($energy, 3),
+            'rate' => electricityRate($pdo),  // $ per kWh, for the costs shown
             'appliance' => $appliance,
             'cycles' => $cycles,
             'current' => [

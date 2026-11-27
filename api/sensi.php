@@ -13,17 +13,21 @@ const SENSI_RESUME_DELAY = 3;  // seconds between the Off and the mode coming ba
 // Thermostats for the room cards, with whether the sensi-monitor service is currently connected
 function queryThermostats($pdo) {
     ensureSensiTable($pdo);
+    if (function_exists('ensureSensorRooms')) ensureSensorRooms($pdo);
     $heartbeat = (int)(getSetting($pdo, 'sensi_heartbeat') ?? 0);
     $connected = time() - $heartbeat < SENSI_HEARTBEAT_SECONDS;
     $rows = $pdo->query("
         SELECT id, name, model, temp, humidity, scale, mode, heat_set, cool_set, fan, running, online, rooms, updated, state,
-               fan_off_at
+               fan_off_at, sensor_room, sensor_rooms
         FROM sensi_thermostats ORDER BY name
     ")->fetchAll(PDO::FETCH_ASSOC);
     foreach ($rows as &$row) {
         $row['online'] = (bool)$row['online'] && $connected;
         $row['connected'] = $connected;
         $row['rooms'] = json_decode($row['rooms'] ?: '[]', true) ?: [];
+        // The rooms whose headers show its reading (sensor_room: the first, for older pages)
+        $row['sensor_rooms'] = sensorRoomList($row['sensor_rooms'] ?? '[]');
+        $row['sensor_room'] = $row['sensor_rooms'][0] ?? null;
 
         // A hold overrides the schedule: "temporary" until hold_end (the next scheduled change), or permanent
         $state = json_decode($row['state'] ?: '{}', true) ?: [];
@@ -231,6 +235,12 @@ class SensiRoutes {
                 if (isset($data['rooms']) && is_array($data['rooms'])) {
                     $rooms = array_values(array_unique(array_map('intval', $data['rooms'])));
                     $pdo->prepare("UPDATE sensi_thermostats SET rooms = ? WHERE id = ?")->execute([json_encode($rooms), $data['id']]);
+                }
+                // The rooms whose headers show its reading, like a thermometer's: a list, or one room ('' for none)
+                if (array_key_exists('sensor_rooms', $data) && is_array($data['sensor_rooms'])) {
+                    saveSensorRooms($pdo, 'thermostat', $data['id'], $data['sensor_rooms']);
+                } elseif (array_key_exists('sensor_room', $data)) {
+                    saveSensorRooms($pdo, 'thermostat', $data['id'], $data['sensor_room'] ? [$data['sensor_room']] : []);
                 }
                 return sendSuccessResponse($response, ['message' => 'Thermostat updated']);
             } catch (Exception $e) {

@@ -122,28 +122,13 @@ function handleDevicesUpdate(devices) {
                 return;
             }
     
-            const primaryDevice = groupDeviceObjects[0];
             const groupDevice = {
-                device: group.id,
-                device_name: group.name,
-                model: 'group',
+                ...groupCardDevice(group, deviceMap),
                 room_ids: groupRooms.join(','), // Use rooms from group.rooms
                 room_names: groupRooms.map(roomId => {
                     const room = rooms.find(r => r.id === roomId);
                     return room ? room.room_name : '';
-                }).join(','),
-                online: groupDevices.some(deviceId => {
-                    const device = deviceMap.get(deviceId);
-                    return device && device.online;
-                }),
-                supportCmds: primaryDevice.supportCmds,
-                preferredPowerState: primaryDevice.preferredPowerState || 'off',
-                preferredBrightness: primaryDevice.preferredBrightness,
-                low: primaryDevice.low,
-                medium: primaryDevice.medium,
-                high: primaryDevice.high,
-                brand: primaryDevice.brand,
-                isGroup: true
+                }).join(',')
             };
     
             // Add group to all its assigned rooms
@@ -170,6 +155,30 @@ function handleDevicesUpdate(devices) {
     if (typeof renderLaundryCards === 'function') renderLaundryCards(devices);
 
     updatedRooms.forEach(roomId => applyRoomCardOrder(roomId));
+}
+
+// A group as a card draws it: online while any member is, otherwise like its first member (its commands, state
+// and presets). deviceMap: device id -> device. Null when none of its members exist. (Also the House Map.)
+function groupCardDevice(group, deviceMap) {
+    let ids = [];
+    try { ids = Array.isArray(group.devices) ? group.devices : JSON.parse(group.devices || '[]') || []; } catch (e) { ids = []; }
+    const members = ids.map(id => deviceMap.get(id)).filter(Boolean);
+    if (!members.length) return null;
+    const primary = members[0];
+    return {
+        device: group.id,
+        device_name: group.name,
+        model: 'group',
+        online: members.some(device => device.online),
+        supportCmds: primary.supportCmds,
+        preferredPowerState: primary.preferredPowerState || 'off',
+        preferredBrightness: primary.preferredBrightness,
+        low: primary.low,
+        medium: primary.medium,
+        high: primary.high,
+        brand: primary.brand,
+        isGroup: true
+    };
 }
 
 // Key used in rooms.card_order: "g:<group id>" for group cards, "d:<device id>" for devices
