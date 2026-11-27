@@ -5346,3 +5346,15 @@ button.icon-preview:hover {
 .schedule-time-label:has(> .schedule-keep-only[style*="none"]) {
 	display: none;
 }
+
+
+/* Activity opened from a device's settings sits over that popup */
+#activity-popup.activity-target-popup {
+	z-index: 1004;
+}
+
+.config-refresh-wrap {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}

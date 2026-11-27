@@ -12,6 +12,7 @@ let activityDays = 1;
 let activityVersion = null;
 let activityTimer = null;
 let activitySeen = null;  // keys of entries already shown, so new ones can be highlighted
+let activityTarget = null;  // { type, id, name }: only that device or group (from its settings), else everything
 
 const ACTIVITY_CHECK_MS = 2000;
 
@@ -41,15 +42,17 @@ function startActivityUpdates() {
     }, ACTIVITY_CHECK_MS);
 }
 
-function showActivity() {
+// target: { type: 'device' | 'group', id, name } to show only that one's actions, over its settings popup
+function showActivity(target = null) {
     document.getElementById('activity-popup')?.remove();
+    activityTarget = target;
     const popup = document.createElement('div');
-    popup.className = 'popup-overlay';
+    popup.className = 'popup-overlay' + (target ? ' activity-target-popup' : '');
     popup.id = 'activity-popup';
     popup.innerHTML = `
         <div class="popup-container">
             <div class="popup-header">
-                <h3><i class="fas fa-clock-rotate-left"></i> Activity</h3>
+                <h3><i class="fas fa-clock-rotate-left"></i> ${target ? `${escapeHtml(target.name)} activity` : 'Activity'}</h3>
                 <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn">
                     <i class="fas fa-times"></i>
                 </button>
@@ -91,7 +94,9 @@ async function loadActivity(days, quiet = false) {
         list.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading activity...</div>';
     }
     try {
-        const response = await apiFetch(`activity?days=${days}`);
+        const filter = activityTarget
+            ? `&type=${encodeURIComponent(activityTarget.type)}&id=${encodeURIComponent(activityTarget.id)}` : '';
+        const response = await apiFetch(`activity?days=${days}${filter}`);
         if (!response.success) throw new Error(response.error || 'Failed to load activity');
         activityEntries = response.entries;
         list.dataset.limited = response.limited ? '1' : '';

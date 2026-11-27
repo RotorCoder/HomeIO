@@ -15,13 +15,18 @@
                 <input type="hidden" id="config-device-id">
                 <input type="hidden" id="config-device-name">
 
-                <!-- Re-read this device's state from its app now (not shown for groups) -->
-                <div class="form-group device-refresh-setting">
+                <!-- Re-read this device's state from its app now (not shown for groups), and its recent actions -->
+                <div class="form-group">
                     <div class="room-input-group">
-                        <button type="button" id="config-refresh-btn" class="config-icon-reset" onclick="refreshConfigDevice()">
-                            <i class="fas fa-sync-alt"></i> Refresh
+                        <button type="button" class="config-icon-reset" onclick="showConfigActivity()">
+                            <i class="fas fa-clock-rotate-left"></i> Activity
                         </button>
-                        <span class="room-saved" id="config-refresh-status" aria-live="polite"></span>
+                        <span class="device-refresh-setting config-refresh-wrap">
+                            <button type="button" id="config-refresh-btn" class="config-icon-reset" onclick="refreshConfigDevice()">
+                                <i class="fas fa-sync-alt"></i> Refresh
+                            </button>
+                            <span class="room-saved" id="config-refresh-status" aria-live="polite"></span>
+                        </span>
                     </div>
                 </div>
 

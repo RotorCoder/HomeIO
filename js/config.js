@@ -492,6 +492,15 @@ async function deleteConfigSchedule(scheduleId) {
     await afterScheduleChange();
 }
 
+// Activity button: this device's (or group's) recent actions, over its settings
+function showConfigActivity() {
+    showActivity({
+        type: scheduleState.type,
+        id: scheduleState.id,
+        name: document.getElementById('config-device-title').textContent.trim() || 'Device'
+    });
+}
+
 // Refresh button: re-read the device's state from its app now instead of waiting for the next update
 async function refreshConfigDevice() {
     const deviceId = document.getElementById('config-device-id').value;

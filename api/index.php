@@ -1911,10 +1911,12 @@ $app->post('/rename-remote', function (Request $request, Response $response) use
 });
 
 // Activity: device actions by people (activity_log), remotes (remote_buttons presses that ran a command)
-// and automations, newest first. days: 1, 7 or 30.
+// and automations, newest first. days: 1, 7 or 30. Optional type (device or group) and id: only actions on that
+// device or group; for a device that includes actions on the groups it's in.
 $app->get('/activity', function (Request $request, Response $response) use ($config) {
     try {
-        $days = (int)($request->getQueryParams()['days'] ?? 1);
+        $params = $request->getQueryParams();
+        $days = (int)($params['days'] ?? 1);
         if (!in_array($days, [1, 7, 30], true)) {
             throw new Exception('days must be 1, 7 or 30');
         }
@@ -1922,21 +1924,51 @@ $app->get('/activity', function (Request $request, Response $response) use ($con
         ensureActivityTable($pdo);
         ensureRemoteActionSchema($pdo);
 
+        // The targets to show, as "type:id" keys; null for everything
+        $targets = null;
+        $logWhere = $remoteWhere = '';
+        $args = [$days];
+        $remoteArgs = [$days];
+        if (isset($params['type'], $params['id'])) {
+            $type = $params['type'];
+            $id = (string)$params['id'];
+            if (!in_array($type, ['device', 'group'], true) || $id === '') {
+                throw new Exception('type must be device or group, with an id');
+            }
+            $targets = ["$type:$id"];
+            if ($type === 'device') {
+                foreach ($pdo->query("SELECT id, devices FROM device_groups")->fetchAll(PDO::FETCH_KEY_PAIR) as $groupId => $members) {
+                    if (in_array($id, array_map('strval', json_decode($members ?: '[]', true) ?: []), true)) {
+                        $targets[] = "group:$groupId";
+                    }
+                }
+            }
+            $marks = implode(',', array_fill(0, count($targets), '?'));
+            $logWhere = " AND CONCAT(target_type, ':', target_id) IN ($marks)";
+            $args = array_merge($args, $targets);
+            // A press's extra actions are JSON: rows that may mention a target are kept here, then checked exactly
+            $like = implode(' OR ', array_fill(0, count($targets), 'rb.extra_actions LIKE ?'));
+            $remoteWhere = " AND (CONCAT(rb.target_type, ':', rb.target_id) IN ($marks) OR $like)";
+            $remoteArgs = array_merge($remoteArgs, $targets, array_map(function ($key) {
+                return '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], substr($key, strpos($key, ':') + 1)) . '%';
+            }, $targets));
+        }
+
         $stmt = $pdo->prepare("
             SELECT created_at AS at, source_type, source_name, NULL AS button, target_type, target_id, target_name, command,
                    NULL AS extra_actions
             FROM activity_log
-            WHERE created_at > NOW() - INTERVAL ? DAY
+            WHERE created_at > NOW() - INTERVAL ? DAY$logWhere
             UNION ALL
             SELECT rb.timestamp, 'remote', COALESCE(rn.display_name, rb.remote_name), rb.button_number,
                    rb.target_type, rb.target_id, NULL, rb.command, rb.extra_actions
             FROM remote_buttons rb
             LEFT JOIN remote_names rn ON rn.remote_name = rb.remote_name
-            WHERE rb.timestamp > NOW() - INTERVAL ? DAY AND rb.status = 'executed' AND rb.target_type IN ('device', 'group')
+            WHERE rb.timestamp > NOW() - INTERVAL ? DAY AND rb.status = 'executed' AND rb.target_type IN ('device', 'group')$remoteWhere
             ORDER BY at DESC
             LIMIT 1000
         ");
-        $stmt->execute([$days, $days]);
+        $stmt->execute(array_merge($args, $remoteArgs));
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         // Current names, so a renamed device shows its new name
@@ -1959,6 +1991,7 @@ $app->get('/activity', function (Request $request, Response $response) use ($con
                 $actions[] = [$extra['target_type'] ?? null, $extra['target_id'] ?? null, null, $extra['command'] ?? []];
             }
             foreach ($actions as [$targetType, $targetId, $targetName, $command]) {
+                if ($targets !== null && !in_array("$targetType:$targetId", $targets, true)) continue;
                 $entries[] = [
                     'at' => $row['at'],
                     'source_type' => $row['source_type'],
