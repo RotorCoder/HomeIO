@@ -2,6 +2,8 @@
 
 // Configuration popup functions
 function hideConfigMenu() {
+    if (powerView && document.getElementById('config-power-view')?.contains(powerView.root)) unmountPowerView();
+    if (typeof activityBox !== 'undefined' && activityBox === document.getElementById('config-activity-view')) unmountActivityView();
     const popup = document.getElementById('config-popup');
     if (popup) {
         popup.style.display = 'none';
@@ -49,19 +51,25 @@ async function showConfigMenu(deviceId) {
         const isGroup = Boolean(deviceElement.dataset.groupId);
         popup.querySelector('.device-icon-setting').style.display = isGroup ? 'none' : '';
         popup.querySelector('.device-refresh-setting').style.display = isGroup ? 'none' : '';
-        document.getElementById('config-power-btn').style.display = !isGroup && configData.measures_power ? '' : 'none';
+        popup.querySelector('.device-make-setting').style.display = isGroup ? 'none' : 'flex';  // a group has no brand
+        // The Power tab: plugs that measure what they draw; its settings start folded away
+        popup.dataset.measuresPower = !isGroup && configData.measures_power ? '1' : '';
+        toggleConfigPowerSettings(false);
         popup.querySelector('.power-lock-setting').style.display = isGroup ? 'none' : '';
         document.getElementById('config-power-lock').value = configData.power_lock || '';
         // A plug on the Washer & Dryer card can fine-tune when its machine counts as running and done
         const applianceType = !isGroup && configData.measures_power ? configData.appliance_type : null;
         const applianceDefaults = (configData.appliance_types || {})[applianceType] || {};
         popup.querySelector('.appliance-setting').style.display = applianceType ? '' : 'none';
+        // The gear's settings are a washer, dryer or sump pump plug's: other plugs have none
+        document.getElementById('config-power-gear').hidden = !applianceType;
         document.getElementById('config-appliance-label').textContent = applianceDefaults.label || '';
         document.getElementById('config-appliance-watts').value = configData.appliance_watts ?? '';
         document.getElementById('config-appliance-watts').placeholder = applianceDefaults.watts ?? '';
         document.getElementById('config-appliance-idle').value = configData.appliance_idle_minutes ?? '';
         document.getElementById('config-appliance-idle').placeholder = applianceDefaults.idle_minutes ?? '';
         document.getElementById('config-appliance-door').value = configData.appliance_door_watts ?? '';
+        document.getElementById('config-appliance-off').value = configData.appliance_off_watts ?? '';
         document.getElementById('config-door-status').textContent = '';
         document.getElementById('config-refresh-status').textContent = '';
         if (!isGroup) {
@@ -119,7 +127,8 @@ async function showConfigMenu(deviceId) {
                 ).join('');
         }
         
-                // Finally show the popup
+                // Finally show the popup, on the tab last used if this one has it
+                prepareConfigTabs(isGroup, supportedCmds);
                 popup.style.display = 'block';
         
             } catch (error) {
@@ -540,13 +549,56 @@ async function deleteConfigSchedule(scheduleId) {
     await afterScheduleChange();
 }
 
-// Activity button: this device's (or group's) recent actions, over its settings
-function showConfigActivity() {
-    showActivity({
-        type: scheduleState.type,
-        id: scheduleState.id,
-        name: document.getElementById('config-device-title').textContent.trim() || 'Device'
+// Tabs: General (with every control setting) / Rooms / Schedules / Activity / Power. Power is hidden for a plug
+// that doesn't measure it, or a group. Settings open on Power (its history) where there is one, else Activity.
+
+function prepareConfigTabs(isGroup, supportedCmds) {
+    const popup = document.getElementById('config-popup');
+    const hasPower = popup.dataset.measuresPower === '1';
+    const show = { general: true, rooms: true, schedules: true, activity: true, power: hasPower };
+    document.querySelectorAll('#config-tabs button').forEach(button => {
+        button.hidden = !show[button.dataset.tab];
     });
+    setConfigTab(hasPower ? 'power' : 'activity');
+}
+
+function setConfigTab(tab) {
+    document.querySelectorAll('#config-tabs button').forEach(button => {
+        const on = button.dataset.tab === tab;
+        button.classList.toggle('active', on);
+        button.setAttribute('aria-selected', String(on));
+    });
+    document.querySelectorAll('#device-config-form .config-tab-panel').forEach(panel => {
+        panel.hidden = panel.dataset.tab !== tab;
+    });
+    // Only the tab showing draws its history (and checks for updates)
+    if (tab === 'power') {
+        showConfigPowerTab();
+    } else if (powerView && document.getElementById('config-power-view').contains(powerView.root)) {
+        unmountPowerView();
+    }
+    if (tab === 'activity') {
+        mountActivityView(document.getElementById('config-activity-view'), {
+            type: scheduleState.type, id: scheduleState.id,
+            name: document.getElementById('config-device-title').textContent.trim() || 'Device'
+        });
+    } else if (activityBox === document.getElementById('config-activity-view')) {
+        unmountActivityView();
+    }
+}
+
+// The Power tab: the plug's power history (js/power.js), with its power settings behind the gear
+function showConfigPowerTab() {
+    const deviceId = document.getElementById('config-device-id').value;
+    mountPowerView(document.getElementById('config-power-view'), deviceId, powerView?.hours ?? POWER_DEFAULT_HOURS);
+}
+
+function toggleConfigPowerSettings(open) {
+    const panel = document.getElementById('config-power-settings');
+    const show = open ?? panel.hidden;
+    panel.hidden = !show;
+    document.getElementById('config-power-gear').setAttribute('aria-expanded', String(show));
+    document.getElementById('config-power-gear').classList.toggle('active', show);
 }
 
 // Measure now: with the machine stopped and its door open, the plug's draw is the door light's; save that
@@ -576,11 +628,6 @@ async function measureDoorLight() {
     }
 }
 
-// Power button (plugs that measure power): its power draw over time
-function showConfigPower() {
-    showPowerHistory(scheduleState.id, document.getElementById('config-device-title').textContent.trim() || 'Plug');
-}
-
 // Refresh button: re-read the device's state from its app now instead of waiting for the next update
 async function refreshConfigDevice() {
     const deviceId = document.getElementById('config-device-id').value;
@@ -604,7 +651,7 @@ async function refreshConfigDevice() {
         // A plug that measures power shows what it's drawing now, and an open power graph catches up
         const hasPower = typeof response.power === 'number';
         status.textContent = hasPower ? `Updated · ${formatWatts(response.power)}` : 'Updated';
-        if (hasPower && document.getElementById('power-popup')) loadPowerHistory(powerHistoryHours);
+        if (hasPower && powerView) loadPowerHistory(powerView.hours);
         clearTimeout(status.hideTimer);
         status.hideTimer = setTimeout(() => { status.textContent = ''; }, hasPower ? 4000 : 1500);
     } catch (error) {
@@ -661,6 +708,7 @@ async function saveDeviceConfig() {
                 config.appliance_watts = document.getElementById('config-appliance-watts').value.trim();
                 config.appliance_idle_minutes = document.getElementById('config-appliance-idle').value.trim();
                 config.appliance_door_watts = document.getElementById('config-appliance-door').value.trim();
+                config.appliance_off_watts = document.getElementById('config-appliance-off').value.trim();
             }
         }
 

@@ -10,155 +10,188 @@
         </div>
         
         <div class="popup-content">
+            <!-- Tabs for the groups of settings (js/config.js setConfigTab); tabs that don't apply are hidden -->
+            <div class="config-tabs" id="config-tabs" role="tablist" aria-label="Settings">
+                <button type="button" role="tab" data-tab="general" onclick="setConfigTab('general')"><i class="fas fa-sliders"></i> General</button>
+                <button type="button" role="tab" data-tab="rooms" onclick="setConfigTab('rooms')"><i class="fas fa-door-open"></i> Rooms</button>
+                <button type="button" role="tab" data-tab="schedules" onclick="setConfigTab('schedules')"><i class="fas fa-clock"></i> Schedules</button>
+                <button type="button" role="tab" data-tab="activity" onclick="setConfigTab('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
+                <button type="button" role="tab" data-tab="power" onclick="setConfigTab('power')"><i class="fas fa-bolt"></i> Power</button>
+            </div>
             <form id="device-config-form">
                 <!-- Hidden inputs -->
                 <input type="hidden" id="config-device-id">
                 <input type="hidden" id="config-device-name">
-
-                <!-- Re-read this device's state from its app now (not shown for groups), and its recent actions -->
-                <div class="form-group">
-                    <div class="room-input-group">
-                        <button type="button" class="config-icon-reset" onclick="showConfigActivity()">
-                            <i class="fas fa-clock-rotate-left"></i> Activity
-                        </button>
-                        <!-- Only for plugs that report their power draw -->
-                        <button type="button" id="config-power-btn" class="config-icon-reset" onclick="showConfigPower()" style="display: none;">
-                            <i class="fas fa-bolt"></i> Power
-                        </button>
-                        <span class="device-refresh-setting config-refresh-wrap">
-                            <button type="button" id="config-refresh-btn" class="config-icon-reset" onclick="refreshConfigDevice()">
-                                <i class="fas fa-sync-alt"></i> Refresh
-                            </button>
-                            <span class="room-saved" id="config-refresh-status" aria-live="polite"></span>
-                        </span>
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <label for="config-preferred-name">Name</label>
-                    <div class="room-input-group">
-                        <input type="text" id="config-preferred-name" class="room-input" placeholder="Name from the app"
-                               onkeydown="if (event.key === 'Enter') this.blur()">
-                        <span class="room-saved" id="config-saved" aria-live="polite"></span>
-                    </div>
-                </div>
-
-                <!-- Device icon override (not shown for groups) -->
-                <div class="form-group device-icon-setting">
-                    <label>Icon</label>
-                    <div class="room-input-group">
-                        <button type="button" class="icon-preview" title="Change icon" onclick="openIconPicker(this.nextElementSibling)">
-                            <i id="config-icon-preview" class="fa-solid fa-plug"></i>
-                        </button>
-                        <input type="hidden" id="config-icon">
-                        <button type="button" class="config-icon-reset" onclick="resetConfigIcon()">Use default</button>
-                    </div>
-                    <label class="config-checkbox">
-                        <input type="checkbox" id="config-spin"> Spin icon when on
-                    </label>
-                </div>
-
-                <!-- Devices that must stay on: no on/off buttons, and HomeIO won't switch them off (not for groups) -->
-                <div class="form-group power-lock-setting">
-                    <label for="config-power-lock">On/off</label>
-                    <select id="config-power-lock">
-                        <option value="">Normal</option>
-                        <option value="locked">Lock on: hide the off button</option>
-                        <option value="keep_on">Keep on: switch it back on if it's turned off</option>
-                    </select>
-                </div>
-
-                <!-- A plug on the Washer & Dryer card (js/laundry.js): when it counts as running and done -->
-                <div class="form-group appliance-setting" style="display: none;">
-                    <label id="config-appliance-label">Washer</label>
-                    <div class="appliance-fields" id="appliance-fields">
-                        <label class="appliance-field">
-                            <span>Running above</span>
-                            <input type="number" id="config-appliance-watts" min="1" max="3000" step="1" inputmode="numeric">
-                            <span>W</span>
-                        </label>
-                        <label class="appliance-field">
-                            <span>Done after</span>
-                            <input type="number" id="config-appliance-idle" min="1" max="60" step="1" inputmode="numeric">
-                            <span>min below</span>
-                        </label>
-                        <label class="appliance-field">
-                            <span>Door light</span>
-                            <input type="number" id="config-appliance-door" min="0.5" max="200" step="0.1" inputmode="decimal" placeholder="none">
-                            <span>W</span>
-                        </label>
-                        <button type="button" class="config-icon-reset" id="config-door-measure" onclick="measureDoorLight()">
-                            <i class="fas fa-door-open"></i> Measure now
-                        </button>
-                        <span class="room-saved" id="config-door-status" aria-live="polite"></span>
-                        <small class="schedule-hint">For the Washer &amp; Dryer card. Leave a number blank for the usual setting.
-                            To sense the door, open it with the machine stopped and tap Measure now: its light's draw is saved.</small>
-                    </div>
-                </div>
-
-                <div class="form-group" style="display: flex; gap: 10px;">
-                    <div style="flex: 1;">
-                        <label>Brand</label>
-                        <input type="text" id="config-brand" readonly style="width: 100%;">
-                    </div>
-                    <div style="flex: 1;">
-                        <label>Model</label>
-                        <input type="text" id="config-model" readonly style="width: 100%;">
-                    </div>
-                </div>
-
                 <div id="config-error-message" class="config-error-message" style="display: none;"></div>
 
-                <div class="form-group">
-                    <label>Rooms</label>
-                    <div id="config-rooms" class="checkbox-list">
-                        <!-- Room checkboxes will be populated by JavaScript -->
+                <!-- General: name, icon, on/off, brightness presets and light color, what it is; re-read it now -->
+                <div class="config-tab-panel" data-tab="general">
+                    <div class="form-group">
+                        <label for="config-preferred-name">Name</label>
+                        <div class="room-input-group">
+                            <input type="text" id="config-preferred-name" class="room-input" placeholder="Name from the app"
+                                   onkeydown="if (event.key === 'Enter') this.blur()">
+                            <span class="room-saved" id="config-saved" aria-live="polite"></span>
+                        </div>
                     </div>
-                </div>
 
-                <div class="form-group">
-                    <label>Groups</label>
-                    <div id="config-groups" class="checkbox-list">
-                        <!-- Group checkboxes will be populated by JavaScript -->
+                    <!-- Device icon override (not shown for groups) -->
+                    <div class="form-group device-icon-setting">
+                        <label>Icon</label>
+                        <div class="room-input-group">
+                            <button type="button" class="icon-preview" title="Change icon" onclick="openIconPicker(this.nextElementSibling)">
+                                <i id="config-icon-preview" class="fa-solid fa-plug"></i>
+                            </button>
+                            <input type="hidden" id="config-icon">
+                            <button type="button" class="config-icon-reset" onclick="resetConfigIcon()">Use default</button>
+                        </div>
+                        <label class="config-checkbox">
+                            <input type="checkbox" id="config-spin"> Spin icon when on
+                        </label>
                     </div>
-                </div>
 
-                <!-- Turn on/off or to a brightness preset at a time of day, once or on chosen days -->
-                <div class="form-group schedule-setting">
-                    <label>Schedules</label>
-                    <div id="config-schedules" class="schedule-list"></div>
-                    <div class="schedule-add-row">
-                        <button type="button" class="config-icon-reset" onclick="openScheduleEditor()">
-                            <i class="fas fa-plus"></i> Add schedule
-                        </button>
-                        <span class="room-saved" id="schedule-status" aria-live="polite"></span>
-                    </div>
-                </div>
-
-                <!-- Regular device settings -->
-                <div id="regular-config-elements">
-                    <div class="form-group brightness-setting">
-                        <label>Low brightness (%)</label>
-                        <input type="number" id="config-low" min="1" max="100">
-                    </div>
-                    <div class="form-group brightness-setting">
-                        <label>Medium brightness (%)</label>
-                        <input type="number" id="config-medium" min="1" max="100">
-                    </div>
-                    <div class="form-group brightness-setting">
-                        <label>High brightness (%)</label>
-                        <input type="number" id="config-high" min="1" max="100">
-                    </div>
-                    <div class="form-group color-temp-setting">
-                        <label for="config-color-temp">Light color when turned on</label>
-                        <select id="config-color-temp">
-                            <option value="">Leave as is</option>
-                            <option value="2700">Warm</option>
-                            <option value="4000">Neutral</option>
-                            <option value="5000">Cool</option>
-                            <option value="6500">Daylight</option>
+                    <!-- Devices that must stay on: no on/off buttons, and HomeIO won't switch them off (not for groups) -->
+                    <div class="form-group power-lock-setting">
+                        <label for="config-power-lock">On/off</label>
+                        <select id="config-power-lock">
+                            <option value="">Normal</option>
+                            <option value="locked">Lock on: hide the off button</option>
+                            <option value="keep_on">Keep on: switch it back on if it's turned off</option>
                         </select>
                     </div>
+
+                    <!-- Regular device settings -->
+                    <div id="regular-config-elements">
+                        <div class="form-group brightness-setting">
+                            <label>Low brightness (%)</label>
+                            <input type="number" id="config-low" min="1" max="100">
+                        </div>
+                        <div class="form-group brightness-setting">
+                            <label>Medium brightness (%)</label>
+                            <input type="number" id="config-medium" min="1" max="100">
+                        </div>
+                        <div class="form-group brightness-setting">
+                            <label>High brightness (%)</label>
+                            <input type="number" id="config-high" min="1" max="100">
+                        </div>
+                        <div class="form-group color-temp-setting">
+                            <label for="config-color-temp">Light color when turned on</label>
+                            <select id="config-color-temp">
+                                <option value="">Leave as is</option>
+                                <option value="2700">Warm</option>
+                                <option value="4000">Neutral</option>
+                                <option value="5000">Cool</option>
+                                <option value="6500">Daylight</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-group device-make-setting" style="display: flex; gap: 10px;">
+                        <div style="flex: 1;">
+                            <label>Brand</label>
+                            <input type="text" id="config-brand" readonly style="width: 100%;">
+                        </div>
+                        <div style="flex: 1;">
+                            <label>Model</label>
+                            <input type="text" id="config-model" readonly style="width: 100%;">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <div class="room-input-group config-actions">
+                            <!-- Re-read this device's state from its app now (not shown for groups) -->
+                            <span class="device-refresh-setting config-refresh-wrap">
+                                <button type="button" id="config-refresh-btn" class="config-icon-reset" onclick="refreshConfigDevice()">
+                                    <i class="fas fa-sync-alt"></i> Refresh
+                                </button>
+                                <span class="room-saved" id="config-refresh-status" aria-live="polite"></span>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Rooms: where its card shows, and the groups it's in -->
+                <div class="config-tab-panel" data-tab="rooms">
+                    <div class="form-group">
+                        <label>Rooms</label>
+                        <div id="config-rooms" class="checkbox-list">
+                            <!-- Room checkboxes will be populated by JavaScript -->
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Groups</label>
+                        <div id="config-groups" class="checkbox-list">
+                            <!-- Group checkboxes will be populated by JavaScript -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Schedules: on/off or to a brightness preset at a time of day, once or on chosen days -->
+                <div class="config-tab-panel" data-tab="schedules">
+                    <div class="form-group schedule-setting">
+                        <label>Schedules</label>
+                        <div id="config-schedules" class="schedule-list"></div>
+                        <div class="schedule-add-row">
+                            <button type="button" class="config-icon-reset" onclick="openScheduleEditor()">
+                                <i class="fas fa-plus"></i> Add schedule
+                            </button>
+                            <span class="room-saved" id="schedule-status" aria-live="polite"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Activity: this device's (or group's) recent actions (js/activity.js) -->
+                <div class="config-tab-panel" data-tab="activity">
+                    <div class="config-activity-view" id="config-activity-view"></div>
+                </div>
+
+                <!-- Power (plugs that measure it): its power history (js/power.js); a washer, dryer or sump pump plug's
+                     settings behind the gear (the electricity rate is set in Configuration > Electricity only) -->
+                <div class="config-tab-panel" data-tab="power">
+                    <div class="config-power-head">
+                        <button type="button" class="config-power-gear" id="config-power-gear" onclick="toggleConfigPowerSettings()"
+                                aria-expanded="false" aria-controls="config-power-settings" title="Power settings">
+                            <i class="fas fa-gear"></i>
+                        </button>
+                    </div>
+                    <div class="config-power-settings" id="config-power-settings" hidden>
+                        <h4><i class="fas fa-gear"></i> Power settings</h4>
+
+                    <!-- A plug on the Washer & Dryer card (js/laundry.js): when it counts as running and done -->
+                    <div class="form-group appliance-setting" style="display: none;">
+                        <label id="config-appliance-label">Washer</label>
+                        <div class="appliance-fields" id="appliance-fields">
+                            <label class="appliance-field">
+                                <span>Running above</span>
+                                <input type="number" id="config-appliance-watts" min="1" max="3000" step="1" inputmode="numeric">
+                                <span>W</span>
+                            </label>
+                            <label class="appliance-field">
+                                <span>Done after</span>
+                                <input type="number" id="config-appliance-idle" min="1" max="60" step="1" inputmode="numeric">
+                                <span>min below</span>
+                            </label>
+                            <label class="appliance-field" title="For a machine that draws a few watts while paused and drops to almost nothing when it's finished: below this it counts as done straight away">
+                                <span>Done right away below</span>
+                                <input type="number" id="config-appliance-off" min="0.1" max="100" step="0.1" inputmode="decimal" placeholder="off">
+                                <span>W</span>
+                            </label>
+                            <label class="appliance-field">
+                                <span>Door light</span>
+                                <input type="number" id="config-appliance-door" min="0.5" max="200" step="0.1" inputmode="decimal" placeholder="none">
+                                <span>W</span>
+                            </label>
+                            <button type="button" class="config-icon-reset" id="config-door-measure" onclick="measureDoorLight()">
+                                <i class="fas fa-door-open"></i> Measure now
+                            </button>
+                            <span class="room-saved" id="config-door-status" aria-live="polite"></span>
+                            <small class="schedule-hint">For the Washer &amp; Dryer card. Leave a number blank for the usual setting.
+                                To sense the door, open it with the machine stopped and tap Measure now: its light's draw is saved.</small>
+                        </div>
+                    </div>
+                    </div>
+                    <div class="config-power-view" id="config-power-view"></div>
                 </div>
             </form>
         </div>

@@ -556,7 +556,7 @@ $app->get('/device-config', function (Request $request, Response $response) use 
             ensurePowerLock($pdo);
             $stmt = $pdo->prepare("SELECT low, medium, high, preferredColorTem, show_in_room, preferredName, icon, spin_when_on,
                                           brand, model, supportCmds, appliance_type, appliance_watts, appliance_idle_minutes,
-                                          appliance_door_watts, power_lock
+                                          appliance_door_watts, appliance_off_watts, power_lock
                                    FROM devices WHERE device = ?");
             $stmt->execute([$deviceId]);
             $deviceConfig = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -1198,6 +1198,7 @@ $app->post('/update-device-config', function (Request $request, Response $respon
             'appliance_watts' => 'appliance_watts',
             'appliance_idle_minutes' => 'appliance_idle_minutes',
             'appliance_door_watts' => 'appliance_door_watts',
+            'appliance_off_watts' => 'appliance_off_watts',
             'power_lock' => 'power_lock'
         ];
 
@@ -1233,6 +1234,13 @@ $app->post('/update-device-config', function (Request $request, Response $respon
             if ($data['appliance_watts'] < 1 || $data['appliance_watts'] > 3000) {
                 throw new Exception('Running watts must be 1 to 3000');
             }
+        }
+        if (isset($data['appliance_off_watts']) && $data['appliance_off_watts'] !== '') {
+            $data['appliance_off_watts'] = round((float)$data['appliance_off_watts'], 1);
+            if ($data['appliance_off_watts'] < 0.1 || $data['appliance_off_watts'] > 100) {
+                throw new Exception('Done right away below must be 0.1 to 100 W');
+            }
+            ensurePowerTables($pdo);
         }
         if (isset($data['appliance_door_watts']) && $data['appliance_door_watts'] !== '') {
             $data['appliance_door_watts'] = round((float)$data['appliance_door_watts'], 1);
@@ -1879,7 +1887,7 @@ function queryAllDevices($pdo) {
         $device['appliance'] = applianceStatus($pdo, $device);
         $device['measures_power'] = deviceMeasuresPower($device);
         unset($device['power'], $device['voltage'], $device['energy_today'], $device['power_updated'],
-              $device['appliance_last_active'], $device['updated'], $device['power_lock_retry']);
+              $device['appliance_last_active'], $device['appliance_last_on'], $device['updated'], $device['power_lock_retry']);
     }
     return $devices;
 }
@@ -2223,8 +2231,8 @@ $app->post('/rename-remote', function (Request $request, Response $response) use
 });
 
 // Activity: device actions by people (activity_log), remotes (remote_buttons presses that ran a command)
-// and automations, newest first. days: 1, 7 or 30. Optional type (device or group) and id: only actions on that
-// device or group; for a device that includes actions on the groups it's in.
+// and automations, newest first. days: 1, 7 or 30. Optional type (device, group or thermostat) and id: only actions
+// on that one; for a device that includes actions on the groups it's in.
 $app->get('/activity', function (Request $request, Response $response) use ($config) {
     try {
         $params = $request->getQueryParams();
@@ -2244,8 +2252,8 @@ $app->get('/activity', function (Request $request, Response $response) use ($con
         if (isset($params['type'], $params['id'])) {
             $type = $params['type'];
             $id = (string)$params['id'];
-            if (!in_array($type, ['device', 'group'], true) || $id === '') {
-                throw new Exception('type must be device or group, with an id');
+            if (!in_array($type, ['device', 'group', 'thermostat'], true) || $id === '') {
+                throw new Exception('type must be device, group or thermostat, with an id');
             }
             $targets = ["$type:$id"];
             if ($type === 'device') {
@@ -2352,16 +2360,16 @@ $app->post('/electricity-rate', function (Request $request, Response $response) 
     }
 });
 
-// A plug's power draw over the last 24, 168 or 720 hours, averaged into steps (2 min, 15 min or 1 hour) with
+// A plug's power draw over the last 1, 24, 168 or 720 hours, averaged into steps (1 min, 2 min, 15 min or 1 hour) with
 // each step's peak, plus its latest reading. energy_kwh estimates use over the period (readings ~1 a minute).
 $app->get('/power-history', function (Request $request, Response $response) use ($config) {
     try {
         $params = $request->getQueryParams();
         validateRequiredParams($params, ['device']);
-        $steps = [24 => 120, 168 => 900, 720 => 3600];
+        $steps = [1 => 60, 24 => 120, 168 => 900, 720 => 3600];  // 60 min: each reading (about one a minute)
         $hours = (int)($params['hours'] ?? 24);
         if (!isset($steps[$hours])) {
-            throw new Exception('hours must be 24, 168 or 720');
+            throw new Exception('hours must be 1, 24, 168 or 720');
         }
         $step = $steps[$hours];
         $pdo = getDatabaseConnection($config);
@@ -2381,16 +2389,20 @@ $app->get('/power-history', function (Request $request, Response $response) use 
         $cycles = [];
         if ($appliance) {
             $appliance['watts'] = applianceSettings($now)['watts'];
+            // A sump pump can run hundreds of times a month, each for seconds: all of them, with seconds
+            $limit = $appliance['type'] === 'pump' ? 5000 : 100;
             $stmt = $pdo->prepare("
                 SELECT started_at, ended_at, TIMESTAMPDIFF(MINUTE, started_at, COALESCE(ended_at, NOW())) AS minutes,
-                       ROUND(energy_kwh, 3) AS energy_kwh, ROUND(peak_power) AS peak_power
+                       TIMESTAMPDIFF(SECOND, started_at, COALESCE(ended_at, NOW())) AS seconds,
+                       ROUND(energy_kwh, 4) AS energy_kwh, ROUND(peak_power) AS peak_power
                 FROM appliance_cycles
                 WHERE device = ? AND COALESCE(ended_at, NOW()) > NOW() - INTERVAL ? HOUR
-                ORDER BY started_at DESC LIMIT 100
+                ORDER BY started_at DESC LIMIT $limit
             ");
             $stmt->execute([$params['device'], $hours]);
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $cycle) {
                 $cycles[] = ['started_at' => $cycle['started_at'], 'ended_at' => $cycle['ended_at'], 'minutes' => (int)$cycle['minutes'],
+                             'seconds' => (int)$cycle['seconds'],
                              'energy_kwh' => (float)$cycle['energy_kwh'], 'peak_power' => (float)$cycle['peak_power']];
             }
         }

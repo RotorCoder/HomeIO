@@ -7,12 +7,15 @@ the latest readings in memory. The Kasa login is never stored: HomeIO sends the 
 request, and newer firmware (KLAP) needs it to talk to the plugs.
 
 POST /state {username, password, hosts?}     -> {"devices": [...], "discovered_at": unix time or null}
+                                                each device's "samples": every reading since the last /state, as
+                                                [unix time, watts, volts], so none are missed between calls
 POST /set   {username, password, id, on}     -> {"device": {...}}  (switch a plug on or off)
 
 Plugs on firmware using TP-Link's TPAP encryption (e.g. EP25 hardware 2.6, firmware 1.4.x) need a python-kasa with
 TPAP support: /opt/homeio-kasa runs python-kasa from PR #1592 (commit 8aa8392) until a release has it.
 """
 import asyncio
+import collections
 import ipaddress
 import time
 
@@ -20,7 +23,9 @@ from aiohttp import web
 from kasa import Credentials, Discover, Module
 from kasa.exceptions import AuthenticationError, KasaException
 
-POLL_SECONDS = 5
+POLL_SECONDS = 1           # often enough for a sump pump's 5-10 second runs and a washer's dips between phases
+SAMPLES_KEPT = 300          # readings kept for HomeIO between /state calls (5 minutes at 1 a second)
+CURRENT_ONLY_MA = 50        # current flowing but no power reported yet (the plug's power lags its current)
 DISCOVER_SECONDS = 300      # look for new plugs (or changed addresses) this often
 DISCOVER_TIMEOUT = 5
 UPDATE_TIMEOUT = 8
@@ -40,6 +45,12 @@ class Plug:
         self.reading = None     # last good reading (dict)
         self.read_at = 0.0
         self.error = None
+        self.samples = collections.deque(maxlen=SAMPLES_KEPT)  # (time, watts, volts) not yet sent to HomeIO
+
+    def take_samples(self):
+        samples = list(self.samples)
+        self.samples.clear()
+        return samples
 
     def state(self):
         online = self.reading is not None and time.time() - self.read_at < STALE_SECONDS
@@ -63,16 +74,27 @@ class Plug:
                 return
             d = self.device
             energy = d.modules.get(Module.Energy)
+            power = _number(energy.current_consumption) if energy else None
+            voltage = _number(energy.voltage) if energy else None
+            if energy and not power and voltage:
+                # The plug reports current a reading or so before it reports power: estimate from the current
+                # (power factor about 0.85) so a short run's start isn't lost
+                raw = (energy.data or {}).get("get_emeter_data", {}) if isinstance(energy.data, dict) else {}
+                current_ma = raw.get("current_ma") or 0
+                if current_ma >= CURRENT_ONLY_MA:
+                    power = round(current_ma / 1000 * voltage * 0.85, 2)
             self.reading = {
                 **self.identity(),
                 "on": bool(d.is_on),
                 "measures_power": energy is not None,
-                "power": _number(energy.current_consumption) if energy else None,
-                "voltage": _number(energy.voltage) if energy else None,
+                "power": power,
+                "voltage": voltage,
                 "energy_today": _number(energy.consumption_today, 4) if energy else None,
             }
             self.read_at = time.time()
             self.error = None
+            if energy is not None and power is not None:
+                self.samples.append((round(self.read_at, 1), power, voltage))
 
 
 def _number(value, digits=2):
@@ -93,17 +115,19 @@ async def discover():
         except (KasaException, OSError) as error:
             print(f"Discovery failed: {type(error).__name__}", flush=True)
             found = []
-        # The listed addresses the broadcast didn't answer from
+        # The listed addresses the broadcast didn't answer from, all asked at once (so a restart reconnects quickly)
         answered = {device.host for device in found}
-        for host in hosts:
-            if host in answered:
-                continue
+
+        async def ask(host):
             try:
                 async with asyncio.timeout(UPDATE_TIMEOUT + DISCOVER_TIMEOUT):
-                    found.append(await Discover.discover_single(host, credentials=credentials,
-                                                                discovery_timeout=DISCOVER_TIMEOUT, timeout=UPDATE_TIMEOUT))
+                    return await Discover.discover_single(host, credentials=credentials,
+                                                          discovery_timeout=DISCOVER_TIMEOUT, timeout=UPDATE_TIMEOUT)
             except (KasaException, TimeoutError, OSError) as error:
                 print(f"{host}: {type(error).__name__}", flush=True)
+                return None
+
+        found += [d for d in await asyncio.gather(*(ask(h) for h in hosts if h not in answered)) if d is not None]
         for device in found:
             try:
                 async with asyncio.timeout(UPDATE_TIMEOUT):
@@ -164,7 +188,8 @@ async def state(request):
         return web.json_response({"error": "Bad request"}, status=400)
     if discovered_at is None:
         await discover()
-    return web.json_response({"devices": [plug.state() for plug in plugs.values()], "discovered_at": discovered_at})
+    return web.json_response({"devices": [{**plug.state(), "samples": plug.take_samples()} for plug in plugs.values()],
+                              "discovered_at": discovered_at})
 
 
 async def set_power(request):

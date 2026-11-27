@@ -1,13 +1,55 @@
-// js/power.js - Power history: what a plug that measures power (VeSync outlets) has been drawing
+// js/power.js - Power history: what a plug that measures power (VeSync and Kasa outlets) has been drawing.
+// One view at a time: in a plug's settings (the Power tab) or in a popup (a Washer & Dryer half, the House Map).
+// Its parts are found inside its own box, so the two places never get each other's elements.
 
-let powerHistoryDevice = null;
-let powerHistoryHours = 24;
+const POWER_DEFAULT_HOURS = 1;  // power graphs open on the last 60 minutes
+let powerView = null;      // { root, device, hours } of the view showing now
 let powerHistoryChart = null;
 
-// Opened from a plug's settings, over that popup
+// Back-compat names: the hours shown, and the device
+Object.defineProperty(window, 'powerHistoryHours', { get: () => powerView?.hours ?? POWER_DEFAULT_HOURS });
+
+function powerViewHtml() {
+    return `
+        <div class="tstat-history power-view">
+            <div class="history-controls">
+                <div class="at-range pv-range" role="group" aria-label="Time range">
+                    ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days']].map(([hours, label]) => `
+                        <button type="button" data-hours="${hours}" onclick="loadPowerHistory(${hours})">${label}</button>`).join('')}
+                </div>
+            </div>
+            <div class="history-stats pv-stats"></div>
+            <div class="tstat-history-chart">
+                <canvas class="pv-canvas"></canvas>
+                <div class="power-empty pv-empty" style="display: none;">No power readings in this period yet.</div>
+            </div>
+            <div class="pv-cycles"></div>
+        </div>`;
+}
+
+function pv(selector) {
+    return powerView?.root.querySelector(selector) || null;
+}
+
+// Show a device's power history in a box (the settings' Power tab), replacing any view showing
+function mountPowerView(container, deviceId, hours = POWER_DEFAULT_HOURS) {
+    unmountPowerView();
+    container.innerHTML = powerViewHtml();
+    powerView = { root: container, device: deviceId, hours };
+    loadPowerHistory(hours);
+}
+
+function unmountPowerView() {
+    powerHistoryChart?.destroy();
+    powerHistoryChart = null;
+    pumpRunsChart?.destroy();
+    pumpRunsChart = null;
+    powerView = null;
+}
+
+// The popup: from a Washer & Dryer half or the House Map
 function showPowerHistory(deviceId, name) {
     document.getElementById('power-popup')?.remove();
-    powerHistoryDevice = deviceId;
     const popup = document.createElement('div');
     popup.className = 'popup-overlay';
     popup.id = 'power-popup';
@@ -19,34 +61,18 @@ function showPowerHistory(deviceId, name) {
                     <i class="fas fa-times"></i>
                 </button>
             </div>
-            <div class="popup-content">
-                <div class="tstat-history">
-                    <div class="history-controls">
-                        <div class="at-range" id="power-range" role="group" aria-label="Time range">
-                            ${[[24, '24 hours'], [168, '7 days'], [720, '30 days']].map(([hours, label]) => `
-                                <button type="button" data-hours="${hours}" onclick="loadPowerHistory(${hours})">${label}</button>`).join('')}
-                        </div>
-                    </div>
-                    <div id="power-stats" class="history-stats"></div>
-                    <div class="tstat-history-chart">
-                        <canvas id="power-history-chart"></canvas>
-                        <div id="power-empty" class="power-empty" style="display: none;">No power readings in this period yet.</div>
-                    </div>
-                    <div id="power-cycles"></div>
-                </div>
-            </div>
+            <div class="popup-content"></div>
         </div>`;
     popup.addEventListener('click', event => {
         if (event.target === popup) hidePowerHistory();
     });
     document.body.appendChild(popup);
     popup.style.display = 'block';
-    loadPowerHistory(24);
+    mountPowerView(popup.querySelector('.popup-content'), deviceId);
 }
 
 function hidePowerHistory() {
-    powerHistoryChart?.destroy();
-    powerHistoryChart = null;
+    if (powerView && document.getElementById('power-popup')?.contains(powerView.root)) unmountPowerView();
     document.getElementById('power-popup')?.remove();
 }
 
@@ -114,7 +140,7 @@ async function saveElectricityRate() {
         const saved = document.getElementById('electricity-saved');
         saved.textContent = 'Saved';
         setTimeout(() => { saved.textContent = ''; }, 1500);
-        if (document.getElementById('power-popup')) loadPowerHistory(powerHistoryHours);
+        if (powerView) loadPowerHistory(powerView.hours);
     } catch (error) {
         showError(error.message);
     }
@@ -126,15 +152,17 @@ function formatWatts(watts) {
 }
 
 async function loadPowerHistory(hours) {
-    powerHistoryHours = hours;
-    document.querySelectorAll('#power-range button').forEach(button =>
+    if (!powerView) return;
+    const view = powerView;
+    view.hours = hours;
+    view.root.querySelectorAll('.pv-range button').forEach(button =>
         button.classList.toggle('active', Number(button.dataset.hours) === hours));
-    const stats = document.getElementById('power-stats');
+    const stats = pv('.pv-stats');
     if (!stats) return;
     try {
-        const response = await apiFetch(`power-history?device=${encodeURIComponent(powerHistoryDevice)}&hours=${hours}`);
+        const response = await apiFetch(`power-history?device=${encodeURIComponent(view.device)}&hours=${hours}`);
         if (!response.success) throw new Error(response.error || 'Failed to load power history');
-        if (!document.getElementById('power-popup') || hours !== powerHistoryHours) return;  // closed or changed meanwhile
+        if (powerView !== view || hours !== view.hours || !view.root.isConnected) return;  // closed or changed meanwhile
         renderPowerStats(response, hours);
         renderPowerChart(response, hours);
         renderPowerCycles(response, hours);
@@ -147,7 +175,7 @@ async function loadPowerHistory(hours) {
 function renderPowerStats(data, hours) {
     const points = data.points;
     const current = data.current;
-    const when = at => parseLocalTimestamp(at).toLocaleString([], hours === 24
+    const when = at => parseLocalTimestamp(at).toLocaleString([], hours <= 24
         ? { hour: 'numeric', minute: '2-digit' }
         : { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -157,7 +185,7 @@ function renderPowerStats(data, hours) {
     const peak = points.length ? points.reduce((a, b) => b.max > a.max ? b : a) : null;
     const average = points.length ? points.reduce((sum, p) => sum + p.avg, 0) / points.length : null;
 
-    document.getElementById('power-stats').innerHTML = `
+    pv('.pv-stats').innerHTML = `
         <div class="history-stat">
             <span class="history-stat-label">Now</span>
             <span><i class="fas fa-bolt"></i> ${escapeHtml(now)}${current.at ? ` <small>${when(current.at)}</small>` : ''}</span>
@@ -170,24 +198,23 @@ function renderPowerStats(data, hours) {
         </div>
         <div class="history-stat">
             <span class="history-stat-label">Energy</span>
-            <span><i class="fas fa-plug"></i> ≈ ${data.energy_kwh.toFixed(data.energy_kwh < 10 ? 2 : 1)} kWh</span>
-            <span><small>${hours === 24 ? 'last 24 hours' : hours === 168 ? 'last 7 days' : 'last 30 days'}</small></span>
-        </div>
-        <div class="history-stat">
-            <span class="history-stat-label">Cost</span>
-            <span><i class="fas fa-dollar-sign"></i> ${formatEnergyCost(data.energy_kwh, data.rate)}</span>
-            <span><small class="power-rate" title="Set in Configuration > Electricity">at $${Number(data.rate).toFixed(2)}/kWh</small></span>
+            <span>≈ ${data.energy_kwh.toFixed(data.energy_kwh < 10 ? 2 : 1)} kWh · ${formatEnergyCost(data.energy_kwh, data.rate)}</span>
+            <span><small>${hours === 1 ? '60 min' : hours === 24 ? '24 h' : hours === 168 ? '7 days' : '30 days'}</small></span>
         </div>`;
 }
 
 // Appliances: each run in the period (start, length, energy, peak), newest first
 function renderPowerCycles(data, hours) {
-    const container = document.getElementById('power-cycles');
+    const container = pv('.pv-cycles');
     if (!data.appliance) {
         container.innerHTML = '';
         return;
     }
-    const period = hours === 24 ? 'the last 24 hours' : hours === 168 ? 'the last 7 days' : 'the last 30 days';
+    if (data.appliance.type === 'pump') {
+        renderPumpRuns(data, hours);
+        return;
+    }
+    const period = hours === 1 ? 'the last 60 minutes' : hours === 24 ? 'the last 24 hours' : hours === 168 ? 'the last 7 days' : 'the last 30 days';
     if (!data.cycles.length) {
         container.innerHTML = `<p class="tstat-note">No ${escapeHtml(data.appliance.label.toLowerCase())} cycles in ${period}.
             It counts as running above ${data.appliance.watts} W.</p>`;
@@ -196,7 +223,7 @@ function renderPowerCycles(data, hours) {
     const total = data.cycles.reduce((sum, cycle) => sum + cycle.energy_kwh, 0);
     const rows = data.cycles.map(cycle => {
         const start = parseLocalTimestamp(cycle.started_at);
-        const when = start.toLocaleString([], hours === 24
+        const when = start.toLocaleString([], hours <= 24
             ? { hour: 'numeric', minute: '2-digit' }
             : { weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
         return `
@@ -218,11 +245,95 @@ function renderPowerCycles(data, hours) {
         </div>`;
 }
 
+// A sump pump: every run in the period as a bar (when it started, how long it ran), and a summary. Runs are
+// measured from the 2-second readings, so short ones the per-minute power line misses still show here.
+let pumpRunsChart = null;
+
+function renderPumpRuns(data, hours) {
+    const container = pv('.pv-cycles');
+    pumpRunsChart?.destroy();
+    pumpRunsChart = null;
+    const period = hours === 1 ? 'the last 60 minutes' : hours === 24 ? 'the last 24 hours' : hours === 168 ? 'the last 7 days' : 'the last 30 days';
+    const runs = data.cycles;
+    if (!runs.length) {
+        container.innerHTML = `<p class="tstat-note">The pump hasn't run in ${period}. A run counts above ${data.appliance.watts} W.</p>`;
+        return;
+    }
+    const lengths = runs.map(run => run.seconds);
+    const average = lengths.reduce((a, b) => a + b, 0) / lengths.length;
+    const longest = runs.reduce((a, b) => (b.seconds > a.seconds ? b : a));
+    const last = runs[0];
+    const when = at => parseLocalTimestamp(at).toLocaleString([], hours <= 24
+        ? { hour: 'numeric', minute: '2-digit' }
+        : { weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const sinceLast = (Date.now() - parseLocalTimestamp(last.ended_at || last.started_at).getTime()) / 60000;
+    container.innerHTML = `
+        <h4 class="power-cycles-title">${runs.length} run${runs.length === 1 ? '' : 's'} in ${period}</h4>
+        <div class="history-stats pump-stats">
+            <div class="history-stat"><span class="history-stat-label">Average</span><span>${formatRunSeconds(average)}</span></div>
+            <div class="history-stat"><span class="history-stat-label">Longest</span>
+                <span>${formatRunSeconds(longest.seconds)} <small>${escapeHtml(when(longest.started_at))}</small></span></div>
+            <div class="history-stat"><span class="history-stat-label">Last run</span>
+                <span>${last.ended_at ? `${formatApplianceMinutes(sinceLast)} ago` : 'running now'}
+                <small>${formatRunSeconds(last.seconds)}</small></span></div>
+        </div>
+        <div class="tstat-history-chart pump-runs-chart"><canvas class="pv-pump-canvas"></canvas></div>
+        <div class="history-table-container">
+            <table class="history-table power-cycles-table">
+                <thead><tr><th>Started</th><th>Ran for</th><th>Peak</th></tr></thead>
+                <tbody>${runs.slice(0, 100).map(run => `
+                    <tr${run.ended_at ? '' : ' class="power-cycle-running"'}>
+                        <td>${escapeHtml(when(run.started_at))}</td>
+                        <td>${formatRunSeconds(run.seconds)}${run.ended_at ? '' : ' (running)'}</td>
+                        <td>${formatWatts(run.peak_power)}</td>
+                    </tr>`).join('')}</tbody>
+            </table>
+        </div>
+        ${runs.length > 100 ? '<p class="tstat-note">The table shows the latest 100 runs; the chart shows them all.</p>' : ''}`;
+
+    // One bar per run: its start time across, how long it ran up
+    pumpRunsChart = new Chart(pv('.pv-pump-canvas').getContext('2d'), {
+        type: 'bar',
+        data: {
+            datasets: [{
+                label: 'Run length',
+                data: runs.map(run => ({ x: parseLocalTimestamp(run.started_at).getTime(), y: run.seconds })),
+                backgroundColor: '#0ea5e9',
+                barThickness: hours <= 24 ? 4 : 2,
+                minBarLength: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            scales: {
+                x: {
+                    type: 'time',
+                    min: Date.now() - hours * 3600000,
+                    max: Date.now(),
+                    time: { unit: hours === 1 ? 'minute' : hours === 24 ? 'hour' : 'day', stepSize: hours === 1 ? 10 : undefined }
+                },
+                y: { beginAtZero: true, title: { display: true, text: 'Seconds' } }
+            },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        title: items => new Date(items[0].parsed.x).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', second: '2-digit' }),
+                        label: item => `Ran ${formatRunSeconds(item.parsed.y)}`
+                    }
+                }
+            }
+        }
+    });
+}
+
 function renderPowerChart(data, hours) {
     powerHistoryChart?.destroy();
     powerHistoryChart = null;
-    const canvas = document.getElementById('power-history-chart');
-    const empty = document.getElementById('power-empty');
+    const canvas = pv('.pv-canvas');
+    const empty = pv('.pv-empty');
     empty.style.display = data.points.length ? 'none' : '';
     canvas.style.display = data.points.length ? '' : 'none';
     if (!data.points.length) return;
@@ -250,7 +361,7 @@ function renderPowerChart(data, hours) {
         borderColor: '#f59e0b',
         backgroundColor: 'rgba(245, 158, 11, .18)',
         fill: true,
-        stepped: hours === 24,
+        stepped: hours <= 24,
         tension: 0,
         pointRadius: 0,
         borderWidth: 2
@@ -265,7 +376,7 @@ function renderPowerChart(data, hours) {
             tension: 0,
             pointRadius: 0,
             borderWidth: 1.5,
-            stepped: hours === 24
+            stepped: hours <= 24
         });
     }
 
@@ -282,15 +393,17 @@ function renderPowerChart(data, hours) {
                     type: 'time',
                     min: Date.now() - hours * 3600000,
                     max: Date.now(),
-                    time: { unit: hours === 24 ? 'hour' : 'day' }
+                    time: { unit: hours === 1 ? 'minute' : hours === 24 ? 'hour' : 'day', stepSize: hours === 1 ? 10 : undefined },
+                    ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 12 }
                 },
                 y: {
                     beginAtZero: true,
-                    title: { display: true, text: 'Watts' }
+                    title: { display: true, text: 'Watts', font: { size: 11 } },
+                    ticks: { font: { size: 10 } }
                 }
             },
             plugins: {
-                legend: { display: true, position: 'bottom', labels: { boxWidth: 12 } },
+                legend: { display: true, position: 'bottom', labels: { boxWidth: 10, padding: 8, font: { size: 11 } } },
                 tooltip: {
                     callbacks: {
                         label: context => `${context.dataset.label}: ${formatWatts(context.parsed.y)}`

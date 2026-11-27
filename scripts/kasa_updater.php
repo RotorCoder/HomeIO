@@ -1,11 +1,11 @@
 <?php
-// Saves Kasa plugs' state and power every few seconds (api/kasa.php), from the homeio-kasa service, which reads
+// Saves Kasa plugs' state and power every 2 seconds (api/kasa.php), from the homeio-kasa service, which reads
 // the plugs on the local network itself. Runs as kasa-updater.service.
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
-const KASA_UPDATE_SECONDS = 5;
+const KASA_UPDATE_SECONDS = 2;  // the service reads the plugs every 2 seconds too
 
 $log->logInfoMsg("Starting Kasa device updater");
 $curl = curl_init();

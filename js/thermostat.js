@@ -214,55 +214,111 @@ function showThermostatModePicker(id) {
 
 // Settings (from the ⚙ button, or tap and hold on phones): which rooms show the thermostat.
 // Ticking a room saves straight away.
+// Settings, in tabs like a device's: General / Rooms / Activity / History; it opens on History
 function showThermostatSettings(id) {
     const t = thermostatById(id);
     if (!t) return;
-    const roomList = typeof rooms !== 'undefined' ? rooms : [];
+    document.getElementById('thermostat-settings')?.remove();
+    const roomList = (typeof rooms !== 'undefined' ? rooms : []).filter(r => Number(r.id) !== 1);
+    const tid = escapeHtml(t.id);
+    const roomChecks = (name, selected) => roomList.map(r => `
+        <div class="checkbox-item">
+            <input type="checkbox" id="tstat-${name}-${r.id}" data-list="${name}" value="${r.id}"
+                   ${(selected || []).map(Number).includes(Number(r.id)) ? 'checked' : ''}>
+            <label for="tstat-${name}-${r.id}">${escapeHtml(r.room_name)}</label>
+        </div>`).join('');
     const popup = document.createElement('div');
     popup.className = 'popup-overlay';
     popup.id = 'thermostat-settings';
+    popup.dataset.id = t.id;
     popup.innerHTML = `
         <div class="popup-container">
             <div class="popup-header">
                 <h3><i class="fas fa-cog"></i> ${escapeHtml(t.name)}</h3>
-                <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn"><i class="fas fa-times"></i></button>
+                <button onclick="hideThermostatSettings()" class="close-popup-btn"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content">
-                <div id="thermostat-config-form" onchange="saveThermostatSettings('${escapeHtml(t.id)}')">
-                    <div class="form-group">
-                        <label>Brand</label>
-                        <div class="tstat-brand">Sensi${t.model ? ' · ' + escapeHtml(t.model) : ''}</div>
+                <div class="config-tabs" role="tablist" aria-label="Settings">
+                    <button type="button" role="tab" data-tab="general" onclick="setThermostatTab('general')"><i class="fas fa-sliders"></i> General</button>
+                    <button type="button" role="tab" data-tab="rooms" onclick="setThermostatTab('rooms')"><i class="fas fa-door-open"></i> Rooms</button>
+                    <button type="button" role="tab" data-tab="activity" onclick="setThermostatTab('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
+                    <button type="button" role="tab" data-tab="history" onclick="setThermostatTab('history')"><i class="fas fa-chart-line"></i> History</button>
+                </div>
+                <div id="thermostat-config-form" onchange="saveThermostatSettings('${tid}')">
+                    <div class="config-tab-panel" data-tab="general">
+                        <div class="form-group">
+                            <label>Brand</label>
+                            <div class="tstat-brand">Sensi${t.model ? ' · ' + escapeHtml(t.model) : ''}</div>
+                        </div>
+                        <p class="tstat-note">${t.connected ? `Last update from Sensi ${escapeHtml(formatLastSeen(parseLocalTimestamp(t.updated)))}` : 'The sensi-monitor service is not connected.'}</p>
                     </div>
-                    <div class="form-group">
-                        <label>Rooms <span class="room-saved" aria-live="polite"></span></label>
-                        <div class="checkbox-list full-list">
-                            ${roomList.filter(r => Number(r.id) !== 1).map(r => `
-                            <div class="checkbox-item">
-                                <input type="checkbox" id="tstat-room-${r.id}" value="${r.id}"
-                                       ${(t.rooms || []).map(Number).includes(Number(r.id)) ? 'checked' : ''}>
-                                <label for="tstat-room-${r.id}">${escapeHtml(r.room_name)}</label>
-                            </div>`).join('')}
+                    <div class="config-tab-panel" data-tab="rooms">
+                        <div class="form-group">
+                            <label>Show its controls in <span class="room-saved" aria-live="polite"></span></label>
+                            <div class="checkbox-list full-list">${roomChecks('rooms', t.rooms)}</div>
+                        </div>
+                        <div class="form-group">
+                            <label>Show its reading in (the room's header)</label>
+                            <div class="checkbox-list full-list">${roomChecks('reading', t.sensor_rooms)}</div>
                         </div>
                     </div>
-                    <button type="button" class="history-btn" onclick="showThermostatHistory('${escapeHtml(t.id)}')">
-                        <i class="fas fa-chart-line"></i> History
-                    </button>
-                    <p class="tstat-note">${t.connected ? `Last update from Sensi ${escapeHtml(formatLastSeen(parseLocalTimestamp(t.updated)))}` : 'The sensi-monitor service is not connected.'}</p>
+                    <div class="config-tab-panel" data-tab="activity"><div class="tstat-activity-view"></div></div>
+                    <div class="config-tab-panel" data-tab="history"><div class="tstat-history-view"></div></div>
                 </div>
             </div>
         </div>`;
     document.body.appendChild(popup);
     popup.style.display = 'block';
+    setThermostatTab('history');
+}
+
+function hideThermostatSettings() {
+    const popup = document.getElementById('thermostat-settings');
+    if (popup && typeof activityBox !== 'undefined' && activityBox && popup.contains(activityBox)) unmountActivityView();
+    if (thermostatView && popup?.contains(thermostatView.root)) unmountThermostatHistory();
+    popup?.remove();
+}
+
+function setThermostatTab(tab) {
+    const popup = document.getElementById('thermostat-settings');
+    if (!popup) return;
+    const t = thermostatById(popup.dataset.id);
+    popup.querySelectorAll('.config-tabs button').forEach(button => {
+        const on = button.dataset.tab === tab;
+        button.classList.toggle('active', on);
+        button.setAttribute('aria-selected', String(on));
+    });
+    popup.querySelectorAll('.config-tab-panel').forEach(panel => { panel.hidden = panel.dataset.tab !== tab; });
+    // Only the tab showing draws (and checks for updates)
+    const activityBoxHere = popup.querySelector('.tstat-activity-view');
+    if (tab === 'activity') {
+        mountActivityView(activityBoxHere, { type: 'thermostat', id: popup.dataset.id, name: t?.name || 'Thermostat' });
+    } else if (activityBox === activityBoxHere) {
+        unmountActivityView();
+    }
+    const historyBox = popup.querySelector('.tstat-history-view');
+    if (tab === 'history') {
+        mountThermostatHistory(historyBox, popup.dataset.id);
+    } else if (thermostatView?.root === historyBox) {
+        unmountThermostatHistory();
+    }
 }
 
 async function saveThermostatSettings(id) {
     const popup = document.getElementById('thermostat-settings');
-    const rooms = Array.from(popup.querySelectorAll('.checkbox-list input:checked')).map(cb => Number(cb.value));
+    const ticked = list => Array.from(popup.querySelectorAll(`.checkbox-list input[data-list="${list}"]:checked`)).map(cb => Number(cb.value));
+    const rooms = ticked('rooms');
+    const sensorRooms = ticked('reading');
     try {
-        const response = await apiFetch('thermostat-settings', { method: 'POST', body: JSON.stringify({ id, rooms }) });
+        const response = await apiFetch('thermostat-settings', {
+            method: 'POST', body: JSON.stringify({ id, rooms, sensor_rooms: sensorRooms })
+        });
         if (!response.success) throw new Error(response.error || 'Failed to save');
         const t = thermostatById(id);
-        if (t) t.rooms = rooms;
+        if (t) {
+            t.rooms = rooms;
+            t.sensor_rooms = sensorRooms;
+        }
         const saved = popup.querySelector('.room-saved');
         saved.textContent = 'Saved';
         clearTimeout(saved.hideTimer);
@@ -315,6 +371,46 @@ function formatRunTime(seconds) {
     return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
+let thermostatView = null;   // { root, id, hours }: the thermostat history showing now
+
+function thermostatHistoryHtml(id) {
+    return `
+        <div class="tstat-history">
+            <div class="history-controls">
+                <div class="at-range" role="group" aria-label="Time range">
+                    ${[[24, '24 hours'], [168, '7 days'], [720, '30 days']].map(([hours, label]) => `
+                        <button type="button" class="login-range-btn" data-hours="${hours}" onclick="loadThermostatHistory('${escapeHtml(id)}', ${hours})">${label}</button>
+                    `).join('')}
+                </div>
+            </div>
+            <div class="login-summary tsv-summary"></div>
+            <div class="tstat-history-chart"><canvas class="tsv-canvas"></canvas></div>
+            <div class="tstat-history-legend">
+                <span><i class="tstat-swatch" style="background:${THERMOSTAT_CHART_COLORS.temp}"></i> Temperature</span>
+                <span><i class="tstat-swatch tstat-swatch-dashed"></i> Set temperature</span>
+                <span><i class="tstat-swatch" style="background:${THERMOSTAT_CHART_COLORS.heat}"></i> Heating</span>
+                <span><i class="tstat-swatch" style="background:${THERMOSTAT_CHART_COLORS.cool}"></i> Cooling</span>
+                <span><i class="tstat-swatch" style="background:${THERMOSTAT_CHART_COLORS.fan}"></i> Fan running</span>
+            </div>
+            <p class="tstat-note tsv-note"></p>
+        </div>`;
+}
+
+function mountThermostatHistory(container, id, hours = 24) {
+    unmountThermostatHistory();
+    container.innerHTML = thermostatHistoryHtml(id);
+    thermostatView = { root: container, id, hours };
+    loadThermostatHistory(id, hours);
+}
+
+function unmountThermostatHistory() {
+    if (thermostatChart) thermostatChart.destroy();
+    thermostatChart = null;
+    if (thermostatView) thermostatView.root.innerHTML = '';
+    thermostatView = null;
+}
+
+// The popup (from the Sensors menu's thermostat card)
 function showThermostatHistory(id) {
     const t = thermostatById(id);
     document.getElementById('thermostat-history-popup')?.remove();
@@ -325,45 +421,29 @@ function showThermostatHistory(id) {
         <div class="popup-container">
             <div class="popup-header">
                 <h3><i class="fas fa-chart-line"></i> ${escapeHtml(t ? t.name : 'Thermostat')} History</h3>
-                <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn">
+                <button onclick="unmountThermostatHistory(); this.closest('.popup-overlay').remove()" class="close-popup-btn">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
-            <div class="popup-content">
-                <div class="tstat-history">
-                    <div class="history-controls">
-                        <div class="at-range" role="group" aria-label="Time range">
-                            ${[[24, '24 hours'], [168, '7 days'], [720, '30 days']].map(([hours, label]) => `
-                                <button type="button" class="login-range-btn" data-hours="${hours}" onclick="loadThermostatHistory('${escapeHtml(id)}', ${hours})">${label}</button>
-                            `).join('')}
-                        </div>
-                    </div>
-                    <div class="login-summary" id="tstat-history-summary"></div>
-                    <div class="tstat-history-chart"><canvas id="tstat-history-canvas"></canvas></div>
-                    <div class="tstat-history-legend">
-                        <span><i class="tstat-swatch" style="background:${THERMOSTAT_CHART_COLORS.temp}"></i> Temperature</span>
-                        <span><i class="tstat-swatch tstat-swatch-dashed"></i> Set temperature</span>
-                        <span><i class="tstat-swatch" style="background:${THERMOSTAT_CHART_COLORS.heat}"></i> Heating</span>
-                        <span><i class="tstat-swatch" style="background:${THERMOSTAT_CHART_COLORS.cool}"></i> Cooling</span>
-                        <span><i class="tstat-swatch" style="background:${THERMOSTAT_CHART_COLORS.fan}"></i> Fan running</span>
-                    </div>
-                    <p class="tstat-note" id="tstat-history-note"></p>
-                </div>
-            </div>
+            <div class="popup-content"></div>
         </div>`;
     document.body.appendChild(popup);
     popup.style.display = 'block';
-    loadThermostatHistory(id, 24);
+    mountThermostatHistory(popup.querySelector('.popup-content'), id);
 }
 
 async function loadThermostatHistory(id, hours) {
-    document.querySelectorAll('#thermostat-history-popup .login-range-btn').forEach(button =>
+    const view = thermostatView;
+    if (!view) return;
+    view.hours = hours;
+    view.root.querySelectorAll('.login-range-btn').forEach(button =>
         button.classList.toggle('active', Number(button.dataset.hours) === hours));
-    const summary = document.getElementById('tstat-history-summary');
-    const note = document.getElementById('tstat-history-note');
+    const summary = view.root.querySelector('.tsv-summary');
+    const note = view.root.querySelector('.tsv-note');
     try {
         const response = await apiFetch(`thermostat-history?id=${encodeURIComponent(id)}&hours=${hours}`);
         if (!response.success) throw new Error(response.error || 'Failed to load history');
+        if (thermostatView !== view || view.hours !== hours) return;  // closed or changed meanwhile
         thermostatChartData = { points: response.points, bucket: response.bucket };
         const s = response.summary;
         summary.innerHTML = `
@@ -382,7 +462,7 @@ async function loadThermostatHistory(id, hours) {
 }
 
 function drawThermostatChart(hours) {
-    const canvas = document.getElementById('tstat-history-canvas');
+    const canvas = thermostatView?.root.querySelector('.tsv-canvas');
     if (!canvas) return;
     if (thermostatChart) thermostatChart.destroy();
     const points = thermostatChartData.points;

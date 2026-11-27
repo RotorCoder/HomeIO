@@ -122,7 +122,18 @@ class KasaRoutes {
         }
 
         if ($online && !empty($plug['measures_power']) && $plug['power'] !== null) {
-            recordPowerReading($pdo, $id, (float)$plug['power'], $plug['voltage'], $plug['energy_today']);
+            // Every reading the service took since the last call (about one a second), in order and at the time it
+            // was taken, so short runs (a sump pump's few seconds) get their true start and end
+            $samples = is_array($plug['samples'] ?? null) ? $plug['samples'] : [];
+            if ($samples) {
+                $last = count($samples) - 1;
+                foreach ($samples as $i => [$at, $watts, $volts]) {
+                    recordPowerReading($pdo, $id, (float)$watts, $volts, $i === $last ? $plug['energy_today'] : null,
+                        date('Y-m-d H:i:s', (int)floor($at)));
+                }
+            } else {
+                recordPowerReading($pdo, $id, (float)$plug['power'], $plug['voltage'], $plug['energy_today']);
+            }
         }
         return $values + ['device' => $id, 'power' => $plug['power'] ?? null];
     }

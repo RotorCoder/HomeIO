@@ -242,9 +242,32 @@ function formatApplianceMinutes(minutes) {
     return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
 }
 
+// "45 s", "2 min 5 s": a sump pump run's length
+function formatRunSeconds(seconds) {
+    seconds = Math.max(0, Math.round(seconds));
+    if (seconds < 60) return `${seconds} s`;
+    const minutes = Math.floor(seconds / 60);
+    return `${formatApplianceMinutes(minutes)}${seconds % 60 ? ` ${seconds % 60} s` : ''}`;
+}
+
+// A sump pump's status: pumping (for how long), or when it last ran and for how long
+function pumpStatus(appliance, online) {
+    if (!online) return { state: 'offline', text: 'Offline', detail: '' };
+    const sinceSeconds = value => (Date.now() - parseLocalTimestamp(value).getTime()) / 1000;
+    if (appliance.state === 'running' && appliance.since) {
+        return { state: 'running', text: 'Pumping', detail: formatRunSeconds(sinceSeconds(appliance.since)) };
+    }
+    const last = appliance.last_cycle;
+    if (!last) return { state: 'idle', text: 'Idle', detail: 'no runs yet' };
+    const ago = sinceSeconds(last.ended_at) / 60;
+    return { state: 'idle', text: 'Idle',
+        detail: `last ran ${ago < 1 ? 'just now' : `${formatApplianceMinutes(ago)} ago`} for ${formatRunSeconds(last.seconds ?? last.minutes * 60)}` };
+}
+
 // { state: 'running' | 'door' | 'done' | 'idle' | 'plug-off' | 'offline', text, detail }: a word and a short second line,
 // to fit half a card
 function applianceCardStatus(appliance, online, plugOn) {
+    if (appliance.type === 'pump') return pumpStatus(appliance, online);
     if (!online) return { state: 'offline', text: 'Offline', detail: '' };
     if (!plugOn) return { state: 'plug-off', text: 'Plug off', detail: 'Tap to turn on' };
     const minutesSinceTime = value => (Date.now() - parseLocalTimestamp(value).getTime()) / 60000;
@@ -254,7 +277,11 @@ function applianceCardStatus(appliance, online, plugOn) {
             detail: appliance.state === 'running' ? 'Load paused' : formatApplianceMinutes(minutesSinceTime(appliance.door_since)) };
     }
     if (appliance.state === 'running' && appliance.since) {
-        return { state: 'running', text: 'Running', detail: formatApplianceMinutes(minutesSinceTime(appliance.since)) };
+        // With a typical load length from past loads: about how long is left (once past it, just how long so far)
+        const ran = minutesSinceTime(appliance.since);
+        const left = appliance.typical_minutes ? Math.round(appliance.typical_minutes - ran) : null;
+        return { state: 'running', text: 'Running',
+            detail: left !== null && left >= 1 ? `${formatApplianceMinutes(ran)} · ~${formatApplianceMinutes(left)} left` : formatApplianceMinutes(ran) };
     }
     const last = appliance.last_cycle;
     if (last) {
@@ -364,7 +391,11 @@ function createDeviceCard(device, roomName = null) {
     }
 
     let statusText = '';
-    if (!isOnline) {
+    if (device.appliance?.type === 'pump' && !device.isGroup) {
+        // A sump pump plug says what the pump is doing, not just that the plug is on
+        const status = pumpStatus(device.appliance, isOnline);
+        statusText = status.detail ? `${status.text} · ${status.detail}` : status.text;
+    } else if (!isOnline) {
         statusText = 'Offline';
     } else if (preferredPowerState === 'off') {
         statusText = 'Off';
@@ -465,57 +496,15 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
     });
 }
 
-// Mobile view only: tap and hold a device or group card to open its config menu
-// (the gear button is hidden there; desktop keeps the gear and has no long press)
-(function setupLongPressConfig() {
-    const HOLD_MS = 500;
-    const MOVE_TOLERANCE = 10;
-    let timer = null;
-    let startX = 0;
-    let startY = 0;
-    let suppressClick = false;
-    const mobileView = window.matchMedia('(max-width: 1023px)');
-
-    function cancel() {
-        clearTimeout(timer);
-        timer = null;
-    }
-
-    document.addEventListener('pointerdown', event => {
-        suppressClick = false;
-        const card = event.target.closest('.device-card');
-        if (!mobileView.matches || !card || event.button !== 0) return;
-        startX = event.clientX;
-        startY = event.clientY;
-        cancel();
-        timer = setTimeout(() => {
-            timer = null;
-            if (navigator.vibrate) navigator.vibrate(30);
-            const configButton = card.querySelector('.config-btn');
-            if (configButton) configButton.click();
-            suppressClick = true;  // releasing on a button must not also send a command
-        }, HOLD_MS);
-    });
-
-    document.addEventListener('pointermove', event => {
-        if (timer && Math.hypot(event.clientX - startX, event.clientY - startY) > MOVE_TOLERANCE) cancel();
-    });
-    ['pointerup', 'pointercancel', 'scroll'].forEach(type => document.addEventListener(type, cancel, true));
-    // Some browsers send no click after a long press; don't let the flag eat a later tap
-    document.addEventListener('pointerup', () => {
-        if (suppressClick) setTimeout(() => { suppressClick = false; }, 400);
-    }, true);
-
+// Tapping a device, group or thermostat card opens its settings (what its gear button does; phones hide the gear).
+// Taps on the card's own controls (its buttons, a Washer & Dryer half, anything interactive) do their own thing;
+// camera cards open full screen instead (they have no settings button).
+(function setupTapToConfig() {
+    const interactive = 'button, a, input, select, textarea, label, [role="button"], .device-controls';
     document.addEventListener('click', event => {
-        if (suppressClick) {
-            suppressClick = false;
-            event.stopPropagation();
-            event.preventDefault();
-        }
-    }, true);
-
-    // Stop the phone's own long-press menu on cards
-    document.addEventListener('contextmenu', event => {
-        if (mobileView.matches && event.target.closest('.device-card')) event.preventDefault();
+        const card = event.target.closest('.device-card');
+        if (!card || event.target.closest(interactive)) return;
+        const configButton = card.querySelector('.config-btn');
+        if (configButton) configButton.click();
     });
 })();

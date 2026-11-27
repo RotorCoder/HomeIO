@@ -17,12 +17,20 @@ const POWER_LOG_SECONDS = 55;      // one history row per plug about every minut
 const POWER_KEEP_DAYS = 90;
 const POWER_GAP_SECONDS = 120;     // readings further apart than this don't count toward a cycle's energy
 const APPLIANCE_CYCLE_KEEP_DAYS = 365;
+// "Done right away" still waits this long below its watts: a washer can drop to 0 W for 20-30 seconds between wash
+// and spin (its timer moving on), which a shorter wait took as the end of the load
+const APPLIANCE_OFF_GRACE_SECONDS = 120;
+const APPLIANCE_TYPICAL_CYCLES = 5;      // the time remaining is from the median of this many recent loads
+const APPLIANCE_DOOR_ENDS_AFTER_MINUTES = 10;  // the door opening this far into a load means it's being unloaded
 
 // Defaults per kind: watts that mean it's running, and minutes below that before it counts as done
 const APPLIANCE_TYPES = [
     'washer' => ['label' => 'Washer', 'watts' => 8, 'idle_minutes' => 10],  // washers pause to fill and soak
     'dryer' => ['label' => 'Dryer', 'watts' => 50, 'idle_minutes' => 3],
-    'other' => ['label' => 'Appliance', 'watts' => 10, 'idle_minutes' => 3]
+    'other' => ['label' => 'Appliance', 'watts' => 10, 'idle_minutes' => 3],
+    // A sump pump runs for seconds at a time, often: a run ends a few seconds after it stops drawing power, and runs
+    // aren't put in Activity ('quiet')
+    'pump' => ['label' => 'Sump pump', 'watts' => 50, 'idle_minutes' => 1, 'off_watts' => 50, 'off_grace' => 6, 'quiet' => true]
 ];
 
 function ensurePowerTables($pdo) {
@@ -37,7 +45,9 @@ function ensurePowerTables($pdo) {
         ADD COLUMN IF NOT EXISTS appliance_since DATETIME NULL,
         ADD COLUMN IF NOT EXISTS appliance_last_active DATETIME NULL,
         ADD COLUMN IF NOT EXISTS appliance_door_watts FLOAT NULL,
-        ADD COLUMN IF NOT EXISTS appliance_door_since DATETIME NULL");
+        ADD COLUMN IF NOT EXISTS appliance_door_since DATETIME NULL,
+        ADD COLUMN IF NOT EXISTS appliance_off_watts FLOAT NULL,
+        ADD COLUMN IF NOT EXISTS appliance_last_on DATETIME NULL");
     $pdo->exec("CREATE TABLE IF NOT EXISTS device_power_log (
         id BIGINT AUTO_INCREMENT PRIMARY KEY,
         device VARCHAR(64) NOT NULL,
@@ -86,7 +96,13 @@ function applianceSettings($device) {
         'type' => $type,
         'watts' => $device['appliance_watts'] !== null && $device['appliance_watts'] !== '' ? (float)$device['appliance_watts'] : $defaults['watts'],
         'idle_minutes' => $device['appliance_idle_minutes'] !== null && $device['appliance_idle_minutes'] !== ''
-            ? (int)$device['appliance_idle_minutes'] : $defaults['idle_minutes']
+            ? (int)$device['appliance_idle_minutes'] : $defaults['idle_minutes'],
+        // Done right away below this (e.g. a washer that sits at a few watts while paused and drops to 0 at the end);
+        // null: only the idle minutes end a load
+        'off_watts' => isset($device['appliance_off_watts']) && $device['appliance_off_watts'] !== null && $device['appliance_off_watts'] !== ''
+            ? (float)$device['appliance_off_watts'] : ($defaults['off_watts'] ?? null),
+        'off_grace' => $defaults['off_grace'] ?? APPLIANCE_OFF_GRACE_SECONDS,
+        'quiet' => !empty($defaults['quiet'])
     ];
 }
 
@@ -98,7 +114,7 @@ function recordPowerReading($pdo, $deviceId, $power, $voltage = null, $energy = 
         $now = $at ?? date('Y-m-d H:i:s');
         $stmt = $pdo->prepare("SELECT device, device_name, preferredName, power, power_updated, appliance_type, appliance_watts,
                                       appliance_idle_minutes, appliance_state, appliance_since, appliance_last_active,
-                                      appliance_door_watts, appliance_door_since
+                                      appliance_door_watts, appliance_door_since, appliance_off_watts, appliance_last_on
                                FROM devices WHERE device = ?");
         $stmt->execute([$deviceId]);
         $device = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -147,11 +163,13 @@ function updateApplianceState($pdo, $device, $power, $now, $previousAt, $previou
 
     if ($active && !$running) {
         // Started: a new cycle
-        $pdo->prepare("UPDATE devices SET appliance_state = 'running', appliance_since = ?, appliance_last_active = ? WHERE device = ?")
-            ->execute([$now, $now, $id]);
+        $pdo->prepare("UPDATE devices SET appliance_state = 'running', appliance_since = ?, appliance_last_active = ?, appliance_last_on = ?
+                       WHERE device = ?")->execute([$now, $now, $now, $id]);
         $pdo->prepare("INSERT INTO appliance_cycles (device, started_at, peak_power) VALUES (?, ?, ?)")->execute([$id, $now, $power]);
-        logActivity($pdo, 'auto', $label, 'device', $id, $name, ['name' => 'cycle', 'value' => 'started']);
-        applianceAlert($pdo, $id, 'started');
+        if (!$settings['quiet']) {
+            logActivity($pdo, 'auto', $label, 'device', $id, $name, ['name' => 'cycle', 'value' => 'started']);
+            applianceAlert($pdo, $id, 'started');
+        }
         return;
     }
     if (!$running) {
@@ -165,6 +183,9 @@ function updateApplianceState($pdo, $device, $power, $now, $previousAt, $previou
     $stmt = $pdo->prepare("SELECT id FROM appliance_cycles WHERE device = ? AND ended_at IS NULL ORDER BY id DESC LIMIT 1");
     $stmt->execute([$id]);
     $cycleId = $stmt->fetchColumn();
+    // The door opening a while into a load ends it straight away: it's being unloaded (a quick swap to the next load
+    // would otherwise look like a pause). Early on, it's taken as a pause (a forgotten sock).
+    $doorEnds = $doorOpen && strtotime($now) - strtotime($device['appliance_since']) >= APPLIANCE_DOOR_ENDS_AFTER_MINUTES * 60;
     if ($cycleId) {
         $seconds = $previousAt ? strtotime($now) - strtotime($previousAt) : 0;
         // The average of this reading and the one before, over the time between them
@@ -175,11 +196,18 @@ function updateApplianceState($pdo, $device, $power, $now, $previousAt, $previou
     }
 
     if ($active) {
-        $pdo->prepare("UPDATE devices SET appliance_last_active = ? WHERE device = ?")->execute([$now, $id]);
+        $pdo->prepare("UPDATE devices SET appliance_last_active = ?, appliance_last_on = ? WHERE device = ?")->execute([$now, $now, $id]);
         return;
     }
     $lastActive = $device['appliance_last_active'] ?: $device['appliance_since'];
-    if (strtotime($now) - strtotime($lastActive) < $settings['idle_minutes'] * 60) {
+    $offWatts = $settings['off_watts'];
+    if ($offWatts !== null && $power >= $offWatts) {
+        // Paused (filling, soaking): still drawing a little, so still in the load
+        $pdo->prepare("UPDATE devices SET appliance_last_on = ? WHERE device = ?")->execute([$now, $id]);
+    }
+    $lastOn = $offWatts !== null && $power >= $offWatts ? $now : ($device['appliance_last_on'] ?: $lastActive);
+    $switchedOff = $offWatts !== null && $power < $offWatts && strtotime($now) - strtotime($lastOn) >= $settings['off_grace'];
+    if (!$switchedOff && !$doorEnds && strtotime($now) - strtotime($lastActive) < $settings['idle_minutes'] * 60) {
         return;  // a pause, not the end
     }
 
@@ -192,19 +220,34 @@ function updateApplianceState($pdo, $device, $power, $now, $previousAt, $previou
         $stmt->execute([$cycleId]);
         $minutes = (int)$stmt->fetchColumn();
     }
-    logActivity($pdo, 'auto', $label, 'device', $id, $name, ['name' => 'cycle', 'value' => 'finished', 'minutes' => $minutes]);
-    applianceAlert($pdo, $id, 'finished', $minutes);
+    if (!$settings['quiet']) {
+        logActivity($pdo, 'auto', $label, 'device', $id, $name, ['name' => 'cycle', 'value' => 'finished', 'minutes' => $minutes]);
+        applianceAlert($pdo, $id, 'finished', $minutes);
+    }
 }
 
 // A device's appliance status for its card: null when it isn't an appliance
 function applianceStatus($pdo, $device) {
     $settings = applianceSettings($device);
     if (!$settings) return null;
-    $stmt = $pdo->prepare("SELECT started_at, ended_at, TIMESTAMPDIFF(MINUTE, started_at, ended_at) AS minutes, energy_kwh
+    $stmt = $pdo->prepare("SELECT started_at, ended_at, TIMESTAMPDIFF(MINUTE, started_at, ended_at) AS minutes,
+                                  TIMESTAMPDIFF(SECOND, started_at, ended_at) AS seconds, energy_kwh
                            FROM appliance_cycles WHERE device = ? AND ended_at IS NOT NULL ORDER BY id DESC LIMIT 1");
     $stmt->execute([$device['device']]);
     $last = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    // A typical load's length, for the time left while running: the median of the recent loads (10 min or more)
+    $stmt = $pdo->prepare("SELECT TIMESTAMPDIFF(SECOND, started_at, ended_at) / 60 FROM appliance_cycles
+                           WHERE device = ? AND ended_at IS NOT NULL AND TIMESTAMPDIFF(MINUTE, started_at, ended_at) >= 10
+                           ORDER BY id DESC LIMIT " . APPLIANCE_TYPICAL_CYCLES);
+    $stmt->execute([$device['device']]);
+    $lengths = array_map('floatval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    sort($lengths);
+    $count = count($lengths);
+    $typical = $count >= 2
+        ? round($count % 2 ? $lengths[intdiv($count, 2)] : ($lengths[$count / 2 - 1] + $lengths[$count / 2]) / 2)
+        : null;  // one load isn't enough to go on
     return [
+        'typical_minutes' => $typical,
         'type' => $settings['type'],
         'label' => APPLIANCE_TYPES[$settings['type']]['label'],
         'state' => $device['appliance_state'] ?: 'idle',
@@ -214,6 +257,7 @@ function applianceStatus($pdo, $device) {
             'started_at' => $last['started_at'],
             'ended_at' => $last['ended_at'],
             'minutes' => (int)$last['minutes'],
+            'seconds' => (int)$last['seconds'],
             'energy_kwh' => round((float)$last['energy_kwh'], 3)
         ] : null
     ];

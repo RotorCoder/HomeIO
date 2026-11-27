@@ -123,7 +123,7 @@ body {
 	flex-direction: column;
 	transition: transform 0.2s ease;
 	height: 99px;
-	/* Tap and hold opens the config menu, so no text selection or iOS callout */
+	/* No text selection or iOS callout when tapping cards (a tap opens the settings) */
 	-webkit-user-select: none;
 	user-select: none;
 	-webkit-touch-callout: none;
@@ -5716,7 +5716,7 @@ button.icon-preview:hover {
 }
 
 /* Device settings: Name and the dropdowns as wide as the other fields; "Saved" sits inside the name box */
-#device-config-form > .form-group > select,
+#device-config-form .config-tab-panel > .form-group > select,
 #regular-config-elements .form-group > select {
 	width: 100%;
 }
@@ -5833,21 +5833,6 @@ button.icon-preview:hover {
 }
 
 
-/* House Map: a compact title bar, leaving more of the screen for the plans */
-#house-map-popup .popup-header {
-	padding: .35rem .75rem;
-}
-
-#house-map-popup .popup-header h3 {
-	margin: 0;
-	font-size: 1.05rem;
-}
-
-#house-map-popup .popup-header .close-popup-btn {
-	padding: .25rem .4rem;
-	font-size: 1.1rem;
-	line-height: 1;
-}
 
 
 /* The thermostat in the Sensors list: wired, so a plug where a battery level would be */
@@ -5996,4 +5981,261 @@ button.icon-preview:hover {
 
 .camera-room-card .camera-room-info h3 {
 	font-size: .85rem;
+}
+
+
+/* House Map: washer / dryer chips show the machine's status (js/house-map.js) */
+.hm-marker.hm-done { border-color: #0ea5e9; }
+.hm-marker.hm-done .hm-marker-icon { color: #0ea5e9; }
+.hm-marker.hm-done .hm-state { color: #0369a1; font-weight: 600; }
+.hm-marker.hm-door { border-color: #f59e0b; }
+.hm-marker.hm-door .hm-marker-icon { color: #f59e0b; }
+.hm-marker.hm-door .hm-state { color: #b45309; font-weight: 600; }
+
+
+/* Tapping a device card opens its settings (js/devices.js) */
+.device-card:has(.config-btn) .device-info {
+	cursor: pointer;
+}
+
+
+/* Sump pump: its runs under the power graph (js/power.js) */
+.pump-stats {
+	margin-bottom: .5rem;
+}
+
+.pump-runs-chart {
+	height: 220px;
+	margin-bottom: .75rem;
+}
+
+
+/* Device settings: tabs for groups of settings (js/config.js setConfigTab) */
+.config-tabs {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	display: flex;
+	gap: .25rem;
+	overflow-x: auto;
+	margin: -.25rem 0 .75rem;
+	padding: .35rem .25rem;
+	background: white;  /* the settings scroll under it */
+	scrollbar-width: none;
+}
+
+.config-tabs::-webkit-scrollbar {
+	display: none;
+}
+
+.config-tabs button {
+	display: inline-flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	align-items: center;
+	gap: .2rem;
+	min-width: 0;
+	padding: .4rem .2rem;
+	border: 1px solid #d1d5db;
+	border-radius: 10px;
+	background: none;
+	color: #4b5563;
+	font-size: .72rem;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.config-tabs button i {
+	font-size: 1rem;
+}
+
+/* Wide screens: icon and label side by side */
+@media (min-width: 700px) {
+	.config-tabs button {
+		flex-direction: row;
+		justify-content: center;
+		gap: .4rem;
+		font-size: .85rem;
+	}
+}
+
+.config-tabs button.active {
+	border-color: #3b82f6;
+	background: #3b82f6;
+	color: white;
+}
+
+.config-tabs button[hidden],
+.config-tab-panel[hidden] {
+	display: none;
+}
+
+.config-actions {
+	flex-wrap: wrap;
+}
+
+.config-power-summary {
+	display: grid;
+	gap: .4rem;
+	margin-bottom: .6rem;
+}
+
+.config-tab-empty {
+	color: #6b7280;
+}
+
+
+/* Device settings, Power tab: the history fills it; the gear (top right) opens the power settings */
+.config-power-head {
+	display: flex;
+	justify-content: flex-end;
+	margin-bottom: -2.4rem;  /* the gear sits beside the range buttons */
+	position: relative;
+	z-index: 1;
+}
+
+.config-power-gear[hidden] {
+	display: none;
+}
+
+.config-power-gear {
+	width: 2.2rem;
+	height: 2.2rem;
+	border: 1px solid #d1d5db;
+	border-radius: 50%;
+	background: none;
+	color: #6b7280;
+	cursor: pointer;
+}
+
+.config-power-gear.active {
+	border-color: #3b82f6;
+	color: #3b82f6;
+}
+
+.config-power-settings {
+	margin: 2.8rem 0 .75rem;
+	padding: .75rem;
+	border: 1px solid #e5e7eb;
+	border-radius: 8px;
+}
+
+.config-power-settings h4 {
+	margin: 0 0 .5rem;
+	font-size: .95rem;
+}
+
+.config-power-rate {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+	margin: 0 0 .5rem;
+}
+
+.config-power-settings .appliance-setting {
+	margin: 0;
+}
+
+.config-power-view .history-controls {
+	padding-right: 2.6rem;  /* room for the gear */
+}
+
+
+/* Power view (device settings' Power tab and its popup): the load / pump-run list runs its full length, so only the
+   page scrolls, never a box inside it */
+.power-view .history-table-container {
+	flex: none;
+	max-height: none;
+	overflow: visible;
+}
+
+
+/* Power view: compact, so a phone shows it all without scrolling (figures, graph, legend) */
+.power-view .history-controls {
+	margin-bottom: .4rem;
+}
+
+.power-view .history-stats {
+	gap: .3rem;
+	margin-bottom: .5rem;
+}
+
+.power-view .history-stat {
+	gap: .6rem;
+	padding: .35rem .65rem;
+	font-size: .9rem;
+}
+
+.power-view .tstat-history-chart {
+	height: 230px;
+	min-height: 0;
+	padding: .4rem;
+}
+
+@media (min-width: 1024px) {
+	.power-view .tstat-history-chart {
+		height: 300px;
+	}
+}
+
+/* Every popup and menu header matches a room's header (20px bold title, slim bar): more room for the content */
+.popup-header {
+	padding: .3rem .75rem;
+}
+
+.popup-header h3 {
+	margin: 0;
+	font-size: 1.25rem;  /* 20px, as .room-header */
+	font-weight: 700;
+	line-height: 1.4;
+}
+
+.popup-header .close-popup-btn {
+	padding: .2rem .4rem;
+	font-size: 1.25rem;
+	line-height: 1;
+}
+
+
+/* Phones: a Close bar at the bottom of popups without bottom buttons of their own (js/popups.js) */
+.popup-close-bar {
+	display: none;
+}
+
+@media (max-width: 1023px) {
+	.popup-close-bar {
+		display: block;
+		flex: none;
+		margin-top: auto;
+		padding: .5rem .75rem calc(.5rem + env(safe-area-inset-bottom));
+		border-top: 1px solid #e5e7eb;
+		background: inherit;
+	}
+
+	.popup-close-bar button {
+		width: 100%;
+		padding: .65rem;
+		border: 1px solid #d1d5db;
+		border-radius: 10px;
+		background: none;
+		color: #374151;
+		font-size: 1rem;
+		cursor: pointer;
+	}
+
+	.popup-close-bar button i {
+		margin-right: .35rem;
+		font-size: .85rem;
+	}
+}
+
+
+/* Power tab without the gear (plugs with no power settings): no space saved for it, so the time buttons sit in
+   their normal place */
+.config-power-head:has(.config-power-gear[hidden]) {
+	display: none;
+}
+
+.config-tab-panel[data-tab="power"]:has(.config-power-gear[hidden]) .config-power-view .history-controls {
+	padding-right: 0;
 }

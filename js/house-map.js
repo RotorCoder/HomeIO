@@ -196,8 +196,15 @@ function houseMapBadgeHtml(sensor) {
         </div>`;
 }
 
-// A device's state for its marker: { cls, text }
+// A device's state for its marker: { cls, text }. A plug watching the washer or dryer shows the machine's status
+// (as the Washer & Dryer card does) rather than whether the plug is on.
 function houseMapDeviceState(device) {
+    if (device.appliance && !device.isGroup) {
+        const plugOn = (device.preferredPowerState || device.powerState) === 'on';
+        const status = applianceCardStatus(device.appliance, Boolean(device.online), plugOn);
+        const cls = { running: 'hm-on', door: 'hm-door', done: 'hm-done', offline: 'hm-offline', 'plug-off': 'hm-offline' }[status.state] || 'hm-off';
+        return { cls, text: status.state === 'running' && status.detail ? `${status.text} · ${status.detail}` : status.text };
+    }
     if (!device.online) return { cls: 'hm-offline', text: 'Offline' };
     if ((device.preferredPowerState || device.powerState) !== 'on') return { cls: 'hm-off', text: 'Off' };
     let cmds = [];
@@ -212,7 +219,9 @@ function houseMapMarkerHtml(item) {
     let icon = 'fa-video';
     let state = { cls: 'hm-camera', text: '' };
     if (item.device) {
-        icon = item.group ? 'fa-layer-group' : item.device.icon || getDefaultDeviceIcon(item.device.device_name);
+        icon = item.group ? 'fa-layer-group'
+            : item.device.appliance ? { washer: 'fa-shirt', dryer: 'fa-wind' }[item.device.appliance.type] || 'fa-plug-circle-bolt'
+            : item.device.icon || getDefaultDeviceIcon(item.device.device_name);
         state = houseMapDeviceState(item.device);
     }
     const label = `${item.name}${state.text ? `: ${state.text}` : ''}`;

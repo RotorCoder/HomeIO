@@ -20,12 +20,12 @@ function activityKey(entry) {
     return [entry.at, entry.source_type, entry.source_name, entry.button, entry.target_name, entry.action].join('|');
 }
 
-// While the popup is open (and the page visible), check every 2 seconds for new actions and reload when
+// While the Activity view is showing (and the page visible), check every 2 seconds for new actions and reload when
 // there are any
 function startActivityUpdates() {
     clearInterval(activityTimer);
     activityTimer = setInterval(async () => {
-        if (!document.getElementById('activity-popup')) {
+        if (!document.getElementById('activity-list')) {
             clearInterval(activityTimer);
             return;
         }
@@ -42,10 +42,48 @@ function startActivityUpdates() {
     }, ACTIVITY_CHECK_MS);
 }
 
-// target: { type: 'device' | 'group', id, name } to show only that one's actions, over its settings popup
+function activityViewHtml() {
+    return `
+        <div class="activity-wrap">
+            <div class="history-controls">
+                <div class="at-range" id="activity-range" role="group" aria-label="Time range">
+                    ${[[1, '24 hours'], [7, '7 days'], [30, '30 days']].map(([days, label]) => `
+                        <button type="button" data-days="${days}" onclick="loadActivity(${days})">${label}</button>`).join('')}
+                </div>
+                <div class="at-range" id="activity-filter" role="group" aria-label="Who">
+                    ${[['all', 'All'], ...Object.entries(ACTIVITY_SOURCES).map(([key, s]) => [key, s.label])].map(([key, label]) => `
+                        <button type="button" data-filter="${key}" onclick="setActivityFilter('${key}')">${label}</button>`).join('')}
+                </div>
+            </div>
+            <div id="activity-list"></div>
+        </div>`;
+}
+
+// Show the Activity view in a box: everything, or (target { type: 'device' | 'group', id, name }) just that one's
+// actions, as in a device's settings (the Activity tab). One view at a time, so their parts never clash.
+let activityBox = null;
+
+function mountActivityView(container, target = null) {
+    unmountActivityView();
+    activityBox = container;
+    activityTarget = target;
+    container.innerHTML = activityViewHtml();
+    activityFilter = 'all';
+    activityVersion = null;
+    activitySeen = null;
+    loadActivity(1);
+    startActivityUpdates();
+}
+
+function unmountActivityView() {
+    clearInterval(activityTimer);
+    if (activityBox) activityBox.innerHTML = '';
+    activityBox = null;
+}
+
+// The Activity menu: every action, in a popup
 function showActivity(target = null) {
     document.getElementById('activity-popup')?.remove();
-    activityTarget = target;
     const popup = document.createElement('div');
     popup.className = 'popup-overlay' + (target ? ' activity-target-popup' : '');
     popup.id = 'activity-popup';
@@ -53,33 +91,15 @@ function showActivity(target = null) {
         <div class="popup-container">
             <div class="popup-header">
                 <h3><i class="fas fa-clock-rotate-left"></i> ${target ? `${escapeHtml(target.name)} activity` : 'Activity'}</h3>
-                <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn">
+                <button onclick="unmountActivityView(); this.closest('.popup-overlay').remove()" class="close-popup-btn">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
-            <div class="popup-content">
-                <div class="activity-wrap">
-                    <div class="history-controls">
-                        <div class="at-range" id="activity-range" role="group" aria-label="Time range">
-                            ${[[1, '24 hours'], [7, '7 days'], [30, '30 days']].map(([days, label]) => `
-                                <button type="button" data-days="${days}" onclick="loadActivity(${days})">${label}</button>`).join('')}
-                        </div>
-                        <div class="at-range" id="activity-filter" role="group" aria-label="Who">
-                            ${[['all', 'All'], ...Object.entries(ACTIVITY_SOURCES).map(([key, s]) => [key, s.label])].map(([key, label]) => `
-                                <button type="button" data-filter="${key}" onclick="setActivityFilter('${key}')">${label}</button>`).join('')}
-                        </div>
-                    </div>
-                    <div id="activity-list"></div>
-                </div>
-            </div>
+            <div class="popup-content"></div>
         </div>`;
     document.body.appendChild(popup);
     popup.style.display = 'block';
-    activityFilter = 'all';
-    activityVersion = null;
-    activitySeen = null;
-    loadActivity(1);
-    startActivityUpdates();
+    mountActivityView(popup.querySelector('.popup-content'), target);
 }
 
 // quiet: a live update, so no "Loading" flash and new entries get highlighted
