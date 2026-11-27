@@ -170,7 +170,7 @@ function renderPowerChart(data, hours) {
 
     const dark = document.documentElement.dataset.theme === 'dark';
     const datasets = [{
-        label: hours === 24 ? 'Power' : 'Average',
+        label: 'Average',
         data: average,
         borderColor: '#f59e0b',
         backgroundColor: 'rgba(245, 158, 11, .18)',
@@ -180,7 +180,7 @@ function renderPowerChart(data, hours) {
         pointRadius: 0,
         borderWidth: 2
     }];
-    if (hours !== 24) {
+    {  // each step's highest reading, so short spikes (and the Peak figure) show on the line
         datasets.push({
             label: 'Peak',
             data: peak,
@@ -189,7 +189,8 @@ function renderPowerChart(data, hours) {
             fill: false,
             tension: 0,
             pointRadius: 0,
-            borderWidth: 1.5
+            borderWidth: 1.5,
+            stepped: hours === 24
         });
     }
 
@@ -214,7 +215,7 @@ function renderPowerChart(data, hours) {
                 }
             },
             plugins: {
-                legend: { display: hours !== 24, position: 'bottom', labels: { boxWidth: 12 } },
+                legend: { display: true, position: 'bottom', labels: { boxWidth: 12 } },
                 tooltip: {
                     callbacks: {
                         label: context => `${context.dataset.label}: ${formatWatts(context.parsed.y)}`

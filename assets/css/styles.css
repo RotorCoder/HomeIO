@@ -5679,3 +5679,73 @@ button.icon-preview:hover {
 	display: block;
 	color: #b45309;
 }
+
+
+/* GUI review (phone screenshots), 2026-11-27 */
+
+/* Device cards: icons in a fixed-width column, so names line up whatever the icon's width */
+.device-card .device-icon {
+	display: flex;
+	flex: 0 0 2.75rem;
+	justify-content: center;
+}
+
+/* List screens (Rooms, Groups, Remotes, Users, Sensors, Services): the same for their icons */
+.room-card-header-content > i {
+	flex-shrink: 0;
+	width: 1.4em;
+	text-align: center;
+}
+
+/* An offline device's card says so where its buttons would be */
+.device-controls .locked-note {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	justify-content: center;
+	gap: .4rem;
+	border: 1px solid #e5e7eb;
+	border-radius: 0 0 .5rem .5rem;
+	color: #6b7280;
+	font-size: .85rem;
+}
+
+.device-controls-offline .locked-note {
+	color: #9ca3af;
+	font-style: italic;
+}
+
+/* Device settings: Name and the dropdowns as wide as the other fields; "Saved" sits inside the name box */
+#device-config-form > .form-group > select,
+#regular-config-elements .form-group > select {
+	width: 100%;
+}
+
+#device-config-form .room-input-group:has(#config-preferred-name) {
+	position: relative;
+}
+
+#config-preferred-name {
+	flex: 1;
+	padding-right: 3.5rem;
+}
+
+#config-saved {
+	position: absolute;
+	right: .6rem;
+	min-width: 0;
+	pointer-events: none;
+}
+
+@media (max-width: 1023px) {
+	/* Services: the server's figures on their own line under its name */
+	.server-room-card .room-card-header {
+		flex-wrap: wrap;
+		row-gap: .25rem;
+	}
+
+	.server-room-card .service-header-right {
+		flex-basis: 100%;
+		padding-left: 2.4rem;  /* under the name */
+	}
+}

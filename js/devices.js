@@ -346,6 +346,14 @@ function createDeviceCard(device, roomName = null) {
         }
     }
 
+    if (!isOnline && !controlButtons) {
+        // No buttons to show: say why instead of leaving an empty strip
+        controlButtons = `
+            <div class="device-controls device-controls-offline">
+                <span class="locked-note"><i class="fas fa-plug-circle-xmark"></i> Not responding</span>
+            </div>`;
+    }
+
     let statusText = '';
     if (!isOnline) {
         statusText = 'Offline';

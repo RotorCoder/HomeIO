@@ -936,7 +936,7 @@ html[data-theme="dark"] .power-cycles-title small {
 }
 
 
-html[data-theme="dark"] .device-controls-locked .locked-note {
+html[data-theme="dark"] .device-controls .locked-note {
 	border-color: var(--d-border);
 	color: var(--d-muted);
 }

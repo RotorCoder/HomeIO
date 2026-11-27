@@ -19,8 +19,8 @@ header("X-Frame-Options: SAMEORIGIN");
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=20261127y">
-        <link rel="stylesheet" href="assets/css/dark.css?v=20261127k">
+        <link rel="stylesheet" href="assets/css/styles.css?v=20261127za">
+        <link rel="stylesheet" href="assets/css/dark.css?v=20261127l">
         <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.7.1/chart.min.js" integrity="sha384-7NrRHqlWUj2hJl3a/dZj/a1GxuQc56mJ3aYsEnydBYrY1jR+RSt6SBvK3sHfj+mJ" crossorigin="anonymous"></script>
         <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js" integrity="sha384-cVMg8E3QFwTvGCDuK+ET4PD341jF3W8nO1auiXfuZNQkzbUUiBGLsIQUE+b1mxws" crossorigin="anonymous"></script>
         <script src="js/theme.js?v=20261027d"></script>
@@ -61,7 +61,7 @@ header("X-Frame-Options: SAMEORIGIN");
         </script>
         <script src="js/api-secure.js?v=20261127a"></script>
         <script src="js/ui.js?v=20261127a"></script>
-        <script src="js/devices.js?v=20261127e"></script>
+        <script src="js/devices.js?v=20261127f"></script>
         <script src="js/groups.js?v=20261101j"></script>
         <script src="js/config.js?v=20261127q"></script>
         <script src="js/comfort-zones.js?v=20261124e"></script>
@@ -78,7 +78,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/remote.js?v=20261127a"></script>
         <script src="js/users.js?v=20261101j"></script>
         <script src="js/activity.js?v=20261127a"></script>
-        <script src="js/power.js?v=20261127b"></script>
+        <script src="js/power.js?v=20261127c"></script>
         <script src="js/laundry.js?v=20261127d"></script>
     </body>
 </html>
