@@ -131,6 +131,11 @@
         <div class="popup-content">
             <div class="form-group schedule-setting">
                 <div class="schedule-add">
+                    <!-- Only when adding from the Schedules screen: which device or group -->
+                    <div class="schedule-target-row" id="schedule-target-row" style="display: none;">
+                        <label for="schedule-target">For</label>
+                        <select id="schedule-target" onchange="pickScheduleTarget()"></select>
+                    </div>
                     <div class="schedule-add-row">
                         <select id="schedule-trigger" aria-label="When" onchange="updateScheduleTriggerFields()">
                             <option value="time">At a time</option>

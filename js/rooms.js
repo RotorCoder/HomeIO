@@ -293,12 +293,53 @@ async function loadRoomDeviceList(roomId) {
             section('Groups', groupItems) +
             Object.entries(categories).map(([title, items]) => section(title, items)).join('') +
             section('Thermostats', thermostats.map(t => item('thermostat', t.id, t.name, t.rooms || []))) +
-            section('Cameras', cameraList.map(c => item('camera', c.id, c.name, c.rooms || [])));
+            cameraPickerSection(cameraList.map(c => item('camera', c.id, c.name, c.rooms || []).replace('device-picker-item"', `device-picker-item" data-camera-id="${escapeHtml(c.id)}"`)), here);
         filterRoomPicker();
 
     } catch (error) {
         console.error('Error loading devices:', error);
         showError('Failed to load devices: ' + error.message);
+    }
+}
+
+// The Cameras section, with a button per camera that adds another card of it to this room right away (to show
+// the same camera twice, zoomed on different spots)
+function cameraPickerSection(items, roomId) {
+    const cameras = cameraList.filter(c => !c.view);
+    if (!cameras.length) return '';
+    return `
+        <div class="device-picker-group" id="room-picker-cameras">
+            <h4>Cameras (${items.length})</h4>
+            ${items.join('')}
+            <div class="camera-view-adds">
+                ${cameras.map(c => `
+                <button type="button" class="config-icon-reset" data-camera="${escapeHtml(c.id)}" onclick="addCameraView(this.dataset.camera, ${Number(roomId)})">
+                    <i class="fas fa-plus"></i> Another ${escapeHtml(c.name)} card
+                </button>`).join('')}
+            </div>
+        </div>`;
+}
+
+async function addCameraView(cameraId, roomId) {
+    try {
+        const response = await apiFetch('camera-view', { method: 'POST', body: JSON.stringify({ camera: cameraId, room: roomId }) });
+        if (!response.success) throw new Error(response.error || 'Failed to add the card');
+        const camera = cameraList.find(c => c.id === cameraId);
+        cameraList.push({ ...camera, id: response.id, name: response.name, view: true, rooms: [roomId], zoom: null });
+        // Its row, ticked (it's already in this room), after the other cameras
+        const section = document.getElementById('room-picker-cameras');
+        section.querySelector('.camera-view-adds').insertAdjacentHTML('beforebegin', `
+            <div class="device-picker-item" data-search="${escapeHtml(response.name.toLowerCase())}" data-elsewhere="0" data-camera-id="${escapeHtml(response.id)}">
+                <label>
+                    <input type="checkbox" data-kind="camera" value="${escapeHtml(response.id)}" checked>
+                    <span class="picker-text"><span>${escapeHtml(response.name)}</span>
+                        <small class="picker-sub">Added to this room · zoom it in full screen</small></span>
+                </label>
+            </div>`);
+        section.querySelector('h4').textContent = `Cameras (${section.querySelectorAll('.device-picker-item').length})`;
+        checkForUpdates();  // the new card shows in the room behind
+    } catch (error) {
+        showError('Failed to add the camera card: ' + error.message);
     }
 }
 

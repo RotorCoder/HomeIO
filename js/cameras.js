@@ -29,12 +29,12 @@ async function showCameras() {
         grid.innerHTML = `<div class="camera-message">${escapeHtml(error.message)}</div>`;
         return;
     }
-    if (!cameraList.length) {
+    if (!cameraList.some(c => !c.view)) {
         grid.innerHTML = '<div class="camera-message">No cameras are set up. Add them to $config[\'cameras\'] in config.php.</div>';
         return;
     }
 
-    grid.innerHTML = cameraList.map(camera => `
+    grid.innerHTML = cameraList.filter(camera => !camera.view).map(camera => `
         <figure class="camera-card" data-id="${escapeHtml(camera.id)}">
             <div class="camera-view" role="button" tabindex="0" title="Full screen"
                  onclick="openCameraViewer(this.closest('.camera-card').dataset.id)"
@@ -67,18 +67,23 @@ function setCameraStatus(card, text, live = false) {
     status.classList.toggle('live', live);
 }
 
+// The camera whose picture a card shows: itself, or for a view the camera it's a view of
+function cameraSource(id) {
+    return cameraList.find(c => c.id === id)?.source || id;
+}
+
 // A camera's picture shape as [width, height]: what this browser last saw, else config.php's 'aspect', else
 // 16:9. Cards start at it, so they don't change size when the first picture arrives.
 function cameraRatio(id) {
     let saved = null;
-    try { saved = localStorage.getItem(`cameraRatio:${id}`); } catch (e) { /* storage blocked */ }
+    try { saved = localStorage.getItem(`cameraRatio:${cameraSource(id)}`); } catch (e) { /* storage blocked */ }
     const text = saved || cameraList.find(c => c.id === id)?.aspect || '16/9';
     const [w, h] = text.split('/').map(Number);
     return w > 0 && h > 0 ? [w, h] : [16, 9];
 }
 
 function rememberCameraRatio(id, width, height) {
-    try { localStorage.setItem(`cameraRatio:${id}`, `${width}/${height}`); } catch (e) { /* storage blocked */ }
+    try { localStorage.setItem(`cameraRatio:${cameraSource(id)}`, `${width}/${height}`); } catch (e) { /* storage blocked */ }
 }
 
 // Frames take the camera's own shape (the Driveway camera is a 32:9 panorama)
@@ -123,7 +128,7 @@ function startCameraLive(card, quality) {
     video.autoplay = true;
     video.playsInline = true;
     video.setAttribute('playsinline', '');
-    video.poster = `camera-snapshot.php?id=${encodeURIComponent(id)}&size=small&t=${Date.now()}`;
+    video.poster = `camera-snapshot.php?id=${encodeURIComponent(cameraSource(id))}&size=small&t=${Date.now()}`;
     setCameraStatus(card, 'Connecting…');
 
     const fallBack = () => {
@@ -147,7 +152,7 @@ function startCameraLive(card, quality) {
     // No picture in time (e.g. a stream this browser can't play): use snapshots
     setTimeout(() => { if (video.readyState < 2) fallBack(); }, CAMERA_LIVE_TIMEOUT_MS);
 
-    video.src = `camera-live.php?id=${encodeURIComponent(id)}&quality=${quality}`;
+    video.src = `camera-live.php?id=${encodeURIComponent(cameraSource(id))}&quality=${quality}`;
     view.prepend(video);
     video.play().catch(() => { /* muted autoplay is allowed; real failures fall back above */ });
 }
@@ -180,7 +185,7 @@ function startCameraSnapshots(card, size) {
             setCameraStatus(card, 'Camera not answering');
             next();
         };
-        loader.src = `camera-snapshot.php?id=${encodeURIComponent(id)}&size=${size}&t=${Date.now()}`;
+        loader.src = `camera-snapshot.php?id=${encodeURIComponent(cameraSource(id))}&size=${size}&t=${Date.now()}`;
     };
     load();
 }
@@ -224,25 +229,26 @@ function openCameraViewer(id) {
 // whichever is showing) is scaled with a CSS transform, and always kept covering the view.
 const CAMERA_MAX_ZOOM = 6;
 
-// A camera's zoom, kept in this browser so its cards show the same area after full screen closes:
-// s = scale, (u, v) = the point of the picture (0-1 across and down) at the middle of the view
+// A camera's or view's zoom, saved on the server so its cards show the same area everywhere (and two cards of
+// one camera can show different areas): s = scale, (u, v) = the point of the picture (0-1 across and down) at
+// the middle of the view
 function cameraZoomGet(id) {
-    try {
-        const zoom = JSON.parse(localStorage.getItem(`cameraZoom:${id}`) || 'null');
-        if (zoom && zoom.s > 1) return { s: Math.min(CAMERA_MAX_ZOOM, zoom.s), u: zoom.u, v: zoom.v };
-    } catch (e) { /* storage blocked or bad value */ }
+    const zoom = cameraList.find(c => c.id === id)?.zoom;
+    if (zoom && zoom.s > 1) return { s: Math.min(CAMERA_MAX_ZOOM, zoom.s), u: zoom.u, v: zoom.v };
     return { s: 1, u: 0.5, v: 0.5 };
 }
 
+const cameraZoomSaveTimers = {};
 function cameraZoomSet(id, zoom) {
-    try {
-        if (zoom.s > 1.01) {
-            localStorage.setItem(`cameraZoom:${id}`, JSON.stringify(zoom));
-        } else {
-            localStorage.removeItem(`cameraZoom:${id}`);
-        }
-    } catch (e) { /* storage blocked */ }
+    const camera = cameraList.find(c => c.id === id);
+    if (camera) camera.zoom = zoom.s > 1.01 ? zoom : null;
     applyCameraZoomToCards(id);
+    // Saved once the pinching or scrolling pauses
+    clearTimeout(cameraZoomSaveTimers[id]);
+    cameraZoomSaveTimers[id] = setTimeout(() => {
+        apiFetch('camera-zoom', { method: 'POST', body: JSON.stringify({ id, zoom: camera?.zoom || null }) })
+            .catch(error => console.error('Saving camera zoom failed:', error));
+    }, 600);
 }
 
 // The zoom as a transform for a card, whose picture fills it exactly; percentages so card size doesn't matter
@@ -405,7 +411,24 @@ const CAMERA_CARD_MS = 5000;
 const cameraRoomCards = new Map();   // "camera|room" -> card
 
 function setCameras(list) {
-    if (Array.isArray(list)) cameraList = list;
+    if (!Array.isArray(list)) return;
+    // A zoom being changed right now keeps its newer value until it's saved
+    list.forEach(camera => {
+        if (cameraZoomSaveTimers[camera.id]) camera.zoom = cameraList.find(c => c.id === camera.id)?.zoom ?? camera.zoom;
+    });
+    cameraList = list;
+    cameraZoomMoveToServer();
+}
+
+// Zoom used to be kept in each browser; move what this browser has to the server once
+function cameraZoomMoveToServer() {
+    cameraList.forEach(camera => {
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem(`cameraZoom:${camera.id}`) || 'null'); } catch (e) { /* none */ }
+        if (!saved) return;
+        try { localStorage.removeItem(`cameraZoom:${camera.id}`); } catch (e) { /* storage blocked */ }
+        if (!camera.zoom && saved.s > 1.01) cameraZoomSet(camera.id, saved);
+    });
 }
 
 function cameraRoomCard(camera, roomId) {
@@ -491,7 +514,7 @@ function startCameraRoomVideo(card, id) {
     video.addEventListener('error', failed);
     video.addEventListener('ended', failed);
     setTimeout(() => { if (video.isConnected && video.readyState < 2) failed(); }, CAMERA_LIVE_TIMEOUT_MS);
-    video.src = `camera-live.php?id=${encodeURIComponent(id)}&quality=sub`;
+    video.src = `camera-live.php?id=${encodeURIComponent(cameraSource(id))}&quality=sub`;
     card.querySelector('img').after(video);
     video.play().catch(() => { /* muted autoplay is allowed; real failures are handled above */ });
 }
@@ -539,7 +562,7 @@ function refreshCameraRoomCards() {
             done(true);
         };
         loader.onerror = () => done(false);
-        loader.src = `camera-snapshot.php?id=${encodeURIComponent(id)}&size=card&t=${Date.now()}`;
+        loader.src = `camera-snapshot.php?id=${encodeURIComponent(cameraSource(id))}&size=card&t=${Date.now()}`;
     });
 }
 

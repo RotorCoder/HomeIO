@@ -217,8 +217,9 @@ function formatScheduleDays(schedule) {
     return days.map(day => SCHEDULE_DAY_NAMES[day]).join(', ');
 }
 
-function setupConfigSchedules(type, id, dimmable, presets) {
-    Object.assign(scheduleState, { type, id: String(id), dimmable, presets, schedules: [] });
+// Which device or group the add/edit popup works on, and the actions it offers
+function setScheduleTarget(type, id, dimmable, presets) {
+    Object.assign(scheduleState, { type, id: String(id), dimmable, presets });
 
     // Same choices as the device's card: Off/Low/Medium/High when it dims, otherwise Off/On
     const actions = dimmable ? ['off', 'low', 'medium', 'high'] : ['off', 'on'];
@@ -233,10 +234,21 @@ function setupConfigSchedules(type, id, dimmable, presets) {
         });
         daysBox.dataset.ready = '1';
     }
+}
 
+// The device settings popup's Schedules section
+function setupConfigSchedules(type, id, dimmable, presets) {
+    setScheduleTarget(type, id, dimmable, presets);
+    scheduleState.schedules = [];
     resetScheduleForm();
     document.getElementById('config-schedules').innerHTML = '';
     loadConfigSchedules();
+}
+
+// After a schedule is saved, switched or deleted: refresh whichever lists are open
+async function afterScheduleChange() {
+    if (document.getElementById('config-popup')?.style.display === 'block') await loadConfigSchedules();
+    if (document.getElementById('schedule-manager')) await loadScheduleManager();
 }
 
 async function loadConfigSchedules() {
@@ -257,13 +269,35 @@ async function loadConfigSchedules() {
     }
 }
 
+// Lists go by time of day, the day starting at 5 AM (so 12 AM and 2 AM come last, as part of that night).
+// Sunrise and sunset schedules sit at today's sun times plus their offset.
+const SCHEDULE_DAY_START = 5 * 60;
+
+function scheduleMinuteOfDay(schedule) {
+    let minutes;
+    if (schedule.trigger === 'sunrise' || schedule.trigger === 'sunset') {
+        const sun = scheduleState.sun?.[schedule.trigger] || (schedule.trigger === 'sunrise' ? '06:30' : '18:00');
+        const [h, m] = sun.split(':').map(Number);
+        minutes = h * 60 + m + (schedule.offset || 0);
+    } else {
+        const [h, m] = String(schedule.time || '00:00').split(':').map(Number);
+        minutes = h * 60 + m;
+    }
+    return ((minutes - SCHEDULE_DAY_START) % 1440 + 1440) % 1440;
+}
+
+function sortSchedulesByTime(schedules) {
+    return [...schedules].sort((a, b) => scheduleMinuteOfDay(a) - scheduleMinuteOfDay(b) || a.id - b.id);
+}
+
 function renderConfigSchedules() {
     const list = document.getElementById('config-schedules');
+    if (!list) return;
     if (scheduleState.schedules.length === 0) {
         list.innerHTML = '<div class="schedule-empty">No schedules</div>';
         return;
     }
-    list.innerHTML = scheduleState.schedules.map(schedule => `
+    list.innerHTML = sortSchedulesByTime(scheduleState.schedules).map(schedule => `
         <div class="schedule-item ${schedule.enabled ? '' : 'disabled'} ${schedule.id === scheduleState.editingId ? 'editing' : ''}">
             <button type="button" class="schedule-item-text" title="Edit" onclick="openScheduleEditor(${schedule.id})">
                 <span class="schedule-item-time">${formatScheduleWhen(schedule)}</span>
@@ -276,9 +310,6 @@ function renderConfigSchedules() {
                 <span class="schedule-switch-track" aria-hidden="true"></span>
                 <span class="schedule-switch-text"></span>
             </label>
-            <button type="button" class="schedule-delete" title="Delete" onclick="deleteConfigSchedule(${schedule.id})">
-                <i class="fas fa-trash-alt"></i>
-            </button>
         </div>`).join('');
 }
 
@@ -296,7 +327,9 @@ function resetScheduleForm() {
 }
 
 // The add/edit popup: a new schedule, or (with an id) the one tapped in the list
-function openScheduleEditor(scheduleId = null) {
+function openScheduleEditor(scheduleId = null, pickTarget = false) {
+    // From the Schedules screen a new schedule first needs its device or group
+    document.getElementById('schedule-target-row').style.display = pickTarget ? '' : 'none';
     if (scheduleId) {
         editConfigSchedule(scheduleId);
     } else {
@@ -358,6 +391,10 @@ async function postSchedule(endpoint, body) {
 }
 
 async function saveConfigSchedule() {
+    if (document.getElementById('schedule-target-row').style.display !== 'none' && !scheduleState.id) {
+        showError('Pick the device or group for this schedule');
+        return;
+    }
     const trigger = document.getElementById('schedule-trigger').value;
     const time = document.getElementById('schedule-time').value;
     if (trigger === 'time' && !time) {
@@ -384,7 +421,7 @@ async function saveConfigSchedule() {
     try {
         await postSchedule('save-device-schedule', body);
         closeScheduleEditor();
-        await loadConfigSchedules();
+        await afterScheduleChange();
         const status = document.getElementById('schedule-status');
         status.textContent = 'Saved';
         clearTimeout(status.hideTimer);
@@ -404,7 +441,7 @@ async function toggleConfigSchedule(scheduleId, enabled) {
         showError('Failed to update schedule: ' + error.message);
         console.error('Schedule error:', error);
     }
-    await loadConfigSchedules();
+    await afterScheduleChange();
 }
 
 async function deleteConfigSchedule(scheduleId) {
@@ -419,7 +456,7 @@ async function deleteConfigSchedule(scheduleId) {
         showError('Failed to delete schedule: ' + error.message);
         console.error('Schedule error:', error);
     }
-    await loadConfigSchedules();
+    await afterScheduleChange();
 }
 
 // Refresh button: re-read the device's state from its app now instead of waiting for the next update
@@ -619,4 +656,190 @@ function showConfigError(message) {
         errorElement.textContent = message;
         errorElement.style.display = 'block';
     }
+}
+
+// Schedules screen (menu): every schedule, grouped by what it controls; tap one to edit (or delete) it in the
+// same popup the device settings use, or add one for any device or group
+let scheduleManagerList = [];
+
+// A device's or group's name, whether it dims, and its Low/Medium/High (a group goes by its first light)
+function scheduleTargetInfo(type, id) {
+    const devices = window.apiResponse?.devices || [];
+    const groups = window.apiResponse?.groups || [];
+    let name = null;
+    let device = null;
+    if (type === 'group') {
+        const group = groups.find(g => String(g.id) === String(id));
+        name = group?.name ?? null;
+        let members = [];
+        try { members = JSON.parse(group?.devices || '[]') || []; } catch (e) { /* none */ }
+        device = devices.find(d => d.device === members[0]);
+    } else {
+        device = devices.find(d => d.device === id);
+        name = device ? (device.preferredName || device.device_name) : null;
+    }
+    let commands = [];
+    try { commands = JSON.parse(device?.supportCmds || '[]') || []; } catch (e) { /* none */ }
+    return {
+        name,
+        dimmable: commands.includes('brightness'),
+        presets: { low: device?.low, medium: device?.medium, high: device?.high }
+    };
+}
+
+// The icon the target's card shows: its own icon setting, else the one its name suggests (a group by its name,
+// as its card does)
+function scheduleTargetIcon(type, id, fallbackName) {
+    if (type === 'group') {
+        const group = (window.apiResponse?.groups || []).find(g => String(g.id) === String(id));
+        return getDefaultDeviceIcon(group?.name || fallbackName);
+    }
+    const device = (window.apiResponse?.devices || []).find(d => d.device === id);
+    return device ? (device.icon || getDefaultDeviceIcon(device.device_name)) : 'fa-plug';
+}
+
+function showScheduleManager() {
+    document.getElementById('schedule-manager')?.remove();
+    const popup = document.createElement('div');
+    popup.className = 'popup-overlay';
+    popup.id = 'schedule-manager';
+    popup.innerHTML = `
+        <div class="popup-container">
+            <div class="popup-header">
+                <h3><i class="fas fa-clock"></i> Schedules</h3>
+                <button onclick="hideScheduleManager()" class="close-popup-btn"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="popup-content">
+                <div class="schedule-manager">
+                    <div class="schedule-add-row">
+                        <button type="button" class="config-icon-reset" onclick="addScheduleFromManager()">
+                            <i class="fas fa-plus"></i> Add schedule
+                        </button>
+                    </div>
+                    <div id="schedule-manager-list" class="schedule-manager-list">
+                        <div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading schedules...</div>
+                    </div>
+                </div>
+            </div>
+        </div>`;
+    document.body.appendChild(popup);
+    popup.style.display = 'block';
+    loadScheduleManager();
+}
+
+function hideScheduleManager() {
+    document.getElementById('schedule-manager')?.remove();
+}
+
+async function loadScheduleManager() {
+    try {
+        const response = await apiFetch('all-schedules');
+        if (!response.success) throw new Error(response.error || 'Failed to load schedules');
+        scheduleManagerList = response.schedules || [];
+        scheduleState.sun = response.sun;
+        renderScheduleManager();
+    } catch (error) {
+        showError('Failed to load schedules: ' + error.message);
+    }
+}
+
+function renderScheduleManager() {
+    const list = document.getElementById('schedule-manager-list');
+    if (!list) return;
+    if (!scheduleManagerList.length) {
+        list.innerHTML = '<div class="schedule-empty">No schedules yet. Add one here, or from a device\'s settings.</div>';
+        return;
+    }
+    // One section per device or group, sorted by name
+    const sections = new Map();
+    scheduleManagerList.forEach(schedule => {
+        const key = `${schedule.target_type}:${schedule.target_id}`;
+        if (!sections.has(key)) sections.set(key, { schedule, items: [] });
+        sections.get(key).items.push(schedule);
+    });
+    const name = s => s.target_name || `Removed ${s.target_type}`;
+    list.innerHTML = [...sections.values()]
+        .sort((a, b) => name(a.schedule).localeCompare(name(b.schedule)))
+        .map(({ schedule: first, items }) => {
+            const presets = scheduleTargetInfo(first.target_type, first.target_id).presets;
+            return `
+            <section class="schedule-manager-section">
+                <h4><i class="fa-solid ${escapeHtml(scheduleTargetIcon(first.target_type, first.target_id, first.target_name))}"></i> ${escapeHtml(name(first))}</h4>
+                <div class="schedule-list">
+                    ${sortSchedulesByTime(items).map(schedule => `
+                    <div class="schedule-item ${schedule.enabled ? '' : 'disabled'}">
+                        <button type="button" class="schedule-item-text" title="Edit" onclick="editScheduleFromManager(${schedule.id})">
+                            <span class="schedule-item-time">${formatScheduleWhen(schedule)}</span>
+                            <span class="schedule-item-action">${escapeHtml(scheduleManagerActionLabel(schedule.action, presets))}</span>
+                            <span class="schedule-item-days">${formatScheduleDays(schedule)}</span>
+                        </button>
+                        <label class="schedule-switch" title="${schedule.enabled ? 'Enabled (click to disable)' : 'Disabled (click to enable)'}">
+                            <input type="checkbox" ${schedule.enabled ? 'checked' : ''}
+                                   onchange="toggleConfigSchedule(${schedule.id}, this.checked)">
+                            <span class="schedule-switch-track" aria-hidden="true"></span>
+                            <span class="schedule-switch-text"></span>
+                        </label>
+                    </div>`).join('')}
+                </div>
+            </section>`;
+        }).join('');
+}
+
+// The action label with this target's own preset percentages
+function scheduleManagerActionLabel(action, presets) {
+    const saved = scheduleState.presets;
+    scheduleState.presets = presets;
+    const label = scheduleActionLabel(action);
+    scheduleState.presets = saved;
+    return label;
+}
+
+function useScheduleTarget(type, id) {
+    const info = scheduleTargetInfo(type, id);
+    setScheduleTarget(type, id, info.dimmable, info.presets);
+    updateScheduleSunLabels();
+}
+
+function editScheduleFromManager(scheduleId) {
+    const schedule = scheduleManagerList.find(s => s.id === scheduleId);
+    if (!schedule) return;
+    useScheduleTarget(schedule.target_type, schedule.target_id);
+    scheduleState.schedules = scheduleManagerList.filter(s =>
+        s.target_type === schedule.target_type && String(s.target_id) === String(schedule.target_id));
+    openScheduleEditor(scheduleId);
+}
+
+
+// New schedule: the popup opens with a "For" list of devices and groups, the first picked
+function addScheduleFromManager() {
+    const devices = (window.apiResponse?.devices || []).filter(d => Number(d.controllable ?? 1) === 1);
+    const groups = window.apiResponse?.groups || [];
+    const options = [
+        ...groups.map(g => ({ value: `group:${g.id}`, label: g.name, kind: 'Groups' })),
+        ...devices.map(d => ({ value: `device:${d.device}`, label: d.preferredName || d.device_name, kind: 'Devices' }))
+    ];
+    const select = document.getElementById('schedule-target');
+    select.innerHTML = ['Groups', 'Devices'].map(kind => {
+        const items = options.filter(o => o.kind === kind).sort((a, b) => a.label.localeCompare(b.label));
+        return items.length ? `<optgroup label="${kind}">${items.map(o =>
+            `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join('')}</optgroup>` : '';
+    }).join('');
+    if (!select.options.length) {
+        showError('There are no devices or groups to schedule');
+        return;
+    }
+    select.selectedIndex = 0;
+    pickScheduleTarget();
+    resetScheduleForm();
+    openScheduleEditor(null, true);
+}
+
+function pickScheduleTarget() {
+    const [type, ...rest] = document.getElementById('schedule-target').value.split(':');
+    const action = document.getElementById('schedule-action').value;
+    useScheduleTarget(type, rest.join(':'));
+    // Keep the chosen action when the new target offers it
+    const select = document.getElementById('schedule-action');
+    select.value = action;
+    if (select.selectedIndex === -1) select.selectedIndex = 0;
 }

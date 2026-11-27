@@ -3823,6 +3823,7 @@ button.icon-preview:hover {
 }
 
 .schedule-item-days {
+	flex-basis: 100%;  /* always its own second line, under the time and action */
 	color: #6b7280;
 	font-size: .85rem;
 }
@@ -3841,6 +3842,9 @@ button.icon-preview:hover {
 	user-select: none;
 }
 
+/* The real checkbox stays invisible under the switch, on every screen (the Schedules screen isn't a
+   .form-group, so a rule scoped to that left a checkbox showing next to each switch) */
+.schedule-switch input,
 .form-group .schedule-switch input {
 	position: absolute;
 	opacity: 0;
@@ -5281,4 +5285,50 @@ button.icon-preview:hover {
 	background-color: #dcfce7;
 	border-color: #16a34a;
 	color: #15803d;
+}
+
+
+/* Schedules screen: every schedule, one section per device or group */
+.schedule-manager {
+	max-width: 760px;
+	margin: 0 auto;
+	padding: .5rem;
+}
+
+.schedule-manager-list {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+	margin-top: .75rem;
+}
+
+.schedule-manager-section h4 {
+	display: flex;
+	align-items: center;
+	gap: .45rem;
+	margin: 0 0 .4rem;
+	font-size: .95rem;
+}
+
+.schedule-target-row {
+	display: flex;
+	flex-direction: column;
+	gap: .25rem;
+}
+
+.form-group .schedule-target-row label {
+	font-weight: 500;
+}
+
+.schedule-target-row select {
+	width: 100%;
+}
+
+
+/* Room picker: buttons that add another card of a camera to the room */
+.camera-view-adds {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .4rem;
+	margin-top: .5rem;
 }

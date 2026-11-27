@@ -645,34 +645,106 @@ function updateGroupConfig($pdo, $data, $response) {
     return sendSuccessResponse($response, ['message' => 'Group updated successfully']);
 }
 
-// The configured cameras, with the rooms that show each one (never a camera's address or login)
+// The configured cameras, plus "views": extra cards of a camera with their own name and zoom (e.g. two cards of
+// one camera in a room, zoomed on different spots). Each entry has its rooms and zoom; 'source' is the camera
+// whose picture it shows. Never a camera's address or login.
 function cameraList($pdo) {
     global $config;
     $rooms = json_decode(getSetting($pdo, 'camera_rooms') ?? '', true) ?: [];
-    return array_map(fn($camera) => [
-        'id' => $camera['id'],
-        'name' => $camera['name'] ?? $camera['id'],
-        'configured' => ($camera['user'] ?? '') !== '' && ($camera['password'] ?? '') !== '',
-        'live' => ($camera['type'] ?? '') !== 'port9000',  // those have no RTSP: snapshots only
-        // Picture shape ("32/9") from config.php, so cards start at the right size before a picture arrives
-        'aspect' => preg_match('#^\d+(\.\d+)?\s*/\s*\d+(\.\d+)?$#', $camera['aspect'] ?? '') ? $camera['aspect'] : null,
-        'rooms' => $rooms[$camera['id']] ?? []
-    ], $config['cameras'] ?? []);
+    $zooms = json_decode(getSetting($pdo, 'camera_zoom') ?? '', true) ?: [];
+    $views = json_decode(getSetting($pdo, 'camera_views') ?? '', true) ?: [];
+    $list = [];
+    $cameras = [];
+    foreach ($config['cameras'] ?? [] as $camera) {
+        $entry = [
+            'id' => $camera['id'],
+            'source' => $camera['id'],
+            'name' => $camera['name'] ?? $camera['id'],
+            'configured' => ($camera['user'] ?? '') !== '' && ($camera['password'] ?? '') !== '',
+            'live' => ($camera['type'] ?? '') !== 'port9000',  // those have no RTSP: snapshots only
+            // Picture shape ("32/9") from config.php, so cards start at the right size before a picture arrives
+            'aspect' => preg_match('#^\d+(\.\d+)?\s*/\s*\d+(\.\d+)?$#', $camera['aspect'] ?? '') ? $camera['aspect'] : null,
+        ];
+        $cameras[$camera['id']] = $entry;
+        $list[] = $entry + ['rooms' => $rooms[$camera['id']] ?? [], 'zoom' => $zooms[$camera['id']] ?? null];
+    }
+    foreach ($views as $id => $view) {
+        if (!isset($cameras[$view['camera'] ?? ''])) continue;  // its camera was taken out of config.php
+        $list[] = ['id' => $id, 'name' => $view['name']] + $cameras[$view['camera']]
+            + ['view' => true, 'rooms' => $rooms[$id] ?? [], 'zoom' => $zooms[$id] ?? null];
+    }
+    return $list;
 }
 
-// Which rooms show a camera's card
+// Which rooms show a camera's or view's card; a view in no room any more is deleted
 $app->post('/camera-rooms', function (Request $request, Response $response) use ($config, $log) {
     try {
         $data = json_decode($request->getBody()->getContents(), true);
         validateRequiredParams($data, ['id', 'rooms']);
-        if (!in_array($data['id'], array_column($config['cameras'] ?? [], 'id'), true) || !is_array($data['rooms'])) {
+        $pdo = getDatabaseConnection($config);
+        if (!in_array($data['id'], array_column(cameraList($pdo), 'id'), true) || !is_array($data['rooms'])) {
             throw new Exception('Unknown camera or invalid rooms');
         }
-        $pdo = getDatabaseConnection($config);
         $saved = json_decode(getSetting($pdo, 'camera_rooms') ?? '', true) ?: [];
         $saved[$data['id']] = array_values(array_unique(array_map('intval', $data['rooms'])));
-        setSetting($pdo, 'camera_rooms', json_encode($saved));
-        return sendSuccessResponse($response, ['rooms' => $saved[$data['id']]]);
+        $views = json_decode(getSetting($pdo, 'camera_views') ?? '', true) ?: [];
+        if (!$saved[$data['id']] && isset($views[$data['id']])) {
+            unset($views[$data['id']], $saved[$data['id']]);
+            setSetting($pdo, 'camera_views', json_encode((object)$views));
+            $zooms = json_decode(getSetting($pdo, 'camera_zoom') ?? '', true) ?: [];
+            unset($zooms[$data['id']]);
+            setSetting($pdo, 'camera_zoom', json_encode((object)$zooms));
+        }
+        setSetting($pdo, 'camera_rooms', json_encode((object)$saved));
+        return sendSuccessResponse($response, ['rooms' => $saved[$data['id']] ?? []]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+// Another card of a camera ("Nursery 2"), put in a room straight away
+$app->post('/camera-view', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true);
+        validateRequiredParams($data, ['camera', 'room']);
+        $pdo = getDatabaseConnection($config);
+        $camera = null;
+        foreach (cameraList($pdo) as $entry) {
+            if ($entry['id'] === $data['camera'] && empty($entry['view'])) $camera = $entry;
+        }
+        if (!$camera) throw new Exception('Unknown camera');
+        $views = json_decode(getSetting($pdo, 'camera_views') ?? '', true) ?: [];
+        $count = 2 + count(array_filter($views, fn($v) => ($v['camera'] ?? '') === $camera['id']));
+        for ($n = $count; isset($views["{$camera['id']}-v$n"]); $n++);
+        $id = "{$camera['id']}-v$n";
+        $views[$id] = ['camera' => $camera['id'], 'name' => "{$camera['name']} $n"];
+        setSetting($pdo, 'camera_views', json_encode((object)$views));
+        $rooms = json_decode(getSetting($pdo, 'camera_rooms') ?? '', true) ?: [];
+        $rooms[$id] = [(int)$data['room']];
+        setSetting($pdo, 'camera_rooms', json_encode((object)$rooms));
+        return sendSuccessResponse($response, ['id' => $id, 'name' => $views[$id]['name']]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+// A camera's or view's zoom ({s, u, v}: scale and the picture point at the middle, 0-1), or null for none
+$app->post('/camera-zoom', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true);
+        validateRequiredParams($data, ['id']);
+        $pdo = getDatabaseConnection($config);
+        if (!in_array($data['id'], array_column(cameraList($pdo), 'id'), true)) throw new Exception('Unknown camera');
+        $zooms = json_decode(getSetting($pdo, 'camera_zoom') ?? '', true) ?: [];
+        $zoom = $data['zoom'] ?? null;
+        if (is_array($zoom) && is_numeric($zoom['s'] ?? null) && (float)$zoom['s'] > 1.01) {
+            $clamp = fn($n, $lo, $hi) => round(min($hi, max($lo, (float)$n)), 4);
+            $zooms[$data['id']] = ['s' => $clamp($zoom['s'], 1, 6), 'u' => $clamp($zoom['u'] ?? .5, 0, 1), 'v' => $clamp($zoom['v'] ?? .5, 0, 1)];
+        } else {
+            unset($zooms[$data['id']]);
+        }
+        setSetting($pdo, 'camera_zoom', json_encode((object)$zooms));
+        return sendSuccessResponse($response, ['zoom' => $zooms[$data['id']] ?? null]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }
@@ -738,32 +810,56 @@ $app->get('/device-schedules', function (Request $request, Response $response) u
         validateRequiredParams($params, ['type', 'id']);
 
         $pdo = getDatabaseConnection($config);
-        ensureScheduleTable($pdo);
-        $stmt = $pdo->prepare("
-            SELECT id, action, trigger_type AS `trigger`, TIME_FORMAT(run_time, '%H:%i') AS time, offset_minutes AS `offset`,
-                   days, run_date, enabled, last_run
-            FROM device_schedules WHERE target_type = ? AND target_id = ?
-            ORDER BY FIELD(trigger_type, 'sunrise', 'time', 'sunset'), run_time, offset_minutes, id
-        ");
-        $stmt->execute([$params['type'], $params['id']]);
-        $schedules = array_map(function ($row) {
-            $row['id'] = (int)$row['id'];
-            $row['offset'] = (int)$row['offset'];
-            $row['enabled'] = (bool)$row['enabled'];
-            $row['days'] = $row['days'] === '' ? [] : array_map('intval', explode(',', $row['days']));
-            return $row;
-        }, $stmt->fetchAll(PDO::FETCH_ASSOC));
-
-        // Today's sun times, shown next to the Sunrise/Sunset choices
-        $sun = scheduleSunTimes(scheduleNow()->format('Y-m-d'), $config['weather_location'] ?? null);
         return sendSuccessResponse($response, [
-            'schedules' => $schedules,
-            'sun' => $sun ? ['sunrise' => $sun['sunrise']->format('H:i'), 'sunset' => $sun['sunset']->format('H:i')] : null
+            'schedules' => scheduleRows($pdo, $params['type'], $params['id']),
+            'sun' => scheduleSunToday($config)
         ]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }
 });
+
+// Every schedule, with what it controls, for the Schedules screen
+$app->get('/all-schedules', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $pdo = getDatabaseConnection($config);
+        return sendSuccessResponse($response, ['schedules' => scheduleRows($pdo), 'sun' => scheduleSunToday($config)]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+// Schedules as the screens show them: one device's or group's, or (without a target) all of them, each then
+// with its target and the target's current name (null if the device or group is gone)
+function scheduleRows($pdo, $type = null, $id = null) {
+    ensureScheduleTable($pdo);
+    $where = $type !== null ? 'WHERE s.target_type = ? AND s.target_id = ?' : '';
+    $stmt = $pdo->prepare("
+        SELECT s.id, s.target_type, s.target_id, s.action, s.trigger_type AS `trigger`,
+               TIME_FORMAT(s.run_time, '%H:%i') AS time, s.offset_minutes AS `offset`, s.days, s.run_date, s.enabled,
+               s.last_run,
+               CASE s.target_type
+                   WHEN 'device' THEN (SELECT COALESCE(NULLIF(d.preferredName, ''), d.device_name) FROM devices d WHERE d.device = s.target_id)
+                   ELSE (SELECT g.name FROM device_groups g WHERE g.id = s.target_id)
+               END AS target_name
+        FROM device_schedules s $where
+        ORDER BY FIELD(s.trigger_type, 'sunrise', 'time', 'sunset'), s.run_time, s.offset_minutes, s.id
+    ");
+    $stmt->execute($type !== null ? [$type, $id] : []);
+    return array_map(function ($row) {
+        $row['id'] = (int)$row['id'];
+        $row['offset'] = (int)$row['offset'];
+        $row['enabled'] = (bool)$row['enabled'];
+        $row['days'] = $row['days'] === '' ? [] : array_map('intval', explode(',', $row['days']));
+        return $row;
+    }, $stmt->fetchAll(PDO::FETCH_ASSOC));
+}
+
+// Today's sun times, shown next to the Sunrise/Sunset choices
+function scheduleSunToday($config) {
+    $sun = scheduleSunTimes(scheduleNow()->format('Y-m-d'), $config['weather_location'] ?? null);
+    return $sun ? ['sunrise' => $sun['sunrise']->format('H:i'), 'sunset' => $sun['sunset']->format('H:i')] : null;
+}
 
 // Add a schedule, or change one (with id); saving (or re-enabling) never runs a time already past today
 $app->post('/save-device-schedule', function (Request $request, Response $response) use ($config, $log) {
