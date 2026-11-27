@@ -654,6 +654,8 @@ function cameraList($pdo) {
         'name' => $camera['name'] ?? $camera['id'],
         'configured' => ($camera['user'] ?? '') !== '' && ($camera['password'] ?? '') !== '',
         'live' => ($camera['type'] ?? '') !== 'port9000',  // those have no RTSP: snapshots only
+        // Picture shape ("32/9") from config.php, so cards start at the right size before a picture arrives
+        'aspect' => preg_match('#^\d+(\.\d+)?\s*/\s*\d+(\.\d+)?$#', $camera['aspect'] ?? '') ? $camera['aspect'] : null,
         'rooms' => $rooms[$camera['id']] ?? []
     ], $config['cameras'] ?? []);
 }

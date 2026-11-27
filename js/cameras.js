@@ -47,6 +47,7 @@ async function showCameras() {
         </figure>`).join('');
 
     grid.querySelectorAll('.camera-card').forEach(card => {
+        setCameraShape(card, ...cameraRatio(card.dataset.id));
         const camera = cameraList.find(c => c.id === card.dataset.id);
         if (camera && camera.configured) startCamera(card);
     });
@@ -64,12 +65,27 @@ function setCameraStatus(card, text, live = false) {
     status.classList.toggle('live', live);
 }
 
+// A camera's picture shape as [width, height]: what this browser last saw, else config.php's 'aspect', else
+// 16:9. Cards start at it, so they don't change size when the first picture arrives.
+function cameraRatio(id) {
+    let saved = null;
+    try { saved = localStorage.getItem(`cameraRatio:${id}`); } catch (e) { /* storage blocked */ }
+    const text = saved || cameraList.find(c => c.id === id)?.aspect || '16/9';
+    const [w, h] = text.split('/').map(Number);
+    return w > 0 && h > 0 ? [w, h] : [16, 9];
+}
+
+function rememberCameraRatio(id, width, height) {
+    try { localStorage.setItem(`cameraRatio:${id}`, `${width}/${height}`); } catch (e) { /* storage blocked */ }
+}
+
 // Frames take the camera's own shape (the Driveway camera is a 32:9 panorama)
 function setCameraShape(card, width, height) {
     // go2rtc streams start with a 128x96 placeholder size; the real one follows in a "resize" event
     if (width > 0 && height > 0 && !(width === 128 && height === 96)) {
         card.classList.toggle('wide', width / height > 2.5);  // panoramas get a whole row
         card.querySelector('.camera-view').style.setProperty('--camera-ratio', `${width} / ${height}`);
+        rememberCameraRatio(card.dataset.id, width, height);
     }
 }
 
@@ -193,7 +209,8 @@ function openCameraViewer(id) {
     // Browser full screen on computers only: on phones Chrome shows a "To exit full screen..." notice that a
     // page can't hide, so there the viewer just covers the page
     if (!window.matchMedia('(pointer: coarse)').matches) {
-        viewer.requestFullscreen?.().catch(() => { /* it still covers the page */ });
+        setCameraShape(viewer.querySelector('.camera-card'), ...cameraRatio(camera.id));
+    viewer.requestFullscreen?.().catch(() => { /* it still covers the page */ });
     }
     startCamera(viewer.querySelector('.camera-card'));
 }
@@ -248,9 +265,18 @@ function cameraRoomCard(camera, roomId) {
         });
         cameraRoomCards.set(key, card);
     }
+    if (!card.cameraShaped) {
+        setCameraCardShape(card, camera.id, ...cameraRatio(camera.id));
+        card.cameraShaped = true;
+    }
     card.querySelector('h3').textContent = camera.name;
     card.title = `${camera.name}: full screen`;
     return card;
+}
+
+function setCameraCardShape(card, id, width, height) {
+    card.style.aspectRatio = `${width} / ${height}`;
+    card.classList.toggle('wide', width / height > 2.5);  // panoramas fill the room's row
 }
 
 // Called by handleDevicesUpdate after it redraws the room grids
@@ -280,7 +306,8 @@ function refreshCameraRoomCards() {
             const img = card.querySelector('img');
             img.src = loader.src;
             img.hidden = false;
-            card.classList.toggle('wide', loader.naturalWidth / loader.naturalHeight > 2.5);
+            setCameraCardShape(card, id, loader.naturalWidth, loader.naturalHeight);
+            rememberCameraRatio(id, loader.naturalWidth, loader.naturalHeight);
             done(true);
         };
         loader.onerror = () => done(false);

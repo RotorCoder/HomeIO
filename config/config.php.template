@@ -41,6 +41,7 @@ $config['weather_location'] = ['lat' => 0.0, 'lon' => 0.0, 'name' => 'Your Town,
 // Use a camera account with the "Guest" (view-only) role. id: letters, digits and dashes.
 $config['cameras'] = [
     ['id' => 'driveway', 'name' => 'Driveway', 'host' => '192.168.1.x', 'user' => 'viewer', 'password' => 'your_camera_password', 'channel' => 0],
+    // 'aspect' => '32/9' gives the picture's shape (default 16/9), so cards don't change size as they load
     // A camera with only Reolink's port 9000 (no HTTPS/RTSP, e.g. the E1) also needs 'type' => 'port9000'
 ];
 
