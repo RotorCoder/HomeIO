@@ -167,7 +167,7 @@ function startCameraSnapshots(card, size) {
     load();
 }
 
-// Full screen: one camera over everything, using the browser's own full screen where it has one (not iPhones)
+// Full screen: one camera over everything (the browser's own full screen on computers)
 function openCameraViewer(id) {
     const camera = cameraList.find(c => c.id === id);
     if (!camera || !camera.configured) return;
@@ -190,7 +190,11 @@ function openCameraViewer(id) {
     viewer.addEventListener('fullscreenchange', () => {
         if (document.fullscreenElement !== viewer) closeCameraViewer();  // Esc or the browser's own exit
     });
-    viewer.requestFullscreen?.().catch(() => { /* it still covers the page */ });
+    // Browser full screen on computers only: on phones Chrome shows a "To exit full screen..." notice that a
+    // page can't hide, so there the viewer just covers the page
+    if (!window.matchMedia('(pointer: coarse)').matches) {
+        viewer.requestFullscreen?.().catch(() => { /* it still covers the page */ });
+    }
     startCamera(viewer.querySelector('.camera-card'));
 }
 
