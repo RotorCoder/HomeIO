@@ -56,7 +56,9 @@ class KasaRoutes {
             CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
             CURLOPT_POSTFIELDS => json_encode(array_merge($body, [
                 'username' => $this->config['kasa']['username'],
-                'password' => $this->config['kasa']['password']
+                'password' => $this->config['kasa']['password'],
+                // Plugs a broadcast can't reach (another subnet, behind NAT): asked at these addresses
+                'hosts' => array_values($this->config['kasa']['hosts'] ?? [])
             ]))
         ]);
         $raw = curl_exec($curl);
@@ -104,6 +106,9 @@ class KasaRoutes {
             $values['powerState'] = $plug['on'] ? 'on' : 'off';
         } elseif (!$current) {
             $values['powerState'] = 'off';
+        }
+        if (!$current) {
+            $values['preferredPowerState'] = $values['powerState'];  // a new plug's card starts at its real state
         }
 
         if ($current) {

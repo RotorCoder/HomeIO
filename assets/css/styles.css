@@ -5942,22 +5942,58 @@ button.icon-preview:hover {
 
 
 /* Power popup: costs at the electricity rate */
-.power-rate-btn {
-	padding: 0;
-	white-space: nowrap;
-	border: none;
-	background: none;
+.power-rate {
 	color: #6b7280;
-	font-size: .8rem;
-	cursor: pointer;
+	white-space: nowrap;
 }
 
-.power-rate-btn i {
-	margin-left: .2rem;
-	font-size: .7rem;
+/* Configuration > Electricity */
+.electricity-container {
+	max-width: 480px;
+}
+
+.electricity-rate-group input {
+	max-width: 9rem;
+}
+
+.electricity-currency {
+	font-weight: 600;
 }
 
 .power-cycle-cost {
 	display: block;
 	color: #6b7280;
+}
+
+
+/* Room camera cards: the name as a small label in the top right corner, the status (Live / time) bottom right,
+   so no shaded strip covers the picture */
+.camera-room-card .camera-room-info {
+	top: 0;
+	flex-direction: column;
+	align-items: flex-end;
+	justify-content: space-between;
+	padding: .45rem .55rem;
+	background: none;
+	pointer-events: none;  /* taps reach the card (full screen) */
+}
+
+.camera-room-card .camera-room-info .device-icon {
+	display: none;
+}
+
+.camera-room-card .camera-room-info .device-details {
+	flex: none;
+}
+
+.camera-room-card .camera-room-info h3,
+.camera-room-card .camera-room-info .camera-status:not(:empty) {
+	padding: .15rem .55rem;
+	border-radius: 999px;
+	background: rgba(0, 0, 0, .55);
+	text-shadow: 0 1px 2px rgba(0, 0, 0, .6);
+}
+
+.camera-room-card .camera-room-info h3 {
+	font-size: .85rem;
 }

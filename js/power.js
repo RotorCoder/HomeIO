@@ -57,19 +57,64 @@ function formatEnergyCost(kwh, rate) {
     return '$' + cost.toFixed(cost >= 100 ? 0 : 2);
 }
 
-// The rate costs use, changed from the Energy figure ("at $0.25/kWh")
-async function editElectricityRate(current) {
-    const answer = prompt('What does electricity cost you, in dollars per kWh?', String(current));
-    if (answer === null) return;
-    const rate = Number(String(answer).replace(/[$\s]/g, ''));
-    if (!isFinite(rate) || rate < 0 || rate > 5) {
-        showError('Enter a rate like 0.25 (dollars per kWh)');
+// Configuration > Electricity: what electricity costs, used for every plug's Power costs and appliance cycles
+async function showElectricitySettings() {
+    document.getElementById('electricity-popup')?.remove();
+    const popup = document.createElement('div');
+    popup.className = 'popup-overlay';
+    popup.id = 'electricity-popup';
+    popup.innerHTML = `
+        <div class="popup-container electricity-container">
+            <div class="popup-header">
+                <h3><i class="fas fa-bolt"></i> Electricity</h3>
+                <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="popup-content">
+                <div class="form-group">
+                    <label for="electricity-rate">Cost per kWh</label>
+                    <div class="room-input-group electricity-rate-group">
+                        <span class="electricity-currency">$</span>
+                        <input type="number" id="electricity-rate" class="room-input" min="0" max="5" step="0.01" inputmode="decimal"
+                               onkeydown="if (event.key === 'Enter') saveElectricityRate()">
+                        <span class="room-saved" id="electricity-saved" aria-live="polite"></span>
+                    </div>
+                    <small class="schedule-hint">Used for the costs in each plug's Power view and on washer and dryer loads.
+                        For closer numbers, use your bill's total cost divided by the kWh it charges for.</small>
+                </div>
+            </div>
+            <div class="device-picker-buttons">
+                <button type="button" class="cancel-btn" onclick="this.closest('.popup-overlay').remove()">Close</button>
+                <button type="button" class="save-btn" onclick="saveElectricityRate()">Save</button>
+            </div>
+        </div>`;
+    popup.addEventListener('click', event => {
+        if (event.target === popup) popup.remove();
+    });
+    document.body.appendChild(popup);
+    popup.style.display = 'block';
+    try {
+        const response = await apiFetch('electricity-rate');
+        if (response.success) document.getElementById('electricity-rate').value = response.rate;
+    } catch (error) {
+        showError('Failed to load the electricity rate: ' + error.message);
+    }
+}
+
+async function saveElectricityRate() {
+    const input = document.getElementById('electricity-rate');
+    const rate = Number(input.value);
+    if (input.value === '' || !isFinite(rate) || rate < 0 || rate > 5) {
+        showError('Enter a cost like 0.25 (dollars per kWh)');
         return;
     }
     try {
         const response = await apiFetch('electricity-rate', { method: 'POST', body: JSON.stringify({ rate }) });
         if (!response.success) throw new Error(response.error || 'Failed to save the rate');
-        loadPowerHistory(powerHistoryHours);
+        input.value = response.rate;
+        const saved = document.getElementById('electricity-saved');
+        saved.textContent = 'Saved';
+        setTimeout(() => { saved.textContent = ''; }, 1500);
+        if (document.getElementById('power-popup')) loadPowerHistory(powerHistoryHours);
     } catch (error) {
         showError(error.message);
     }
@@ -131,8 +176,7 @@ function renderPowerStats(data, hours) {
         <div class="history-stat">
             <span class="history-stat-label">Cost</span>
             <span><i class="fas fa-dollar-sign"></i> ${formatEnergyCost(data.energy_kwh, data.rate)}</span>
-            <span><button type="button" class="power-rate-btn" onclick="editElectricityRate(${data.rate})"
-                title="Change the rate">$${Number(data.rate).toFixed(2)}/kWh&nbsp;<i class="fas fa-pen"></i></button></span>
+            <span><small class="power-rate" title="Set in Configuration > Electricity">at $${Number(data.rate).toFixed(2)}/kWh</small></span>
         </div>`;
 }
 

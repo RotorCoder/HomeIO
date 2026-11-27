@@ -2322,13 +2322,21 @@ $app->get('/activity', function (Request $request, Response $response) use ($con
     }
 });
 
-// What electricity costs, in dollars per kWh (settings electricity_rate; set from the Power popup)
+// What electricity costs, in dollars per kWh (settings electricity_rate; set in Configuration > Electricity)
 const ELECTRICITY_RATE_DEFAULT = 0.25;
 
 function electricityRate($pdo) {
     $rate = getSetting($pdo, 'electricity_rate');
     return $rate !== null && is_numeric($rate) ? (float)$rate : ELECTRICITY_RATE_DEFAULT;
 }
+
+$app->get('/electricity-rate', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        return sendSuccessResponse($response, ['rate' => electricityRate(getDatabaseConnection($config))]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
 
 $app->post('/electricity-rate', function (Request $request, Response $response) use ($config, $log) {
     try {

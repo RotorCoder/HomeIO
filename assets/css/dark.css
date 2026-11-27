@@ -986,7 +986,7 @@ html[data-theme="dark"] .room-sensors-hint {
 }
 
 
-html[data-theme="dark"] .power-rate-btn,
+html[data-theme="dark"] .power-rate,
 html[data-theme="dark"] .power-cycle-cost {
 	color: var(--d-muted);
 }

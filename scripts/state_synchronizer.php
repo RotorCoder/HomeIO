@@ -46,7 +46,8 @@ try {
                 WHERE 
                     q.device IS NULL
                     AND (
-                        d.preferredPowerState != d.powerState
+                        -- <=> also counts a device with no preferred state yet (NULL: just added) as out of step
+                        NOT (d.preferredPowerState <=> d.powerState)
                         OR (d.preferredBrightness IS NOT NULL AND d.brightness IS NOT NULL AND d.preferredBrightness != d.brightness)
                     )
             ");

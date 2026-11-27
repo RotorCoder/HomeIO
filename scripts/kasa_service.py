@@ -1,14 +1,19 @@
 """Kasa (TP-Link) smart plugs on the local network, for HomeIO (api/kasa.php).
 
 Runs as homeio-kasa.service from /opt/homeio-kasa (this file is copied there), on 127.0.0.1:1986.
-Finds the plugs by broadcast, reads each one every POLL_SECONDS (on/off, watts, volts, today's energy) and keeps
+Finds the plugs by broadcast and at the addresses HomeIO lists (config.php kasa.hosts: plugs on another subnet,
+e.g. behind NAT, which a broadcast can't reach), reads each one every POLL_SECONDS (on/off, watts, volts, today's energy) and keeps
 the latest readings in memory. The Kasa login is never stored: HomeIO sends the one in config.php with each
 request, and newer firmware (KLAP) needs it to talk to the plugs.
 
-POST /state {username, password}             -> {"devices": [...], "discovered_at": unix time or null}
+POST /state {username, password, hosts?}     -> {"devices": [...], "discovered_at": unix time or null}
 POST /set   {username, password, id, on}     -> {"device": {...}}  (switch a plug on or off)
+
+Plugs on firmware using TP-Link's TPAP encryption (e.g. EP25 hardware 2.6, firmware 1.4.x) need a python-kasa with
+TPAP support: /opt/homeio-kasa runs python-kasa from PR #1592 (commit 8aa8392) until a release has it.
 """
 import asyncio
+import ipaddress
 import time
 
 from aiohttp import web
@@ -22,6 +27,7 @@ UPDATE_TIMEOUT = 8
 STALE_SECONDS = 60          # a plug that hasn't answered for this long counts as offline
 
 credentials = None
+hosts = []                  # addresses to ask directly, besides the broadcast
 plugs = {}                  # device id -> Plug
 discovered_at = None
 discover_lock = asyncio.Lock()
@@ -82,11 +88,23 @@ async def discover():
         return
     async with discover_lock:
         try:
-            found = await Discover.discover(credentials=credentials, discovery_timeout=DISCOVER_TIMEOUT, timeout=UPDATE_TIMEOUT)
+            found = list((await Discover.discover(credentials=credentials, discovery_timeout=DISCOVER_TIMEOUT,
+                                                  timeout=UPDATE_TIMEOUT)).values())
         except (KasaException, OSError) as error:
             print(f"Discovery failed: {type(error).__name__}", flush=True)
-            return
-        for device in found.values():
+            found = []
+        # The listed addresses the broadcast didn't answer from
+        answered = {device.host for device in found}
+        for host in hosts:
+            if host in answered:
+                continue
+            try:
+                async with asyncio.timeout(UPDATE_TIMEOUT + DISCOVER_TIMEOUT):
+                    found.append(await Discover.discover_single(host, credentials=credentials,
+                                                                discovery_timeout=DISCOVER_TIMEOUT, timeout=UPDATE_TIMEOUT))
+            except (KasaException, TimeoutError, OSError) as error:
+                print(f"{host}: {type(error).__name__}", flush=True)
+        for device in found:
             try:
                 async with asyncio.timeout(UPDATE_TIMEOUT):
                     await device.update()   # fills in device_id, alias and modules
@@ -124,11 +142,16 @@ async def poll_loop():
 
 
 def _take_credentials(data):
-    """Use the login HomeIO sent; a changed login means looking for the plugs again."""
-    global credentials, discovered_at
+    """Use the login (and plug addresses) HomeIO sent; a change means looking for the plugs again."""
+    global credentials, discovered_at, hosts
     username, password = str(data.get("username") or ""), str(data.get("password") or "")
     if not username or not password:
         raise ValueError
+    listed = sorted({str(ipaddress.IPv4Address(h)) for h in (data.get("hosts") or [])
+                     if ipaddress.IPv4Address(h).is_private})  # local addresses only
+    if listed != hosts:
+        hosts = listed
+        discovered_at = None
     if credentials is None or (credentials.username, credentials.password) != (username, password):
         credentials = Credentials(username, password)
         discovered_at = None
