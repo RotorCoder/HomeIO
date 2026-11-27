@@ -3,7 +3,7 @@
 <div id="all-temps-popup" class="popup-overlay" style="display: none;">
     <div class="popup-container">
         <div class="popup-header">
-            <h3><i class="fas fa-temperature-half"></i> Temperature &amp; Humidity</h3>
+            <h3><i class="fas fa-temperature-half"></i> Sensor Data</h3>
             <button onclick="hideAllTempsPopup()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>

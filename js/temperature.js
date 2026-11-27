@@ -678,7 +678,7 @@ async function muteSensorAlert(mac, muted) {
 }
 
 // Hide or unhide a sensor. A hidden sensor is left out of this list (unless "Show hidden" is on) and of
-// the rest of HomeIO: room headers, Temperature & Humidity, Weather and the window indicator.
+// the rest of HomeIO: room headers, Sensor Data, Weather and the window indicator.
 let showHiddenSensors = false;
 
 function toggleShowHiddenSensors() {

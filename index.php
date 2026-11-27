@@ -60,13 +60,13 @@ header("X-Frame-Options: SAMEORIGIN");
             };
         </script>
         <script src="js/api-secure.js?v=20261127a"></script>
-        <script src="js/ui.js?v=20261127a"></script>
+        <script src="js/ui.js?v=20261127b"></script>
         <script src="js/devices.js?v=20261127f"></script>
         <script src="js/groups.js?v=20261101j"></script>
         <script src="js/config.js?v=20261127q"></script>
-        <script src="js/comfort-zones.js?v=20261124e"></script>
-        <script src="js/temperature.js?v=20261124a"></script>
-        <script src="js/all-temps.js?v=20261124a"></script>
+        <script src="js/comfort-zones.js?v=20261127a"></script>
+        <script src="js/temperature.js?v=20261127a"></script>
+        <script src="js/all-temps.js?v=20261127a"></script>
         <script src="js/house-map.js?v=20261124h"></script>
         <script src="js/cameras.js?v=20261127i"></script>
         <script src="js/weather.js?v=20261101j"></script>

@@ -1,5 +1,5 @@
 // js/comfort-zones.js
-// Temperature comfort zones (°F), shared by the sensor history chart, the Temperature & Humidity chart and
+// Temperature comfort zones (°F), shared by the sensor history chart, the Sensor Data chart and
 // the House Map badges, so a temperature has the same color everywhere.
 
 const COMFORT_ZONES = [
