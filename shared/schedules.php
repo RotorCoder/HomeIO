@@ -121,7 +121,10 @@ function runDueSchedules($pdo, $log, $location) {
     $oldest = (clone $now)->modify('-' . SCHEDULE_CATCHUP_SECONDS . ' seconds')->format('Y-m-d H:i:s');
     $ran = 0;
 
-    $schedules = $pdo->query("SELECT * FROM device_schedules WHERE enabled = 1 AND trigger_type <> 'keep'")->fetchAll(PDO::FETCH_ASSOC);
+    // Devices set to stay on have no schedules running (their schedules are switched off; this also covers any left on)
+    if (function_exists('ensurePowerLock')) ensurePowerLock($pdo);
+    $schedules = $pdo->query("SELECT * FROM device_schedules WHERE enabled = 1 AND trigger_type <> 'keep'"
+        . " AND NOT (target_type = 'device' AND target_id IN (SELECT device FROM devices WHERE power_lock IS NOT NULL))")->fetchAll(PDO::FETCH_ASSOC);
     foreach ($schedules as $schedule) {
         $repeating = $schedule['days'] !== '';
         if ($repeating) {
@@ -206,7 +209,9 @@ function runKeepSchedules($pdo, $log) {
     ensureScheduleTable($pdo);
     $now = scheduleNow();
     $corrected = 0;
-    $schedules = $pdo->query("SELECT * FROM device_schedules WHERE enabled = 1 AND trigger_type = 'keep' AND end_time IS NOT NULL")
+    if (function_exists('ensurePowerLock')) ensurePowerLock($pdo);
+    $schedules = $pdo->query("SELECT * FROM device_schedules WHERE enabled = 1 AND trigger_type = 'keep' AND end_time IS NOT NULL"
+        . " AND NOT (target_type = 'device' AND target_id IN (SELECT device FROM devices WHERE power_lock IS NOT NULL))")
         ->fetchAll(PDO::FETCH_ASSOC);
     foreach ($schedules as $schedule) {
         if (!scheduleKeepActive($schedule, $now)) continue;

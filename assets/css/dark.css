@@ -959,3 +959,9 @@ html[data-theme="dark"] .laundry-half.appliance-door {
 html[data-theme="dark"] .appliance-door .laundry-state {
 	color: #fbbf24;
 }
+
+
+html[data-theme="dark"] .schedule-locked-tag,
+html[data-theme="dark"] .schedule-locked-note {
+	color: #fbbf24;
+}

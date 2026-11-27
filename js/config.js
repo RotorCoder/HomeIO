@@ -335,15 +335,48 @@ function renderConfigSchedules() {
             <button type="button" class="schedule-item-text" title="Edit" onclick="openScheduleEditor(${schedule.id})">
                 <span class="schedule-item-time">${formatScheduleWhen(schedule)}</span>
                 <span class="schedule-item-action">${scheduleActionLabel(schedule.action, schedule.trigger === 'keep')}</span>
-                <span class="schedule-item-days">${formatScheduleDays(schedule)}</span>
+                <span class="schedule-item-days">${formatScheduleDays(schedule)}${scheduleLockedTag(schedule)}</span>
             </button>
-            <label class="schedule-switch" title="${schedule.enabled ? 'Enabled (click to disable)' : 'Disabled (click to enable)'}">
-                <input type="checkbox" ${schedule.enabled ? 'checked' : ''}
-                       onchange="toggleConfigSchedule(${schedule.id}, this.checked)">
-                <span class="schedule-switch-track" aria-hidden="true"></span>
-                <span class="schedule-switch-text"></span>
-            </label>
+            ${scheduleSwitchHtml(schedule)}
         </div>`).join('');
+}
+
+// The on/off switch on a schedule row; held off (and not switchable) for a device set to stay on
+function scheduleSwitchHtml(schedule) {
+    const title = schedule.locked ? 'Off: this device is set to stay on'
+        : schedule.enabled ? 'Enabled (click to disable)' : 'Disabled (click to enable)';
+    return `
+        <label class="schedule-switch ${schedule.locked ? 'schedule-switch-locked' : ''}" title="${title}">
+            <input type="checkbox" ${schedule.enabled && !schedule.locked ? 'checked' : ''} ${schedule.locked ? 'disabled' : ''}
+                   onchange="toggleConfigSchedule(${schedule.id}, this.checked)">
+            <span class="schedule-switch-track" aria-hidden="true"></span>
+            <span class="schedule-switch-text"></span>
+        </label>`;
+}
+
+function scheduleLockedTag(schedule) {
+    return schedule.locked ? ' <span class="schedule-locked-tag"><i class="fas fa-lock"></i> kept on</span>' : '';
+}
+
+// Whether the schedule popup's device is set to stay on (Lock on / Keep on): then its schedules can't be on
+function scheduleTargetLocked() {
+    if (scheduleState.type !== 'device') return false;
+    const device = (window.apiResponse?.devices || []).find(d => d.device === scheduleState.id);
+    return Boolean(device?.power_lock);
+}
+
+function applyScheduleLock() {
+    const locked = scheduleTargetLocked();
+    const enabled = document.getElementById('schedule-enabled');
+    if (locked && !enabled.disabled) {
+        enabled.dataset.wasChecked = enabled.checked ? '1' : '';
+        enabled.checked = false;
+    } else if (!locked && enabled.disabled) {
+        enabled.checked = enabled.dataset.wasChecked === '1';  // another target picked: back to what it was
+    }
+    enabled.disabled = locked;
+    enabled.closest('.schedule-switch').classList.toggle('schedule-switch-locked', locked);
+    document.getElementById('schedule-locked-note').style.display = locked ? '' : 'none';
 }
 
 function resetScheduleForm() {
@@ -371,6 +404,7 @@ function openScheduleEditor(scheduleId = null, pickTarget = false) {
     }
     document.getElementById('schedule-popup-title').textContent = scheduleId ? 'Edit schedule' : 'New schedule';
     document.getElementById('schedule-delete-btn').style.display = scheduleId ? '' : 'none';
+    applyScheduleLock();
     document.getElementById('schedule-popup').style.display = 'block';
 }
 
@@ -640,6 +674,8 @@ async function saveDeviceConfig() {
             throw new Error(configResponse.error || 'Failed to update device configuration');
         }
         
+        // A device just set to stay on has its schedules switched off: show that
+        if (!groupId) loadConfigSchedules();
         const saved = document.getElementById('config-saved');
         saved.textContent = 'Saved';
         clearTimeout(saved.hideTimer);
@@ -868,14 +904,9 @@ function renderScheduleManager() {
                         <button type="button" class="schedule-item-text" title="Edit" onclick="editScheduleFromManager(${schedule.id})">
                             <span class="schedule-item-time">${formatScheduleWhen(schedule)}</span>
                             <span class="schedule-item-action">${escapeHtml(scheduleManagerActionLabel(schedule.action, presets, schedule.trigger === 'keep'))}</span>
-                            <span class="schedule-item-days">${formatScheduleDays(schedule)}</span>
+                            <span class="schedule-item-days">${formatScheduleDays(schedule)}${scheduleLockedTag(schedule)}</span>
                         </button>
-                        <label class="schedule-switch" title="${schedule.enabled ? 'Enabled (click to disable)' : 'Disabled (click to enable)'}">
-                            <input type="checkbox" ${schedule.enabled ? 'checked' : ''}
-                                   onchange="toggleConfigSchedule(${schedule.id}, this.checked)">
-                            <span class="schedule-switch-track" aria-hidden="true"></span>
-                            <span class="schedule-switch-text"></span>
-                        </label>
+                        ${scheduleSwitchHtml(schedule)}
                     </div>`).join('')}
                 </div>
             </section>`;
@@ -895,6 +926,7 @@ function useScheduleTarget(type, id) {
     const info = scheduleTargetInfo(type, id);
     setScheduleTarget(type, id, info.dimmable, info.presets);
     updateScheduleSunLabels();
+    applyScheduleLock();
 }
 
 function editScheduleFromManager(scheduleId) {

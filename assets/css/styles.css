@@ -5656,3 +5656,22 @@ button.icon-preview:hover {
 	color: #b45309;
 	font-weight: 700;
 }
+
+
+/* Schedules of a device set to stay on: held off */
+.schedule-switch-locked {
+	opacity: .45;
+	cursor: not-allowed;
+}
+
+.schedule-locked-tag {
+	margin-left: .35rem;
+	color: #b45309;
+	font-size: .8em;
+	white-space: nowrap;
+}
+
+.schedule-locked-note {
+	display: block;
+	color: #b45309;
+}

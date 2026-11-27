@@ -256,6 +256,9 @@
                         <button type="button" data-day="5" title="Friday">F</button>
                         <button type="button" data-day="6" title="Saturday">S</button>
                     </div>
+                    <small class="schedule-hint schedule-locked-note" id="schedule-locked-note" style="display: none;">
+                        <i class="fas fa-lock"></i> This device is set to stay on, so its schedules stay off. Set On/off to Normal in its settings to use them.
+                    </small>
                     <small class="schedule-hint" id="schedule-hint">Repeats on the highlighted days. Tap a day to skip it; with none highlighted it runs once.</small>
                 </div>
             </div>

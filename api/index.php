@@ -962,6 +962,8 @@ function scheduleRows($pdo, $type = null, $id = null) {
                TIME_FORMAT(s.run_time, '%H:%i') AS time, s.offset_minutes AS `offset`,
                TIME_FORMAT(s.end_time, '%H:%i') AS end_time, s.days, s.run_date, s.enabled,
                s.last_run,
+               -- a device set to stay on (Lock on / Keep on) has its schedules held off
+               (s.target_type = 'device' AND EXISTS (SELECT 1 FROM devices d WHERE d.device = s.target_id AND d.power_lock IS NOT NULL)) AS locked,
                CASE s.target_type
                    WHEN 'device' THEN (SELECT COALESCE(NULLIF(d.preferredName, ''), d.device_name) FROM devices d WHERE d.device = s.target_id)
                    ELSE (SELECT g.name FROM device_groups g WHERE g.id = s.target_id)
@@ -974,6 +976,7 @@ function scheduleRows($pdo, $type = null, $id = null) {
         $row['id'] = (int)$row['id'];
         $row['offset'] = (int)$row['offset'];
         $row['enabled'] = (bool)$row['enabled'];
+        $row['locked'] = (bool)$row['locked'];
         $row['days'] = $row['days'] === '' ? [] : array_map('intval', explode(',', $row['days']));
         return $row;
     }, $stmt->fetchAll(PDO::FETCH_ASSOC));
@@ -1015,6 +1018,14 @@ $app->post('/save-device-schedule', function (Request $request, Response $respon
             ? $data['days']
             : ($existing['days'] === '' ? [] : array_map('intval', explode(',', $existing['days'])));
         $enabled = isset($data['enabled']) ? (bool)$data['enabled'] : true;
+        if ($enabled && $type === 'device') {
+            ensurePowerLock($pdo);
+            $stmt = $pdo->prepare("SELECT power_lock FROM devices WHERE device = ?");
+            $stmt->execute([$target]);
+            if ($stmt->fetchColumn()) {
+                throw new Exception('This device is set to stay on (On/off in its settings), so its schedules stay off');
+            }
+        }
 
         if (!in_array($type, ['device', 'group'], true)) {
             throw new Exception('Invalid device type');
@@ -1168,12 +1179,18 @@ $app->post('/update-device-config', function (Request $request, Response $respon
             'power_lock' => 'power_lock'
         ];
 
-        // Lock on / Keep on (shared/device_commands.php)
+        // Lock on / Keep on (shared/device_commands.php). A device set to stay on has no schedules running:
+        // setting it switches its schedules off (they stay listed, and can be switched on again once it's Normal)
         if (isset($data['power_lock'])) {
             if ($data['power_lock'] !== '' && !in_array($data['power_lock'], POWER_LOCKS, true)) {
                 throw new Exception('Invalid on/off setting');
             }
             ensurePowerLock($pdo);
+            if ($data['power_lock'] !== '') {
+                ensureScheduleTable($pdo);
+                $pdo->prepare("UPDATE device_schedules SET enabled = 0 WHERE target_type = 'device' AND target_id = ?")
+                    ->execute([$data['device']]);
+            }
         }
 
         // Watching a plug as an appliance (shared/power.php): a kind, and optional own watts / idle minutes
