@@ -235,7 +235,8 @@ class VeSyncRoutes {
         return $result['result']['list'];
     }
 
-    // Re-read one device now (the Refresh button), using the saved login like the updater
+    // Re-read one device now (the Refresh button), using the saved login like the updater. A plug that measures
+    // power has it read now too, whenever it was last read; its watts come back as 'power' (null if unknown).
     public function refreshDevice($deviceId) {
         if (!$this->ensureSession()) {
             throw new Exception('Failed to login to VeSync API');
@@ -249,13 +250,14 @@ class VeSyncRoutes {
         }
         foreach ($devices as $device) {
             if ($device['cid'] === $deviceId) {
-                return $this->updateDeviceInDatabase(getDatabaseConnection($this->config), $device);
+                return $this->updateDeviceInDatabase(getDatabaseConnection($this->config), $device, true);
             }
         }
         throw new Exception('VeSync no longer lists this device');
     }
 
-    private function updateDeviceInDatabase($pdo, $device) {
+    // forcePower: read an outlet's power now, even if it was read less than POWER_READ_SECONDS ago
+    private function updateDeviceInDatabase($pdo, $device, $forcePower = false) {
         $stmt = $pdo->prepare("SELECT * FROM devices WHERE device = ?");
         $stmt->execute([$device['cid']]);
         $current = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -308,29 +310,141 @@ class VeSyncRoutes {
             $stmt->execute($values);
         }
         
-        // Update device details if needed
-        if (isset($device['deviceStatus']) && $device['deviceStatus'] === 'on' && 
-            isset($device['connectionStatus']) && $device['connectionStatus'] === 'online') {
-            $this->updateDeviceDetails($device);
+        // Outlets that measure power: record what they're drawing
+        if ($new_values['online'] && in_array($device['deviceType'], self::POWER_OUTLETS, true)) {
+            try {
+                $reading = $this->recordOutletPower($pdo, $device, $new_values['powerState'] === 'on', $forcePower);
+                if ($reading !== null) {
+                    $new_values['power'] = $reading['power'];
+                }
+            } catch (Exception $e) {
+                $this->log->logErrorMsg("Power reading failed for {$device['deviceName']}: " . $e->getMessage(), false);
+            }
         }
         
         return $new_values;
     }
-    
-    private function updateDeviceDetails($device) {
-        // For each device type, call the appropriate method to get additional details
-        // This is a placeholder - you'd implement this based on device types
-        if (!isset($this->token) || !isset($this->account_id)) {
-            return false;
+
+    // Outlet models that report power, voltage and today's energy
+    const POWER_OUTLETS = ['wifi-switch-1.3', 'ESW03-USA', 'ESW01-EU', 'ESW15-USA'];
+    // Read a switched-on outlet's power at most this often (the updater polls every 30 seconds)
+    const POWER_READ_SECONDS = 55;
+    const POWER_KEEP_DAYS = 90;
+
+    private function ensurePowerTables($pdo) {
+        static $done = false;
+        if ($done) return;
+        $pdo->exec("ALTER TABLE devices ADD COLUMN IF NOT EXISTS power_updated DATETIME NULL AFTER voltage");
+        $pdo->exec("CREATE TABLE IF NOT EXISTS device_power_log (
+            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+            device VARCHAR(64) NOT NULL,
+            recorded_at DATETIME NOT NULL,
+            power FLOAT NOT NULL,
+            voltage FLOAT NULL,
+            energy_today FLOAT NULL,
+            KEY idx_device_time (device, recorded_at)
+        )");
+        $done = true;
+    }
+
+    // Save an outlet's power now (devices.power etc.) and add it to device_power_log. A switched-off outlet
+    // draws nothing, so it's logged as 0 W without asking VeSync. Returns the reading, or null when it was
+    // read too recently (unless force) or VeSync didn't answer.
+    private function recordOutletPower($pdo, $device, $isOn, $force = false) {
+        $this->ensurePowerTables($pdo);
+        $stmt = $pdo->prepare("SELECT power_updated FROM devices WHERE device = ?");
+        $stmt->execute([$device['cid']]);
+        $last = $stmt->fetchColumn();
+        if (!$force && $last && time() - strtotime($last) < self::POWER_READ_SECONDS) {
+            return null;
         }
-        
-        // Example implementation for outlets
-        if (in_array($device['deviceType'], ['ESW15-USA', 'ESW03-USA', 'ESW01-EU', 'wifi-switch-1.3'])) {
-            // Get energy usage, power, etc for outlets
-            // Implementation would depend on device type
+
+        if ($isOn) {
+            $reading = $this->getOutletPower($device);
+            if ($reading === null) return null;
+        } else {
+            $reading = ['power' => 0.0, 'voltage' => null, 'energy' => null];
         }
-        
-        // You can add similar implementations for other device types
+
+        $now = date('Y-m-d H:i:s');
+        $pdo->prepare("UPDATE devices SET power = ?, voltage = COALESCE(?, voltage), energy_today = COALESCE(?, energy_today),
+                       power_updated = ? WHERE device = ?")
+            ->execute([$reading['power'], $reading['voltage'], $reading['energy'], $now, $device['cid']]);
+        $pdo->prepare("INSERT INTO device_power_log (device, recorded_at, power, voltage, energy_today) VALUES (?, ?, ?, ?, ?)")
+            ->execute([$device['cid'], $now, $reading['power'], $reading['voltage'], $reading['energy']]);
+
+        if (mt_rand(1, 500) === 1) {  // now and then, drop readings older than the keep period
+            $pdo->exec("DELETE FROM device_power_log WHERE recorded_at < NOW() - INTERVAL " . self::POWER_KEEP_DAYS . " DAY");
+        }
+        return $reading;
+    }
+
+    // ['power' => W, 'voltage' => V, 'energy' => kWh today] from VeSync, or null if it didn't answer
+    private function getOutletPower($device) {
+        $headers = [
+            'Content-Type: application/json',
+            'Accept-Language: en',
+            'accountId: ' . $this->account_id,
+            'tk: ' . $this->token,
+            'tz: America/New_York'
+        ];
+        if ($device['deviceType'] === 'wifi-switch-1.3') {  // 7A round outlet
+            $url = 'https://smartapi.vesync.com/v1/device/' . rawurlencode($device['cid']) . '/detail';
+            $method = 'GET';
+            $body = null;
+        } else {
+            $prefix = $device['deviceType'] === 'ESW15-USA' ? '15a' : '10a';
+            $url = "https://smartapi.vesync.com/$prefix/v1/device/devicedetail";
+            $method = 'POST';
+            $body = json_encode([
+                'timeZone' => 'America/New_York',
+                'acceptLanguage' => 'en',
+                'accountID' => $this->account_id,
+                'token' => $this->token,
+                'appVersion' => '2.8.6',
+                'phoneBrand' => 'SM N9005',
+                'phoneOS' => 'Android',
+                'traceId' => (string)time(),
+                'method' => 'devicedetail',
+                'mobileId' => '1234567890123456',
+                'uuid' => $device['uuid'] ?? $device['cid']
+            ]);
+        }
+
+        $curl = curl_init();
+        curl_setopt_array($curl, [
+            CURLOPT_URL => $url,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 8,
+            CURLOPT_CUSTOMREQUEST => $method,
+            CURLOPT_HTTPHEADER => $headers
+        ]);
+        if ($body !== null) {
+            curl_setopt($curl, CURLOPT_POSTFIELDS, $body);
+        }
+        $response = curl_exec($curl);
+        $httpCode = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        curl_close($curl);
+
+        $result = json_decode((string)$response, true);
+        if ($httpCode !== 200 || !is_array($result) || !isset($result['power']) || (isset($result['code']) && $result['code'] !== 0)) {
+            $this->log->logErrorMsg("No power reading for {$device['deviceName']} (HTTP $httpCode): " . substr((string)$response, 0, 200), false);
+            return null;
+        }
+        return [
+            'power' => $this->parseOutletNumber($result['power']),
+            'voltage' => isset($result['voltage']) ? $this->parseOutletNumber($result['voltage']) : null,
+            'energy' => isset($result['energy']) ? (float)$result['energy'] : null
+        ];
+    }
+
+    // Older 7A firmware sends readings as "hhhh:hhhh" hex pairs
+    private function parseOutletNumber($value) {
+        if (is_string($value) && strpos($value, ':') !== false) {
+            [$a, $b] = explode(':', $value, 2);
+            return round((hexdec($a) + hexdec($b)) / 8192, 2);
+        }
+        return round((float)$value, 2);
     }
 
     private function getNextBatchWithSuperseding($limit = 20) {

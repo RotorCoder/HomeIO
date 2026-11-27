@@ -537,13 +537,17 @@ $app->get('/device-config', function (Request $request, Response $response) use 
             ));
         } else {
             // Get device configuration
-            $stmt = $pdo->prepare("SELECT low, medium, high, preferredColorTem, show_in_room, preferredName, icon, spin_when_on FROM devices WHERE device = ?");
+            $stmt = $pdo->prepare("SELECT low, medium, high, preferredColorTem, show_in_room, preferredName, icon, spin_when_on, brand, model FROM devices WHERE device = ?");
             $stmt->execute([$deviceId]);
             $deviceConfig = $stmt->fetch(PDO::FETCH_ASSOC);
             
             if (!$deviceConfig) {
                 throw new Exception('Device not found');
             }
+            // Plugs that report their power draw get a Power history button
+            $deviceConfig['measures_power'] = $deviceConfig['brand'] === 'vesync'
+                && in_array($deviceConfig['model'], VeSyncRoutes::POWER_OUTLETS, true);
+            unset($deviceConfig['brand'], $deviceConfig['model']);
 
             // Get rooms this device belongs to
             $roomStmt = $pdo->prepare("SELECT id FROM rooms WHERE JSON_CONTAINS(devices, ?)");
@@ -999,9 +1003,13 @@ $app->post('/refresh-device', function (Request $request, Response $response) us
         if (!isset($handlers[$brand])) {
             throw new Exception($brand ? "Refreshing $brand devices is not supported" : 'Unknown device');
         }
-        $handlers[$brand]->refreshDevice($data['device']);
+        $refreshed = $handlers[$brand]->refreshDevice($data['device']);
 
-        return sendSuccessResponse($response, ['device' => $data['device']]);
+        // Plugs that measure power also report what they're drawing now
+        return sendSuccessResponse($response, [
+            'device' => $data['device'],
+            'power' => is_array($refreshed) && array_key_exists('power', $refreshed) ? $refreshed['power'] : null
+        ]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }
@@ -2005,6 +2013,64 @@ $app->get('/activity', function (Request $request, Response $response) use ($con
         }
 
         return sendSuccessResponse($response, ['entries' => $entries, 'limited' => count($entries) === 1000]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+// A plug's power draw over the last 24, 168 or 720 hours, averaged into steps (2 min, 15 min or 1 hour) with
+// each step's peak, plus its latest reading. energy_kwh estimates use over the period (readings ~1 a minute).
+$app->get('/power-history', function (Request $request, Response $response) use ($config) {
+    try {
+        $params = $request->getQueryParams();
+        validateRequiredParams($params, ['device']);
+        $steps = [24 => 120, 168 => 900, 720 => 3600];
+        $hours = (int)($params['hours'] ?? 24);
+        if (!isset($steps[$hours])) {
+            throw new Exception('hours must be 24, 168 or 720');
+        }
+        $step = $steps[$hours];
+        $pdo = getDatabaseConnection($config);
+
+        $stmt = $pdo->prepare("SELECT power, voltage, energy_today, power_updated, online, powerState FROM devices WHERE device = ?");
+        $stmt->execute([$params['device']]);
+        $now = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$now) {
+            throw new Exception('Device not found');
+        }
+
+        $points = [];
+        $energy = 0.0;
+        try {
+            $stmt = $pdo->prepare("
+                SELECT FROM_UNIXTIME(FLOOR(UNIX_TIMESTAMP(recorded_at) / $step) * $step) AS at,
+                       ROUND(AVG(power), 1) AS avg, ROUND(MAX(power), 1) AS max, COUNT(*) AS samples
+                FROM device_power_log
+                WHERE device = ? AND recorded_at > NOW() - INTERVAL ? HOUR
+                GROUP BY at ORDER BY at
+            ");
+            $stmt->execute([$params['device'], $hours]);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $points[] = ['at' => $row['at'], 'avg' => (float)$row['avg'], 'max' => (float)$row['max']];
+                $energy += $row['avg'] * $row['samples'] / 60 / 1000;  // each reading stands for about a minute
+            }
+        } catch (PDOException $e) {
+            // nothing recorded yet (no device_power_log table)
+        }
+
+        return sendSuccessResponse($response, [
+            'step' => $step,
+            'points' => $points,
+            'energy_kwh' => round($energy, 3),
+            'current' => [
+                'power' => $now['power'] !== null ? (float)$now['power'] : null,
+                'voltage' => $now['voltage'] !== null ? (float)$now['voltage'] : null,
+                'energy_today' => $now['energy_today'] !== null ? (float)$now['energy_today'] : null,
+                'at' => $now['power_updated'],
+                'online' => (bool)$now['online'],
+                'on' => $now['powerState'] === 'on'
+            ]
+        ]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }

@@ -21,6 +21,10 @@
                         <button type="button" class="config-icon-reset" onclick="showConfigActivity()">
                             <i class="fas fa-clock-rotate-left"></i> Activity
                         </button>
+                        <!-- Only for plugs that report their power draw -->
+                        <button type="button" id="config-power-btn" class="config-icon-reset" onclick="showConfigPower()" style="display: none;">
+                            <i class="fas fa-bolt"></i> Power
+                        </button>
                         <span class="device-refresh-setting config-refresh-wrap">
                             <button type="button" id="config-refresh-btn" class="config-icon-reset" onclick="refreshConfigDevice()">
                                 <i class="fas fa-sync-alt"></i> Refresh

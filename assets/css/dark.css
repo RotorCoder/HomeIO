@@ -874,3 +874,8 @@ html[data-theme="dark"] .schedule-ampm button.selected {
 html[data-theme="dark"] .schedule-time-label {
 	color: var(--d-muted);
 }
+
+
+html[data-theme="dark"] .power-empty {
+	color: var(--d-muted);
+}

@@ -49,6 +49,7 @@ async function showConfigMenu(deviceId) {
         const isGroup = Boolean(deviceElement.dataset.groupId);
         popup.querySelector('.device-icon-setting').style.display = isGroup ? 'none' : '';
         popup.querySelector('.device-refresh-setting').style.display = isGroup ? 'none' : '';
+        document.getElementById('config-power-btn').style.display = !isGroup && configData.measures_power ? '' : 'none';
         document.getElementById('config-refresh-status').textContent = '';
         if (!isGroup) {
             const deviceName = deviceElement.dataset.fullDeviceName;
@@ -501,6 +502,11 @@ function showConfigActivity() {
     });
 }
 
+// Power button (plugs that measure power): its power draw over time
+function showConfigPower() {
+    showPowerHistory(scheduleState.id, document.getElementById('config-device-title').textContent.trim() || 'Plug');
+}
+
 // Refresh button: re-read the device's state from its app now instead of waiting for the next update
 async function refreshConfigDevice() {
     const deviceId = document.getElementById('config-device-id').value;
@@ -521,9 +527,12 @@ async function refreshConfigDevice() {
             throw new Error(response.error || 'Failed to refresh device');
         }
         await loadInitialData();
-        status.textContent = 'Updated';
+        // A plug that measures power shows what it's drawing now, and an open power graph catches up
+        const hasPower = typeof response.power === 'number';
+        status.textContent = hasPower ? `Updated · ${formatWatts(response.power)}` : 'Updated';
+        if (hasPower && document.getElementById('power-popup')) loadPowerHistory(powerHistoryHours);
         clearTimeout(status.hideTimer);
-        status.hideTimer = setTimeout(() => { status.textContent = ''; }, 1500);
+        status.hideTimer = setTimeout(() => { status.textContent = ''; }, hasPower ? 4000 : 1500);
     } catch (error) {
         showError('Failed to refresh device: ' + error.message);
         console.error('Refresh error:', error);

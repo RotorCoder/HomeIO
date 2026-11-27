@@ -5358,3 +5358,19 @@ button.icon-preview:hover {
 	align-items: center;
 	gap: 8px;
 }
+
+
+/* Power history (plugs that measure power), opened over the device settings */
+#power-popup {
+	z-index: 1004;
+}
+
+.power-empty {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: #6b7280;
+	font-size: .95rem;
+}
