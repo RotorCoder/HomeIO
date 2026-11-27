@@ -886,6 +886,30 @@ html[data-theme="dark"] .energy-badge {
 	opacity: .7;
 }
 
+html[data-theme="dark"] .laundry-half + .laundry-half {
+	border-left-color: var(--d-border);
+}
+
+html[data-theme="dark"] .laundry-half:hover {
+	background-color: var(--d-hover);
+}
+
+html[data-theme="dark"] .laundry-state {
+	color: var(--d-muted);
+}
+
+html[data-theme="dark"] .laundry-detail {
+	color: #7a7a7a;
+}
+
+html[data-theme="dark"] .laundry-half.appliance-running {
+	background-color: rgba(74, 222, 128, .08);
+}
+
+html[data-theme="dark"] .laundry-half.appliance-done {
+	background-color: rgba(56, 189, 248, .08);
+}
+
 html[data-theme="dark"] .appliance-running .appliance-icon {
 	text-shadow: 0 0 8px rgba(245, 185, 66, .45);
 }
@@ -894,20 +918,44 @@ html[data-theme="dark"] .appliance-done .appliance-icon {
 	color: #38bdf8;
 }
 
-html[data-theme="dark"] .appliance-running .device-status,
+html[data-theme="dark"] .appliance-running .laundry-state,
 html[data-theme="dark"] .power-cycles-table .power-cycle-running td {
 	color: #4ade80;
 }
 
-html[data-theme="dark"] .appliance-done .device-status {
+html[data-theme="dark"] .appliance-done .laundry-state {
 	color: #7dd3fc;
 }
 
-html[data-theme="dark"] .appliance-plug-off .device-status,
-html[data-theme="dark"] .appliance-controls .appliance-plug-on {
+html[data-theme="dark"] .appliance-plug-off .laundry-state {
 	color: #fbbf24;
 }
 
 html[data-theme="dark"] .power-cycles-title small {
 	color: var(--d-muted);
+}
+
+
+html[data-theme="dark"] .device-controls-locked .locked-note {
+	border-color: var(--d-border);
+	color: var(--d-muted);
+}
+
+
+html[data-theme="dark"] .laundry-alerts {
+	border-top-color: var(--d-border);
+}
+
+html[data-theme="dark"] .laundry-topic {
+	background: var(--d-surface-2);
+	color: var(--d-text);
+}
+
+
+html[data-theme="dark"] .laundry-half.appliance-door {
+	background-color: rgba(251, 191, 36, .08);
+}
+
+html[data-theme="dark"] .appliance-door .laundry-state {
+	color: #fbbf24;
 }

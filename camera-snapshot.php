@@ -129,8 +129,12 @@ if (isset($sizes[$_GET['size'] ?? ''])) {
 }
 
 $body = cameraRequest($camera, $params + ['token' => cameraToken($camera, $tokenFile)]);
-if (strncmp($body, "\xFF\xD8", 2) !== 0 && in_array(json_decode($body, true)[0]['error']['rspCode'] ?? null, [-6, -10, -11], true)) {
-    // The token was dropped early (camera restarted, or too many sessions): log in again once
+if (strncmp($body, "\xFF\xD8", 2) !== 0 && is_array(json_decode($body, true))
+    && (!is_file($tokenFile) || time() - filemtime($tokenFile) > 60)) {  // at most one new login a minute
+    // The camera refused the saved token: it drops tokens early (restarts, too many sessions) and says so in more
+    // than one way (-6, -10, -11, and -104 "err check num", which kept every snapshot failing until the token
+    // expired). Log in again, at most once a minute (each login takes one of the camera's few sessions); a login
+    // it rejects is never retried (cameraToken).
     $body = cameraRequest($camera, $params + ['token' => cameraToken($camera, $tokenFile, true)]);
 }
 // A JPEG starts with FF D8; anything else is the camera's JSON error

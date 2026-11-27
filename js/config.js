@@ -50,13 +50,19 @@ async function showConfigMenu(deviceId) {
         popup.querySelector('.device-icon-setting').style.display = isGroup ? 'none' : '';
         popup.querySelector('.device-refresh-setting').style.display = isGroup ? 'none' : '';
         document.getElementById('config-power-btn').style.display = !isGroup && configData.measures_power ? '' : 'none';
-        // Plugs that measure power can watch an appliance (washer, dryer...)
-        popup.querySelector('.appliance-setting').style.display = !isGroup && configData.measures_power ? '' : 'none';
-        applianceDefaults = configData.appliance_types || {};
-        document.getElementById('config-appliance-type').value = configData.appliance_type || '';
+        popup.querySelector('.power-lock-setting').style.display = isGroup ? 'none' : '';
+        document.getElementById('config-power-lock').value = configData.power_lock || '';
+        // A plug on the Washer & Dryer card can fine-tune when its machine counts as running and done
+        const applianceType = !isGroup && configData.measures_power ? configData.appliance_type : null;
+        const applianceDefaults = (configData.appliance_types || {})[applianceType] || {};
+        popup.querySelector('.appliance-setting').style.display = applianceType ? '' : 'none';
+        document.getElementById('config-appliance-label').textContent = applianceDefaults.label || '';
         document.getElementById('config-appliance-watts').value = configData.appliance_watts ?? '';
+        document.getElementById('config-appliance-watts').placeholder = applianceDefaults.watts ?? '';
         document.getElementById('config-appliance-idle').value = configData.appliance_idle_minutes ?? '';
-        updateApplianceFields();
+        document.getElementById('config-appliance-idle').placeholder = applianceDefaults.idle_minutes ?? '';
+        document.getElementById('config-appliance-door').value = configData.appliance_door_watts ?? '';
+        document.getElementById('config-door-status').textContent = '';
         document.getElementById('config-refresh-status').textContent = '';
         if (!isGroup) {
             const deviceName = deviceElement.dataset.fullDeviceName;
@@ -509,6 +515,33 @@ function showConfigActivity() {
     });
 }
 
+// Measure now: with the machine stopped and its door open, the plug's draw is the door light's; save that
+async function measureDoorLight() {
+    const deviceId = document.getElementById('config-device-id').value;
+    const button = document.getElementById('config-door-measure');
+    const status = document.getElementById('config-door-status');
+    const running = Number(document.getElementById('config-appliance-watts').value
+        || document.getElementById('config-appliance-watts').placeholder);
+    button.disabled = true;
+    status.textContent = 'Reading...';
+    try {
+        const response = await apiFetch('refresh-device', { method: 'POST', body: JSON.stringify({ device: deviceId }) });
+        if (!response.success) throw new Error(response.error || 'Could not read the plug');
+        const watts = Number(response.power);
+        if (!(watts >= 0.5)) throw new Error('The plug reads almost nothing. Is the door open and the plug on?');
+        if (running && watts >= running) throw new Error(`It reads ${formatWatts(watts)}, as much as running. Wait until it has stopped.`);
+        const input = document.getElementById('config-appliance-door');
+        input.value = Math.round(watts * 10) / 10;
+        input.dispatchEvent(new Event('change', { bubbles: true }));  // saves like any other field
+        status.textContent = `Saved ${formatWatts(watts)}`;
+    } catch (error) {
+        status.textContent = '';
+        showError(error.message);
+    } finally {
+        button.disabled = false;
+    }
+}
+
 // Power button (plugs that measure power): its power draw over time
 function showConfigPower() {
     showPowerHistory(scheduleState.id, document.getElementById('config-device-title').textContent.trim() || 'Plug');
@@ -589,10 +622,11 @@ async function saveDeviceConfig() {
             }
             config.icon = icon;
             config.spin_when_on = document.getElementById('config-spin').checked ? 1 : 0;
+            config.power_lock = document.getElementById('config-power-lock').value;
             if (document.querySelector('#config-popup .appliance-setting').style.display !== 'none') {
-                config.appliance_type = document.getElementById('config-appliance-type').value;
                 config.appliance_watts = document.getElementById('config-appliance-watts').value.trim();
                 config.appliance_idle_minutes = document.getElementById('config-appliance-idle').value.trim();
+                config.appliance_door_watts = document.getElementById('config-appliance-door').value.trim();
             }
         }
 
@@ -616,17 +650,6 @@ async function saveDeviceConfig() {
         showError('Failed to update configuration: ' + error.message);
         console.error('Configuration error:', error);
     }
-}
-
-// Appliance kinds and their usual settings (from device-config), shown as placeholders
-let applianceDefaults = {};
-
-function updateApplianceFields() {
-    const type = document.getElementById('config-appliance-type').value;
-    document.getElementById('appliance-fields').style.display = type ? '' : 'none';
-    const defaults = applianceDefaults[type] || {};
-    document.getElementById('config-appliance-watts').placeholder = defaults.watts ?? '';
-    document.getElementById('config-appliance-idle').placeholder = defaults.idle_minutes ?? '';
 }
 
 // Accept "house", "fa-house" or "fa-solid fa-house"

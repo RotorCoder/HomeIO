@@ -58,15 +58,19 @@
                     </label>
                 </div>
 
-                <!-- Plugs that measure power can watch an appliance: its card shows Running / Done (shared/power.php) -->
-                <div class="form-group appliance-setting" style="display: none;">
-                    <label for="config-appliance-type">Appliance</label>
-                    <select id="config-appliance-type" onchange="updateApplianceFields()">
-                        <option value="">None (a normal plug)</option>
-                        <option value="washer">Washer</option>
-                        <option value="dryer">Dryer</option>
-                        <option value="other">Other appliance</option>
+                <!-- Devices that must stay on: no on/off buttons, and HomeIO won't switch them off (not for groups) -->
+                <div class="form-group power-lock-setting">
+                    <label for="config-power-lock">On/off</label>
+                    <select id="config-power-lock">
+                        <option value="">Normal</option>
+                        <option value="locked">Lock on: hide the off button</option>
+                        <option value="keep_on">Keep on: switch it back on if it's turned off</option>
                     </select>
+                </div>
+
+                <!-- A plug on the Washer & Dryer card (js/laundry.js): when it counts as running and done -->
+                <div class="form-group appliance-setting" style="display: none;">
+                    <label id="config-appliance-label">Washer</label>
                     <div class="appliance-fields" id="appliance-fields">
                         <label class="appliance-field">
                             <span>Running above</span>
@@ -78,7 +82,17 @@
                             <input type="number" id="config-appliance-idle" min="1" max="60" step="1" inputmode="numeric">
                             <span>min below</span>
                         </label>
-                        <small class="schedule-hint">Its card shows Running or Done instead of on/off buttons, so it can't be switched off by accident. Leave a number blank for the usual setting.</small>
+                        <label class="appliance-field">
+                            <span>Door light</span>
+                            <input type="number" id="config-appliance-door" min="0.5" max="200" step="0.1" inputmode="decimal" placeholder="none">
+                            <span>W</span>
+                        </label>
+                        <button type="button" class="config-icon-reset" id="config-door-measure" onclick="measureDoorLight()">
+                            <i class="fas fa-door-open"></i> Measure now
+                        </button>
+                        <span class="room-saved" id="config-door-status" aria-live="polite"></span>
+                        <small class="schedule-hint">For the Washer &amp; Dryer card. Leave a number blank for the usual setting.
+                            To sense the door, open it with the machine stopped and tap Measure now: its light's draw is saved.</small>
                     </div>
                 </div>
 

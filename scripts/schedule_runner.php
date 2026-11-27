@@ -7,6 +7,7 @@ require_once __DIR__ . '/../shared/command_wake.php';
 require_once __DIR__ . '/../shared/activity.php';
 require_once __DIR__ . '/../shared/device_commands.php';
 require_once __DIR__ . '/../shared/schedules.php';
+require_once __DIR__ . '/../shared/notify.php';
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
 // Never let two runs overlap (a slow database could make one run past the next minute)
@@ -24,6 +25,8 @@ try {
     );
     runDueSchedules($pdo, $log, $config['weather_location'] ?? null);
     runKeepSchedules($pdo, $log);
+    runKeepOnDevices($pdo, $log);  // devices set to "Keep on" in their settings
+    runLaundryAlerts($pdo, $log);  // Washer & Dryer reminders (shared/notify.php)
 } catch (Exception $e) {
     $log->logErrorMsg("Schedule runner error: " . $e->getMessage());
     exit(1);

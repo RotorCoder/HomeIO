@@ -7,8 +7,11 @@
 // An appliance (washer, dryer or other, set in the plug's settings) is running once it draws at least its
 // threshold, and done once it has stayed below it for its idle minutes, so pauses mid-cycle (a washer filling or
 // soaking) don't end the cycle. Each cycle is kept in appliance_cycles, and starts and finishes go in Activity.
+// A dryer's door can be sensed too: with the drum stopped and the door open, only its drum light draws power, a
+// small steady wattage measured once in the plug's settings (appliance_door_watts).
 
 require_once __DIR__ . '/activity.php';
+require_once __DIR__ . '/notify.php';
 
 const POWER_LOG_SECONDS = 55;      // one history row per plug about every minute
 const POWER_KEEP_DAYS = 90;
@@ -32,7 +35,9 @@ function ensurePowerTables($pdo) {
         ADD COLUMN IF NOT EXISTS appliance_idle_minutes INT NULL,
         ADD COLUMN IF NOT EXISTS appliance_state VARCHAR(8) NULL,
         ADD COLUMN IF NOT EXISTS appliance_since DATETIME NULL,
-        ADD COLUMN IF NOT EXISTS appliance_last_active DATETIME NULL");
+        ADD COLUMN IF NOT EXISTS appliance_last_active DATETIME NULL,
+        ADD COLUMN IF NOT EXISTS appliance_door_watts FLOAT NULL,
+        ADD COLUMN IF NOT EXISTS appliance_door_since DATETIME NULL");
     $pdo->exec("CREATE TABLE IF NOT EXISTS device_power_log (
         id BIGINT AUTO_INCREMENT PRIMARY KEY,
         device VARCHAR(64) NOT NULL,
@@ -52,6 +57,24 @@ function ensurePowerTables($pdo) {
         KEY idx_device_start (device, started_at)
     )");
     $done = true;
+}
+
+// Make a plug watch a kind of appliance ('' or null for none). A change starts fresh: any open cycle ends and the
+// next reading decides running or idle. Returns whether it changed.
+function setApplianceType($pdo, $deviceId, $type) {
+    ensurePowerTables($pdo);
+    $type = $type ?: null;
+    if ($type !== null && !isset(APPLIANCE_TYPES[$type])) {
+        throw new Exception('Invalid appliance type');
+    }
+    $stmt = $pdo->prepare("SELECT appliance_type FROM devices WHERE device = ?");
+    $stmt->execute([$deviceId]);
+    if ($stmt->fetchColumn() === $type) return false;
+    $pdo->prepare("UPDATE devices SET appliance_type = ?, appliance_state = NULL, appliance_since = NULL, appliance_last_active = NULL,
+                   appliance_door_since = NULL
+                   WHERE device = ?")->execute([$type, $deviceId]);
+    $pdo->prepare("UPDATE appliance_cycles SET ended_at = NOW() WHERE device = ? AND ended_at IS NULL")->execute([$deviceId]);
+    return true;
 }
 
 // The appliance settings a device uses: its own, or its kind's defaults; null when it isn't an appliance
@@ -74,7 +97,8 @@ function recordPowerReading($pdo, $deviceId, $power, $voltage = null, $energy = 
         ensurePowerTables($pdo);
         $now = $at ?? date('Y-m-d H:i:s');
         $stmt = $pdo->prepare("SELECT device, device_name, preferredName, power, power_updated, appliance_type, appliance_watts,
-                                      appliance_idle_minutes, appliance_state, appliance_since, appliance_last_active
+                                      appliance_idle_minutes, appliance_state, appliance_since, appliance_last_active,
+                                      appliance_door_watts, appliance_door_since
                                FROM devices WHERE device = ?");
         $stmt->execute([$deviceId]);
         $device = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -114,12 +138,20 @@ function updateApplianceState($pdo, $device, $power, $now, $previousAt, $previou
     $active = $power >= $settings['watts'];
     $running = $device['appliance_state'] === 'running';
 
+    // Door open: the drum light alone, a steady small draw near the wattage measured for it (the motor is far above)
+    $doorWatts = (float)($device['appliance_door_watts'] ?? 0);
+    $doorOpen = $doorWatts > 0 && !$active && abs($power - $doorWatts) <= max(3, $doorWatts * 0.35);
+    if ($doorOpen !== ($device['appliance_door_since'] !== null)) {
+        $pdo->prepare("UPDATE devices SET appliance_door_since = ? WHERE device = ?")->execute([$doorOpen ? $now : null, $id]);
+    }
+
     if ($active && !$running) {
         // Started: a new cycle
         $pdo->prepare("UPDATE devices SET appliance_state = 'running', appliance_since = ?, appliance_last_active = ? WHERE device = ?")
             ->execute([$now, $now, $id]);
         $pdo->prepare("INSERT INTO appliance_cycles (device, started_at, peak_power) VALUES (?, ?, ?)")->execute([$id, $now, $power]);
         logActivity($pdo, 'auto', $label, 'device', $id, $name, ['name' => 'cycle', 'value' => 'started']);
+        applianceAlert($pdo, $id, 'started');
         return;
     }
     if (!$running) {
@@ -161,6 +193,7 @@ function updateApplianceState($pdo, $device, $power, $now, $previousAt, $previou
         $minutes = (int)$stmt->fetchColumn();
     }
     logActivity($pdo, 'auto', $label, 'device', $id, $name, ['name' => 'cycle', 'value' => 'finished', 'minutes' => $minutes]);
+    applianceAlert($pdo, $id, 'finished', $minutes);
 }
 
 // A device's appliance status for its card: null when it isn't an appliance
@@ -176,6 +209,7 @@ function applianceStatus($pdo, $device) {
         'label' => APPLIANCE_TYPES[$settings['type']]['label'],
         'state' => $device['appliance_state'] ?: 'idle',
         'since' => $device['appliance_since'],
+        'door_since' => $device['appliance_door_since'] ?? null,  // door open (its light is on) since, or null
         'last_cycle' => $last ? [
             'started_at' => $last['started_at'],
             'ended_at' => $last['ended_at'],

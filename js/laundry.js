@@ -1,0 +1,283 @@
+// js/laundry.js - The Washer & Dryer card: one card with a row per machine, each watched through a plug that
+// measures power (shared/power.php works out running / done). The gear picks the plugs and the rooms.
+
+let laundryCardData = { washer: null, dryer: null, rooms: [] };
+let laundryDevices = [];   // the latest device list, for the rows and the editor
+
+const LAUNDRY_ROLES = [
+    { role: 'washer', label: 'Washer', icon: 'fa-shirt' },
+    { role: 'dryer', label: 'Dryer', icon: 'fa-wind' }
+];
+
+function setLaundry(data) {
+    if (data) laundryCardData = data;
+}
+
+function laundryPlug(role) {
+    const id = laundryCardData[role];
+    return id ? laundryDevices.find(device => device.device === id) || null : null;
+}
+
+// One half of the card: the machine's icon, name, state and a short detail. Tapping it opens its power graph and
+// recent loads (or, for a switched-off plug, switches it back on; for no plug yet, the settings).
+function laundryHalfHtml({ role, label, icon }) {
+    const plug = laundryPlug(role);
+    let status = { state: 'unset', text: 'Not set up', detail: 'Choose its plug' };
+    let data = '';
+    let action = 'showLaundryEditor()';
+    if (plug) {
+        const online = Boolean(plug.online);
+        const plugOn = (plug.preferredPowerState || plug.powerState) === 'on';
+        const appliance = plug.appliance || { type: role, state: 'idle', since: null, last_cycle: null };
+        status = applianceCardStatus(appliance, online, plugOn);
+        data = `data-appliance="${escapeHtml(JSON.stringify(appliance))}" data-online="${online ? 1 : 0}" data-plug-on="${plugOn ? 1 : 0}"`;
+        // A switched-off plug can't tell when the machine runs, so a tap switches it back on (never off)
+        action = online && !plugOn ? `sendCommand('device', '${plug.device}', 'turn', 'on')` : `openLaundryHistory('${role}')`;
+    }
+    return `
+        <div class="laundry-half appliance-${status.state}" role="button" tabindex="0" data-role="${role}" ${data}
+             onclick="${action}" onkeydown="laundryHalfKey(event, this)" title="${label}">
+            <i class="fa-solid ${icon} appliance-icon"></i>
+            <span class="laundry-text">
+                <strong>${label}</strong>
+                <span class="laundry-state">${escapeHtml(status.text)}</span>
+                <small class="laundry-detail">${escapeHtml(status.detail)}</small>
+            </span>
+        </div>`;
+}
+
+function laundryHalfKey(event, half) {
+    if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        half.click();
+    }
+}
+
+// Same size as a device card, washer on the left and dryer on the right. The hidden name and icon are what the
+// room's card list shows; the gear (or a long press on a phone) opens the settings.
+function laundryCardHtml() {
+    return `
+        <div id="laundry-card" class="device-card laundry-card">
+            <div class="laundry-hidden" aria-hidden="true">
+                <div class="device-icon"><i class="fa-solid fa-jug-detergent"></i></div>
+                <div class="device-details"><h3>Washer &amp; Dryer</h3></div>
+            </div>
+            <div class="laundry-halves">${LAUNDRY_ROLES.map(laundryHalfHtml).join('')}</div>
+            <button onclick="showLaundryEditor()" class="config-btn laundry-config" aria-label="Washer and dryer settings">
+                <i class="fas fa-cog"></i>
+            </button>
+        </div>`;
+}
+
+// Called by handleDevicesUpdate after it redraws the room grids
+function renderLaundryCards(devices) {
+    laundryDevices = devices || laundryDevices;
+    (laundryCardData.rooms || []).forEach(roomId => {
+        document.getElementById(`room-${roomId}-devices`)?.insertAdjacentHTML('beforeend', laundryCardHtml());
+    });
+}
+
+function openLaundryHistory(role) {
+    const plug = laundryPlug(role);
+    if (!plug) return showLaundryEditor();
+    const label = LAUNDRY_ROLES.find(r => r.role === role).label;
+    showPowerHistory(plug.device, label);
+}
+
+// Plugs that can watch a machine: those that measure power
+function laundryPlugChoices() {
+    const name = device => (device.preferredName || device.device_name || '').trim();
+    return laundryDevices
+        .filter(device => device.measures_power)
+        .sort((a, b) => name(a).localeCompare(name(b), undefined, { numeric: true, sensitivity: 'base' }))
+        .map(device => ({ id: device.device, name: name(device), online: Boolean(device.online), type: device.appliance?.type || null }));
+}
+
+function showLaundryEditor() {
+    document.getElementById('laundry-popup')?.remove();
+    const plugs = laundryPlugChoices();
+    const select = role => `
+        <select id="laundry-${role}" class="laundry-select">
+            <option value="">No plug</option>
+            ${plugs.map(plug => `<option value="${escapeHtml(plug.id)}" ${laundryCardData[role] === plug.id ? 'selected' : ''}>
+                ${escapeHtml(plug.name)}${plug.online ? '' : ' (offline)'}${plug.type && laundryCardData[role] !== plug.id ? ` · now a ${escapeHtml(plug.type)}` : ''}
+            </option>`).join('')}
+        </select>`;
+    const roomChoices = (rooms || []).filter(room => room.id !== 1).map(room => `
+        <label class="config-checkbox">
+            <input type="checkbox" value="${room.id}" ${(laundryCardData.rooms || []).map(Number).includes(Number(room.id)) ? 'checked' : ''}>
+            ${escapeHtml(room.room_name)}
+        </label>`).join('');
+
+    const popup = document.createElement('div');
+    popup.className = 'popup-overlay';
+    popup.id = 'laundry-popup';
+    popup.innerHTML = `
+        <div class="popup-container">
+            <div class="popup-header">
+                <h3><i class="fas fa-jug-detergent"></i> Washer &amp; Dryer</h3>
+                <button onclick="hideLaundryEditor()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="popup-content">
+                <div class="form-group">
+                    <label for="laundry-washer"><i class="fas fa-shirt"></i> Washer plug</label>
+                    ${select('washer')}
+                </div>
+                <div class="form-group">
+                    <label for="laundry-dryer"><i class="fas fa-wind"></i> Dryer plug</label>
+                    ${select('dryer')}
+                </div>
+                ${plugs.length ? '' : '<p class="tstat-note">No plugs that measure power yet. Once your Kasa plugs are set up they appear here.</p>'}
+                <small class="schedule-hint">The chosen plugs watch the machines: Running while they draw power, Done once they stop.
+                    A chosen plug's own settings can fine-tune when it counts as running.</small>
+                <div class="form-group laundry-rooms">
+                    <label>Show the card in</label>
+                    <div class="checkbox-list" id="laundry-rooms">${roomChoices}</div>
+                </div>
+                <div class="form-group laundry-alerts" id="laundry-alerts">
+                    <label><i class="fas fa-bell"></i> Phone alerts</label>
+                    <div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div>
+                </div>
+            </div>
+            <div class="device-picker-buttons">
+                <button type="button" class="cancel-btn" onclick="hideLaundryEditor()">Cancel</button>
+                <button type="button" class="save-btn" onclick="saveLaundryEditor()">Save</button>
+            </div>
+        </div>`;
+    popup.addEventListener('click', event => {
+        if (event.target === popup) hideLaundryEditor();
+    });
+    document.body.appendChild(popup);
+    popup.style.display = 'block';
+    loadLaundryAlerts();
+}
+
+// Phone alerts (ntfy, shared/notify.php): what to send, quiet hours, and where to subscribe
+async function loadLaundryAlerts() {
+    const container = document.getElementById('laundry-alerts');
+    try {
+        const response = await apiFetch('laundry-alerts');
+        if (!response.success) throw new Error(response.error || 'Failed to load alerts');
+        if (!document.getElementById('laundry-alerts')) return;
+        container.innerHTML = laundryAlertsHtml(response.settings, response.ntfy);
+        container.dataset.loaded = '1';
+    } catch (error) {
+        container.innerHTML = `<label><i class="fas fa-bell"></i> Phone alerts</label>
+            <div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
+    }
+}
+
+function laundryAlertsHtml(settings, ntfy) {
+    const minutes = (id, value, choices) => `
+        <select id="${id}">
+            ${choices.map(m => `<option value="${m}" ${Number(value) === m ? 'selected' : ''}>${m ? formatApplianceMinutes(m) : 'Off'}</option>`).join('')}
+            ${choices.includes(Number(value)) ? '' : `<option value="${Number(value)}" selected>${formatApplianceMinutes(Number(value))}</option>`}
+        </select>`;
+    const hour = h => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' });
+    const hours = (id, value) => `
+        <select id="${id}">
+            <option value="">—</option>
+            ${Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00`)
+                .map(time => `<option value="${time}" ${value === time ? 'selected' : ''}>${hour(Number(time.slice(0, 2)))}</option>`).join('')}
+        </select>`;
+    const check = (id, on, label) => `
+        <label class="config-checkbox"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}> ${label}</label>`;
+    return `
+        <label><i class="fas fa-bell"></i> Phone alerts</label>
+        ${check('alert-done', settings.done, 'When a load finishes')}
+        ${check('alert-started', settings.started, 'When a load starts')}
+        ${check('alert-plug', settings.plug_problem, 'If a plug goes offline or is switched off')}
+        <div class="laundry-alert-row"><span>Clothes left in the washer</span>
+            ${minutes('alert-wet', settings.wet_minutes, [0, 15, 30, 45, 60, 90, 120])}</div>
+        <div class="laundry-alert-row"><span>Washer running longer than</span>
+            ${minutes('alert-long-washer', settings.long_washer_minutes, [0, 90, 120, 150, 180])}</div>
+        <div class="laundry-alert-row"><span>Dryer running longer than</span>
+            ${minutes('alert-long-dryer', settings.long_dryer_minutes, [0, 60, 75, 90, 120, 150])}</div>
+        <div class="laundry-alert-row"><span>Door left open</span>
+            ${minutes('alert-door', settings.door_minutes, [0, 5, 10, 15, 30, 60])}</div>
+        <div class="laundry-alert-row"><span>Quiet hours</span>
+            <span class="laundry-quiet">${hours('alert-quiet-start', settings.quiet_start)} to ${hours('alert-quiet-end', settings.quiet_end)}</span></div>
+        <small class="schedule-hint">Nothing is sent in quiet hours except a machine running too long.</small>
+        ${ntfy ? `
+        <div class="laundry-ntfy">
+            <small class="schedule-hint">In the <strong>ntfy</strong> app, subscribe to this topic (server ${escapeHtml(ntfy.server.replace(/^https?:\/\//, ''))}).
+                Keep it private: anyone with it can read the alerts.</small>
+            <code class="laundry-topic">${escapeHtml(ntfy.topic)}</code>
+            <button type="button" class="config-icon-reset" onclick="sendTestNotification(this)"><i class="fas fa-paper-plane"></i> Send a test</button>
+            <span class="room-saved" id="laundry-test-status" aria-live="polite"></span>
+        </div>` : '<p class="tstat-note">Alerts need ntfy set up in config.php.</p>'}`;
+}
+
+async function sendTestNotification(button) {
+    const status = document.getElementById('laundry-test-status');
+    button.disabled = true;
+    try {
+        const response = await apiFetch('test-notification', { method: 'POST', body: '{}' });
+        if (!response.success) throw new Error(response.error || 'Not sent');
+        status.textContent = 'Sent';
+    } catch (error) {
+        showError('Test alert failed: ' + error.message);
+    } finally {
+        button.disabled = false;
+    }
+}
+
+async function saveLaundryAlerts() {
+    if (!document.getElementById('laundry-alerts')?.dataset.loaded) return { success: true };
+    const value = id => document.getElementById(id).value;
+    const body = {
+        done: document.getElementById('alert-done').checked,
+        started: document.getElementById('alert-started').checked,
+        plug_problem: document.getElementById('alert-plug').checked,
+        wet_minutes: Number(value('alert-wet')),
+        long_washer_minutes: Number(value('alert-long-washer')),
+        long_dryer_minutes: Number(value('alert-long-dryer')),
+        door_minutes: Number(value('alert-door')),
+        quiet_start: value('alert-quiet-start'),
+        quiet_end: value('alert-quiet-end')
+    };
+    if (Boolean(body.quiet_start) !== Boolean(body.quiet_end)) {
+        throw new Error('Pick both ends of the quiet hours, or neither');
+    }
+    const response = await apiFetch('laundry-alerts', { method: 'POST', body: JSON.stringify(body) });
+    if (!response.success) throw new Error(response.error || 'Failed to save the alerts');
+    return response;
+}
+
+function hideLaundryEditor() {
+    document.getElementById('laundry-popup')?.remove();
+}
+
+async function saveLaundryEditor() {
+    const body = {
+        washer: document.getElementById('laundry-washer').value,
+        dryer: document.getElementById('laundry-dryer').value,
+        rooms: [...document.querySelectorAll('#laundry-rooms input:checked')].map(input => Number(input.value))
+    };
+    if (body.washer && body.washer === body.dryer) {
+        showError('The washer and dryer need different plugs');
+        return;
+    }
+    try {
+        await saveLaundryAlerts();
+    } catch (error) {
+        showError(error.message);
+        return;
+    }
+    const saved = await saveLaundryCard(body);
+    if (saved.success) hideLaundryEditor();
+}
+
+// Used by the editor and the room picker; returns the API response
+async function saveLaundryCard(body) {
+    try {
+        const response = await apiFetch('laundry-card', { method: 'POST', body: JSON.stringify(body) });
+        if (!response.success) throw new Error(response.error || 'Failed to save the Washer & Dryer card');
+        laundryCardData = response.laundry;
+        await loadInitialData();
+        return response;
+    } catch (error) {
+        showError(error.message);
+        return { success: false, error: error.message };
+    }
+}

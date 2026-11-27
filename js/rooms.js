@@ -215,9 +215,6 @@ function devicePickerCategory(device) {
     if (dimmable || /lightbulb|lamp/.test(icon)) {
         return 'Lights';
     }
-    if (device.appliance) {
-        return 'Appliances';  // a plug watching a washer, dryer...
-    }
     if (device.brand === 'vesync' && /^(LUH|LV-|LAP|Core|Classic|Dual)/i.test(device.model || '')) {
         return 'Appliances';  // VeSync humidifiers and purifiers
     }
@@ -296,6 +293,8 @@ async function loadRoomDeviceList(roomId) {
             section('Groups', groupItems) +
             Object.entries(categories).map(([title, items]) => section(title, items)).join('') +
             section('Thermostats', thermostats.map(t => item('thermostat', t.id, t.name, t.rooms || []))) +
+            section('Cards', [item('laundry', 'laundry-card', 'Washer & Dryer', laundryCardData.rooms || [],
+                'Shows when each is running or done')]) +
             cameraPickerSection(cameraList.map(c => item('camera', c.id, c.name, c.rooms || []).replace('device-picker-item"', `device-picker-item" data-camera-id="${escapeHtml(c.id)}"`)), here);
         filterRoomPicker();
 
@@ -431,6 +430,10 @@ async function saveRoomDeviceSelection() {
                     if (r.success) t.rooms = rooms;
                     return r;
                 }));
+            } else if (cb.dataset.kind === 'laundry') {
+                const current = (laundryCardData.rooms || []).map(Number);
+                if (cb.checked === current.includes(roomId)) continue;
+                requests.push(await saveLaundryCard({ rooms: toggleRoom(current, cb.checked) }));
             } else if (cb.dataset.kind === 'camera') {
                 const camera = cameraList.find(c => c.id === cb.value);
                 if (!camera || cb.checked === (camera.rooms || []).map(Number).includes(roomId)) continue;
@@ -864,6 +867,8 @@ async function removeFromRoom(roomId, index) {
             const rooms = without(t.rooms);
             response = await apiFetch('thermostat-settings', { method: 'POST', body: JSON.stringify({ id: t.id, rooms }) });
             if (response.success) t.rooms = rooms;
+        } else if (item.key === 'd:laundry-card') {
+            response = await saveLaundryCard({ rooms: without(laundryCardData.rooms) });
         } else if (item.key.startsWith('d:camera-')) {
             const camera = cameraList.find(c => c.id === item.key.slice('d:camera-'.length));
             if (!camera) throw new Error('Camera not found');

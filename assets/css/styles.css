@@ -5392,10 +5392,96 @@ button.icon-preview:hover {
 	pointer-events: none;
 }
 
-/* Appliance cards (washer, dryer...): status instead of on/off buttons */
-.appliance-card .appliance-icon {
+/* The Washer & Dryer card (js/laundry.js): device-card size, washer left half, dryer right half */
+.device-card.laundry-card {
+	height: 94px;  /* a little shorter than a device card (99px) */
+}
+
+.laundry-card .laundry-hidden {
+	display: none;
+}
+
+.laundry-halves {
+	display: flex;
+	height: 100%;
+}
+
+.laundry-half {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: .6rem;
+	min-width: 0;
+	padding: .5rem .75rem;
+	border-radius: .5rem;
+	cursor: pointer;
+	transition: background-color .2s;
+}
+
+.laundry-half + .laundry-half {
+	border-left: 1px solid #e5e7eb;
+	border-top-left-radius: 0;
+	border-bottom-left-radius: 0;
+}
+
+.laundry-half:first-child {
+	border-top-right-radius: 0;
+	border-bottom-right-radius: 0;
+}
+
+.laundry-half:hover {
+	background-color: #f3f4f6;
+}
+
+.laundry-half:focus-visible {
+	outline: 2px solid #3b82f6;
+	outline-offset: -2px;
+}
+
+.laundry-half .appliance-icon {
+	flex-shrink: 0;
+	width: 1.8rem;
+	font-size: 1.6rem;
+	text-align: center;
 	color: var(--icon-off);
 	transition: color .3s;
+}
+
+.laundry-text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	line-height: 1.2;
+}
+
+.laundry-text strong {
+	font-size: .95rem;
+}
+
+.laundry-state {
+	font-size: .85rem;
+	color: #6b7280;
+}
+
+.laundry-detail {
+	overflow: hidden;
+	font-size: .75rem;
+	color: #9ca3af;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.laundry-card .laundry-config {
+	top: 6px;
+	right: 6px;
+	transform: none;
+	padding: 2px;
+	font-size: .8rem;
+	opacity: .7;
+}
+
+.laundry-half.appliance-running {
+	background-color: #f0fdf4;
 }
 
 .appliance-running .appliance-icon {
@@ -5403,38 +5489,41 @@ button.icon-preview:hover {
 	animation: appliance-pulse 1.6s ease-in-out infinite;
 }
 
+.appliance-running .laundry-state {
+	color: #15803d;
+	font-weight: 700;
+}
+
+.laundry-half.appliance-done {
+	background-color: #f0f9ff;
+}
+
 .appliance-done .appliance-icon {
 	color: #0ea5e9;
 }
 
+.appliance-done .laundry-state {
+	color: #0369a1;
+	font-weight: 700;
+}
+
 .appliance-offline .appliance-icon,
-.appliance-plug-off .appliance-icon {
+.appliance-plug-off .appliance-icon,
+.appliance-unset .appliance-icon {
 	color: var(--icon-offline);
 }
 
-.appliance-running .device-status {
-	color: #15803d;
-	font-weight: 600;
-}
-
-.appliance-done .device-status {
-	color: #0369a1;
-	font-weight: 600;
-}
-
-.appliance-plug-off .device-status {
-	color: #b45309;
-}
-
-.appliance-controls .btn {
-	gap: .4rem;
-	border-bottom-left-radius: 0.5rem;
-	border-bottom-right-radius: 0.5rem;
-}
-
-.appliance-controls .appliance-plug-on {
+.appliance-plug-off .laundry-state {
 	color: #b45309;
 	font-weight: 600;
+}
+
+.laundry-select {
+	width: 100%;
+}
+
+.laundry-rooms {
+	margin-top: 1rem;
 }
 
 @keyframes appliance-pulse {
@@ -5487,4 +5576,83 @@ button.icon-preview:hover {
 .power-cycles-table .power-cycle-running td {
 	color: #15803d;
 	font-weight: 600;
+}
+
+
+/* Devices set to stay on (device settings, On/off): no Off button */
+.device-controls-locked .locked-note {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	justify-content: center;
+	gap: .4rem;
+	border: 1px solid #e5e7eb;
+	border-radius: 0 0 .5rem .5rem;
+	color: #6b7280;
+	font-size: .85rem;
+}
+
+.device-controls-locked .btn .fa-lock {
+	font-size: .75rem;
+	opacity: .7;
+}
+
+
+/* Washer & Dryer settings: phone alerts */
+.laundry-alerts {
+	margin-top: 1rem;
+	padding-top: .75rem;
+	border-top: 1px solid #e5e7eb;
+}
+
+.laundry-alert-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: .4rem 1rem;
+	margin: .45rem 0;
+}
+
+.laundry-quiet {
+	display: inline-flex;
+	align-items: center;
+	gap: .4rem;
+}
+
+.laundry-ntfy {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem;
+	margin-top: .75rem;
+}
+
+.laundry-ntfy .schedule-hint {
+	flex-basis: 100%;
+}
+
+.laundry-topic {
+	padding: .3rem .5rem;
+	border-radius: .3rem;
+	background: #f3f4f6;
+	font-size: .85rem;
+	user-select: all;
+	-webkit-user-select: all;
+	word-break: break-all;
+}
+
+
+/* A machine's door open (its light on), sensed from the plug's power */
+.laundry-half.appliance-door {
+	background-color: #fffbeb;
+}
+
+.appliance-door .appliance-icon {
+	color: #f59e0b;
+}
+
+.appliance-door .laundry-state {
+	color: #b45309;
+	font-weight: 700;
 }

@@ -84,7 +84,11 @@ if (!array_key_exists($stream, $streams)) {
 
 // Pass the stream through as it arrives, until the viewer leaves
 set_time_limit(0);
-ignore_user_abort(false);
+// Keep running when the viewer leaves: the write callback sees connection_aborted() and ends the transfer, so the
+// connection to go2rtc is closed below. Letting PHP abort mid-transfer instead (ignore_user_abort(false)) skipped
+// that cleanup: the Apache process kept the go2rtc connection open, go2rtc kept a viewer that no longer read,
+// and those piled up until the camera's shared stream stalled for everyone.
+ignore_user_abort(true);
 if (function_exists('apache_setenv')) {
     apache_setenv('no-gzip', '1');  // compressing would hold video back in a buffer
 }

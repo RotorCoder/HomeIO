@@ -543,8 +543,10 @@ $app->get('/device-config', function (Request $request, Response $response) use 
         } else {
             // Get device configuration
             ensurePowerTables($pdo);
+            ensurePowerLock($pdo);
             $stmt = $pdo->prepare("SELECT low, medium, high, preferredColorTem, show_in_room, preferredName, icon, spin_when_on,
-                                          brand, model, supportCmds, appliance_type, appliance_watts, appliance_idle_minutes
+                                          brand, model, supportCmds, appliance_type, appliance_watts, appliance_idle_minutes,
+                                          appliance_door_watts, power_lock
                                    FROM devices WHERE device = ?");
             $stmt->execute([$deviceId]);
             $deviceConfig = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -687,6 +689,115 @@ function cameraList($pdo) {
     }
     return $list;
 }
+
+// The Washer & Dryer card: which plug watches each machine, and the rooms showing the card. The machines' status
+// comes from those plugs' appliance status in the device list.
+function laundryCard($pdo) {
+    $saved = json_decode(getSetting($pdo, 'laundry_card') ?? '', true) ?: [];
+    return [
+        'washer' => $saved['washer'] ?? null,
+        'dryer' => $saved['dryer'] ?? null,
+        'rooms' => array_values(array_map('intval', $saved['rooms'] ?? []))
+    ];
+}
+
+// Change the card: washer / dryer (a plug that measures power, or '' for none) and/or rooms. A chosen plug watches
+// that machine; one taken off the card goes back to being a normal plug.
+$app->post('/laundry-card', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        $pdo = getDatabaseConnection($config);
+        ensurePowerTables($pdo);
+        $card = laundryCard($pdo);
+        $next = $card;
+        foreach (['washer', 'dryer'] as $role) {
+            if (array_key_exists($role, $data)) $next[$role] = $data[$role] === '' || $data[$role] === null ? null : (string)$data[$role];
+        }
+        if ($next['washer'] !== null && $next['washer'] === $next['dryer']) {
+            throw new Exception('The washer and dryer need different plugs');
+        }
+        foreach (['washer', 'dryer'] as $role) {
+            if ($next[$role] === null) continue;
+            $stmt = $pdo->prepare("SELECT brand, model, supportCmds FROM devices WHERE device = ?");
+            $stmt->execute([$next[$role]]);
+            $device = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$device || !deviceMeasuresPower($device)) {
+                throw new Exception("The $role's plug must be one that measures power");
+            }
+        }
+        if (array_key_exists('rooms', $data)) {
+            if (!is_array($data['rooms'])) throw new Exception('Invalid rooms');
+            $next['rooms'] = array_values(array_unique(array_map('intval', $data['rooms'])));
+        }
+
+        foreach (['washer', 'dryer'] as $role) {
+            $old = $card[$role];
+            if ($old !== null && $old !== $next['washer'] && $old !== $next['dryer']) {
+                $stmt = $pdo->prepare("SELECT appliance_type FROM devices WHERE device = ?");
+                $stmt->execute([$old]);
+                if ($stmt->fetchColumn() === $role) setApplianceType($pdo, $old, null);  // left alone if changed since
+            }
+        }
+        foreach (['washer', 'dryer'] as $role) {
+            if ($next[$role] !== null) setApplianceType($pdo, $next[$role], $role);
+        }
+        setSetting($pdo, 'laundry_card', json_encode($next));
+        return sendSuccessResponse($response, ['laundry' => $next]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+// Washer & Dryer alerts (shared/notify.php): the settings, and where the phone subscribes
+$app->get('/laundry-alerts', function (Request $request, Response $response) use ($config) {
+    try {
+        $pdo = getDatabaseConnection($config);
+        return sendSuccessResponse($response, [
+            'settings' => laundryAlertSettings($pdo),
+            'ntfy' => notifyConfigured() ? ['server' => $config['ntfy']['server'], 'topic' => $config['ntfy']['topic']] : null
+        ]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+$app->post('/laundry-alerts', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        $pdo = getDatabaseConnection($config);
+        $settings = laundryAlertSettings($pdo);
+        foreach (['done', 'started', 'plug_problem'] as $key) {
+            if (array_key_exists($key, $data)) $settings[$key] = (bool)$data[$key];
+        }
+        foreach (['wet_minutes' => 240, 'long_washer_minutes' => 600, 'long_dryer_minutes' => 600, 'door_minutes' => 240] as $key => $max) {
+            if (!array_key_exists($key, $data)) continue;
+            $minutes = (int)$data[$key];
+            if ($minutes < 0 || $minutes > $max) throw new Exception("Minutes must be 0 (off) to $max");
+            $settings[$key] = $minutes;
+        }
+        foreach (['quiet_start', 'quiet_end'] as $key) {
+            if (!array_key_exists($key, $data)) continue;
+            if ($data[$key] !== '' && !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $data[$key])) throw new Exception('Invalid quiet hours');
+            $settings[$key] = $data[$key];
+        }
+        notifySaveSetting($pdo, 'laundry_alerts', $settings);
+        return sendSuccessResponse($response, ['settings' => $settings]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+$app->post('/test-notification', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        if (!notifyConfigured()) throw new Exception('ntfy is not set up in config.php');
+        if (!sendNotification('HomeIO test', 'Alerts from HomeIO will arrive like this.', 3, ['bell'])) {
+            throw new Exception('ntfy did not accept the alert');
+        }
+        return sendSuccessResponse($response, ['message' => 'Sent']);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
 
 // Which rooms show a camera's or view's card; a view in no room any more is deleted
 $app->post('/camera-rooms', function (Request $request, Response $response) use ($config, $log) {
@@ -1052,8 +1163,18 @@ $app->post('/update-device-config', function (Request $request, Response $respon
             'spin_when_on' => 'spin_when_on',
             'appliance_type' => 'appliance_type',
             'appliance_watts' => 'appliance_watts',
-            'appliance_idle_minutes' => 'appliance_idle_minutes'
+            'appliance_idle_minutes' => 'appliance_idle_minutes',
+            'appliance_door_watts' => 'appliance_door_watts',
+            'power_lock' => 'power_lock'
         ];
+
+        // Lock on / Keep on (shared/device_commands.php)
+        if (isset($data['power_lock'])) {
+            if ($data['power_lock'] !== '' && !in_array($data['power_lock'], POWER_LOCKS, true)) {
+                throw new Exception('Invalid on/off setting');
+            }
+            ensurePowerLock($pdo);
+        }
 
         // Watching a plug as an appliance (shared/power.php): a kind, and optional own watts / idle minutes
         $applianceChanged = false;
@@ -1073,6 +1194,13 @@ $app->post('/update-device-config', function (Request $request, Response $respon
             if ($data['appliance_watts'] < 1 || $data['appliance_watts'] > 3000) {
                 throw new Exception('Running watts must be 1 to 3000');
             }
+        }
+        if (isset($data['appliance_door_watts']) && $data['appliance_door_watts'] !== '') {
+            $data['appliance_door_watts'] = round((float)$data['appliance_door_watts'], 1);
+            if ($data['appliance_door_watts'] < 0.5 || $data['appliance_door_watts'] > 200) {
+                throw new Exception('Door light must be 0.5 to 200 W');
+            }
+            ensurePowerTables($pdo);
         }
         if (isset($data['appliance_idle_minutes']) && $data['appliance_idle_minutes'] !== '') {
             $data['appliance_idle_minutes'] = (int)$data['appliance_idle_minutes'];
@@ -1124,6 +1252,12 @@ $app->post('/update-device-config', function (Request $request, Response $respon
             $pdo->prepare("UPDATE devices SET appliance_state = NULL, appliance_since = NULL, appliance_last_active = NULL WHERE device = ?")
                 ->execute([$data['device']]);
             $pdo->prepare("UPDATE appliance_cycles SET ended_at = NOW() WHERE device = ? AND ended_at IS NULL")->execute([$data['device']]);
+            // The Washer & Dryer card follows: a plug no longer a washer (or dryer) leaves that spot
+            $card = laundryCard($pdo);
+            foreach (['washer', 'dryer'] as $role) {
+                if ($card[$role] === $data['device'] && $data['appliance_type'] !== $role) $card[$role] = null;
+            }
+            setSetting($pdo, 'laundry_card', json_encode($card));
         }
 
         // Handle room assignments if provided: only touch rooms whose membership changes,
@@ -1293,6 +1427,7 @@ $app->post('/send-command', function (Request $request, Response $response) use 
 function dashboardData($pdo) {
     return [
         'cameras' => cameraList($pdo),
+        'laundry' => laundryCard($pdo),
         'devices' => queryAllDevices($pdo),
         'rooms' => $pdo->query("SELECT id, room_name, tab_order, icon, card_order FROM rooms ORDER BY tab_order")->fetchAll(PDO::FETCH_ASSOC),
         'room_temperatures' => (object)queryRoomTemperatures($pdo),
@@ -1644,11 +1779,12 @@ function queryAllDevices($pdo) {
     // Power readings change every few seconds: leave them out so the dashboard only redraws when something it
     // shows changes. Appliances get their status (running/idle, since when, last cycle) instead.
     ensurePowerTables($pdo);
+    ensurePowerLock($pdo);
     foreach ($devices as &$device) {
         $device['appliance'] = applianceStatus($pdo, $device);
         $device['measures_power'] = deviceMeasuresPower($device);
         unset($device['power'], $device['voltage'], $device['energy_today'], $device['power_updated'],
-              $device['appliance_last_active'], $device['updated']);
+              $device['appliance_last_active'], $device['updated'], $device['power_lock_retry']);
     }
     return $devices;
 }
@@ -1720,6 +1856,7 @@ $app->get('/all-devices', function (Request $request, Response $response) use ($
             'groups' => $groups,
             'rooms' => $rooms,
             'cameras' => cameraList($pdo),
+            'laundry' => laundryCard($pdo),
             'thermostats' => queryThermostats($pdo)
         ]);
     } catch (Exception $e) {

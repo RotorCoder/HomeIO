@@ -261,6 +261,7 @@ async function autoUpdate() {
 
         setThermostats(update.thermostats);
         setCameras(update.cameras);
+        if (typeof setLaundry === 'function') setLaundry(update.laundry);
         handleDevicesUpdate(update.devices);
         renderAllDevices(update.devices);
         rooms = update.rooms;
