@@ -50,6 +50,13 @@ async function showConfigMenu(deviceId) {
         popup.querySelector('.device-icon-setting').style.display = isGroup ? 'none' : '';
         popup.querySelector('.device-refresh-setting').style.display = isGroup ? 'none' : '';
         document.getElementById('config-power-btn').style.display = !isGroup && configData.measures_power ? '' : 'none';
+        // Plugs that measure power can watch an appliance (washer, dryer...)
+        popup.querySelector('.appliance-setting').style.display = !isGroup && configData.measures_power ? '' : 'none';
+        applianceDefaults = configData.appliance_types || {};
+        document.getElementById('config-appliance-type').value = configData.appliance_type || '';
+        document.getElementById('config-appliance-watts').value = configData.appliance_watts ?? '';
+        document.getElementById('config-appliance-idle').value = configData.appliance_idle_minutes ?? '';
+        updateApplianceFields();
         document.getElementById('config-refresh-status').textContent = '';
         if (!isGroup) {
             const deviceName = deviceElement.dataset.fullDeviceName;
@@ -582,6 +589,11 @@ async function saveDeviceConfig() {
             }
             config.icon = icon;
             config.spin_when_on = document.getElementById('config-spin').checked ? 1 : 0;
+            if (document.querySelector('#config-popup .appliance-setting').style.display !== 'none') {
+                config.appliance_type = document.getElementById('config-appliance-type').value;
+                config.appliance_watts = document.getElementById('config-appliance-watts').value.trim();
+                config.appliance_idle_minutes = document.getElementById('config-appliance-idle').value.trim();
+            }
         }
 
         const configResponse = await apiFetch('update-device-config', {
@@ -604,6 +616,17 @@ async function saveDeviceConfig() {
         showError('Failed to update configuration: ' + error.message);
         console.error('Configuration error:', error);
     }
+}
+
+// Appliance kinds and their usual settings (from device-config), shown as placeholders
+let applianceDefaults = {};
+
+function updateApplianceFields() {
+    const type = document.getElementById('config-appliance-type').value;
+    document.getElementById('appliance-fields').style.display = type ? '' : 'none';
+    const defaults = applianceDefaults[type] || {};
+    document.getElementById('config-appliance-watts').placeholder = defaults.watts ?? '';
+    document.getElementById('config-appliance-idle').placeholder = defaults.idle_minutes ?? '';
 }
 
 // Accept "house", "fa-house" or "fa-solid fa-house"

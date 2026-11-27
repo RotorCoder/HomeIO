@@ -1,0 +1,186 @@
+<?php
+// Power readings from plugs that measure them (VeSync and Kasa outlets), and appliances watched through them.
+//
+// recordPowerReading() is called with every reading: it saves the latest on the device, adds one to
+// device_power_log about once a minute (the Power graph), and moves an appliance between idle and running.
+//
+// An appliance (washer, dryer or other, set in the plug's settings) is running once it draws at least its
+// threshold, and done once it has stayed below it for its idle minutes, so pauses mid-cycle (a washer filling or
+// soaking) don't end the cycle. Each cycle is kept in appliance_cycles, and starts and finishes go in Activity.
+
+require_once __DIR__ . '/activity.php';
+
+const POWER_LOG_SECONDS = 55;      // one history row per plug about every minute
+const POWER_KEEP_DAYS = 90;
+const POWER_GAP_SECONDS = 120;     // readings further apart than this don't count toward a cycle's energy
+const APPLIANCE_CYCLE_KEEP_DAYS = 365;
+
+// Defaults per kind: watts that mean it's running, and minutes below that before it counts as done
+const APPLIANCE_TYPES = [
+    'washer' => ['label' => 'Washer', 'watts' => 8, 'idle_minutes' => 10],  // washers pause to fill and soak
+    'dryer' => ['label' => 'Dryer', 'watts' => 50, 'idle_minutes' => 3],
+    'other' => ['label' => 'Appliance', 'watts' => 10, 'idle_minutes' => 3]
+];
+
+function ensurePowerTables($pdo) {
+    static $done = false;
+    if ($done) return;
+    $pdo->exec("ALTER TABLE devices
+        ADD COLUMN IF NOT EXISTS power_updated DATETIME NULL AFTER voltage,
+        ADD COLUMN IF NOT EXISTS appliance_type VARCHAR(12) NULL,
+        ADD COLUMN IF NOT EXISTS appliance_watts FLOAT NULL,
+        ADD COLUMN IF NOT EXISTS appliance_idle_minutes INT NULL,
+        ADD COLUMN IF NOT EXISTS appliance_state VARCHAR(8) NULL,
+        ADD COLUMN IF NOT EXISTS appliance_since DATETIME NULL,
+        ADD COLUMN IF NOT EXISTS appliance_last_active DATETIME NULL");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS device_power_log (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        device VARCHAR(64) NOT NULL,
+        recorded_at DATETIME NOT NULL,
+        power FLOAT NOT NULL,
+        voltage FLOAT NULL,
+        energy_today FLOAT NULL,
+        KEY idx_device_time (device, recorded_at)
+    )");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS appliance_cycles (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        device VARCHAR(64) NOT NULL,
+        started_at DATETIME NOT NULL,
+        ended_at DATETIME NULL,
+        peak_power FLOAT NOT NULL DEFAULT 0,
+        energy_kwh FLOAT NOT NULL DEFAULT 0,
+        KEY idx_device_start (device, started_at)
+    )");
+    $done = true;
+}
+
+// The appliance settings a device uses: its own, or its kind's defaults; null when it isn't an appliance
+function applianceSettings($device) {
+    $type = $device['appliance_type'] ?? null;
+    if (!$type || !isset(APPLIANCE_TYPES[$type])) return null;
+    $defaults = APPLIANCE_TYPES[$type];
+    return [
+        'type' => $type,
+        'watts' => $device['appliance_watts'] !== null && $device['appliance_watts'] !== '' ? (float)$device['appliance_watts'] : $defaults['watts'],
+        'idle_minutes' => $device['appliance_idle_minutes'] !== null && $device['appliance_idle_minutes'] !== ''
+            ? (int)$device['appliance_idle_minutes'] : $defaults['idle_minutes']
+    ];
+}
+
+// power: watts now (0 for a plug that's switched off); voltage and energy (kWh today) when the plug reports them.
+// at: when it was read (default now). Never throws: a failure here must not stop the plug's own update.
+function recordPowerReading($pdo, $deviceId, $power, $voltage = null, $energy = null, $at = null) {
+    try {
+        ensurePowerTables($pdo);
+        $now = $at ?? date('Y-m-d H:i:s');
+        $stmt = $pdo->prepare("SELECT device, device_name, preferredName, power, power_updated, appliance_type, appliance_watts,
+                                      appliance_idle_minutes, appliance_state, appliance_since, appliance_last_active
+                               FROM devices WHERE device = ?");
+        $stmt->execute([$deviceId]);
+        $device = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$device) return;
+        $previousAt = $device['power_updated'];
+
+        $pdo->prepare("UPDATE devices SET power = ?, voltage = COALESCE(?, voltage), energy_today = COALESCE(?, energy_today),
+                       power_updated = ? WHERE device = ?")
+            ->execute([$power, $voltage, $energy, $now, $deviceId]);
+
+        $stmt = $pdo->prepare("SELECT MAX(recorded_at) FROM device_power_log WHERE device = ?");
+        $stmt->execute([$deviceId]);
+        $lastLogged = $stmt->fetchColumn();
+        if (!$lastLogged || strtotime($now) - strtotime($lastLogged) >= POWER_LOG_SECONDS) {
+            $pdo->prepare("INSERT INTO device_power_log (device, recorded_at, power, voltage, energy_today) VALUES (?, ?, ?, ?, ?)")
+                ->execute([$deviceId, $now, $power, $voltage, $energy]);
+        }
+
+        updateApplianceState($pdo, $device, (float)$power, $now, $previousAt, $device['power']);
+
+        if (mt_rand(1, 1000) === 1) {  // now and then, drop old history
+            $pdo->exec("DELETE FROM device_power_log WHERE recorded_at < NOW() - INTERVAL " . POWER_KEEP_DAYS . " DAY");
+            $pdo->exec("DELETE FROM appliance_cycles WHERE started_at < NOW() - INTERVAL " . APPLIANCE_CYCLE_KEEP_DAYS . " DAY");
+        }
+    } catch (Exception $e) {
+        error_log('HomeIO power reading error: ' . $e->getMessage());
+    }
+}
+
+// previousAt / previousPower: the reading before this one, for the cycle's energy
+function updateApplianceState($pdo, $device, $power, $now, $previousAt, $previousPower) {
+    $settings = applianceSettings($device);
+    if (!$settings) return;
+    $id = $device['device'];
+    $name = $device['preferredName'] ?: $device['device_name'];
+    $label = APPLIANCE_TYPES[$settings['type']]['label'];
+    $active = $power >= $settings['watts'];
+    $running = $device['appliance_state'] === 'running';
+
+    if ($active && !$running) {
+        // Started: a new cycle
+        $pdo->prepare("UPDATE devices SET appliance_state = 'running', appliance_since = ?, appliance_last_active = ? WHERE device = ?")
+            ->execute([$now, $now, $id]);
+        $pdo->prepare("INSERT INTO appliance_cycles (device, started_at, peak_power) VALUES (?, ?, ?)")->execute([$id, $now, $power]);
+        logActivity($pdo, 'auto', $label, 'device', $id, $name, ['name' => 'cycle', 'value' => 'started']);
+        return;
+    }
+    if (!$running) {
+        if ($device['appliance_state'] === null) {
+            $pdo->prepare("UPDATE devices SET appliance_state = 'idle', appliance_since = ? WHERE device = ?")->execute([$now, $id]);
+        }
+        return;
+    }
+
+    // Running: add this reading to the open cycle
+    $stmt = $pdo->prepare("SELECT id FROM appliance_cycles WHERE device = ? AND ended_at IS NULL ORDER BY id DESC LIMIT 1");
+    $stmt->execute([$id]);
+    $cycleId = $stmt->fetchColumn();
+    if ($cycleId) {
+        $seconds = $previousAt ? strtotime($now) - strtotime($previousAt) : 0;
+        // The average of this reading and the one before, over the time between them
+        $average = $previousPower !== null ? ($power + (float)$previousPower) / 2 : $power;
+        $kwh = $seconds > 0 && $seconds <= POWER_GAP_SECONDS ? $average * $seconds / 3600 / 1000 : 0;
+        $pdo->prepare("UPDATE appliance_cycles SET peak_power = GREATEST(peak_power, ?), energy_kwh = energy_kwh + ? WHERE id = ?")
+            ->execute([$power, $kwh, $cycleId]);
+    }
+
+    if ($active) {
+        $pdo->prepare("UPDATE devices SET appliance_last_active = ? WHERE device = ?")->execute([$now, $id]);
+        return;
+    }
+    $lastActive = $device['appliance_last_active'] ?: $device['appliance_since'];
+    if (strtotime($now) - strtotime($lastActive) < $settings['idle_minutes'] * 60) {
+        return;  // a pause, not the end
+    }
+
+    // Done: the cycle ended when it last drew power
+    $pdo->prepare("UPDATE devices SET appliance_state = 'idle', appliance_since = ? WHERE device = ?")->execute([$lastActive, $id]);
+    $minutes = 0;
+    if ($cycleId) {
+        $pdo->prepare("UPDATE appliance_cycles SET ended_at = ? WHERE id = ?")->execute([$lastActive, $cycleId]);
+        $stmt = $pdo->prepare("SELECT TIMESTAMPDIFF(MINUTE, started_at, ended_at) FROM appliance_cycles WHERE id = ?");
+        $stmt->execute([$cycleId]);
+        $minutes = (int)$stmt->fetchColumn();
+    }
+    logActivity($pdo, 'auto', $label, 'device', $id, $name, ['name' => 'cycle', 'value' => 'finished', 'minutes' => $minutes]);
+}
+
+// A device's appliance status for its card: null when it isn't an appliance
+function applianceStatus($pdo, $device) {
+    $settings = applianceSettings($device);
+    if (!$settings) return null;
+    $stmt = $pdo->prepare("SELECT started_at, ended_at, TIMESTAMPDIFF(MINUTE, started_at, ended_at) AS minutes, energy_kwh
+                           FROM appliance_cycles WHERE device = ? AND ended_at IS NOT NULL ORDER BY id DESC LIMIT 1");
+    $stmt->execute([$device['device']]);
+    $last = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    return [
+        'type' => $settings['type'],
+        'label' => APPLIANCE_TYPES[$settings['type']]['label'],
+        'state' => $device['appliance_state'] ?: 'idle',
+        'since' => $device['appliance_since'],
+        'last_cycle' => $last ? [
+            'started_at' => $last['started_at'],
+            'ended_at' => $last['ended_at'],
+            'minutes' => (int)$last['minutes'],
+            'energy_kwh' => round((float)$last['energy_kwh'], 3)
+        ] : null
+    ];
+}

@@ -215,6 +215,9 @@ function devicePickerCategory(device) {
     if (dimmable || /lightbulb|lamp/.test(icon)) {
         return 'Lights';
     }
+    if (device.appliance) {
+        return 'Appliances';  // a plug watching a washer, dryer...
+    }
     if (device.brand === 'vesync' && /^(LUH|LV-|LAP|Core|Classic|Dual)/i.test(device.model || '')) {
         return 'Appliances';  // VeSync humidifiers and purifiers
     }

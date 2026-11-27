@@ -137,10 +137,14 @@ function showDefaultRoomDevices() {
 }
 
 // Also called by the auto-update while the All Devices popup is open, so new devices and changes appear live
+// Sorted by the name shown on the card (HomeIO name, else the app's), like the Remotes list
 function renderAllDevices(devices) {
     const deviceGrid = document.getElementById('all-devices-list');
     if (!deviceGrid) return;
-    deviceGrid.innerHTML = devices.map(device => createDeviceCard(device)).join('')
+    const shownName = device => (device.preferredName || device.device_name || '').trim();
+    deviceGrid.innerHTML = [...devices]
+        .sort((a, b) => shownName(a).localeCompare(shownName(b), undefined, { numeric: true, sensitivity: 'base' }))
+        .map(device => createDeviceCard(device)).join('')
         + window.thermostats.map(thermostatCardHtml).join('');
 }
 

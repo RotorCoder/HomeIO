@@ -329,29 +329,11 @@ class VeSyncRoutes {
     const POWER_OUTLETS = ['wifi-switch-1.3', 'ESW03-USA', 'ESW01-EU', 'ESW15-USA'];
     // Read a switched-on outlet's power at most this often (the updater polls every 30 seconds)
     const POWER_READ_SECONDS = 55;
-    const POWER_KEEP_DAYS = 90;
-
-    private function ensurePowerTables($pdo) {
-        static $done = false;
-        if ($done) return;
-        $pdo->exec("ALTER TABLE devices ADD COLUMN IF NOT EXISTS power_updated DATETIME NULL AFTER voltage");
-        $pdo->exec("CREATE TABLE IF NOT EXISTS device_power_log (
-            id BIGINT AUTO_INCREMENT PRIMARY KEY,
-            device VARCHAR(64) NOT NULL,
-            recorded_at DATETIME NOT NULL,
-            power FLOAT NOT NULL,
-            voltage FLOAT NULL,
-            energy_today FLOAT NULL,
-            KEY idx_device_time (device, recorded_at)
-        )");
-        $done = true;
-    }
-
-    // Save an outlet's power now (devices.power etc.) and add it to device_power_log. A switched-off outlet
+    // Save an outlet's power now (shared/power.php: the device, its history and any appliance). A switched-off outlet
     // draws nothing, so it's logged as 0 W without asking VeSync. Returns the reading, or null when it was
     // read too recently (unless force) or VeSync didn't answer.
     private function recordOutletPower($pdo, $device, $isOn, $force = false) {
-        $this->ensurePowerTables($pdo);
+        ensurePowerTables($pdo);
         $stmt = $pdo->prepare("SELECT power_updated FROM devices WHERE device = ?");
         $stmt->execute([$device['cid']]);
         $last = $stmt->fetchColumn();
@@ -366,16 +348,7 @@ class VeSyncRoutes {
             $reading = ['power' => 0.0, 'voltage' => null, 'energy' => null];
         }
 
-        $now = date('Y-m-d H:i:s');
-        $pdo->prepare("UPDATE devices SET power = ?, voltage = COALESCE(?, voltage), energy_today = COALESCE(?, energy_today),
-                       power_updated = ? WHERE device = ?")
-            ->execute([$reading['power'], $reading['voltage'], $reading['energy'], $now, $device['cid']]);
-        $pdo->prepare("INSERT INTO device_power_log (device, recorded_at, power, voltage, energy_today) VALUES (?, ?, ?, ?, ?)")
-            ->execute([$device['cid'], $now, $reading['power'], $reading['voltage'], $reading['energy']]);
-
-        if (mt_rand(1, 500) === 1) {  // now and then, drop readings older than the keep period
-            $pdo->exec("DELETE FROM device_power_log WHERE recorded_at < NOW() - INTERVAL " . self::POWER_KEEP_DAYS . " DAY");
-        }
+        recordPowerReading($pdo, $device['cid'], $reading['power'], $reading['voltage'], $reading['energy']);
         return $reading;
     }
 

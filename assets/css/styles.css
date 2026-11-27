@@ -5374,3 +5374,117 @@ button.icon-preview:hover {
 	color: #6b7280;
 	font-size: .95rem;
 }
+
+
+/* Plugs that track their energy use: a tiny bolt in the card's top corner */
+.device-card {
+	position: relative;
+}
+
+.energy-badge {
+	position: absolute;
+	top: 5px;
+	right: 7px;
+	z-index: 1;
+	font-size: .6rem;
+	color: #d97706;
+	opacity: .85;
+	pointer-events: none;
+}
+
+/* Appliance cards (washer, dryer...): status instead of on/off buttons */
+.appliance-card .appliance-icon {
+	color: var(--icon-off);
+	transition: color .3s;
+}
+
+.appliance-running .appliance-icon {
+	color: var(--icon-on);
+	animation: appliance-pulse 1.6s ease-in-out infinite;
+}
+
+.appliance-done .appliance-icon {
+	color: #0ea5e9;
+}
+
+.appliance-offline .appliance-icon,
+.appliance-plug-off .appliance-icon {
+	color: var(--icon-offline);
+}
+
+.appliance-running .device-status {
+	color: #15803d;
+	font-weight: 600;
+}
+
+.appliance-done .device-status {
+	color: #0369a1;
+	font-weight: 600;
+}
+
+.appliance-plug-off .device-status {
+	color: #b45309;
+}
+
+.appliance-controls .btn {
+	gap: .4rem;
+	border-bottom-left-radius: 0.5rem;
+	border-bottom-right-radius: 0.5rem;
+}
+
+.appliance-controls .appliance-plug-on {
+	color: #b45309;
+	font-weight: 600;
+}
+
+@keyframes appliance-pulse {
+	0%, 100% { opacity: 1; transform: scale(1); }
+	50% { opacity: .55; transform: scale(.92); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.appliance-running .appliance-icon {
+		animation: none;
+	}
+}
+
+/* Appliance settings in the device popup */
+.appliance-fields {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .5rem 1rem;
+	margin-top: .6rem;
+}
+
+.form-group .appliance-field {
+	display: inline-flex;
+	align-items: center;
+	gap: .4rem;
+	margin: 0;
+	font-weight: 400;
+}
+
+.appliance-field input {
+	width: 5rem;
+}
+
+.appliance-fields .schedule-hint {
+	flex-basis: 100%;
+}
+
+/* Appliance cycles under the power graph */
+.power-cycles-title {
+	margin: 1rem 0 .5rem;
+	font-size: 1rem;
+}
+
+.power-cycles-title small {
+	margin-left: .4rem;
+	color: #6b7280;
+	font-weight: 400;
+}
+
+.power-cycles-table .power-cycle-running td {
+	color: #15803d;
+	font-weight: 600;
+}

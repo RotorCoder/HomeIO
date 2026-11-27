@@ -32,6 +32,7 @@ function showPowerHistory(deviceId, name) {
                         <canvas id="power-history-chart"></canvas>
                         <div id="power-empty" class="power-empty" style="display: none;">No power readings in this period yet.</div>
                     </div>
+                    <div id="power-cycles"></div>
                 </div>
             </div>
         </div>`;
@@ -66,6 +67,7 @@ async function loadPowerHistory(hours) {
         if (!document.getElementById('power-popup') || hours !== powerHistoryHours) return;  // closed or changed meanwhile
         renderPowerStats(response, hours);
         renderPowerChart(response, hours);
+        renderPowerCycles(response, hours);
     } catch (error) {
         console.error('Power history error:', error);
         stats.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
@@ -100,6 +102,44 @@ function renderPowerStats(data, hours) {
             <span class="history-stat-label">Energy</span>
             <span><i class="fas fa-plug"></i> ≈ ${data.energy_kwh.toFixed(data.energy_kwh < 10 ? 2 : 1)} kWh</span>
             <span><small>${hours === 24 ? 'last 24 hours' : hours === 168 ? 'last 7 days' : 'last 30 days'}</small></span>
+        </div>`;
+}
+
+// Appliances: each run in the period (start, length, energy, peak), newest first
+function renderPowerCycles(data, hours) {
+    const container = document.getElementById('power-cycles');
+    if (!data.appliance) {
+        container.innerHTML = '';
+        return;
+    }
+    const period = hours === 24 ? 'the last 24 hours' : hours === 168 ? 'the last 7 days' : 'the last 30 days';
+    if (!data.cycles.length) {
+        container.innerHTML = `<p class="tstat-note">No ${escapeHtml(data.appliance.label.toLowerCase())} cycles in ${period}.
+            It counts as running above ${data.appliance.watts} W.</p>`;
+        return;
+    }
+    const total = data.cycles.reduce((sum, cycle) => sum + cycle.energy_kwh, 0);
+    const rows = data.cycles.map(cycle => {
+        const start = parseLocalTimestamp(cycle.started_at);
+        const when = start.toLocaleString([], hours === 24
+            ? { hour: 'numeric', minute: '2-digit' }
+            : { weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        return `
+            <tr${cycle.ended_at ? '' : ' class="power-cycle-running"'}>
+                <td>${escapeHtml(when)}</td>
+                <td>${cycle.ended_at ? formatApplianceMinutes(cycle.minutes) : `Running ${formatApplianceMinutes(cycle.minutes)}`}</td>
+                <td>${cycle.energy_kwh.toFixed(2)} kWh</td>
+                <td>${formatWatts(cycle.peak_power)}</td>
+            </tr>`;
+    }).join('');
+    container.innerHTML = `
+        <h4 class="power-cycles-title">${data.cycles.length} cycle${data.cycles.length === 1 ? '' : 's'} in ${period}
+            <small>${total.toFixed(2)} kWh</small></h4>
+        <div class="history-table-container">
+            <table class="history-table power-cycles-table">
+                <thead><tr><th>Started</th><th>Length</th><th>Energy</th><th>Peak</th></tr></thead>
+                <tbody>${rows}</tbody>
+            </table>
         </div>`;
 }
 

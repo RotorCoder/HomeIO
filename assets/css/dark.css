@@ -879,3 +879,35 @@ html[data-theme="dark"] .schedule-time-label {
 html[data-theme="dark"] .power-empty {
 	color: var(--d-muted);
 }
+
+
+html[data-theme="dark"] .energy-badge {
+	color: #f5b942;
+	opacity: .7;
+}
+
+html[data-theme="dark"] .appliance-running .appliance-icon {
+	text-shadow: 0 0 8px rgba(245, 185, 66, .45);
+}
+
+html[data-theme="dark"] .appliance-done .appliance-icon {
+	color: #38bdf8;
+}
+
+html[data-theme="dark"] .appliance-running .device-status,
+html[data-theme="dark"] .power-cycles-table .power-cycle-running td {
+	color: #4ade80;
+}
+
+html[data-theme="dark"] .appliance-done .device-status {
+	color: #7dd3fc;
+}
+
+html[data-theme="dark"] .appliance-plug-off .device-status,
+html[data-theme="dark"] .appliance-controls .appliance-plug-on {
+	color: #fbbf24;
+}
+
+html[data-theme="dark"] .power-cycles-title small {
+	color: var(--d-muted);
+}

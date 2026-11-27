@@ -57,7 +57,31 @@
                         <input type="checkbox" id="config-spin"> Spin icon when on
                     </label>
                 </div>
-        
+
+                <!-- Plugs that measure power can watch an appliance: its card shows Running / Done (shared/power.php) -->
+                <div class="form-group appliance-setting" style="display: none;">
+                    <label for="config-appliance-type">Appliance</label>
+                    <select id="config-appliance-type" onchange="updateApplianceFields()">
+                        <option value="">None (a normal plug)</option>
+                        <option value="washer">Washer</option>
+                        <option value="dryer">Dryer</option>
+                        <option value="other">Other appliance</option>
+                    </select>
+                    <div class="appliance-fields" id="appliance-fields">
+                        <label class="appliance-field">
+                            <span>Running above</span>
+                            <input type="number" id="config-appliance-watts" min="1" max="3000" step="1" inputmode="numeric">
+                            <span>W</span>
+                        </label>
+                        <label class="appliance-field">
+                            <span>Done after</span>
+                            <input type="number" id="config-appliance-idle" min="1" max="60" step="1" inputmode="numeric">
+                            <span>min below</span>
+                        </label>
+                        <small class="schedule-hint">Its card shows Running or Done instead of on/off buttons, so it can't be switched off by accident. Leave a number blank for the usual setting.</small>
+                    </div>
+                </div>
+
                 <div class="form-group" style="display: flex; gap: 10px;">
                     <div style="flex: 1;">
                         <label>Brand</label>

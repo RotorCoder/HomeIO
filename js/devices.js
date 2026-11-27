@@ -215,7 +215,110 @@ function getDisplayName(name, roomName) {
     return match ? match[1] : name;
 }
 
+// Appliances watched through a plug that measures power (washer, dryer...): set in the plug's settings, with
+// running/idle worked out on the server from its power (shared/power.php)
+const APPLIANCE_ICONS = { washer: 'fa-shirt', dryer: 'fa-wind', other: 'fa-plug-circle-bolt' };
+const APPLIANCE_DONE_HOURS = 3;  // "Done 12 min ago" this long after a cycle, then plain "Idle"
+
+// A tiny bolt in the card's corner for plugs that track the energy they use
+function energyBadge(device) {
+    return device.measures_power && !device.isGroup
+        ? '<i class="fas fa-bolt energy-badge" title="Tracks energy use" aria-label="Tracks energy use"></i>' : '';
+}
+
+// "45 min", "1 h 5 min"
+function formatApplianceMinutes(minutes) {
+    minutes = Math.max(0, Math.round(minutes));
+    if (minutes < 60) return `${minutes} min`;
+    return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
+}
+
+// { state: 'running' | 'done' | 'idle' | 'plug-off' | 'offline', text }
+function applianceCardStatus(appliance, online, plugOn) {
+    if (!online) return { state: 'offline', text: 'Offline' };
+    if (!plugOn) return { state: 'plug-off', text: 'Plug is switched off' };
+    const minutesSinceTime = value => (Date.now() - parseLocalTimestamp(value).getTime()) / 60000;
+    if (appliance.state === 'running' && appliance.since) {
+        return { state: 'running', text: `Running ${formatApplianceMinutes(minutesSinceTime(appliance.since))}` };
+    }
+    const last = appliance.last_cycle;
+    if (last) {
+        const ago = minutesSinceTime(last.ended_at);
+        if (ago < APPLIANCE_DONE_HOURS * 60) {
+            return { state: 'done', text: `Done ${ago < 1 ? 'just now' : `${formatApplianceMinutes(ago)} ago`} · ran ${formatApplianceMinutes(last.minutes)}` };
+        }
+        const ended = parseLocalTimestamp(last.ended_at);
+        const day = ago < 24 * 60 && ended.getDate() === new Date().getDate()
+            ? ended.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+            : ended.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+        return { state: 'idle', text: `Idle · last ran ${day}` };
+    }
+    return { state: 'idle', text: 'Idle' };
+}
+
+function createApplianceCard(device, displayName) {
+    const appliance = device.appliance;
+    const online = Boolean(device.online);
+    const plugOn = (device.preferredPowerState || device.powerState) === 'on';
+    const status = applianceCardStatus(appliance, online, plugOn);
+    const icon = device.icon || APPLIANCE_ICONS[appliance.type] || 'fa-plug-circle-bolt';
+    const id = device.device;
+    // A switched-off plug can't tell when the appliance runs, so offer to switch it back on (never off)
+    const control = online && !plugOn
+        ? `<button class="btn appliance-plug-on" onclick="sendCommand('device', '${id}', 'turn', 'on')">
+               <i class="fas fa-power-off"></i> Turn plug on</button>`
+        : `<button class="btn" onclick="showApplianceHistory(this)">
+               <i class="fas fa-chart-line"></i> History</button>`;
+    return `
+        <div id="device-${id}"
+            class="device-card appliance-card appliance-${status.state} ${online ? 'device-online' : 'device-offline'}"
+            data-supported-cmds='${device.supportCmds}'
+            data-spin="0"
+            data-model="${device.model}"
+            data-full-device-name="${device.device_name}"
+            data-full-group-name=""
+            data-appliance="${escapeHtml(JSON.stringify(appliance))}"
+            data-online="${online ? 1 : 0}"
+            data-plug-on="${plugOn ? 1 : 0}">
+            ${energyBadge(device)}
+            <div class="device-info">
+                <div class="device-icon">
+                    <i class="fa-solid fa-2x ${icon} appliance-icon"></i>
+                </div>
+                <div class="device-details">
+                    <h3>${displayName}</h3>
+                    <p class="device-status">${escapeHtml(status.text)}</p>
+                </div>
+                <button onclick="showConfigMenu('${id}')" class="config-btn">
+                    <i class="fas fa-xl fa-cog"></i>
+                </button>
+            </div>
+            <div class="device-controls appliance-controls">${control}</div>
+        </div>`;
+}
+
+// History button: the appliance's power graph and its recent cycles
+function showApplianceHistory(button) {
+    const card = button.closest('.appliance-card');
+    showPowerHistory(card.id.replace(/^device-/, ''), card.querySelector('h3').textContent.trim());
+}
+
+// Keep "Running 32 min" and "Done 5 min ago" current between dashboard updates
+function refreshApplianceCards() {
+    document.querySelectorAll('.appliance-card').forEach(card => {
+        let appliance;
+        try { appliance = JSON.parse(card.dataset.appliance); } catch (e) { return; }
+        const status = applianceCardStatus(appliance, card.dataset.online === '1', card.dataset.plugOn === '1');
+        card.querySelector('.device-status').textContent = status.text;
+        card.className = card.className.replace(/\bappliance-(running|done|idle|plug-off|offline)\b/, `appliance-${status.state}`);
+    });
+}
+setInterval(refreshApplianceCards, 30000);
+
 function createDeviceCard(device, roomName = null) {
+    if (device.appliance && !device.isGroup) {
+        return createApplianceCard(device, getDisplayName(device.preferredName || device.device_name, roomName));
+    }
     const isOnline = device.online ?? false;
     const deviceClass = isOnline ? 'device-online' : 'device-offline';
     const preferredPowerState = device.preferredPowerState || 'off';
@@ -289,6 +392,7 @@ function createDeviceCard(device, roomName = null) {
             data-full-device-name="${device.device_name}"
             ${device.isGroup ? `data-group-id="${device.device}"` : ''}
             data-full-group-name="${device.isGroup ? device.device_name : ''}">
+            ${energyBadge(device)}
             <div class="device-info">
                 <div class="device-icon">
                     <i class="${icon}" style="color: ${iconColor}"></i>
@@ -314,6 +418,10 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
     if (!deviceElement) return;
 
     const device = {...deviceStates.get(deviceId), ...state};
+    if (deviceElement.classList.contains('appliance-card')) {
+        // Its status comes from the appliance, not the plug; the next dashboard update redraws it
+        return;
+    }
     const supportedCmds = JSON.parse(deviceElement.dataset.supportedCmds || '[]') || [];  // 'null' when the DB value is NULL
     
     const iconElement = deviceElement.querySelector('.device-icon i');

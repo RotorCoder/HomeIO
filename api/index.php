@@ -11,11 +11,13 @@ require $config['sharedpath'].'/logger.php';
 require __DIR__ . '/govee.php';
 require __DIR__ . '/hue.php';
 require __DIR__ . '/vesync.php';
+require __DIR__ . '/kasa.php';
 require __DIR__ . '/../shared/command_wake.php';
 require __DIR__ . '/../shared/activity.php';
 require __DIR__ . '/../shared/device_commands.php';
 require __DIR__ . '/../shared/schedules.php';
 require __DIR__ . '/../shared/remote_actions.php';
+require __DIR__ . '/../shared/power.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 require __DIR__ . '/sensi.php';
@@ -174,6 +176,9 @@ $hueRoutes->register();
 
 $vesyncRoutes = new VeSyncRoutes($app, $config, $log);
 $vesyncRoutes->register();
+
+$kasaRoutes = new KasaRoutes($app, $config, $log);
+$kasaRoutes->register();
 
 $windowRoutes = new WindowRoutes($app, $config);
 $windowRoutes->register();
@@ -537,17 +542,20 @@ $app->get('/device-config', function (Request $request, Response $response) use 
             ));
         } else {
             // Get device configuration
-            $stmt = $pdo->prepare("SELECT low, medium, high, preferredColorTem, show_in_room, preferredName, icon, spin_when_on, brand, model FROM devices WHERE device = ?");
+            ensurePowerTables($pdo);
+            $stmt = $pdo->prepare("SELECT low, medium, high, preferredColorTem, show_in_room, preferredName, icon, spin_when_on,
+                                          brand, model, supportCmds, appliance_type, appliance_watts, appliance_idle_minutes
+                                   FROM devices WHERE device = ?");
             $stmt->execute([$deviceId]);
             $deviceConfig = $stmt->fetch(PDO::FETCH_ASSOC);
             
             if (!$deviceConfig) {
                 throw new Exception('Device not found');
             }
-            // Plugs that report their power draw get a Power history button
-            $deviceConfig['measures_power'] = $deviceConfig['brand'] === 'vesync'
-                && in_array($deviceConfig['model'], VeSyncRoutes::POWER_OUTLETS, true);
-            unset($deviceConfig['brand'], $deviceConfig['model']);
+            // Plugs that report their power draw get a Power history button and can watch an appliance
+            $deviceConfig['measures_power'] = deviceMeasuresPower($deviceConfig);
+            $deviceConfig['appliance_types'] = APPLIANCE_TYPES;
+            unset($deviceConfig['brand'], $deviceConfig['model'], $deviceConfig['supportCmds']);
 
             // Get rooms this device belongs to
             $roomStmt = $pdo->prepare("SELECT id FROM rooms WHERE JSON_CONTAINS(devices, ?)");
@@ -989,7 +997,7 @@ $app->post('/delete-device-schedule', function (Request $request, Response $resp
 
 // Refresh button in the device settings: re-read one device's state from its brand now instead of
 // waiting for the next background update
-$app->post('/refresh-device', function (Request $request, Response $response) use ($config, $log, $goveeRoutes, $hueRoutes, $vesyncRoutes) {
+$app->post('/refresh-device', function (Request $request, Response $response) use ($config, $log, $goveeRoutes, $hueRoutes, $vesyncRoutes, $kasaRoutes) {
     try {
         $data = json_decode($request->getBody()->getContents(), true);
         validateRequiredParams($data, ['device']);
@@ -999,7 +1007,7 @@ $app->post('/refresh-device', function (Request $request, Response $response) us
         $stmt->execute([$data['device']]);
         $brand = $stmt->fetchColumn();
 
-        $handlers = ['govee' => $goveeRoutes, 'hue' => $hueRoutes, 'vesync' => $vesyncRoutes];
+        $handlers = ['govee' => $goveeRoutes, 'hue' => $hueRoutes, 'vesync' => $vesyncRoutes, 'kasa' => $kasaRoutes];
         if (!isset($handlers[$brand])) {
             throw new Exception($brand ? "Refreshing $brand devices is not supported" : 'Unknown device');
         }
@@ -1041,8 +1049,37 @@ $app->post('/update-device-config', function (Request $request, Response $respon
             'preferredColorTem' => 'preferredColorTem',
             'deviceGroup' => 'deviceGroup',
             'icon' => 'icon',
-            'spin_when_on' => 'spin_when_on'
+            'spin_when_on' => 'spin_when_on',
+            'appliance_type' => 'appliance_type',
+            'appliance_watts' => 'appliance_watts',
+            'appliance_idle_minutes' => 'appliance_idle_minutes'
         ];
+
+        // Watching a plug as an appliance (shared/power.php): a kind, and optional own watts / idle minutes
+        $applianceChanged = false;
+        if (isset($data['appliance_type']) || isset($data['appliance_watts']) || isset($data['appliance_idle_minutes'])) {
+            ensurePowerTables($pdo);
+        }
+        if (isset($data['appliance_type'])) {
+            if ($data['appliance_type'] !== '' && !isset(APPLIANCE_TYPES[$data['appliance_type']])) {
+                throw new Exception('Invalid appliance type');
+            }
+            $stmt = $pdo->prepare("SELECT appliance_type FROM devices WHERE device = ?");
+            $stmt->execute([$data['device']]);
+            $applianceChanged = (string)$stmt->fetchColumn() !== (string)$data['appliance_type'];
+        }
+        if (isset($data['appliance_watts']) && $data['appliance_watts'] !== '') {
+            $data['appliance_watts'] = (float)$data['appliance_watts'];
+            if ($data['appliance_watts'] < 1 || $data['appliance_watts'] > 3000) {
+                throw new Exception('Running watts must be 1 to 3000');
+            }
+        }
+        if (isset($data['appliance_idle_minutes']) && $data['appliance_idle_minutes'] !== '') {
+            $data['appliance_idle_minutes'] = (int)$data['appliance_idle_minutes'];
+            if ($data['appliance_idle_minutes'] < 1 || $data['appliance_idle_minutes'] > 60) {
+                throw new Exception('Done after must be 1 to 60 minutes');
+            }
+        }
 
         // The icon ends up in a class attribute, so only accept a Font Awesome icon name (empty = default icon)
         if (isset($data['icon']) && $data['icon'] !== '' && !preg_match('/^fa-[a-z0-9-]{1,60}$/', $data['icon'])) {
@@ -1081,6 +1118,12 @@ $app->post('/update-device-config', function (Request $request, Response $respon
         }
         if ($colorTempChanged && $data['preferredColorTem'] !== '') {
             applyColorTempNow($pdo, [$data['device']], $data['preferredColorTem']);
+        }
+        if ($applianceChanged) {
+            // A new kind (or none) starts fresh: the next reading decides running or idle
+            $pdo->prepare("UPDATE devices SET appliance_state = NULL, appliance_since = NULL, appliance_last_active = NULL WHERE device = ?")
+                ->execute([$data['device']]);
+            $pdo->prepare("UPDATE appliance_cycles SET ended_at = NOW() WHERE device = ? AND ended_at IS NULL")->execute([$data['device']]);
         }
 
         // Handle room assignments if provided: only touch rooms whose membership changes,
@@ -1597,7 +1640,24 @@ function queryAllDevices($pdo) {
         ORDER BY d.brand, d.model, d.device_name
     ");
     $stmt->execute();
-    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $devices = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    // Power readings change every few seconds: leave them out so the dashboard only redraws when something it
+    // shows changes. Appliances get their status (running/idle, since when, last cycle) instead.
+    ensurePowerTables($pdo);
+    foreach ($devices as &$device) {
+        $device['appliance'] = applianceStatus($pdo, $device);
+        $device['measures_power'] = deviceMeasuresPower($device);
+        unset($device['power'], $device['voltage'], $device['energy_today'], $device['power_updated'],
+              $device['appliance_last_active'], $device['updated']);
+    }
+    return $devices;
+}
+
+// Plugs that report what they draw: VeSync outlets with energy monitoring and Kasa plugs that measure it
+function deviceMeasuresPower($device) {
+    if ($device['brand'] === 'vesync') return in_array($device['model'], VeSyncRoutes::POWER_OUTLETS, true);
+    if ($device['brand'] === 'kasa') return in_array('power', json_decode($device['supportCmds'] ?? '[]', true) ?: [], true);
+    return false;
 }
 
 // Latest reading of each sensor assigned to a room, as room id => sensors (one room when $room is given)
@@ -2032,11 +2092,33 @@ $app->get('/power-history', function (Request $request, Response $response) use 
         $step = $steps[$hours];
         $pdo = getDatabaseConnection($config);
 
-        $stmt = $pdo->prepare("SELECT power, voltage, energy_today, power_updated, online, powerState FROM devices WHERE device = ?");
+        ensurePowerTables($pdo);
+        $stmt = $pdo->prepare("SELECT device, power, voltage, energy_today, power_updated, online, powerState, appliance_type,
+                                      appliance_watts, appliance_idle_minutes, appliance_state, appliance_since
+                               FROM devices WHERE device = ?");
         $stmt->execute([$params['device']]);
         $now = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$now) {
             throw new Exception('Device not found');
+        }
+
+        // An appliance's cycles in the period, newest first (a running one has no end yet)
+        $appliance = applianceStatus($pdo, $now);
+        $cycles = [];
+        if ($appliance) {
+            $appliance['watts'] = applianceSettings($now)['watts'];
+            $stmt = $pdo->prepare("
+                SELECT started_at, ended_at, TIMESTAMPDIFF(MINUTE, started_at, COALESCE(ended_at, NOW())) AS minutes,
+                       ROUND(energy_kwh, 3) AS energy_kwh, ROUND(peak_power) AS peak_power
+                FROM appliance_cycles
+                WHERE device = ? AND COALESCE(ended_at, NOW()) > NOW() - INTERVAL ? HOUR
+                ORDER BY started_at DESC LIMIT 100
+            ");
+            $stmt->execute([$params['device'], $hours]);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $cycle) {
+                $cycles[] = ['started_at' => $cycle['started_at'], 'ended_at' => $cycle['ended_at'], 'minutes' => (int)$cycle['minutes'],
+                             'energy_kwh' => (float)$cycle['energy_kwh'], 'peak_power' => (float)$cycle['peak_power']];
+            }
         }
 
         $points = [];
@@ -2062,6 +2144,8 @@ $app->get('/power-history', function (Request $request, Response $response) use 
             'step' => $step,
             'points' => $points,
             'energy_kwh' => round($energy, 3),
+            'appliance' => $appliance,
+            'cycles' => $cycles,
             'current' => [
                 'power' => $now['power'] !== null ? (float)$now['power'] : null,
                 'voltage' => $now['voltage'] !== null ? (float)$now['voltage'] : null,
@@ -2317,6 +2401,9 @@ function homeioServices() {
         'hue-updater' => 'Hue Device Updater',
         'vesync-processor' => 'VeSync Command Processor',
         'vesync-updater' => 'VeSync Device Updater',
+        'homeio-kasa' => 'Kasa Plug Reader',
+        'kasa-processor' => 'Kasa Command Processor',
+        'kasa-updater' => 'Kasa Device Updater',
         'sensi-monitor' => 'Sensi Thermostat Monitor'
     ];
 }
@@ -2431,7 +2518,10 @@ $app->get('/service-logs', function (Request $request, Response $response) use (
             'hue-updater',
             'vesync-updater',
             'state-synchronizer',
-            'sensi-monitor'
+            'sensi-monitor',
+            'homeio-kasa',
+            'kasa-processor',
+            'kasa-updater'
         ];
 
         // Validate service name
@@ -2472,7 +2562,10 @@ $app->post('/control-service', function (Request $request, Response $response) u
             'hue-updater',
             'vesync-updater',
             'state-synchronizer',
-            'sensi-monitor'
+            'sensi-monitor',
+            'homeio-kasa',
+            'kasa-processor',
+            'kasa-updater'
         ];
 
         // Validate service name
