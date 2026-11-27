@@ -5,6 +5,8 @@ require_once __DIR__ . '/auth.php';
 
 // Endpoints that change users or system services
 const ADMIN_ENDPOINTS = ['users', 'update-user', 'delete-user', 'control-service', 'reboot-host', 'login-history'];
+// Of those, the ones that only read: a view-only admin (auth.php) may GET these, nothing else
+const ADMIN_VIEW_ENDPOINTS = ['users', 'login-history'];
 
 header('Content-Type: application/json');
 
@@ -24,7 +26,8 @@ if ($endpointName === false || !preg_match('#^[a-z0-9-]+$#', $endpointName)) {
     exit;
 }
 
-$user = authRequireApi(in_array($endpointName, ADMIN_ENDPOINTS, true));
+$user = authRequireApi(in_array($endpointName, ADMIN_ENDPOINTS, true),
+    $_SERVER['REQUEST_METHOD'] === 'GET' && in_array($endpointName, ADMIN_VIEW_ENDPOINTS, true));
 session_write_close(); // don't hold the session lock while waiting on the API
 
 // Construct the full API URL 

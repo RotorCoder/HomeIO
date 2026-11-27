@@ -26,7 +26,10 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/theme.js?v=20261027d"></script>
         <script>
             // The logged-in user, so the menu can leave out admin-only screens (the server enforces it too)
-            window.homeioUser = <?= json_encode(['username' => $homeioUser['username'], 'is_admin' => (bool)$homeioUser['is_admin']]) ?>;
+            // A view-only admin (the screenshot login) sees the admin menus too; the server still refuses its admin actions
+            window.homeioUser = <?= json_encode(['username' => $homeioUser['username'],
+                'is_admin' => (bool)$homeioUser['is_admin'] || authViewOnlyAdmin($homeioUser),
+                'view_only' => authViewOnlyAdmin($homeioUser)]) ?>;
         </script>
     </head>
     <body>

@@ -171,10 +171,19 @@ function authRequirePage() {
     return $user;
 }
 
-// For JSON endpoints: reply 401/403 instead of redirecting
-function authRequireApi($adminOnly = false) {
+// View-only admin: the screenshot login (config.php $config['screenshot_user']) sees every menu an admin sees, so
+// its pages can be checked, but can't do anything only an admin may (users, services, reboot)
+function authViewOnlyAdmin($user) {
+    global $config;
+    $name = $config['screenshot_user']['username'] ?? null;
+    return $user && !$user['is_admin'] && $name !== null && $user['username'] === $name;
+}
+
+// For JSON endpoints: reply 401/403 instead of redirecting. $viewOk: an admin endpoint that only reads, which a
+// view-only admin may use too
+function authRequireApi($adminOnly = false, $viewOk = false) {
     $user = authCurrentUser();
-    if (!$user || ($adminOnly && !$user['is_admin'])) {
+    if (!$user || ($adminOnly && !$user['is_admin'] && !($viewOk && authViewOnlyAdmin($user)))) {
         http_response_code($user ? 403 : 401);
         header('Content-Type: application/json');
         echo json_encode([
