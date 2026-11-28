@@ -21,14 +21,14 @@ function ensureActivityTable($pdo) {
 
 // source_type: 'user' (source_name = username) or 'auto' (source_name = what did it, e.g. "Fan timer").
 // command uses the command_queue shape, e.g. ['name' => 'turn', 'value' => 'off']. Never lets a logging
-// failure stop the action itself.
-function logActivity($pdo, $sourceType, $sourceName, $targetType, $targetId, $targetName, array $command) {
+// failure stop the action itself. at: when it happened, if not now (e.g. a load found later to have ended earlier).
+function logActivity($pdo, $sourceType, $sourceName, $targetType, $targetId, $targetName, array $command, $at = null) {
     try {
         ensureActivityTable($pdo);
         $pdo->prepare("
-            INSERT INTO activity_log (source_type, source_name, target_type, target_id, target_name, command)
-            VALUES (?, ?, ?, ?, ?, ?)
-        ")->execute([$sourceType, $sourceName, $targetType, $targetId, $targetName, json_encode($command)]);
+            INSERT INTO activity_log (created_at, source_type, source_name, target_type, target_id, target_name, command)
+            VALUES (COALESCE(?, NOW()), ?, ?, ?, ?, ?, ?)
+        ")->execute([$at, $sourceType, $sourceName, $targetType, $targetId, $targetName, json_encode($command)]);
     } catch (Exception $e) {
         error_log('HomeIO activity log error: ' . $e->getMessage());
     }

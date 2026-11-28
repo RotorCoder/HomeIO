@@ -299,7 +299,8 @@ function finishApplianceCycle($pdo, $device, $settings, $cycleId, $lastActive, $
         $minutes = (int)$stmt->fetchColumn();
     }
     if (!$settings['quiet']) {
-        logActivity($pdo, 'auto', $label, 'device', $id, $name, ['name' => 'cycle', 'value' => 'finished', 'minutes' => $minutes]);
+        // noted at when it really stopped, so it lists before a next load that revealed it had ended
+        logActivity($pdo, 'auto', $label, 'device', $id, $name, ['name' => 'cycle', 'value' => 'finished', 'minutes' => $minutes], $lastActive);
         if (!$byDoor) {  // ended by opening its door: whoever opened it already knows, so no Done alert
             applianceAlert($pdo, $id, 'finished', $minutes);
         }
