@@ -38,6 +38,7 @@ function laundryHalfHtml({ role, label, icon }) {
     return `
         <div class="laundry-half appliance-${status.state}" role="button" tabindex="0" data-role="${role}" ${data}
              onclick="${action}" onkeydown="laundryHalfKey(event, this)" title="${label}">
+            ${plug ? energyBadge(plug) : ''}
             <i class="fa-solid ${icon} appliance-icon"></i>
             <span class="laundry-text">
                 <strong>${label}</strong>

@@ -5415,6 +5415,7 @@ button.icon-preview:hover {
 }
 
 .laundry-half {
+	position: relative;  /* its plug's watts in the top right corner */
 	display: flex;
 	flex: 1;
 	align-items: center;
