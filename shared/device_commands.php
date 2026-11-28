@@ -27,9 +27,45 @@ function ensurePowerLock($pdo) {
     $done = true;
 }
 
+// Device state history (the Activity tab's state graph): a trigger notes every change to a device's on/off, brightness
+// or online state as it happens, whatever made it (HomeIO, the brand's app, a switch), in device_state_log. Each
+// device's state when the log started is noted too, so the graph knows where it began. Kept STATE_LOG_KEEP_DAYS days.
+const STATE_LOG_KEEP_DAYS = 90;
+
+function ensureStateLog($pdo) {
+    static $done = false;
+    if ($done) return;
+    $pdo->exec("CREATE TABLE IF NOT EXISTS device_state_log (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        device VARCHAR(64) NOT NULL,
+        changed_at DATETIME NOT NULL,
+        power_state VARCHAR(8) NULL,
+        brightness INT NULL,
+        online TINYINT(1) NULL,
+        KEY idx_device_time (device, changed_at)
+    )");
+    if (!$pdo->query("SELECT 1 FROM device_state_log LIMIT 1")->fetchColumn()) {
+        $pdo->exec("INSERT INTO device_state_log (device, changed_at, power_state, brightness, online)
+                    SELECT device, NOW(), powerState, brightness, online FROM devices");
+    }
+    $pdo->exec("CREATE TRIGGER IF NOT EXISTS homeio_state_log AFTER UPDATE ON devices FOR EACH ROW
+        BEGIN
+            IF NOT (OLD.powerState <=> NEW.powerState) OR NOT (OLD.brightness <=> NEW.brightness)
+               OR NOT (OLD.online <=> NEW.online) THEN
+                INSERT INTO device_state_log (device, changed_at, power_state, brightness, online)
+                VALUES (NEW.device, NOW(), NEW.powerState, NEW.brightness, NEW.online);
+            END IF;
+        END");
+    $done = true;
+}
+
 // Switch back on any keep-on device found off; returns how many. Offline devices are left until they're back.
 function runKeepOnDevices($pdo, $log) {
     ensurePowerLock($pdo);
+    ensureStateLog($pdo);  // the runner makes sure state changes are being noted (and prunes now and then)
+    if (mt_rand(1, 1440) === 1) {
+        $pdo->exec("DELETE FROM device_state_log WHERE changed_at < NOW() - INTERVAL " . STATE_LOG_KEEP_DAYS . " DAY");
+    }
     $stmt = $pdo->prepare("SELECT device FROM devices
         WHERE power_lock = 'keep_on' AND online = 1 AND powerState = 'off'
           AND (power_lock_retry IS NULL OR power_lock_retry < NOW() - INTERVAL " . KEEP_ON_RETRY_SECONDS . " SECOND)");

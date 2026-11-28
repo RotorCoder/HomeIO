@@ -122,8 +122,14 @@ function showLaundryEditor(tab = null) {
                     <button type="button" role="tab" data-tab="alerts" onclick="setLaundryTab('alerts')"><i class="fas fa-bell"></i> Alerts</button>
                     <button type="button" role="tab" data-tab="setup" onclick="setLaundryTab('setup')"><i class="fas fa-sliders"></i> Setup</button>
                 </div>
-                <div class="config-tab-panel" data-tab="washer"><div class="laundry-power" data-role="washer"></div></div>
-                <div class="config-tab-panel" data-tab="dryer"><div class="laundry-power" data-role="dryer"></div></div>
+                ${['washer', 'dryer'].map(role => `
+                <div class="config-tab-panel" data-tab="${role}">
+                    <div class="config-tabs laundry-subtabs" role="tablist" aria-label="${role === 'washer' ? 'Washer' : 'Dryer'} history">
+                        <button type="button" role="tab" data-view="activity" onclick="setLaundryView('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
+                        <button type="button" role="tab" data-view="power" onclick="setLaundryView('power')"><i class="fas fa-bolt"></i> Power</button>
+                    </div>
+                    <div class="laundry-power" data-role="${role}"></div>
+                </div>`).join('')}
                 <div class="config-tab-panel" data-tab="alerts">
                     <div class="form-group laundry-alerts" id="laundry-alerts">
                         <div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div>
@@ -157,25 +163,50 @@ function showLaundryEditor(tab = null) {
     document.body.appendChild(popup);
     popup.style.display = 'block';
     loadLaundryAlerts();
+    laundryView = 'activity';
     setLaundryTab(tab || (laundryCardData.washer ? 'washer' : laundryCardData.dryer ? 'dryer' : 'setup'));
+}
+
+// Washer and Dryer tabs each show Activity (Running / Idle over time, then each event) or Power; Activity first
+let laundryView = 'activity';
+
+function setLaundryView(view) {
+    laundryView = view;
+    const tab = document.querySelector('#laundry-popup .popup-content > .config-tabs button.active')?.dataset.tab;
+    if (tab) setLaundryTab(tab);
+}
+
+function unmountLaundryViews(popup) {
+    if (powerView && popup.contains(powerView.root)) unmountPowerView();
+    if (typeof activityBox !== 'undefined' && activityBox && popup.contains(activityBox)) unmountActivityView();
 }
 
 function setLaundryTab(tab) {
     const popup = document.getElementById('laundry-popup');
     if (!popup) return;
-    popup.querySelectorAll('.config-tabs button').forEach(button => {
+    if (tab !== 'washer' && tab !== 'dryer') laundryView = 'activity';
+    popup.querySelectorAll('.popup-content > .config-tabs button').forEach(button => {
         const on = button.dataset.tab === tab;
         button.classList.toggle('active', on);
         button.setAttribute('aria-selected', String(on));
     });
     popup.querySelectorAll('.config-tab-panel').forEach(panel => { panel.hidden = panel.dataset.tab !== tab; });
-    // Only the machine tab showing draws its power history
-    if (powerView && popup.contains(powerView.root)) unmountPowerView();
+    // Only the machine tab showing draws its activity or power history
+    unmountLaundryViews(popup);
     popup.querySelectorAll('.laundry-power').forEach(box => { box.innerHTML = ''; });
     if (tab === 'washer' || tab === 'dryer') {
-        const box = popup.querySelector(`.laundry-power[data-role="${tab}"]`);
+        const panel = popup.querySelector(`.config-tab-panel[data-tab="${tab}"]`);
+        const box = panel.querySelector('.laundry-power');
         const plug = laundryPlug(tab);
-        if (plug) {
+        panel.querySelector('.laundry-subtabs').hidden = !plug;
+        panel.querySelectorAll('.laundry-subtabs button').forEach(button => {
+            const on = button.dataset.view === laundryView;
+            button.classList.toggle('active', on);
+            button.setAttribute('aria-selected', String(on));
+        });
+        if (plug && laundryView === 'activity') {
+            mountActivityView(box, { type: 'device', id: plug.device, name: tab === 'washer' ? 'Washer' : 'Dryer' });
+        } else if (plug) {
             mountPowerView(box, plug.device);
         } else {
             box.innerHTML = `<p class="config-tab-empty">No ${tab} plug chosen yet.
@@ -186,7 +217,7 @@ function setLaundryTab(tab) {
 
 function hideLaundryEditor() {
     const popup = document.getElementById('laundry-popup');
-    if (popup && powerView && popup.contains(powerView.root)) unmountPowerView();
+    if (popup) unmountLaundryViews(popup);
     popup?.remove();
 }
 

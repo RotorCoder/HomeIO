@@ -12,8 +12,8 @@
         <div class="popup-content">
             <!-- Tabs for the groups of settings (js/config.js setConfigTab); tabs that don't apply are hidden -->
             <div class="config-tabs" id="config-tabs" role="tablist" aria-label="Settings">
-                <button type="button" role="tab" data-tab="power" onclick="setConfigTab('power')"><i class="fas fa-bolt"></i> Power</button>
                 <button type="button" role="tab" data-tab="activity" onclick="setConfigTab('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
+                <button type="button" role="tab" data-tab="power" onclick="setConfigTab('power')"><i class="fas fa-bolt"></i> Power</button>
                 <button type="button" role="tab" data-tab="schedules" onclick="setConfigTab('schedules')"><i class="fas fa-clock"></i> Schedules</button>
                 <button type="button" role="tab" data-tab="rooms" onclick="setConfigTab('rooms')"><i class="fas fa-door-open"></i> Rooms</button>
                 <button type="button" role="tab" data-tab="general" onclick="setConfigTab('general')"><i class="fas fa-sliders"></i> General</button>

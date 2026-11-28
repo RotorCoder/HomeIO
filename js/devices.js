@@ -286,7 +286,8 @@ function applianceCardStatus(appliance, online, plugOn) {
     const last = appliance.last_cycle;
     if (last) {
         const ago = minutesSinceTime(last.ended_at);
-        if (ago < APPLIANCE_DONE_HOURS * 60) {
+        // "Done" while the clothes are presumably still in it; once unloaded (the dryer started, the door opened), idle
+        if (ago < APPLIANCE_DONE_HOURS * 60 && !appliance.unloaded) {
             return { state: 'done', text: 'Done', detail: ago < 1 ? 'Just now' : `${formatApplianceMinutes(ago)} ago` };
         }
         const ended = parseLocalTimestamp(last.ended_at);

@@ -127,9 +127,10 @@ class KasaRoutes {
             $samples = is_array($plug['samples'] ?? null) ? $plug['samples'] : [];
             if ($samples) {
                 $last = count($samples) - 1;
-                foreach ($samples as $i => [$at, $watts, $volts]) {
+                foreach ($samples as $i => $sample) {
+                    [$at, $watts, $volts] = $sample;
                     recordPowerReading($pdo, $id, (float)$watts, $volts, $i === $last ? $plug['energy_today'] : null,
-                        date('Y-m-d H:i:s', (int)floor($at)));
+                        date('Y-m-d H:i:s', (int)floor($at)), !empty($sample[3]));
                 }
             } else {
                 recordPowerReading($pdo, $id, (float)$plug['power'], $plug['voltage'], $plug['energy_today']);

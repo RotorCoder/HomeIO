@@ -559,7 +559,7 @@ function prepareConfigTabs(isGroup, supportedCmds) {
     document.querySelectorAll('#config-tabs button').forEach(button => {
         button.hidden = !show[button.dataset.tab];
     });
-    setConfigTab(hasPower ? 'power' : 'activity');
+    setConfigTab('activity');
 }
 
 function setConfigTab(tab) {

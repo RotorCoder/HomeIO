@@ -2447,6 +2447,108 @@ $app->get('/power-history', function (Request $request, Response $response) use 
     }
 });
 
+// A device's (or group's) on/off, brightness and online state over the last 1, 7 or 30 days, for the Activity tab's
+// graph: the state when the period began, then each change ({t: unix time, on, brightness, online}). dimmable: show
+// brightness. A group combines its members: on while any is on, at the brightest one's level, offline only when all are.
+// A plug watching a washer, dryer or other appliance shows when that was running instead (mode 'running'), from its loads.
+$app->get('/device-state-history', function (Request $request, Response $response) use ($config) {
+    try {
+        $params = $request->getQueryParams();
+        $days = (int)($params['days'] ?? 1);
+        if (!in_array($days, [1, 7, 30], true)) throw new Exception('days must be 1, 7 or 30');
+        $pdo = getDatabaseConnection($config);
+        ensureStateLog($pdo);
+        if (isset($params['group'])) {
+            $stmt = $pdo->prepare("SELECT devices FROM device_groups WHERE id = ?");
+            $stmt->execute([$params['group']]);
+            $members = $stmt->fetchColumn();
+            if ($members === false) throw new Exception('Group not found');
+            $devices = array_values(array_unique(array_map('strval', json_decode($members ?: '[]', true) ?: [])));
+        } else {
+            validateRequiredParams($params, ['device']);
+            $devices = [(string)$params['device']];
+        }
+        $dimmable = false;
+        if ($devices) {
+            $marks = implode(',', array_fill(0, count($devices), '?'));
+            $stmt = $pdo->prepare("SELECT supportCmds FROM devices WHERE device IN ($marks)");
+            $stmt->execute($devices);
+            $found = $stmt->fetchAll(PDO::FETCH_COLUMN);
+            if (!$found && !isset($params['group'])) throw new Exception('Device not found');
+            foreach ($found as $cmds) {
+                $dimmable = $dimmable || in_array('brightness', json_decode($cmds ?: '[]', true) ?: [], true);
+            }
+        }
+        $since = date('Y-m-d H:i:s', time() - $days * 86400);
+        if (!isset($params['group'])) {
+            $stmt = $pdo->prepare("SELECT appliance_type FROM devices WHERE device = ?");
+            $stmt->execute([$devices[0]]);
+            if (in_array($stmt->fetchColumn(), ['washer', 'dryer', 'other'], true)) {
+                ensurePowerTables($pdo);
+                $stmt = $pdo->prepare("SELECT started_at, ended_at FROM appliance_cycles
+                                       WHERE device = ? AND (ended_at IS NULL OR ended_at >= ?) ORDER BY started_at");
+                $stmt->execute([$devices[0], $since]);
+                $points = [['t' => strtotime($since), 'on' => false, 'brightness' => null, 'online' => true]];
+                foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $cycle) {
+                    // a load already going when the period began counts from its start (sorting keeps it after the first point)
+                    $points[] = ['t' => max(strtotime($cycle['started_at']), strtotime($since)), 'on' => true, 'brightness' => null, 'online' => true];
+                    if ($cycle['ended_at'] !== null) {
+                        $points[] = ['t' => strtotime($cycle['ended_at']), 'on' => false, 'brightness' => null, 'online' => true];
+                    }
+                }
+                usort($points, fn($x, $y) => $x['t'] <=> $y['t']);
+                return sendSuccessResponse($response, ['points' => $points, 'dimmable' => false, 'mode' => 'running',
+                    'since' => strtotime($since), 'recorded_since' => null]);
+            }
+        }
+        $before = $pdo->prepare("SELECT changed_at, power_state, brightness, online FROM device_state_log
+                                 WHERE device = ? AND changed_at < ? ORDER BY changed_at DESC, id DESC LIMIT 1");
+        $during = $pdo->prepare("SELECT changed_at, power_state, brightness, online FROM device_state_log
+                                 WHERE device = ? AND changed_at >= ? ORDER BY changed_at, id");
+        $events = [];  // [time, member index, order, state]
+        foreach ($devices as $i => $device) {
+            $before->execute([$device, $since]);
+            $during->execute([$device, $since]);
+            foreach (array_merge($before->fetchAll(PDO::FETCH_ASSOC), $during->fetchAll(PDO::FETCH_ASSOC)) as $n => $r) {
+                $events[] = [strtotime($r['changed_at']), $i, $n, [
+                    'on' => $r['power_state'] === 'on',
+                    'brightness' => $r['brightness'] !== null ? (int)$r['brightness'] : null,
+                    'online' => (bool)$r['online']
+                ]];
+            }
+        }
+        usort($events, fn($x, $y) => [$x[0], $x[1], $x[2]] <=> [$y[0], $y[1], $y[2]]);
+        // Walk the changes in time order, keeping each member's latest state, and note the combined state each time
+        // it changes (changes at the same second count as one)
+        $points = [];
+        $states = [];
+        foreach ($events as $k => [$t, $i, , $state]) {
+            $states[$i] = $state;
+            if (isset($events[$k + 1]) && $events[$k + 1][0] === $t) continue;
+            $online = array_filter($states, fn($m) => $m['online']);
+            $lit = array_filter($online, fn($m) => $m['on']);
+            $levels = array_filter(array_column($lit, 'brightness'), fn($b) => $b !== null);
+            $point = [
+                't' => $t,
+                'on' => (bool)$lit,
+                'brightness' => $levels ? max($levels) : null,
+                'online' => (bool)$online
+            ];
+            $lastPoint = end($points);
+            if ($lastPoint && array_slice($lastPoint, 1) === array_slice($point, 1)) continue;
+            $points[] = $point;
+        }
+        return sendSuccessResponse($response, [
+            'points' => $points,
+            'dimmable' => $dimmable,
+            'since' => strtotime($since),
+            'recorded_since' => $pdo->query("SELECT UNIX_TIMESTAMP(MIN(changed_at)) FROM device_state_log")->fetchColumn()
+        ]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
 // Changes whenever a new action is logged (by a person, an automation or a remote press), so the open
 // Activity page knows when to reload without fetching the whole list every few seconds
 $app->get('/activity-version', function (Request $request, Response $response) use ($config) {

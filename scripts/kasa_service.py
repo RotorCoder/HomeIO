@@ -8,7 +8,9 @@ request, and newer firmware (KLAP) needs it to talk to the plugs.
 
 POST /state {username, password, hosts?}     -> {"devices": [...], "discovered_at": unix time or null}
                                                 each device's "samples": every reading since the last /state, as
-                                                [unix time, watts, volts], so none are missed between calls
+                                                [unix time, watts, volts, estimated], so none are missed between
+                                                calls (estimated: watts worked out from current while the plug's
+                                                power lags; good for spotting a start, not for peaks or energy)
 POST /set   {username, password, id, on}     -> {"device": {...}}  (switch a plug on or off)
 
 Plugs on firmware using TP-Link's TPAP encryption (e.g. EP25 hardware 2.6, firmware 1.4.x) need a python-kasa with
@@ -76,6 +78,7 @@ class Plug:
             energy = d.modules.get(Module.Energy)
             power = _number(energy.current_consumption) if energy else None
             voltage = _number(energy.voltage) if energy else None
+            estimated = False
             if energy and not power and voltage:
                 # The plug reports current a reading or so before it reports power: estimate from the current
                 # (power factor about 0.85) so a short run's start isn't lost
@@ -83,6 +86,7 @@ class Plug:
                 current_ma = raw.get("current_ma") or 0
                 if current_ma >= CURRENT_ONLY_MA:
                     power = round(current_ma / 1000 * voltage * 0.85, 2)
+                    estimated = True
             self.reading = {
                 **self.identity(),
                 "on": bool(d.is_on),
@@ -94,7 +98,7 @@ class Plug:
             self.read_at = time.time()
             self.error = None
             if energy is not None and power is not None:
-                self.samples.append((round(self.read_at, 1), power, voltage))
+                self.samples.append((round(self.read_at, 1), power, voltage, 1 if estimated else 0))
 
 
 def _number(value, digits=2):

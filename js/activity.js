@@ -8,11 +8,13 @@ const ACTIVITY_SOURCES = {
 };
 let activityEntries = [];
 let activityFilter = 'all';
-let activityDays = 1;
+let activityDays = 7;  // opens on 7 days
 let activityVersion = null;
 let activityTimer = null;
 let activitySeen = null;  // keys of entries already shown, so new ones can be highlighted
 let activityTarget = null;  // { type, id, name }: only that device or group (from its settings), else everything
+let activityStateChart = null;  // a device's state over time, above its actions
+let activityStateKey = null;    // what that chart shows now, so live updates only redraw when it changed
 
 const ACTIVITY_CHECK_MS = 2000;
 
@@ -55,6 +57,11 @@ function activityViewHtml() {
                         <button type="button" data-filter="${key}" onclick="setActivityFilter('${key}')">${label}</button>`).join('')}
                 </div>
             </div>
+            ${['device', 'group'].includes(activityTarget?.type) ? `
+                <div class="activity-state" id="activity-state">
+                    <div class="tstat-history-chart activity-state-chart"><canvas></canvas></div>
+                    <p class="tstat-note activity-state-note"></p>
+                </div>` : ''}
             <div id="activity-list"></div>
         </div>`;
 }
@@ -71,12 +78,15 @@ function mountActivityView(container, target = null) {
     activityFilter = 'all';
     activityVersion = null;
     activitySeen = null;
-    loadActivity(1);
+    loadActivity(7);
     startActivityUpdates();
 }
 
 function unmountActivityView() {
     clearInterval(activityTimer);
+    activityStateChart?.destroy();
+    activityStateChart = null;
+    activityStateKey = null;
     if (activityBox) activityBox.innerHTML = '';
     activityBox = null;
 }
@@ -121,6 +131,7 @@ async function loadActivity(days, quiet = false) {
         activityEntries = response.entries;
         list.dataset.limited = response.limited ? '1' : '';
         renderActivity();
+        if (['device', 'group'].includes(activityTarget?.type)) loadActivityState(days);
     } catch (error) {
         console.error('Activity error:', error);
         list.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
@@ -186,4 +197,120 @@ function renderActivity() {
     }
     list.innerHTML = html;
     activitySeen = new Set(activityEntries.map(activityKey));
+}
+
+// A device's (or group's) state over the period as a step line: brightness (0-100%) for dimmable lights, else Off / On, with
+// gaps while it was offline. It comes from every change to the device (whatever made it), noted as it happens.
+async function loadActivityState(days) {
+    const box = document.getElementById('activity-state');
+    if (!box || !activityTarget) return;
+    try {
+        const response = await apiFetch(`device-state-history?${activityTarget.type}=${encodeURIComponent(activityTarget.id)}&days=${days}`);
+        if (!response.success) throw new Error(response.error || 'Failed to load state history');
+        const key = JSON.stringify([days, response.points]);
+        if (key === activityStateKey && activityStateChart) {
+            // nothing changed but the time: slide the window along
+            activityStateChart.options.scales.x.min = Date.now() - days * 86400000;
+            activityStateChart.options.scales.x.max = Date.now();
+            activityStateChart.update('none');
+            return;
+        }
+        activityStateKey = key;
+        drawActivityState(box, response, days);
+    } catch (error) {
+        console.error('State history error:', error);
+        box.querySelector('.activity-state-note').textContent = error.message;
+    }
+}
+
+function drawActivityState(box, data, days) {
+    const dimmable = data.dimmable;
+    const running = data.mode === 'running';  // an appliance's loads: Running / Idle
+    const level = point => point.on ? (dimmable && point.brightness !== null ? Math.max(1, point.brightness) : 100) : 0;
+    const start = Date.now() - days * 86400000;
+    const end = Date.now();
+    const line = [];
+    const offline = [];  // a shaded band while the device wasn't answering
+    // Each state is held until the next change (the last one until now), drawn as its own flat stretch
+    data.points.forEach((point, i) => {
+        const x0 = Math.max(point.t * 1000, start);
+        const x1 = i + 1 < data.points.length ? Math.max(data.points[i + 1].t * 1000, start) : end;
+        if (point.online) {
+            line.push({ x: x0, y: level(point) }, { x: x1, y: level(point) });
+            offline.push({ x: x0, y: null });
+        } else {
+            offline.push({ x: x0, y: 100 }, { x: x1, y: 100 });
+            line.push({ x: x0, y: null });
+        }
+    });
+    const last = data.points[data.points.length - 1];
+
+    const note = box.querySelector('.activity-state-note');
+    const recorded = data.recorded_since ? Number(data.recorded_since) * 1000 : null;
+    note.textContent = !last ? 'No state recorded in this period yet.'
+        : recorded && recorded > start
+            ? `State recorded since ${new Date(recorded).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.`
+            : '';
+    note.style.display = note.textContent ? '' : 'none';
+
+    activityStateChart?.destroy();
+    const dark = document.documentElement.dataset.theme === 'dark';
+    const color = dimmable ? '#f59e0b' : running ? '#3b82f6' : '#10b981';
+    activityStateChart = new Chart(box.querySelector('canvas').getContext('2d'), {
+        type: 'line',
+        data: {
+            datasets: [{
+                label: dimmable ? 'Brightness' : 'State',
+                data: line,
+                borderColor: color,
+                backgroundColor: dimmable ? 'rgba(245, 158, 11, .18)' : running ? 'rgba(59, 130, 246, .2)' : 'rgba(16, 185, 129, .18)',
+                fill: true,
+                pointRadius: 0,
+                borderWidth: 2,
+                spanGaps: false
+            }, {
+                label: 'Offline',
+                data: offline,
+                borderWidth: 0,
+                backgroundColor: dark ? 'rgba(148, 163, 184, .22)' : 'rgba(100, 116, 139, .16)',
+                fill: 'origin',
+                pointRadius: 0,
+                spanGaps: false
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            interaction: { mode: 'index', intersect: false },
+            scales: {
+                x: {
+                    type: 'time',
+                    min: start,
+                    max: end,
+                    time: { unit: days === 1 ? 'hour' : 'day' },
+                    ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 12 }
+                },
+                y: {
+                    min: 0,
+                    max: 100,
+                    ticks: dimmable
+                        ? { font: { size: 10 }, stepSize: 50, callback: value => `${value}%` }
+                        : { font: { size: 10 }, stepSize: 100, callback: value => value === 100 ? (running ? 'Running' : 'On')
+                            : value === 0 ? (running ? 'Idle' : 'Off') : '' }
+                }
+            },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    filter: item => item.parsed.y !== null && (item.datasetIndex === 0 || item.parsed.y > 0),
+                    callbacks: {
+                        label: context => context.datasetIndex === 1 ? 'Offline'
+                            : running ? (context.parsed.y ? 'Running' : 'Idle')
+                            : context.parsed.y === 0 ? 'Off' : dimmable ? `On · ${context.parsed.y}%` : 'On'
+                    }
+                }
+            }
+        }
+    });
 }

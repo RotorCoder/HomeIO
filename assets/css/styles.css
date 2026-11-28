@@ -6308,3 +6308,21 @@ button.icon-preview:hover {
 .config-power-head .config-power-gear {
 	pointer-events: auto;
 }
+
+/* A device's state over time, above its actions (Activity tab) */
+.activity-state {
+	margin-bottom: .75rem;
+}
+
+.activity-state .activity-state-chart {
+	height: 130px;
+}
+
+.activity-state .activity-state-note {
+	margin: .25rem 0 0;
+}
+
+/* Washer / Dryer: Activity and Power, under the machine's tab */
+.config-tabs.laundry-subtabs {
+	margin-bottom: .6rem;
+}
