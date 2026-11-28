@@ -262,7 +262,7 @@ function refreshClimateReadings() {
             current?.remove();
         } else if (!current || current.outerHTML.replace(/\s+/g, ' ') !== html.replace(/\s+/g, ' ')) {
             current?.remove();
-            card.querySelector('.device-details')?.insertAdjacentHTML('afterend', html);
+            card.querySelector('.device-status')?.insertAdjacentHTML('beforeend', html);  // on the status line
         }
     });
 }
@@ -531,10 +531,9 @@ function createDeviceCard(device, roomName = null) {
                 <div class="device-details">
                     <h3>${displayName}</h3>
                     <p class="device-status">
-                        ${statusText}${preferredPowerState !== 'off' && isOnline ? deviceTimerHtml(device.isGroup ? 'group' : 'device', device.device) : ''}${device.isGroup ? '' : deviceClimateHtml(device.device)}
+                        ${statusText}${preferredPowerState !== 'off' && isOnline ? deviceTimerHtml(device.isGroup ? 'group' : 'device', device.device) : ''}${device.isGroup ? '' : deviceClimateHtml(device.device) + climateReadingHtml(device.device)}
                     </p>
                 </div>
-                ${device.isGroup ? '' : climateReadingHtml(device.device)}
                 <button onclick="showConfigMenu('${deviceId}')" class="config-btn">
                     <i class="fas fa-xl fa-cog"></i>
                 </button>
@@ -581,6 +580,7 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
             statusElement.insertAdjacentHTML('beforeend',
                 deviceTimerHtml(deviceElement.dataset.groupId ? 'group' : 'device', deviceElement.dataset.groupId || deviceId));
         }
+        if (!deviceElement.dataset.groupId) statusElement.insertAdjacentHTML('beforeend', climateReadingHtml(deviceId));
     }
 
     const buttons = deviceElement.querySelectorAll('.device-controls .btn');

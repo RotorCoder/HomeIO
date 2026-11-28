@@ -6498,12 +6498,11 @@ html[data-theme="dark"] .timer-active {
 	width: 5rem;
 }
 
-/* A thermostat-mode plug's sensor reading, centered over its Auto button (the card's right third), low in the
-   name row so it's clear of the watts in the corner (tap: the sensor's history). The row sits 10px in from the
-   card's sides, so the third's middle is 5/6 of the card less those 10px. */
+/* A thermostat-mode plug's sensor reading, on its status line (it sits in it, with no top or bottom, so it keeps
+   that line's height) and centered over its Auto button, the card's right third (tap: the sensor's history). The
+   name row sits 10px in from the card's sides, so the third's middle is 5/6 of the card less those 10px. */
 .card-climate-reading {
 	position: absolute;
-	bottom: -.45rem;
 	left: calc(83.333% + 6.67px);
 	transform: translateX(-50%);
 	margin: 0;
@@ -6518,7 +6517,7 @@ html[data-theme="dark"] .timer-active {
 	cursor: pointer;
 }
 
-.device-details:has(+ .card-climate-reading) {
+.device-details:has(.card-climate-reading) {
 	padding-right: 30%;  /* the name and state stay clear of the reading */
 }
 
