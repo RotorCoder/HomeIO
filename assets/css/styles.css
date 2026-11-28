@@ -6501,7 +6501,8 @@ html[data-theme="dark"] .timer-active {
 /* A thermostat-mode plug's sensor reading on the right of its card (tap: the sensor's history) */
 .card-climate-reading {
 	flex: none;
-	margin: 0 2rem 0 0;  /* clear of the gear on wide screens */
+	align-self: flex-end;  /* low in the row, clear of the watts in the corner above */
+	margin: 0 2rem -.55rem 0;  /* right: clear of the gear on wide screens */
 	padding: 0 .25rem;
 	border: none;
 	background: none;
