@@ -3932,6 +3932,11 @@ button.icon-preview:hover {
 	flex-wrap: wrap;
 }
 
+/* Room between the last schedule and the Add schedule button */
+.schedule-list + .schedule-add-row {
+	margin-top: .6rem;
+}
+
 .schedule-add-row select {
 	flex: 1;
 	min-width: 8rem;
@@ -5215,6 +5220,7 @@ button.icon-preview:hover {
 /* Add/edit schedule: a dialog over the device settings rather than another full-screen layer */
 #schedule-popup {
 	z-index: 1004;
+	background: rgba(0, 0, 0, .85);  /* darker, so the dialog stands out from the settings behind it */
 }
 
 .schedule-popup .popup-container {
