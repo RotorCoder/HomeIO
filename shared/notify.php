@@ -6,7 +6,7 @@
 // Alerts checked every minute (scripts/schedule_runner.php calls runLaundryAlerts):
 //   wet clothes   - the washer finished a while ago and the dryer hasn't run since
 //   running long  - a machine has run longer than its limit (sent even in quiet hours)
-//   plug problem  - a washer or dryer plug has been offline or switched off for a few minutes
+//   plug problem  - a washer or dryer plug switched off for a minute, or offline for a few (and when it's back)
 //   door open     - a door has been open (its light on) for a while
 // Settings live in settings.laundry_alerts; what was already sent, in settings.laundry_alert_state.
 
@@ -21,7 +21,8 @@ const LAUNDRY_ALERT_DEFAULTS = [
     'quiet_start' => '',           // "22:00"; both empty = no quiet hours
     'quiet_end' => ''
 ];
-const LAUNDRY_PLUG_PROBLEM_MINUTES = 5;
+const LAUNDRY_PLUG_PROBLEM_MINUTES = 5;   // offline this long (a plug drops off briefly now and then)
+const LAUNDRY_PLUG_OFF_MINUTES = 1;       // switched off this long: the machine has no power
 
 function notifyConfigured() {
     global $config;
@@ -176,19 +177,28 @@ function runLaundryAlerts($pdo, $log) {
             }
         }
 
-        // Plug problem: offline or switched off for a few minutes; once, until it's fine again
+        // Plug problem: switched off for a minute (the machine has no power) or offline for a few; once, until it's
+        // fine again, then a note that it's back
         if ($settings['plug_problem']) {
             $stmt = $pdo->prepare("SELECT online, powerState FROM devices WHERE device = ?");
             $stmt->execute([$card[$role]]);
             $plug = $stmt->fetch(PDO::FETCH_ASSOC);
             $problem = !$plug ? null : (!$plug['online'] ? 'is offline' : ($plug['powerState'] === 'off' ? 'is switched off' : null));
             if (!$problem) {
+                if (!empty($state["plug_$role"]['sent']) && !$quiet) {
+                    $send("$label plug is back", $state["plug_$role"]['problem'] === 'is switched off'
+                        ? "It's switched on again." : 'HomeIO can see it again.', 2, ['white_check_mark']);
+                }
                 unset($state["plug_$role"]);
             } else {
-                $since = $state["plug_$role"]['since'] ?? time();
-                $state["plug_$role"] = ['since' => $since, 'sent' => $state["plug_$role"]['sent'] ?? false];
-                if (!$state["plug_$role"]['sent'] && time() - $since >= LAUNDRY_PLUG_PROBLEM_MINUTES * 60 && !$quiet) {
-                    $send("$label plug $problem", "HomeIO can't tell when the " . strtolower($label) . " runs until it's back.", 3, ['electric_plug']);
+                $since = ($state["plug_$role"]['problem'] ?? null) === $problem ? ($state["plug_$role"]['since'] ?? time()) : time();
+                $state["plug_$role"] = ['since' => $since, 'problem' => $problem,
+                                        'sent' => ($state["plug_$role"]['problem'] ?? null) === $problem && !empty($state["plug_$role"]['sent'])];
+                $wait = ($problem === 'is switched off' ? LAUNDRY_PLUG_OFF_MINUTES : LAUNDRY_PLUG_PROBLEM_MINUTES) * 60;
+                if (!$state["plug_$role"]['sent'] && time() - $since >= $wait && !$quiet) {
+                    $send("$label plug $problem", $problem === 'is switched off'
+                        ? "The " . strtolower($label) . " has no power until it's switched back on (its card's power, or the plug's button)."
+                        : "HomeIO can't tell when the " . strtolower($label) . " runs until it's back.", 4, ['electric_plug']);
                     $state["plug_$role"]['sent'] = true;
                 }
             }
@@ -200,13 +210,15 @@ function runLaundryAlerts($pdo, $log) {
 }
 
 // ---- Sump pump alerts (the pump plug's Alerts tab). Sent at any hour: they're about the pump, not convenience.
+//   switched off  - the pump plug is switched off (the pump has no power!): urgent, straight away, and again once
+//                   it's back on (Keep on switches it back on within a minute or two)
 //   offline       - the pump plug hasn't answered for PUMP_OFFLINE_MINUTES (HomeIO can't see it run), and again
 //                   when it's back
 //   hasn't run    - no run for idle_hours
 //   running long  - a run has gone past long_seconds (sent while it's still running, by shared/power.php)
 // Settings in settings.pump_alerts as {device: {...}}; what was already sent, in settings.pump_alert_state.
 
-const PUMP_ALERT_DEFAULTS = ['offline' => true, 'idle_hours' => 24, 'long_seconds' => 30];  // 0 = that alert off
+const PUMP_ALERT_DEFAULTS = ['switched_off' => true, 'offline' => true, 'idle_hours' => 24, 'long_seconds' => 30];  // 0 = off
 const PUMP_OFFLINE_MINUTES = 5;
 
 function pumpAlertSettings($pdo, $device) {
@@ -216,6 +228,7 @@ function pumpAlertSettings($pdo, $device) {
 
 function savePumpAlertSettings($pdo, $device, $data) {
     $settings = [
+        'switched_off' => !empty($data['switched_off']),
         'offline' => !empty($data['offline']),
         'idle_hours' => max(0, min(720, (int)($data['idle_hours'] ?? 0))),
         'long_seconds' => max(0, min(3600, (int)($data['long_seconds'] ?? 0)))
@@ -242,7 +255,8 @@ function pumpLongRunCheck($pdo, $device, $name, $since, $now) {
 // Every minute (scripts/schedule_runner.php): offline and hasn't-run alerts for each pump plug. Returns alerts sent.
 function runPumpAlerts($pdo, $log) {
     if (!notifyConfigured()) return 0;
-    $pumps = $pdo->query("SELECT device, COALESCE(NULLIF(preferredName, ''), device_name) AS name, online, power_updated
+    $pumps = $pdo->query("SELECT device, COALESCE(NULLIF(preferredName, ''), device_name) AS name, online, power_updated,
+                                 powerState, power_lock
                           FROM devices WHERE appliance_type = 'pump'")->fetchAll(PDO::FETCH_ASSOC);
     if (!$pumps) return 0;
     $state = notifySetting($pdo, 'pump_alert_state');
@@ -258,6 +272,18 @@ function runPumpAlerts($pdo, $log) {
         $id = $pump['device'];
         $settings = pumpAlertSettings($pdo, $id);
         $pumpState = $state[$id] ?? [];
+
+        // Switched off: the pump has no power. Straight away, at any hour; then "back on"
+        $off = $pump['online'] && $pump['powerState'] === 'off';
+        if ($off && $settings['switched_off'] && empty($pumpState['off_sent'])) {
+            $send("{$pump['name']} plug switched off", 'The sump pump has no power! '
+                . ($pump['power_lock'] === 'keep_on' ? 'Keep on is switching it back on; you\'ll get a note once it is.' : 'Switch it back on now.'),
+                5, ['rotating_light', 'electric_plug']);
+            $pumpState['off_sent'] = true;
+        } elseif (!$off && !empty($pumpState['off_sent']) && $pump['online']) {
+            $send("{$pump['name']} plug back on", 'The sump pump has power again.', 3, ['white_check_mark']);
+            $pumpState['off_sent'] = false;
+        }
 
         // Offline: not answering (or no reading) for a few minutes; once per outage, then "back online"
         $quietFor = $pump['power_updated'] ? time() - strtotime($pump['power_updated']) : PHP_INT_MAX;

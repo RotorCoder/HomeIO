@@ -142,6 +142,9 @@
                 <div class="config-tab-panel" data-tab="alerts">
                     <div class="form-group pump-alerts" id="pump-alerts">
                         <label class="config-checkbox">
+                            <input type="checkbox" id="pump-alert-off"> Plug switched off (urgent)
+                        </label>
+                        <label class="config-checkbox">
                             <input type="checkbox" id="pump-alert-offline"> Plug offline for 5 minutes
                         </label>
                         <label class="pump-alert-row">

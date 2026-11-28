@@ -1256,6 +1256,7 @@ function setupPumpAlerts(device) {
     }
     apiFetch(`pump-alerts?device=${encodeURIComponent(device)}`).then(response => {
         if (!response.success || box.dataset.device !== device) return;
+        document.getElementById('pump-alert-off').checked = response.alerts.switched_off;
         document.getElementById('pump-alert-offline').checked = response.alerts.offline;
         document.getElementById('pump-alert-idle').value = response.alerts.idle_hours;
         document.getElementById('pump-alert-long').value = response.alerts.long_seconds;
@@ -1271,6 +1272,7 @@ async function savePumpAlerts() {
             method: 'POST',
             body: JSON.stringify({
                 device: box.dataset.device,
+                switched_off: document.getElementById('pump-alert-off').checked,
                 offline: document.getElementById('pump-alert-offline').checked,
                 idle_hours: Number(document.getElementById('pump-alert-idle').value) || 0,
                 long_seconds: Number(document.getElementById('pump-alert-long').value) || 0

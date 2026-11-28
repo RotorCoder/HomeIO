@@ -289,7 +289,7 @@ function laundryAlertsHtml(settings, ntfy) {
         <label><i class="fas fa-bell"></i> Phone alerts <span class="room-saved" id="laundry-alerts-saved" aria-live="polite"></span></label>
         ${check('alert-done', settings.done, 'When a load finishes')}
         ${check('alert-started', settings.started, 'When a load starts')}
-        ${check('alert-plug', settings.plug_problem, 'If a plug goes offline or is switched off')}
+        ${check('alert-plug', settings.plug_problem, 'If a plug is switched off (1 min) or offline (5 min)')}
         <div class="laundry-alert-row"><span>Clothes left in the washer</span>
             ${minutes('alert-wet', settings.wet_minutes, [0, 15, 30, 45, 60, 90, 120])}</div>
         <div class="laundry-alert-row"><span>Washer running longer than</span>

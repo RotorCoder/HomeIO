@@ -63,7 +63,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/ui.js?v=20261127e"></script>
         <script src="js/devices.js?v=20261128h"></script>
         <script src="js/groups.js?v=20261101j"></script>
-        <script src="js/config.js?v=20261128i"></script>
+        <script src="js/config.js?v=20261128j"></script>
         <script src="js/comfort-zones.js?v=20261127a"></script>
         <script src="js/temperature.js?v=20261127f"></script>
         <script src="js/all-temps.js?v=20261127a"></script>
@@ -79,7 +79,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/users.js?v=20261101j"></script>
         <script src="js/activity.js?v=20261127h"></script>
         <script src="js/power.js?v=20261128a"></script>
-        <script src="js/laundry.js?v=20261128c"></script>
+        <script src="js/laundry.js?v=20261128d"></script>
         <script src="js/popups.js?v=20261127a"></script>
     </body>
 </html>
