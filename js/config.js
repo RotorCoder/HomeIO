@@ -564,7 +564,10 @@ function prepareConfigTabs(isGroup, supportedCmds) {
     document.querySelectorAll('#config-tabs button').forEach(button => {
         button.hidden = !show[button.dataset.tab];
     });
-    setConfigTab('activity');
+    // Devices set to always stay on (Lock on / Keep on, like the sump pump) open on Power: what they're drawing matters
+    // more than on/off actions they don't have
+    const alwaysOn = !isGroup && Boolean(document.getElementById('config-power-lock').value);
+    setConfigTab(alwaysOn && hasPower ? 'power' : 'activity');
 }
 
 function setConfigTab(tab) {
