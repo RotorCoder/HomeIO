@@ -6498,24 +6498,28 @@ html[data-theme="dark"] .timer-active {
 	width: 5rem;
 }
 
-/* A thermostat-mode plug's sensor reading on the right of its card (tap: the sensor's history) */
+/* A thermostat-mode plug's sensor reading, centered over its Auto button (the card's right third), low in the
+   name row so it's clear of the watts in the corner (tap: the sensor's history). The row sits 10px in from the
+   card's sides, so the third's middle is 5/6 of the card less those 10px. */
 .card-climate-reading {
-	flex: none;
-	align-self: flex-end;  /* low in the row, clear of the watts in the corner above */
-	margin: 0 2rem -.55rem 0;  /* right: clear of the gear on wide screens */
+	position: absolute;
+	bottom: -.45rem;
+	left: calc(83.333% + 6.67px);
+	transform: translateX(-50%);
+	margin: 0;
 	padding: 0 .25rem;
 	border: none;
 	background: none;
 	color: inherit;
 	font-size: 1rem;  /* the same size as a room's reading in its header */
 	line-height: 1;
+	white-space: nowrap;
 	font-variant-numeric: tabular-nums;
 	cursor: pointer;
 }
 
-.card-climate-reading + .config-btn,
 .device-details:has(+ .card-climate-reading) {
-	padding-right: 0;
+	padding-right: 30%;  /* the name and state stay clear of the reading */
 }
 
 /* Its sensor stopped updating (Auto holds the plug off): faded, with a warning sign */
@@ -6529,11 +6533,6 @@ html[data-theme="dark"] .timer-active {
 	font-size: .8em;
 }
 
-@media (max-width: 1023px) {
-	.card-climate-reading {
-		margin-right: 0;  /* phones have no gear */
-	}
-}
 
 /* A sump pump plug's Alerts tab */
 .pump-alerts {
