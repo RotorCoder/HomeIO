@@ -589,10 +589,12 @@ function setConfigTab(tab) {
         unmountPowerView();
     }
     if (tab === 'activity') {
+        // A sump pump's runs are seconds long: they show best over a day
+        const pump = document.getElementById('config-popup').dataset.applianceType === 'pump';
         mountActivityView(document.getElementById('config-activity-view'), {
             type: scheduleState.type, id: scheduleState.id,
             name: document.getElementById('config-device-title').textContent.trim() || 'Device'
-        });
+        }, pump ? 1 : 7);
     } else if (activityBox === document.getElementById('config-activity-view')) {
         unmountActivityView();
     }
