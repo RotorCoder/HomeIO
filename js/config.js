@@ -92,6 +92,7 @@ async function showConfigMenu(deviceId) {
             field.style.display = supportedCmds.includes('colorTem') ? '' : 'none';
         });
 
+        setupConfigTimer(isGroup ? 'group' : 'device', deviceId, !isGroup && Boolean(configData.power_lock));
         setupConfigSchedules(isGroup ? 'group' : 'device', deviceId, supportedCmds.includes('brightness'),
             { low: configData.low, medium: configData.medium, high: configData.high });
 
@@ -1019,4 +1020,84 @@ function pickScheduleTarget() {
     const select = document.getElementById('schedule-action');
     select.value = action;
     if (select.selectedIndex === -1) select.selectedIndex = 0;
+}
+
+// Timer (top of the Schedules tab): turn it on now and off after a preset or chosen length; while one runs, the time left and
+// Cancel. Devices set to stay on (Lock on / Keep on) have none: nothing may switch them off.
+const TIMER_OTHER_MINUTES = [10, 20, 45, 90, 180, 240, 360, 480, 720];
+let configTimer = { type: null, id: null, offAt: null, ticker: null };
+
+function formatTimerMinutes(minutes) {
+    if (minutes < 60) return `${minutes} min`;
+    return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
+}
+
+function setupConfigTimer(type, id, locked) {
+    const setting = document.querySelector('#config-popup .timer-setting');
+    const lockSelect = document.getElementById('config-power-lock');
+    if (!lockSelect.dataset.timerWatch) {  // set to stay on: no timer
+        lockSelect.dataset.timerWatch = '1';
+        lockSelect.addEventListener('change', () => {
+            if (configTimer.type === 'device') setting.style.display = lockSelect.value ? 'none' : '';
+        });
+    }
+    configTimer.type = type;
+    configTimer.id = id;
+    configTimer.offAt = null;
+    setting.style.display = locked ? 'none' : '';
+    document.getElementById('config-timer-status').textContent = '';
+    const other = document.getElementById('config-timer-other');
+    if (!other.options.length) {
+        other.innerHTML = '<option value="">Other length…</option>' +
+            TIMER_OTHER_MINUTES.map(minutes => `<option value="${minutes}">${formatTimerMinutes(minutes)}</option>`).join('');
+    }
+    showConfigTimer();
+    if (locked) return;
+    apiFetch(`timer?type=${encodeURIComponent(type)}&id=${encodeURIComponent(id)}`).then(response => {
+        if (response.success && configTimer.id === id) {
+            configTimer.offAt = response.timer ? parseLocalTimestamp(response.timer.off_at) : null;
+            showConfigTimer();
+        }
+    }).catch(error => console.error('Timer load error:', error));
+}
+
+// The time left, updated while the settings are open
+function showConfigTimer() {
+    clearInterval(configTimer.ticker);
+    const active = document.getElementById('config-timer-active');
+    const update = () => {
+        const left = configTimer.offAt ? configTimer.offAt - Date.now() : 0;
+        const popup = document.getElementById('config-popup');
+        if (left <= 0 || !popup || getComputedStyle(popup).display === 'none') {
+            active.hidden = true;
+            clearInterval(configTimer.ticker);
+            return;
+        }
+        active.hidden = false;
+        const minutes = Math.ceil(left / 60000);
+        document.getElementById('config-timer-left').textContent =
+            `Off at ${configTimer.offAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${formatTimerMinutes(minutes)} left`;
+    };
+    update();
+    if (configTimer.offAt) configTimer.ticker = setInterval(update, 10000);
+}
+
+async function setConfigTimer(minutes) {
+    const status = document.getElementById('config-timer-status');
+    status.textContent = minutes ? 'Starting…' : 'Cancelling…';
+    try {
+        const response = await apiFetch('timer', {
+            method: 'POST',
+            body: JSON.stringify({ type: configTimer.type, id: configTimer.id, minutes })
+        });
+        if (!response.success) throw new Error(response.error || 'Timer failed');
+        configTimer.offAt = response.timer ? parseLocalTimestamp(response.timer.off_at) : null;
+        showConfigTimer();
+        status.textContent = minutes ? `On for ${formatTimerMinutes(minutes)}` : 'Cancelled';
+        setTimeout(() => { if (status.textContent !== 'Starting…') status.textContent = ''; }, 4000);
+        if (typeof checkForUpdates === 'function') checkForUpdates();
+    } catch (error) {
+        status.textContent = '';
+        showError(error.message);
+    }
 }

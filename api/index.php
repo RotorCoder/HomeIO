@@ -16,6 +16,7 @@ require __DIR__ . '/../shared/command_wake.php';
 require __DIR__ . '/../shared/activity.php';
 require __DIR__ . '/../shared/device_commands.php';
 require __DIR__ . '/../shared/schedules.php';
+require __DIR__ . '/../shared/timers.php';
 require __DIR__ . '/../shared/remote_actions.php';
 require __DIR__ . '/../shared/power.php';
 require __DIR__ . '/weather.php';
@@ -1431,6 +1432,9 @@ $app->post('/queue-command', function (Request $request, Response $response) use
         $targetName = queueDeviceCommand($pdo, $data['type'], $data['id'], $data['command'], $data['value']);
         logActivity($pdo, 'user', requestUser($request), $data['type'], (string)$data['id'], $targetName,
             ['name' => $data['command'], 'value' => $data['value']]);
+        if ($data['command'] === 'turn' && $data['value'] === 'off') {
+            cancelTimer($pdo, $data['type'], $data['id']);  // switched off by hand: its timer is done
+        }
 
         return sendSuccessResponse($response, ['message' => 'Device command queued successfully']);
     } catch (Exception $e) {
@@ -1478,9 +1482,38 @@ function dashboardData($pdo) {
         'devices' => queryAllDevices($pdo),
         'rooms' => $pdo->query("SELECT id, room_name, tab_order, icon, card_order FROM rooms ORDER BY tab_order")->fetchAll(PDO::FETCH_ASSOC),
         'room_temperatures' => (object)queryRoomTemperatures($pdo),
-        'thermostats' => queryThermostats($pdo)
+        'thermostats' => queryThermostats($pdo),
+        'timers' => (object)activeTimers($pdo)
     ];
 }
+
+// A device's or group's timer: GET ?type=&id= -> {timer: {off_at, minutes} or null}. POST {type, id, minutes}:
+// turn it on and off again after that many minutes; minutes 0 cancels the timer (shared/timers.php).
+$app->get('/timer', function (Request $request, Response $response) use ($config) {
+    try {
+        $params = $request->getQueryParams();
+        validateRequiredParams($params, ['type', 'id']);
+        return sendSuccessResponse($response, ['timer' => getTimer(getDatabaseConnection($config), $params['type'], $params['id'])]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+$app->post('/timer', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true);
+        validateRequiredParams($data, ['type', 'id']);
+        $pdo = getDatabaseConnection($config);
+        if ((int)($data['minutes'] ?? 0) === 0) {
+            cancelTimer($pdo, $data['type'], $data['id'], requestUser($request));
+        } else {
+            startTimer($pdo, $data['type'], $data['id'], $data['minutes'], requestUser($request));
+        }
+        return sendSuccessResponse($response, ['timer' => getTimer($pdo, $data['type'], $data['id'])]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
 
 $app->get('/dashboard-update', function (Request $request, Response $response) use ($config) {
     try {
@@ -1972,7 +2005,8 @@ $app->get('/all-devices', function (Request $request, Response $response) use ($
             'rooms' => $rooms,
             'cameras' => cameraList($pdo),
             'laundry' => laundryCard($pdo),
-            'thermostats' => queryThermostats($pdo)
+            'thermostats' => queryThermostats($pdo),
+            'timers' => (object)activeTimers($pdo)
         ]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);

@@ -7,6 +7,7 @@ require_once __DIR__ . '/../shared/command_wake.php';
 require_once __DIR__ . '/../shared/activity.php';
 require_once __DIR__ . '/../shared/device_commands.php';
 require_once __DIR__ . '/../shared/schedules.php';
+require_once __DIR__ . '/../shared/timers.php';
 require_once __DIR__ . '/../shared/notify.php';
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
@@ -27,6 +28,7 @@ try {
     runKeepSchedules($pdo, $log);
     runKeepOnDevices($pdo, $log);  // devices set to "Keep on" in their settings
     runLaundryAlerts($pdo, $log);  // Washer & Dryer reminders (shared/notify.php)
+    runDueTimers($pdo, $log);      // device timers ending; last, as it waits out the minute for them (shared/timers.php)
 } catch (Exception $e) {
     $log->logErrorMsg("Schedule runner error: " . $e->getMessage());
     exit(1);

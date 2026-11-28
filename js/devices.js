@@ -229,6 +229,33 @@ function getDisplayName(name, roomName) {
 // idle worked out on the server from the plug's power (shared/power.php)
 const APPLIANCE_DONE_HOURS = 3;  // "Done 12 min ago" this long after a cycle, then plain "Idle"
 
+// Timers running (shared/timers.php), "device:<id>" / "group:<id>" -> off time, from the dashboard data: a card that's
+// on shows "· off in 42 min" after its state, counted down here
+let deviceTimers = {};
+
+function setDeviceTimers(timers) {
+    deviceTimers = timers || {};
+}
+
+function timerLeftText(offAt) {
+    const minutes = Math.ceil((parseLocalTimestamp(offAt) - Date.now()) / 60000);
+    if (minutes <= 0) return '';
+    return ` · off in ${minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`}`;
+}
+
+function deviceTimerHtml(type, id) {
+    const offAt = deviceTimers[`${type}:${id}`];
+    if (!offAt) return '';
+    return `<span class="device-timer-left" data-off-at="${escapeHtml(offAt)}">${timerLeftText(offAt)}</span>`;
+}
+
+setInterval(() => {
+    document.querySelectorAll('.device-timer-left').forEach(span => {
+        const text = timerLeftText(span.dataset.offAt);
+        if (span.textContent !== text) span.textContent = text;
+    });
+}, 15000);
+
 // The card's corner for plugs that track the energy they use: what it draws now when over 1 W, else a tiny bolt.
 // The watts come from their own check every few seconds (the device list leaves them out so cards don't redraw).
 const POWER_BADGE_MS = 5000;
@@ -461,7 +488,7 @@ function createDeviceCard(device, roomName = null) {
                 <div class="device-details">
                     <h3>${displayName}</h3>
                     <p class="device-status">
-                        ${statusText}
+                        ${statusText}${preferredPowerState !== 'off' && isOnline ? deviceTimerHtml(device.isGroup ? 'group' : 'device', device.device) : ''}
                     </p>
                 </div>
                 <button onclick="showConfigMenu('${deviceId}')" class="config-btn">
@@ -505,6 +532,10 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
             statusText = 'On';
         }
         statusElement.textContent = statusText;
+        if (device.online && device.preferredPowerState !== 'off') {
+            statusElement.insertAdjacentHTML('beforeend',
+                deviceTimerHtml(deviceElement.dataset.groupId ? 'group' : 'device', deviceElement.dataset.groupId || deviceId));
+        }
     }
 
     const buttons = deviceElement.querySelectorAll('.device-controls .btn');

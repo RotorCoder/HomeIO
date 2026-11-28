@@ -55,6 +55,11 @@ function describeActivityCommand($command) {
             return "color set to {$value}K";
         case 'toggle':
             return 'toggled';
+        case 'timer':  // shared/timers.php: minutes, 0 when cancelled
+            $minutes = (int)$value;
+            if ($minutes <= 0) return 'timer cancelled';
+            $length = $minutes < 60 ? "$minutes min" : intdiv($minutes, 60) . ' h' . ($minutes % 60 ? ' ' . ($minutes % 60) . ' min' : '');
+            return "turned on for $length (timer)";
         case 'cycle':  // an appliance watched through its plug (shared/power.php)
             if ($value === 'started') return 'started';
             $minutes = (int)($command['minutes'] ?? 0);

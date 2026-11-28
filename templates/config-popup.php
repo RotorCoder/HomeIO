@@ -129,6 +129,27 @@
 
                 <!-- Schedules: on/off or to a brightness preset at a time of day, once or on chosen days -->
                 <div class="config-tab-panel" data-tab="schedules">
+                    <!-- Timer: on now, off after a while (js/config.js setupConfigTimer; not for devices set to stay on) -->
+                    <div class="form-group timer-setting">
+                        <label>Timer <span class="room-saved" id="config-timer-status" aria-live="polite"></span></label>
+                        <div class="timer-active" id="config-timer-active" hidden>
+                            <span><i class="fas fa-hourglass-half"></i> <span id="config-timer-left"></span></span>
+                            <button type="button" class="config-icon-reset" onclick="setConfigTimer(0)">Cancel</button>
+                        </div>
+                        <div class="timer-choices">
+                            <div class="at-range timer-presets" role="group" aria-label="Timer length">
+                                <button type="button" onclick="setConfigTimer(5)">5 min</button>
+                                <button type="button" onclick="setConfigTimer(15)">15 min</button>
+                                <button type="button" onclick="setConfigTimer(30)">30 min</button>
+                                <button type="button" onclick="setConfigTimer(60)">1 h</button>
+                                <button type="button" onclick="setConfigTimer(120)">2 h</button>
+                            </div>
+                            <select id="config-timer-other" aria-label="Other timer length"
+                                    onchange="if (this.value) setConfigTimer(Number(this.value)); this.value = ''"></select>
+                        </div>
+                        <small class="schedule-hint">Turns it on now and off again when the time is up.</small>
+                    </div>
+
                     <div class="form-group schedule-setting">
                         <label>Schedules</label>
                         <div id="config-schedules" class="schedule-list"></div>

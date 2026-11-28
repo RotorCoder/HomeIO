@@ -6403,3 +6403,42 @@ button.icon-preview:hover {
 	top: 1.4rem;
 	right: 4.25rem;
 }
+
+/* Timer (device settings, top of the Schedules tab) */
+.timer-setting {
+	margin-bottom: 1.25rem;
+}
+
+.timer-choices {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem;
+	margin-top: .35rem;
+}
+
+.timer-choices select {
+	flex: 1;
+	min-width: 9rem;
+}
+
+.timer-active {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: .5rem;
+	margin-top: .35rem;
+	padding: .45rem .6rem;
+	border-radius: 6px;
+	background: rgba(245, 158, 11, .14);
+	color: #b45309;
+	font-weight: 600;
+}
+
+.timer-active[hidden] {
+	display: none;
+}
+
+html[data-theme="dark"] .timer-active {
+	color: #fbbf24;
+}
