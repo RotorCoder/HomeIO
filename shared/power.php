@@ -263,6 +263,9 @@ function updateApplianceState($pdo, $device, $power, $now, $previousAt, $previou
     }
 
     $lastActive = $device['appliance_last_active'] ?: $device['appliance_since'];
+    if ($active && $settings['type'] === 'pump') {
+        pumpLongRunCheck($pdo, $id, $name, $device['appliance_since'], $now);  // a run going on too long: alert now
+    }
     if ($active) {
         if ($doorSeenAt && $lateInLoad && $settings['type'] === 'dryer' && washerLoadWaiting($pdo, $cycleId, $now)) {
             // Started again after the door opened, with the washer's load waiting: that's the next load

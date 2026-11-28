@@ -1501,6 +1501,30 @@ function dashboardData($pdo) {
 
 // Thermostat mode for a plug (shared/climate.php). GET ?device= -> {climate, sensors, modes}; POST {device, enabled,
 // sensor, mode, low, high} saves it.
+// A sump pump plug's alerts (shared/notify.php): GET ?device= -> {alerts, configured}; POST {device, offline,
+// idle_hours, long_seconds}
+$app->get('/pump-alerts', function (Request $request, Response $response) use ($config) {
+    try {
+        $params = $request->getQueryParams();
+        validateRequiredParams($params, ['device']);
+        $pdo = getDatabaseConnection($config);
+        return sendSuccessResponse($response, ['alerts' => pumpAlertSettings($pdo, $params['device']), 'configured' => notifyConfigured()]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+$app->post('/pump-alerts', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true);
+        validateRequiredParams($data, ['device']);
+        $pdo = getDatabaseConnection($config);
+        return sendSuccessResponse($response, ['alerts' => savePumpAlertSettings($pdo, $data['device'], $data)]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
 $app->get('/plug-climate', function (Request $request, Response $response) use ($config) {
     try {
         $params = $request->getQueryParams();

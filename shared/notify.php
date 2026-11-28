@@ -198,3 +198,95 @@ function runLaundryAlerts($pdo, $log) {
     if ($state !== $before) notifySaveSetting($pdo, 'laundry_alert_state', $state);
     return $sent;
 }
+
+// ---- Sump pump alerts (the pump plug's Alerts tab). Sent at any hour: they're about the pump, not convenience.
+//   offline       - the pump plug hasn't answered for PUMP_OFFLINE_MINUTES (HomeIO can't see it run), and again
+//                   when it's back
+//   hasn't run    - no run for idle_hours
+//   running long  - a run has gone past long_seconds (sent while it's still running, by shared/power.php)
+// Settings in settings.pump_alerts as {device: {...}}; what was already sent, in settings.pump_alert_state.
+
+const PUMP_ALERT_DEFAULTS = ['offline' => true, 'idle_hours' => 24, 'long_seconds' => 30];  // 0 = that alert off
+const PUMP_OFFLINE_MINUTES = 5;
+
+function pumpAlertSettings($pdo, $device) {
+    $all = notifySetting($pdo, 'pump_alerts');
+    return array_merge(PUMP_ALERT_DEFAULTS, array_intersect_key($all[$device] ?? [], PUMP_ALERT_DEFAULTS));
+}
+
+function savePumpAlertSettings($pdo, $device, $data) {
+    $settings = [
+        'offline' => !empty($data['offline']),
+        'idle_hours' => max(0, min(720, (int)($data['idle_hours'] ?? 0))),
+        'long_seconds' => max(0, min(3600, (int)($data['long_seconds'] ?? 0)))
+    ];
+    $all = notifySetting($pdo, 'pump_alerts');
+    $all[$device] = $settings;
+    notifySaveSetting($pdo, 'pump_alerts', $all);
+    return $settings;
+}
+
+// A run going past its limit: called on each reading while a pump runs (shared/power.php), sent once per run
+function pumpLongRunCheck($pdo, $device, $name, $since, $now) {
+    $settings = pumpAlertSettings($pdo, $device);
+    $limit = (int)$settings['long_seconds'];
+    if ($limit <= 0 || strtotime($now) - strtotime($since) < $limit) return;
+    $state = notifySetting($pdo, 'pump_alert_state');
+    if (($state[$device]['long_sent'] ?? null) === $since) return;
+    $state[$device]['long_sent'] = $since;
+    notifySaveSetting($pdo, 'pump_alert_state', $state);
+    sendNotification("$name running long", "It has been running for over $limit seconds. Worth a look: a stuck float or a lot of water coming in.",
+        5, ['warning', 'droplet']);
+}
+
+// Every minute (scripts/schedule_runner.php): offline and hasn't-run alerts for each pump plug. Returns alerts sent.
+function runPumpAlerts($pdo, $log) {
+    if (!notifyConfigured()) return 0;
+    $pumps = $pdo->query("SELECT device, COALESCE(NULLIF(preferredName, ''), device_name) AS name, online, power_updated
+                          FROM devices WHERE appliance_type = 'pump'")->fetchAll(PDO::FETCH_ASSOC);
+    if (!$pumps) return 0;
+    $state = notifySetting($pdo, 'pump_alert_state');
+    $before = $state;
+    $sent = 0;
+    $send = function ($title, $message, $priority, $tags) use (&$sent, $log) {
+        if (sendNotification($title, $message, $priority, $tags)) {
+            $sent++;
+            $log->logInfoMsg("Alert sent: $title");
+        }
+    };
+    foreach ($pumps as $pump) {
+        $id = $pump['device'];
+        $settings = pumpAlertSettings($pdo, $id);
+        $pumpState = $state[$id] ?? [];
+
+        // Offline: not answering (or no reading) for a few minutes; once per outage, then "back online"
+        $quietFor = $pump['power_updated'] ? time() - strtotime($pump['power_updated']) : PHP_INT_MAX;
+        $offline = !$pump['online'] || $quietFor > PUMP_OFFLINE_MINUTES * 60;
+        if ($offline && $settings['offline'] && empty($pumpState['offline_sent'])
+            && ($quietFor > PUMP_OFFLINE_MINUTES * 60 || !empty($pumpState['offline_since']) && time() - $pumpState['offline_since'] >= PUMP_OFFLINE_MINUTES * 60)) {
+            $send("{$pump['name']} plug offline", "It hasn't answered for " . PUMP_OFFLINE_MINUTES . " minutes, so HomeIO can't see the pump run. "
+                . "The pump itself is still plugged in and should still work.", 4, ['warning', 'electric_plug']);
+            $pumpState['offline_sent'] = true;
+        } elseif (!$offline && !empty($pumpState['offline_sent'])) {
+            $send("{$pump['name']} plug back online", 'HomeIO can see the pump again.', 3, ['white_check_mark']);
+            $pumpState['offline_sent'] = false;
+        }
+        $pumpState['offline_since'] = $offline ? ($pumpState['offline_since'] ?? time()) : null;
+
+        // Hasn't run: no run started for idle_hours; once per quiet spell (a new run resets it)
+        $hours = (int)$settings['idle_hours'];
+        $stmt = $pdo->prepare("SELECT id, started_at FROM appliance_cycles WHERE device = ? ORDER BY started_at DESC LIMIT 1");
+        $stmt->execute([$id]);
+        $last = $stmt->fetch(PDO::FETCH_ASSOC);
+        $since = $last ? strtotime($last['started_at']) : null;
+        $spell = $last ? $last['id'] : 'none';
+        if ($hours > 0 && !$offline && $since !== null && time() - $since >= $hours * 3600 && ($pumpState['idle_sent'] ?? null) != $spell) {
+            $send("{$pump['name']} hasn't run in $hours hours", 'Its last run was ' . date('D g:i A', $since) . '. Fine in dry weather; '
+                . 'worth a check after rain or snowmelt.', 3, ['droplet']);
+            $pumpState['idle_sent'] = $spell;
+        }
+        $state[$id] = $pumpState;
+    }
+    if ($state !== $before) notifySaveSetting($pdo, 'pump_alert_state', $state);
+    return $sent;
+}

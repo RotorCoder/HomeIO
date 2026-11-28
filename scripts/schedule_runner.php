@@ -29,6 +29,7 @@ try {
     runKeepSchedules($pdo, $log);
     runKeepOnDevices($pdo, $log);  // devices set to "Keep on" in their settings
     runLaundryAlerts($pdo, $log);  // Washer & Dryer reminders (shared/notify.php)
+    runPumpAlerts($pdo, $log);     // sump pump plug offline / hasn't run (shared/notify.php)
     runPlugClimate($pdo, $log);    // plugs in thermostat mode (shared/climate.php)
     runDueTimers($pdo, $log);      // device timers ending; last, as it waits out the minute for them (shared/timers.php)
 } catch (Exception $e) {

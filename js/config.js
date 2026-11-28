@@ -566,7 +566,8 @@ function prepareConfigTabs(isGroup, supportedCmds) {
     // washer and dryer: its runs over time, then each start and stop.
     const alwaysOn = !isGroup && Boolean(document.getElementById('config-power-lock').value);
     const pump = popup.dataset.applianceType === 'pump';
-    const show = { general: true, rooms: true, schedules: !alwaysOn, activity: true, power: hasPower };
+    const show = { general: true, rooms: true, schedules: !alwaysOn, activity: true, power: hasPower, alerts: pump };
+    if (pump) setupPumpAlerts(scheduleState.id);
     document.querySelectorAll('#config-tabs button').forEach(button => {
         button.hidden = !show[button.dataset.tab];
     });
@@ -1240,6 +1241,47 @@ async function saveConfigClimate(changed) {
         if (changed === enabled && enabled.checked) enabled.checked = false;  // couldn't turn it on as set
         showConfigClimate();
         status.textContent = '';
+        showError(error.message);
+    }
+}
+
+// A sump pump plug's Alerts tab: plug offline, hasn't run in so many hours, a run lasting too long. Saves on change.
+function setupPumpAlerts(device) {
+    const box = document.getElementById('pump-alerts');
+    box.dataset.device = device;
+    document.getElementById('pump-alert-status').textContent = '';
+    if (!box.dataset.wired) {
+        box.dataset.wired = '1';
+        box.addEventListener('change', savePumpAlerts);
+    }
+    apiFetch(`pump-alerts?device=${encodeURIComponent(device)}`).then(response => {
+        if (!response.success || box.dataset.device !== device) return;
+        document.getElementById('pump-alert-offline').checked = response.alerts.offline;
+        document.getElementById('pump-alert-idle').value = response.alerts.idle_hours;
+        document.getElementById('pump-alert-long').value = response.alerts.long_seconds;
+        if (!response.configured) document.getElementById('pump-alert-status').textContent = 'Phone alerts (ntfy) aren\'t set up in config.php';
+    }).catch(error => console.error('Pump alerts load error:', error));
+}
+
+async function savePumpAlerts() {
+    const box = document.getElementById('pump-alerts');
+    const status = document.getElementById('pump-alert-status');
+    try {
+        const response = await apiFetch('pump-alerts', {
+            method: 'POST',
+            body: JSON.stringify({
+                device: box.dataset.device,
+                offline: document.getElementById('pump-alert-offline').checked,
+                idle_hours: Number(document.getElementById('pump-alert-idle').value) || 0,
+                long_seconds: Number(document.getElementById('pump-alert-long').value) || 0
+            })
+        });
+        if (!response.success) throw new Error(response.error || 'Not saved');
+        document.getElementById('pump-alert-idle').value = response.alerts.idle_hours;
+        document.getElementById('pump-alert-long').value = response.alerts.long_seconds;
+        status.textContent = 'Saved';
+        setTimeout(() => { status.textContent = ''; }, 2000);
+    } catch (error) {
         showError(error.message);
     }
 }

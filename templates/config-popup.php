@@ -15,6 +15,7 @@
                 <button type="button" role="tab" data-tab="activity" onclick="setConfigTab('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
                 <button type="button" role="tab" data-tab="power" onclick="setConfigTab('power')"><i class="fas fa-bolt"></i> Power</button>
                 <button type="button" role="tab" data-tab="schedules" onclick="setConfigTab('schedules')"><i class="fas fa-clock"></i> Schedules</button>
+                <button type="button" role="tab" data-tab="alerts" onclick="setConfigTab('alerts')"><i class="fas fa-bell"></i> Alerts</button>
                 <button type="button" role="tab" data-tab="rooms" onclick="setConfigTab('rooms')"><i class="fas fa-door-open"></i> Rooms</button>
                 <button type="button" role="tab" data-tab="general" onclick="setConfigTab('general')"><i class="fas fa-sliders"></i> General</button>
             </div>
@@ -137,6 +138,25 @@
                 </div>
 
                 <!-- Rooms: where its card shows, and the groups it's in -->
+                <!-- Alerts: a sump pump plug's phone alerts (js/config.js setupPumpAlerts, shared/notify.php) -->
+                <div class="config-tab-panel" data-tab="alerts">
+                    <div class="form-group pump-alerts" id="pump-alerts">
+                        <label class="config-checkbox">
+                            <input type="checkbox" id="pump-alert-offline"> Plug offline for 5 minutes
+                        </label>
+                        <label class="pump-alert-row">
+                            Hasn't run in
+                            <input type="number" id="pump-alert-idle" min="0" max="720" step="1"> hours
+                        </label>
+                        <label class="pump-alert-row">
+                            A run lasts over
+                            <input type="number" id="pump-alert-long" min="0" max="3600" step="1"> seconds
+                        </label>
+                        <small class="schedule-hint">Sent to your phone (ntfy) at any hour. 0 turns an alert off.
+                            <span class="room-saved" id="pump-alert-status" aria-live="polite"></span></small>
+                    </div>
+                </div>
+
                 <div class="config-tab-panel" data-tab="rooms">
                     <div class="form-group">
                         <label>Rooms</label>

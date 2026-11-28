@@ -6533,3 +6533,25 @@ html[data-theme="dark"] .timer-active {
 		margin-right: 0;  /* phones have no gear */
 	}
 }
+
+/* A sump pump plug's Alerts tab */
+.pump-alerts {
+	display: flex;
+	flex-direction: column;
+	gap: .6rem;
+}
+
+.pump-alerts .config-checkbox {
+	margin-top: 0;
+}
+
+.pump-alert-row {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+	font-weight: normal;
+}
+
+.pump-alert-row input {
+	width: 5rem;
+}
