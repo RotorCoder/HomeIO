@@ -17,6 +17,7 @@ require __DIR__ . '/../shared/activity.php';
 require __DIR__ . '/../shared/device_commands.php';
 require __DIR__ . '/../shared/schedules.php';
 require __DIR__ . '/../shared/timers.php';
+require __DIR__ . '/../shared/climate.php';
 require __DIR__ . '/../shared/remote_actions.php';
 require __DIR__ . '/../shared/power.php';
 require __DIR__ . '/weather.php';
@@ -1434,6 +1435,7 @@ $app->post('/queue-command', function (Request $request, Response $response) use
             ['name' => $data['command'], 'value' => $data['value']]);
         if ($data['command'] === 'turn' && $data['value'] === 'off') {
             cancelTimer($pdo, $data['type'], $data['id']);  // switched off by hand: its timer is done
+            if ($data['type'] === 'device') stopPlugClimate($pdo, $data['id'], requestUser($request));  // and it stays off
         }
 
         return sendSuccessResponse($response, ['message' => 'Device command queued successfully']);
@@ -1483,9 +1485,37 @@ function dashboardData($pdo) {
         'rooms' => $pdo->query("SELECT id, room_name, tab_order, icon, card_order FROM rooms ORDER BY tab_order")->fetchAll(PDO::FETCH_ASSOC),
         'room_temperatures' => (object)queryRoomTemperatures($pdo),
         'thermostats' => queryThermostats($pdo),
-        'timers' => (object)activeTimers($pdo)
+        'timers' => (object)activeTimers($pdo),
+        'climates' => (object)activePlugClimates($pdo)
     ];
 }
+
+// Thermostat mode for a plug (shared/climate.php). GET ?device= -> {climate, sensors, modes}; POST {device, enabled,
+// sensor, mode, low, high} saves it.
+$app->get('/plug-climate', function (Request $request, Response $response) use ($config) {
+    try {
+        $params = $request->getQueryParams();
+        validateRequiredParams($params, ['device']);
+        $pdo = getDatabaseConnection($config);
+        $hidden = hiddenSensorMacs($pdo);
+        $sensors = array_values(array_filter(climateSensors($pdo), fn($sensor) => !in_array($sensor['id'], $hidden, true)));
+        return sendSuccessResponse($response, ['climate' => getPlugClimate($pdo, $params['device']), 'sensors' => $sensors]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+$app->post('/plug-climate', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true);
+        validateRequiredParams($data, ['device']);
+        $pdo = getDatabaseConnection($config);
+        $climate = savePlugClimate($pdo, $data['device'], $data, requestUser($request));
+        return sendSuccessResponse($response, ['climate' => $climate]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
 
 // A device's or group's timer: GET ?type=&id= -> {timer: {off_at, minutes} or null}. POST {type, id, minutes}:
 // turn it on and off again after that many minutes; minutes 0 cancels the timer (shared/timers.php).
@@ -2006,7 +2036,8 @@ $app->get('/all-devices', function (Request $request, Response $response) use ($
             'cameras' => cameraList($pdo),
             'laundry' => laundryCard($pdo),
             'thermostats' => queryThermostats($pdo),
-            'timers' => (object)activeTimers($pdo)
+            'timers' => (object)activeTimers($pdo),
+            'climates' => (object)activePlugClimates($pdo)
         ]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);

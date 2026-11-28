@@ -93,6 +93,8 @@ async function showConfigMenu(deviceId) {
         });
 
         setupConfigTimer(isGroup ? 'group' : 'device', deviceId, !isGroup && Boolean(configData.power_lock));
+        // Thermostat mode: plugs (on/off devices, not lights) that aren't set to stay on
+        setupConfigClimate(deviceId, !isGroup && !supportedCmds.includes('brightness') && !configData.power_lock);
         setupConfigSchedules(isGroup ? 'group' : 'device', deviceId, supportedCmds.includes('brightness'),
             { low: configData.low, medium: configData.medium, high: configData.high });
 
@@ -1110,6 +1112,96 @@ async function setConfigTimer(minutes) {
         setTimeout(() => { if (status.textContent !== 'Starting…') status.textContent = ''; }, 4000);
         if (typeof checkForUpdates === 'function') checkForUpdates();
     } catch (error) {
+        status.textContent = '';
+        showError(error.message);
+    }
+}
+
+// Thermostat mode (Schedules tab): the plug switches on and off to keep a sensor's reading in a range. Changes save
+// straight away; turning it on needs a sensor and a range.
+const CLIMATE_DEFAULTS = { heat: [68, 70], cool: [72, 75], humidify: [40, 45], dehumidify: [50, 55] };
+let configClimate = { device: null, sensors: [] };
+
+function setupConfigClimate(device, available) {
+    const box = document.getElementById('config-climate');
+    configClimate.device = device;
+    box.style.display = available ? '' : 'none';
+    document.getElementById('config-climate-status').textContent = '';
+    if (!available) return;
+    const fields = ['enabled', 'mode', 'sensor', 'low', 'high'].map(name => document.getElementById(`config-climate-${name}`));
+    if (!box.dataset.wired) {
+        box.dataset.wired = '1';
+        fields.forEach(field => field.addEventListener('change', () => saveConfigClimate(field)));
+        document.getElementById('config-power-lock').addEventListener('change', event => {
+            if (event.target.value) box.style.display = 'none';
+        });
+    }
+    apiFetch(`plug-climate?device=${encodeURIComponent(device)}`).then(response => {
+        if (!response.success || configClimate.device !== device) return;
+        configClimate.sensors = response.sensors || [];
+        const climate = response.climate || { enabled: false, mode: 'heat', sensor: '', low: null, high: null };
+        document.getElementById('config-climate-enabled').checked = climate.enabled;
+        document.getElementById('config-climate-mode').value = climate.mode;
+        document.getElementById('config-climate-sensor').innerHTML = '<option value="">Choose a sensor…</option>' +
+            configClimate.sensors.map(sensor => `<option value="${escapeHtml(sensor.id)}">${escapeHtml(sensor.name)}</option>`).join('');
+        document.getElementById('config-climate-sensor').value = climate.sensor || '';
+        const [low, high] = CLIMATE_DEFAULTS[climate.mode];
+        document.getElementById('config-climate-low').value = climate.low ?? low;
+        document.getElementById('config-climate-high').value = climate.high ?? high;
+        showConfigClimate();
+    }).catch(error => console.error('Thermostat mode load error:', error));
+}
+
+// The sensor's reading and what the plug will do, under the fields
+function showConfigClimate() {
+    const mode = document.getElementById('config-climate-mode').value;
+    const humidity = mode === 'humidify' || mode === 'dehumidify';
+    const unit = humidity ? '%' : '°F';
+    document.getElementById('config-climate-unit').textContent = unit;
+    document.querySelector('#config-climate .climate-fields').classList.toggle('climate-off', !document.getElementById('config-climate-enabled').checked);
+    const sensor = configClimate.sensors.find(item => item.id === document.getElementById('config-climate-sensor').value);
+    const low = document.getElementById('config-climate-low').value;
+    const high = document.getElementById('config-climate-high').value;
+    const value = sensor ? sensor[humidity ? 'humidity' : 'temp'] : null;
+    const rule = {
+        heat: `On below ${low}${unit}, off once it reaches ${high}${unit}.`,
+        cool: `On above ${high}${unit}, off once it's down to ${low}${unit}.`,
+        humidify: `On below ${low}${unit}, off once it reaches ${high}${unit}.`,
+        dehumidify: `On above ${high}${unit}, off once it's down to ${low}${unit}.`
+    }[mode];
+    document.getElementById('config-climate-hint').textContent =
+        `${value !== null && value !== undefined ? `${sensor.name} reads ${value}${unit} now. ` : ''}${rule} ` +
+        'Switches off if the sensor stops updating; pressing Off on the card turns thermostat mode off.';
+}
+
+async function saveConfigClimate(changed) {
+    const mode = document.getElementById('config-climate-mode').value;
+    if (changed.id === 'config-climate-mode') {
+        // A new kind of control starts from its usual range (degrees and % don't mix)
+        [document.getElementById('config-climate-low').value, document.getElementById('config-climate-high').value] = CLIMATE_DEFAULTS[mode];
+    }
+    showConfigClimate();
+    const enabled = document.getElementById('config-climate-enabled');
+    const status = document.getElementById('config-climate-status');
+    try {
+        const response = await apiFetch('plug-climate', {
+            method: 'POST',
+            body: JSON.stringify({
+                device: configClimate.device,
+                enabled: enabled.checked,
+                mode,
+                sensor: document.getElementById('config-climate-sensor').value,
+                low: document.getElementById('config-climate-low').value,
+                high: document.getElementById('config-climate-high').value
+            })
+        });
+        if (!response.success) throw new Error(response.error || 'Not saved');
+        status.textContent = 'Saved';
+        setTimeout(() => { status.textContent = ''; }, 2000);
+        if (typeof checkForUpdates === 'function') checkForUpdates();
+    } catch (error) {
+        if (changed === enabled && enabled.checked) enabled.checked = false;  // couldn't turn it on as set
+        showConfigClimate();
         status.textContent = '';
         showError(error.message);
     }

@@ -6450,3 +6450,34 @@ button.icon-preview:hover {
 html[data-theme="dark"] .timer-active {
 	color: #fbbf24;
 }
+
+/* Thermostat mode for a plug (device settings, Schedules tab) */
+.climate-setting {
+	margin-bottom: 1.25rem;
+}
+
+.climate-toggle {
+	margin-top: 0;
+	font-weight: 600;
+}
+
+.climate-fields {
+	display: flex;
+	flex-direction: column;
+	gap: .45rem;
+	margin-top: .5rem;
+}
+
+.climate-fields.climate-off {
+	opacity: .6;
+}
+
+.climate-range {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+}
+
+.climate-range input {
+	width: 5rem;
+}

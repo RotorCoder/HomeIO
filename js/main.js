@@ -13,7 +13,7 @@ async function loadInitialData() {
         setThermostats(response.thermostats);
         setCameras(response.cameras);
         if (typeof setLaundry === 'function') setLaundry(response.laundry);
-        setDeviceTimers(response.timers);
+        setDeviceTimers(response.timers, response.climates);
         handleDevicesUpdate(response.devices);
         document.getElementById('error-message').style.display = 'none';
     } catch (error) {

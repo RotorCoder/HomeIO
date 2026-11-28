@@ -232,9 +232,20 @@ const APPLIANCE_DONE_HOURS = 3;  // "Done 12 min ago" this long after a cycle, t
 // Timers running (shared/timers.php), "device:<id>" / "group:<id>" -> off time, from the dashboard data: a card that's
 // on shows "· off in 42 min" after its state, counted down here
 let deviceTimers = {};
+let plugClimates = {};  // plugs in thermostat mode (shared/climate.php): device -> {mode, measure, low, high, value}
 
-function setDeviceTimers(timers) {
+function setDeviceTimers(timers, climates) {
     deviceTimers = timers || {};
+    plugClimates = climates || {};
+}
+
+// "· 67°F, keeps 68–70°F" after a plug's state while it's in thermostat mode
+function deviceClimateHtml(id) {
+    const climate = plugClimates[id];
+    if (!climate) return '';
+    const unit = climate.measure === 'humidity' ? '%' : '°';
+    const now = climate.value !== null && climate.value !== undefined ? `${climate.value}${unit}, ` : '';
+    return `<span class="device-climate"> · ${now}keeps ${climate.low}–${climate.high}${unit}</span>`;
 }
 
 function timerLeftText(offAt) {
@@ -488,7 +499,7 @@ function createDeviceCard(device, roomName = null) {
                 <div class="device-details">
                     <h3>${displayName}</h3>
                     <p class="device-status">
-                        ${statusText}${preferredPowerState !== 'off' && isOnline ? deviceTimerHtml(device.isGroup ? 'group' : 'device', device.device) : ''}
+                        ${statusText}${preferredPowerState !== 'off' && isOnline ? deviceTimerHtml(device.isGroup ? 'group' : 'device', device.device) : ''}${device.isGroup ? '' : deviceClimateHtml(device.device)}
                     </p>
                 </div>
                 <button onclick="showConfigMenu('${deviceId}')" class="config-btn">
@@ -532,6 +543,7 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
             statusText = 'On';
         }
         statusElement.textContent = statusText;
+        if (!deviceElement.dataset.groupId) statusElement.insertAdjacentHTML('beforeend', deviceClimateHtml(deviceId));
         if (device.online && device.preferredPowerState !== 'off') {
             statusElement.insertAdjacentHTML('beforeend',
                 deviceTimerHtml(deviceElement.dataset.groupId ? 'group' : 'device', deviceElement.dataset.groupId || deviceId));

@@ -123,8 +123,11 @@ function runDueSchedules($pdo, $log, $location) {
 
     // Devices set to stay on have no schedules running (their schedules are switched off; this also covers any left on)
     if (function_exists('ensurePowerLock')) ensurePowerLock($pdo);
+    // ...and nor do plugs in thermostat mode (shared/climate.php), which switch themselves
+    if (function_exists('ensureClimateTable')) ensureClimateTable($pdo);
     $schedules = $pdo->query("SELECT * FROM device_schedules WHERE enabled = 1 AND trigger_type <> 'keep'"
-        . " AND NOT (target_type = 'device' AND target_id IN (SELECT device FROM devices WHERE power_lock IS NOT NULL))")->fetchAll(PDO::FETCH_ASSOC);
+        . " AND NOT (target_type = 'device' AND target_id IN (SELECT device FROM devices WHERE power_lock IS NOT NULL))"
+        . (function_exists('ensureClimateTable') ? " AND NOT (target_type = 'device' AND target_id IN (SELECT device FROM plug_climate WHERE enabled = 1))" : ''))->fetchAll(PDO::FETCH_ASSOC);
     foreach ($schedules as $schedule) {
         $repeating = $schedule['days'] !== '';
         if ($repeating) {
@@ -210,8 +213,10 @@ function runKeepSchedules($pdo, $log) {
     $now = scheduleNow();
     $corrected = 0;
     if (function_exists('ensurePowerLock')) ensurePowerLock($pdo);
+    if (function_exists('ensureClimateTable')) ensureClimateTable($pdo);
     $schedules = $pdo->query("SELECT * FROM device_schedules WHERE enabled = 1 AND trigger_type = 'keep' AND end_time IS NOT NULL"
-        . " AND NOT (target_type = 'device' AND target_id IN (SELECT device FROM devices WHERE power_lock IS NOT NULL))")
+        . " AND NOT (target_type = 'device' AND target_id IN (SELECT device FROM devices WHERE power_lock IS NOT NULL))"
+        . (function_exists('ensureClimateTable') ? " AND NOT (target_type = 'device' AND target_id IN (SELECT device FROM plug_climate WHERE enabled = 1))" : ''))
         ->fetchAll(PDO::FETCH_ASSOC);
     foreach ($schedules as $schedule) {
         if (!scheduleKeepActive($schedule, $now)) continue;
