@@ -18,13 +18,14 @@ function laundryPlug(role) {
     return id ? laundryDevices.find(device => device.device === id) || null : null;
 }
 
-// One half of the card: the machine's icon, name, state and a short detail. Tapping it opens its power graph and
-// recent loads (or, for a switched-off plug, switches it back on; for no plug yet, the settings).
+// One half of the card: the machine's icon, name, state and a short detail. Tapping it opens the Washer & Dryer
+// settings on that machine's tab (its power history and loads); for a switched-off plug it switches it back on, and
+// with no plug chosen it opens Setup.
 function laundryHalfHtml({ role, label, icon }) {
     const plug = laundryPlug(role);
     let status = { state: 'unset', text: 'Not set up', detail: 'Choose its plug' };
     let data = '';
-    let action = 'showLaundryEditor()';
+    let action = "showLaundryEditor('setup')";
     if (plug) {
         const online = Boolean(plug.online);
         const plugOn = (plug.preferredPowerState || plug.powerState) === 'on';
@@ -32,7 +33,7 @@ function laundryHalfHtml({ role, label, icon }) {
         status = applianceCardStatus(appliance, online, plugOn);
         data = `data-appliance="${escapeHtml(JSON.stringify(appliance))}" data-online="${online ? 1 : 0}" data-plug-on="${plugOn ? 1 : 0}"`;
         // A switched-off plug can't tell when the machine runs, so a tap switches it back on (never off)
-        action = online && !plugOn ? `sendCommand('device', '${plug.device}', 'turn', 'on')` : `openLaundryHistory('${role}')`;
+        action = online && !plugOn ? `sendCommand('device', '${plug.device}', 'turn', 'on')` : `showLaundryEditor('${role}')`;
     }
     return `
         <div class="laundry-half appliance-${status.state}" role="button" tabindex="0" data-role="${role}" ${data}
@@ -77,13 +78,6 @@ function renderLaundryCards(devices) {
     });
 }
 
-function openLaundryHistory(role) {
-    const plug = laundryPlug(role);
-    if (!plug) return showLaundryEditor();
-    const label = LAUNDRY_ROLES.find(r => r.role === role).label;
-    showPowerHistory(plug.device, label);
-}
-
 // Plugs that can watch a machine: those that measure power
 function laundryPlugChoices() {
     const name = device => (device.preferredName || device.device_name || '').trim();
@@ -93,11 +87,14 @@ function laundryPlugChoices() {
         .map(device => ({ id: device.device, name: name(device), online: Boolean(device.online), type: device.appliance?.type || null }));
 }
 
-function showLaundryEditor() {
+// Settings, in tabs like a device's: Washer / Dryer (each plug's power history) / Alerts / Setup (which plugs, which
+// rooms). Changes save as they're made. It opens on the tab asked for (a half of the card opens its machine), else
+// the Washer (or Setup while no plugs are chosen).
+function showLaundryEditor(tab = null) {
     document.getElementById('laundry-popup')?.remove();
     const plugs = laundryPlugChoices();
     const select = role => `
-        <select id="laundry-${role}" class="laundry-select">
+        <select id="laundry-${role}" class="laundry-select" data-setup="${role}">
             <option value="">No plug</option>
             ${plugs.map(plug => `<option value="${escapeHtml(plug.id)}" ${laundryCardData[role] === plug.id ? 'selected' : ''}>
                 ${escapeHtml(plug.name)}${plug.online ? '' : ' (offline)'}${plug.type && laundryCardData[role] !== plug.id ? ` · now a ${escapeHtml(plug.type)}` : ''}
@@ -119,37 +116,111 @@ function showLaundryEditor() {
                 <button onclick="hideLaundryEditor()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content">
-                <div class="form-group">
-                    <label for="laundry-washer"><i class="fas fa-shirt"></i> Washer plug</label>
-                    ${select('washer')}
+                <div class="config-tabs" role="tablist" aria-label="Washer and dryer">
+                    <button type="button" role="tab" data-tab="washer" onclick="setLaundryTab('washer')"><i class="fas fa-shirt"></i> Washer</button>
+                    <button type="button" role="tab" data-tab="dryer" onclick="setLaundryTab('dryer')"><i class="fas fa-wind"></i> Dryer</button>
+                    <button type="button" role="tab" data-tab="alerts" onclick="setLaundryTab('alerts')"><i class="fas fa-bell"></i> Alerts</button>
+                    <button type="button" role="tab" data-tab="setup" onclick="setLaundryTab('setup')"><i class="fas fa-sliders"></i> Setup</button>
                 </div>
-                <div class="form-group">
-                    <label for="laundry-dryer"><i class="fas fa-wind"></i> Dryer plug</label>
-                    ${select('dryer')}
+                <div class="config-tab-panel" data-tab="washer"><div class="laundry-power" data-role="washer"></div></div>
+                <div class="config-tab-panel" data-tab="dryer"><div class="laundry-power" data-role="dryer"></div></div>
+                <div class="config-tab-panel" data-tab="alerts">
+                    <div class="form-group laundry-alerts" id="laundry-alerts">
+                        <div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div>
+                    </div>
                 </div>
-                ${plugs.length ? '' : '<p class="tstat-note">No plugs that measure power yet. Once your Kasa plugs are set up they appear here.</p>'}
-                <small class="schedule-hint">The chosen plugs watch the machines: Running while they draw power, Done once they stop.
-                    A chosen plug's own settings can fine-tune when it counts as running.</small>
-                <div class="form-group laundry-rooms">
-                    <label>Show the card in</label>
-                    <div class="checkbox-list" id="laundry-rooms">${roomChoices}</div>
+                <div class="config-tab-panel" data-tab="setup" id="laundry-setup">
+                    <div class="form-group">
+                        <label for="laundry-washer"><i class="fas fa-shirt"></i> Washer plug <span class="room-saved" id="laundry-setup-saved" aria-live="polite"></span></label>
+                        ${select('washer')}
+                    </div>
+                    <div class="form-group">
+                        <label for="laundry-dryer"><i class="fas fa-wind"></i> Dryer plug</label>
+                        ${select('dryer')}
+                    </div>
+                    ${plugs.length ? '' : '<p class="tstat-note">No plugs that measure power yet. Once your Kasa plugs are set up they appear here.</p>'}
+                    <small class="schedule-hint">The chosen plugs watch the machines: Running while they draw power, Done once they stop.
+                        A chosen plug's own settings (its Power tab's gear) fine-tune when it counts as running.</small>
+                    <div class="form-group laundry-rooms">
+                        <label>Show the card in</label>
+                        <div class="checkbox-list" id="laundry-rooms">${roomChoices}</div>
+                    </div>
                 </div>
-                <div class="form-group laundry-alerts" id="laundry-alerts">
-                    <label><i class="fas fa-bell"></i> Phone alerts</label>
-                    <div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div>
-                </div>
-            </div>
-            <div class="device-picker-buttons">
-                <button type="button" class="cancel-btn" onclick="hideLaundryEditor()">Cancel</button>
-                <button type="button" class="save-btn" onclick="saveLaundryEditor()">Save</button>
             </div>
         </div>`;
     popup.addEventListener('click', event => {
         if (event.target === popup) hideLaundryEditor();
     });
+    // Changes save straight away: plugs and rooms on Setup, everything on Alerts
+    popup.querySelector('#laundry-setup').addEventListener('change', saveLaundrySetup);
+    popup.querySelector('#laundry-alerts').addEventListener('change', autoSaveLaundryAlerts);
     document.body.appendChild(popup);
     popup.style.display = 'block';
     loadLaundryAlerts();
+    setLaundryTab(tab || (laundryCardData.washer ? 'washer' : laundryCardData.dryer ? 'dryer' : 'setup'));
+}
+
+function setLaundryTab(tab) {
+    const popup = document.getElementById('laundry-popup');
+    if (!popup) return;
+    popup.querySelectorAll('.config-tabs button').forEach(button => {
+        const on = button.dataset.tab === tab;
+        button.classList.toggle('active', on);
+        button.setAttribute('aria-selected', String(on));
+    });
+    popup.querySelectorAll('.config-tab-panel').forEach(panel => { panel.hidden = panel.dataset.tab !== tab; });
+    // Only the machine tab showing draws its power history
+    if (powerView && popup.contains(powerView.root)) unmountPowerView();
+    popup.querySelectorAll('.laundry-power').forEach(box => { box.innerHTML = ''; });
+    if (tab === 'washer' || tab === 'dryer') {
+        const box = popup.querySelector(`.laundry-power[data-role="${tab}"]`);
+        const plug = laundryPlug(tab);
+        if (plug) {
+            mountPowerView(box, plug.device);
+        } else {
+            box.innerHTML = `<p class="config-tab-empty">No ${tab} plug chosen yet.
+                <button type="button" class="config-icon-reset" onclick="setLaundryTab('setup')">Choose it in Setup</button></p>`;
+        }
+    }
+}
+
+function hideLaundryEditor() {
+    const popup = document.getElementById('laundry-popup');
+    if (popup && powerView && popup.contains(powerView.root)) unmountPowerView();
+    popup?.remove();
+}
+
+async function saveLaundrySetup() {
+    const body = {
+        washer: document.getElementById('laundry-washer').value,
+        dryer: document.getElementById('laundry-dryer').value,
+        rooms: [...document.querySelectorAll('#laundry-rooms input:checked')].map(input => Number(input.value))
+    };
+    if (body.washer && body.washer === body.dryer) {
+        showError('The washer and dryer need different plugs');
+        return;
+    }
+    const saved = await saveLaundryCard(body);
+    if (saved.success) {
+        const note = document.getElementById('laundry-setup-saved');
+        if (note) {
+            note.textContent = 'Saved';
+            setTimeout(() => { note.textContent = ''; }, 1500);
+        }
+    }
+}
+
+async function autoSaveLaundryAlerts() {
+    try {
+        await saveLaundryAlerts();
+        const note = document.getElementById('laundry-alerts-saved');
+        if (note) {
+            note.textContent = 'Saved';
+            setTimeout(() => { note.textContent = ''; }, 1500);
+        }
+    } catch (error) {
+        showError(error.message);
+    }
 }
 
 // Phone alerts (ntfy, shared/notify.php): what to send, quiet hours, and where to subscribe
@@ -183,7 +254,7 @@ function laundryAlertsHtml(settings, ntfy) {
     const check = (id, on, label) => `
         <label class="config-checkbox"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}> ${label}</label>`;
     return `
-        <label><i class="fas fa-bell"></i> Phone alerts</label>
+        <label><i class="fas fa-bell"></i> Phone alerts <span class="room-saved" id="laundry-alerts-saved" aria-live="polite"></span></label>
         ${check('alert-done', settings.done, 'When a load finishes')}
         ${check('alert-started', settings.started, 'When a load starts')}
         ${check('alert-plug', settings.plug_problem, 'If a plug goes offline or is switched off')}
@@ -237,35 +308,13 @@ async function saveLaundryAlerts() {
         quiet_end: value('alert-quiet-end')
     };
     if (Boolean(body.quiet_start) !== Boolean(body.quiet_end)) {
-        throw new Error('Pick both ends of the quiet hours, or neither');
+        // Half-picked quiet hours: save the rest now, the quiet hours once both ends are set
+        delete body.quiet_start;
+        delete body.quiet_end;
     }
     const response = await apiFetch('laundry-alerts', { method: 'POST', body: JSON.stringify(body) });
     if (!response.success) throw new Error(response.error || 'Failed to save the alerts');
     return response;
-}
-
-function hideLaundryEditor() {
-    document.getElementById('laundry-popup')?.remove();
-}
-
-async function saveLaundryEditor() {
-    const body = {
-        washer: document.getElementById('laundry-washer').value,
-        dryer: document.getElementById('laundry-dryer').value,
-        rooms: [...document.querySelectorAll('#laundry-rooms input:checked')].map(input => Number(input.value))
-    };
-    if (body.washer && body.washer === body.dryer) {
-        showError('The washer and dryer need different plugs');
-        return;
-    }
-    try {
-        await saveLaundryAlerts();
-    } catch (error) {
-        showError(error.message);
-        return;
-    }
-    const saved = await saveLaundryCard(body);
-    if (saved.success) hideLaundryEditor();
 }
 
 // Used by the editor and the room picker; returns the API response

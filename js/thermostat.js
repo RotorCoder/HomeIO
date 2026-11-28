@@ -239,10 +239,10 @@ function showThermostatSettings(id) {
             </div>
             <div class="popup-content">
                 <div class="config-tabs" role="tablist" aria-label="Settings">
-                    <button type="button" role="tab" data-tab="general" onclick="setThermostatTab('general')"><i class="fas fa-sliders"></i> General</button>
-                    <button type="button" role="tab" data-tab="rooms" onclick="setThermostatTab('rooms')"><i class="fas fa-door-open"></i> Rooms</button>
-                    <button type="button" role="tab" data-tab="activity" onclick="setThermostatTab('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
                     <button type="button" role="tab" data-tab="history" onclick="setThermostatTab('history')"><i class="fas fa-chart-line"></i> History</button>
+                    <button type="button" role="tab" data-tab="activity" onclick="setThermostatTab('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
+                    <button type="button" role="tab" data-tab="rooms" onclick="setThermostatTab('rooms')"><i class="fas fa-door-open"></i> Rooms</button>
+                    <button type="button" role="tab" data-tab="general" onclick="setThermostatTab('general')"><i class="fas fa-sliders"></i> General</button>
                 </div>
                 <div id="thermostat-config-form" onchange="saveThermostatSettings('${tid}')">
                     <div class="config-tab-panel" data-tab="general">
@@ -375,7 +375,7 @@ let thermostatView = null;   // { root, id, hours }: the thermostat history show
 
 function thermostatHistoryHtml(id) {
     return `
-        <div class="tstat-history">
+        <div class="tstat-history tsv-compact">
             <div class="history-controls">
                 <div class="at-range" role="group" aria-label="Time range">
                     ${[[24, '24 hours'], [168, '7 days'], [720, '30 days']].map(([hours, label]) => `
@@ -450,7 +450,7 @@ async function loadThermostatHistory(id, hours) {
             <div class="login-tile"><div class="login-tile-value">${formatRunTime(s.heat_seconds)}</div><div>Heat ran</div></div>
             <div class="login-tile"><div class="login-tile-value">${formatRunTime(s.cool_seconds)}</div><div>Cool ran</div></div>
             <div class="login-tile"><div class="login-tile-value">${formatRunTime(s.fan_seconds)}</div><div>Fan ran</div></div>
-            <div class="login-tile"><div class="login-tile-value">${s.avg_temp !== null ? Math.round(s.avg_temp) + '°' : '—'}</div><div>Average temp</div></div>`;
+            <div class="login-tile"><div class="login-tile-value">${s.avg_temp !== null ? Math.round(s.avg_temp) + '°' : '—'}</div><div>Avg temp</div></div>`;
         note.textContent = s.since
             ? `Recorded since ${parseLocalTimestamp(s.since).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.`
             : 'No readings yet.';

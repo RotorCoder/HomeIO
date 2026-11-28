@@ -6239,3 +6239,72 @@ button.icon-preview:hover {
 .config-tab-panel[data-tab="power"]:has(.config-power-gear[hidden]) .config-power-view .history-controls {
 	padding-right: 0;
 }
+
+
+/* Thermostat history (its settings' History tab, and the popup): compact so a phone shows it all without
+   scrolling - the run times in one row of small tiles, a shorter graph, a tight legend */
+.tsv-compact .history-controls {
+	margin-bottom: .4rem;
+}
+
+.tsv-compact .login-summary {
+	grid-template-columns: repeat(4, 1fr);
+	gap: .3rem;
+	margin-bottom: .5rem;
+}
+
+.tsv-compact .login-tile {
+	padding: .35rem .2rem;
+	font-size: .72rem;
+}
+
+.tsv-compact .login-tile-value {
+	font-size: 1.05rem;
+}
+
+.tsv-compact .tstat-history-chart {
+	height: 230px;
+	min-height: 0;
+	padding: .4rem;
+}
+
+.tsv-compact .tstat-history-legend {
+	gap: .2rem .7rem;
+	margin-top: .35rem;
+	font-size: .72rem;
+}
+
+.tsv-compact .tstat-note {
+	margin: .3rem 0 0;
+	font-size: .75rem;
+}
+
+@media (min-width: 1024px) {
+	.tsv-compact .tstat-history-chart {
+		height: 320px;
+	}
+}
+
+
+/* Washer & Dryer settings: tabs, so the alerts sit at the top of their own tab */
+#laundry-popup .laundry-alerts {
+	margin-top: 0;
+	padding-top: 0;
+	border-top: none;
+}
+
+
+#laundry-rooms {
+	max-height: none;  /* every room shows: no box scrolling inside the page */
+	overflow: visible;
+}
+
+
+/* The gear's row overlaps the time buttons beside it: taps go through the row (only the gear itself takes them) */
+.config-power-head {
+	pointer-events: none;
+}
+
+.config-power-head .config-power-gear {
+	pointer-events: auto;
+}
