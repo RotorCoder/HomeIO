@@ -1057,6 +1057,9 @@ $app->post('/save-device-schedule', function (Request $request, Response $respon
         if (!in_array($action, SCHEDULE_ACTIONS, true)) {
             throw new Exception('Invalid action');
         }
+        if ($action === 'auto' && ($type !== 'device' || !plugCanAuto($pdo, $target))) {
+            throw new Exception('Set up thermostat mode in its settings (General tab) to schedule Auto');
+        }
         if (!in_array($trigger, SCHEDULE_TRIGGERS, true)) {
             throw new Exception('Invalid trigger');
         }
@@ -1430,12 +1433,18 @@ $app->post('/queue-command', function (Request $request, Response $response) use
         validateRequiredParams($data, ['type', 'id', 'command', 'value']);
         
         $pdo = getDatabaseConnection($config);
+        if ($data['command'] === 'auto') {
+            // The card's Auto button: thermostat mode takes over (shared/climate.php)
+            if ($data['type'] !== 'device') throw new Exception('Auto is for a plug with thermostat mode');
+            enterPlugAuto($pdo, $data['id'], 'user', requestUser($request), $log);
+            return sendSuccessResponse($response, ['message' => 'Set to Auto']);
+        }
+        leavePlugAuto($pdo, $data['type'], $data['id']);  // On, Off or a brightness leaves Auto
         $targetName = queueDeviceCommand($pdo, $data['type'], $data['id'], $data['command'], $data['value']);
         logActivity($pdo, 'user', requestUser($request), $data['type'], (string)$data['id'], $targetName,
             ['name' => $data['command'], 'value' => $data['value']]);
         if ($data['command'] === 'turn' && $data['value'] === 'off') {
             cancelTimer($pdo, $data['type'], $data['id']);  // switched off by hand: its timer is done
-            if ($data['type'] === 'device') stopPlugClimate($pdo, $data['id'], requestUser($request));  // and it stays off
         }
 
         return sendSuccessResponse($response, ['message' => 'Device command queued successfully']);
@@ -1537,7 +1546,7 @@ $app->post('/timer', function (Request $request, Response $response) use ($confi
         if ((int)($data['minutes'] ?? 0) === 0) {
             cancelTimer($pdo, $data['type'], $data['id'], requestUser($request));
         } else {
-            startTimer($pdo, $data['type'], $data['id'], $data['minutes'], requestUser($request));
+            startTimer($pdo, $data['type'], $data['id'], $data['minutes'], requestUser($request), $data['run_as'] ?? 'on');
         }
         return sendSuccessResponse($response, ['timer' => getTimer($pdo, $data['type'], $data['id'])]);
     } catch (Exception $e) {

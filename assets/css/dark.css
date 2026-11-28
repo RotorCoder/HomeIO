@@ -243,6 +243,12 @@ html[data-theme="dark"] .device-controls .btn.active[data-power="off"] {
 	color: #fca5a5;
 }
 
+html[data-theme="dark"] .device-controls .btn.active[data-auto] {
+	background-color: rgba(37, 99, 235, .22);
+	border-color: #3b82f6;
+	color: #93c5fd;
+}
+
 html[data-theme="dark"] .device-controls .btn.active[data-power="on"],
 html[data-theme="dark"] .device-controls .btn.active[data-level] {
 	background-color: rgba(22, 163, 74, .2);

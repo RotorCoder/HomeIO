@@ -239,13 +239,13 @@ function setDeviceTimers(timers, climates) {
     plugClimates = climates || {};
 }
 
-// "· 67°F, keeps 68–70°F" after a plug's state while it's in thermostat mode
+// "· Auto 67° (68–70°)" after a plug's state while it's in Auto (thermostat mode)
 function deviceClimateHtml(id) {
     const climate = plugClimates[id];
-    if (!climate) return '';
+    if (!climate?.auto) return '';
     const unit = climate.measure === 'humidity' ? '%' : '°';
-    const now = climate.value !== null && climate.value !== undefined ? `${climate.value}${unit}, ` : '';
-    return `<span class="device-climate"> · ${now}keeps ${climate.low}–${climate.high}${unit}</span>`;
+    const now = climate.value !== null && climate.value !== undefined ? `${climate.value}${unit} ` : '';
+    return `<span class="device-climate"> · Auto ${now}(${climate.low}–${climate.high}${unit})</span>`;
 }
 
 function timerLeftText(offAt) {
@@ -420,6 +420,9 @@ function createDeviceCard(device, roomName = null) {
                 </div>`;
         }
     } else if (isOnline) {
+        // A plug with thermostat mode set up gets a third button, Auto (shared/climate.php)
+        const canAuto = !device.isGroup && Boolean(plugClimates[device.device]);
+        const inAuto = canAuto && Boolean(plugClimates[device.device].auto);
         if (supportedCmds.includes('brightness')) {
             const activePreset = preferredPowerState === 'on'
                 ? nearestPreset(preferredBrightness, [device.low, device.medium, device.high].map(Number))
@@ -443,11 +446,13 @@ function createDeviceCard(device, roomName = null) {
             controlButtons = `
                 <div class="device-controls device-controls-power">
                     <button onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'turn', 'off')"
-                            class="btn ${preferredPowerState === 'off' ? 'active' : ''}"
+                            class="btn ${preferredPowerState === 'off' && !inAuto ? 'active' : ''}"
                             data-power="off">Off</button>
                     <button onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'turn', 'on')"
-                            class="btn ${preferredPowerState === 'on' ? 'active' : ''}"
+                            class="btn ${preferredPowerState === 'on' && !inAuto ? 'active' : ''}"
                             data-power="on">On</button>
+                    ${canAuto ? `<button onclick="sendCommand('device', '${device.device}', 'auto', 'on')"
+                            class="btn ${inAuto ? 'active' : ''}" data-auto="1">Auto</button>` : ''}
                 </div>`;
         }
     }
@@ -565,8 +570,10 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
                 const brightnessValue = parseInt(button.dataset.brightness);
                 button.classList.toggle('active', brightnessValue === activePreset);
             }
+        } else if (button.dataset.auto) {
+            button.classList.toggle('active', Boolean(plugClimates[deviceId]?.auto));
         } else if (button.dataset.power) {
-            button.classList.toggle('active', button.dataset.power === (device.preferredPowerState || 'off'));
+            button.classList.toggle('active', !plugClimates[deviceId]?.auto && button.dataset.power === (device.preferredPowerState || 'off'));
         }
     });
 }

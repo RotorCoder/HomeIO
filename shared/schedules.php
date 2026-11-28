@@ -4,7 +4,7 @@
 // state for a time window (run_time to end_time, which may cross midnight) and puts it back if it changes. scripts/schedule_runner.php
 // (cron, every minute) runs whatever is due. Sun times use $config['weather_location'].
 
-const SCHEDULE_ACTIONS = ['on', 'off', 'low', 'medium', 'high'];
+const SCHEDULE_ACTIONS = ['on', 'off', 'low', 'medium', 'high', 'auto'];  // auto: thermostat mode (shared/climate.php)
 const SCHEDULE_TRIGGERS = ['time', 'sunrise', 'sunset', 'keep'];
 // A keep schedule corrects a device at most this often, so a device that won't stay put isn't flooded
 const SCHEDULE_KEEP_RETRY_SECONDS = 120;
@@ -123,11 +123,8 @@ function runDueSchedules($pdo, $log, $location) {
 
     // Devices set to stay on have no schedules running (their schedules are switched off; this also covers any left on)
     if (function_exists('ensurePowerLock')) ensurePowerLock($pdo);
-    // ...and nor do plugs in thermostat mode (shared/climate.php), which switch themselves
-    if (function_exists('ensureClimateTable')) ensureClimateTable($pdo);
     $schedules = $pdo->query("SELECT * FROM device_schedules WHERE enabled = 1 AND trigger_type <> 'keep'"
-        . " AND NOT (target_type = 'device' AND target_id IN (SELECT device FROM devices WHERE power_lock IS NOT NULL))"
-        . (function_exists('ensureClimateTable') ? " AND NOT (target_type = 'device' AND target_id IN (SELECT device FROM plug_climate WHERE enabled = 1))" : ''))->fetchAll(PDO::FETCH_ASSOC);
+        . " AND NOT (target_type = 'device' AND target_id IN (SELECT device FROM devices WHERE power_lock IS NOT NULL))")->fetchAll(PDO::FETCH_ASSOC);
     foreach ($schedules as $schedule) {
         $repeating = $schedule['days'] !== '';
         if ($repeating) {
@@ -169,6 +166,14 @@ function runDueSchedules($pdo, $log, $location) {
         $pdo->prepare("UPDATE device_schedules SET last_run = ?" . ($repeating ? '' : ', enabled = 0') . " WHERE id = ?")
             ->execute([$due, $schedule['id']]);
         try {
+            if ($schedule['action'] === 'auto') {
+                // Thermostat mode: the plug switches itself for its sensor from now on
+                enterPlugAuto($pdo, $schedule['target_id'], 'auto', 'Schedule', $log);
+                $log->logInfoMsg("Ran schedule {$schedule['id']}: {$schedule['target_id']} to Auto (due $due)");
+                $ran++;
+                continue;
+            }
+            leavePlugAuto($pdo, $schedule['target_type'], $schedule['target_id']);  // On or Off leaves Auto
             [$name, $value] = scheduleCommand($pdo, $schedule['target_type'], $schedule['target_id'], $schedule['action']);
             $targetName = queueDeviceCommand($pdo, $schedule['target_type'], $schedule['target_id'], $name, $value);
             logActivity($pdo, 'auto', 'Schedule', $schedule['target_type'], $schedule['target_id'], $targetName,
@@ -213,10 +218,8 @@ function runKeepSchedules($pdo, $log) {
     $now = scheduleNow();
     $corrected = 0;
     if (function_exists('ensurePowerLock')) ensurePowerLock($pdo);
-    if (function_exists('ensureClimateTable')) ensureClimateTable($pdo);
     $schedules = $pdo->query("SELECT * FROM device_schedules WHERE enabled = 1 AND trigger_type = 'keep' AND end_time IS NOT NULL"
-        . " AND NOT (target_type = 'device' AND target_id IN (SELECT device FROM devices WHERE power_lock IS NOT NULL))"
-        . (function_exists('ensureClimateTable') ? " AND NOT (target_type = 'device' AND target_id IN (SELECT device FROM plug_climate WHERE enabled = 1))" : ''))
+        . " AND NOT (target_type = 'device' AND target_id IN (SELECT device FROM devices WHERE power_lock IS NOT NULL))")
         ->fetchAll(PDO::FETCH_ASSOC);
     foreach ($schedules as $schedule) {
         if (!scheduleKeepActive($schedule, $now)) continue;
@@ -234,12 +237,26 @@ function runKeepSchedules($pdo, $log) {
             $stmt->execute([$deviceId]);
             $device = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$device) continue;
+            if ($schedule['action'] === 'auto') {
+                // Keep in Auto: put it back in Auto if it was switched to On or Off
+                $climate = getPlugClimate($pdo, $deviceId);
+                if (!$climate || !$climate['enabled'] || $climate['auto']) continue;
+                $pdo->prepare("UPDATE device_schedules SET last_run = ? WHERE id = ?")->execute([$now->format('Y-m-d H:i:s'), $schedule['id']]);
+                try {
+                    enterPlugAuto($pdo, $deviceId, 'auto', 'Schedule (keep)', $log);
+                    $corrected++;
+                } catch (Exception $e) {
+                    $log->logErrorMsg("Keep schedule {$schedule['id']} failed: " . $e->getMessage());
+                }
+                continue;
+            }
             // Each light's own preset, like the dashboard buttons
             [$name, $value] = scheduleCommand($pdo, 'device', $deviceId, $schedule['action']);
             if (scheduleKeepSatisfied($device, $name, $value)) continue;
 
             $pdo->prepare("UPDATE device_schedules SET last_run = ? WHERE id = ?")->execute([$now->format('Y-m-d H:i:s'), $schedule['id']]);
             try {
+                leavePlugAuto($pdo, 'device', $deviceId);
                 $targetName = queueDeviceCommand($pdo, 'device', $deviceId, $name, $value);
                 logActivity($pdo, 'auto', 'Schedule (keep)', 'device', $deviceId, $targetName, ['name' => $name, 'value' => $value]);
                 $log->logInfoMsg("Keep schedule {$schedule['id']}: put " . ($targetName ?? $deviceId) . " back to $name $value");

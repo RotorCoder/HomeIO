@@ -55,17 +55,15 @@ function describeActivityCommand($command) {
             return "color set to {$value}K";
         case 'toggle':
             return 'toggled';
-        case 'climate':  // thermostat mode for a plug (shared/climate.php)
-            if ($value !== 'on') return 'thermostat mode off';
-            $unit = in_array($command['mode'] ?? '', ['humidify', 'dehumidify'], true) ? '%' : '°';
-            return 'thermostat mode on (' . ($command['low'] ?? '') . '–' . ($command['high'] ?? '') . "$unit)";
+        case 'auto':  // a plug put in Auto: thermostat mode (shared/climate.php)
+            return 'set to Auto';
         case 'door':  // a dryer's door, sensed from its drum light (shared/power.php)
             return $value === 'open' ? 'door opened' : 'door closed';
         case 'timer':  // shared/timers.php: minutes, 0 when cancelled
             $minutes = (int)$value;
             if ($minutes <= 0) return 'timer cancelled';
             $length = $minutes < 60 ? "$minutes min" : intdiv($minutes, 60) . ' h' . ($minutes % 60 ? ' ' . ($minutes % 60) . ' min' : '');
-            return "turned on for $length (timer)";
+            return ($command['as'] ?? '') === 'auto' ? "Auto for $length (timer)" : "turned on for $length (timer)";
         case 'cycle':  // an appliance watched through its plug (shared/power.php)
             if ($value === 'started') return 'started';
             $minutes = (int)($command['minutes'] ?? 0);

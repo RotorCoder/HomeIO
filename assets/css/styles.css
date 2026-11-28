@@ -219,6 +219,13 @@ body {
 	flex: 1 1 50%;
 }
 
+/* Auto (thermostat mode): blue when selected */
+.device-controls .btn.active[data-auto] {
+	background-color: #dbeafe;
+	border-color: #2563eb;
+	color: #1d4ed8;
+}
+
 /* Selected button colors: red for off, green for any on state */
 .device-controls .btn.active[data-power="off"] {
 	background-color: #fee2e2;
@@ -6451,7 +6458,16 @@ html[data-theme="dark"] .timer-active {
 	color: #fbbf24;
 }
 
-/* Thermostat mode for a plug (device settings, Schedules tab) */
+/* Timer: run as On or Auto (a plug with thermostat mode) */
+.timer-run-as {
+	margin-top: .35rem;
+}
+
+.timer-run-as[hidden] {
+	display: none;
+}
+
+/* Thermostat mode for a plug (device settings, General tab) */
 .climate-setting {
 	margin-bottom: 1.25rem;
 }

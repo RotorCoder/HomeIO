@@ -162,8 +162,12 @@ async function sendCommand(type, id, command, value) {
     // Store previous state
     const previousState = {...deviceStates.get(id)};
     
-    // Optimistically update UI with new state
-    const newState = command === 'brightness' ? 
+    // Optimistically update UI with new state. Auto (thermostat mode) leaves the power state to the plug's sensor;
+    // anything else leaves Auto.
+    const climate = typeof plugClimates !== 'undefined' ? plugClimates[id] : null;
+    const previousAuto = climate?.auto;
+    if (climate) climate.auto = command === 'auto';
+    const newState = command === 'auto' ? { ...previousState } : command === 'brightness' ?
         { ...previousState, preferredPowerState: 'on', preferredBrightness: value, online: true } :
         { ...previousState, preferredPowerState: value, online: true };
         
@@ -207,6 +211,7 @@ async function sendCommand(type, id, command, value) {
         console.error('Command error:', error);
         // Revert to previous state on error
         deviceStates.set(id, previousState);
+        if (climate) climate.auto = previousAuto;
         
         // Revert UI on error
         deviceElements.forEach(element => {

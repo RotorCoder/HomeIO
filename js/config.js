@@ -154,6 +154,7 @@ function scheduleActionLabel(action, keep = false) {
         case 'low': return keep ? `Keep at ${level('Low')}` : level('Low');
         case 'medium': return keep ? `Keep at ${level('Medium')}` : level('Medium');
         case 'high': return keep ? `Keep at ${level('High')}` : level('High');
+        case 'auto': return keep ? 'Keep on Auto' : 'Auto (thermostat)';
         default: return action;
     }
 }
@@ -267,6 +268,7 @@ function setScheduleTarget(type, id, dimmable, presets) {
 
     // Same choices as the device's card: Off/Low/Medium/High when it dims, otherwise Off/On
     const actions = dimmable ? ['off', 'low', 'medium', 'high'] : ['off', 'on'];
+    if (type === 'device' && plugClimates[String(id)]) actions.push('auto');  // thermostat mode set up
     const keep = document.getElementById('schedule-trigger')?.value === 'keep';
     document.getElementById('schedule-action').innerHTML = actions
         .map(action => `<option value="${action}">${scheduleActionLabel(action, keep)}</option>`).join('');
@@ -1026,7 +1028,23 @@ function pickScheduleTarget() {
 
 // Timer (top of the Schedules tab): turn it on now and off after a preset or chosen length; while one runs, the time left and
 // Cancel. Devices set to stay on (Lock on / Keep on) have none: nothing may switch them off.
-let configTimer = { type: null, id: null, offAt: null, ticker: null };
+let configTimer = { type: null, id: null, offAt: null, ticker: null, runAs: 'on' };
+
+// A plug with thermostat mode can run its timer as Auto: Auto for that long, then off
+function setTimerRunAs(runAs) {
+    configTimer.runAs = runAs;
+    document.querySelectorAll('#config-timer-run-as button').forEach(button =>
+        button.classList.toggle('active', button.dataset.runAs === runAs));
+    document.getElementById('config-timer-hint').textContent = runAs === 'auto'
+        ? 'Auto now (thermostat mode keeps it in range) and off when the time is up.'
+        : 'Turns it on now and off again when the time is up.';
+}
+
+function updateTimerRunAs() {
+    const canAuto = configTimer.type === 'device' && Boolean(plugClimates[configTimer.id]);
+    document.getElementById('config-timer-run-as').hidden = !canAuto;
+    if (!canAuto && configTimer.runAs === 'auto') setTimerRunAs('on');
+}
 
 function formatTimerMinutes(minutes) {
     if (minutes < 60) return `${minutes} min`;
@@ -1045,6 +1063,8 @@ function setupConfigTimer(type, id, locked) {
     configTimer.type = type;
     configTimer.id = id;
     configTimer.offAt = null;
+    setTimerRunAs('on');
+    updateTimerRunAs();
     setting.style.display = locked ? 'none' : '';
     document.getElementById('config-timer-status').textContent = '';
     // Any other length: hours (0-12) and minutes (in fives)
@@ -1061,6 +1081,7 @@ function setupConfigTimer(type, id, locked) {
     apiFetch(`timer?type=${encodeURIComponent(type)}&id=${encodeURIComponent(id)}`).then(response => {
         if (response.success && configTimer.id === id) {
             configTimer.offAt = response.timer ? parseLocalTimestamp(response.timer.off_at) : null;
+            configTimer.runAsActive = response.timer?.run_as || 'on';
             showConfigTimer();
         }
     }).catch(error => console.error('Timer load error:', error));
@@ -1081,7 +1102,7 @@ function showConfigTimer() {
         active.hidden = false;
         const minutes = Math.ceil(left / 60000);
         document.getElementById('config-timer-left').textContent =
-            `Off at ${configTimer.offAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${formatTimerMinutes(minutes)} left`;
+            `${configTimer.runAsActive === 'auto' ? 'Auto until' : 'Off at'} ${configTimer.offAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${formatTimerMinutes(minutes)} left`;
     };
     update();
     if (configTimer.offAt) configTimer.ticker = setInterval(update, 10000);
@@ -1103,12 +1124,13 @@ async function setConfigTimer(minutes) {
     try {
         const response = await apiFetch('timer', {
             method: 'POST',
-            body: JSON.stringify({ type: configTimer.type, id: configTimer.id, minutes })
+            body: JSON.stringify({ type: configTimer.type, id: configTimer.id, minutes, run_as: configTimer.runAs })
         });
         if (!response.success) throw new Error(response.error || 'Timer failed');
         configTimer.offAt = response.timer ? parseLocalTimestamp(response.timer.off_at) : null;
+        configTimer.runAsActive = response.timer?.run_as || 'on';
         showConfigTimer();
-        status.textContent = minutes ? `On for ${formatTimerMinutes(minutes)}` : 'Cancelled';
+        status.textContent = minutes ? `${configTimer.runAs === 'auto' ? 'Auto' : 'On'} for ${formatTimerMinutes(minutes)}` : 'Cancelled';
         setTimeout(() => { if (status.textContent !== 'Starting…') status.textContent = ''; }, 4000);
         if (typeof checkForUpdates === 'function') checkForUpdates();
     } catch (error) {
@@ -1117,8 +1139,9 @@ async function setConfigTimer(minutes) {
     }
 }
 
-// Thermostat mode (Schedules tab): the plug switches on and off to keep a sensor's reading in a range. Changes save
-// straight away; turning it on needs a sensor and a range.
+// Thermostat mode (General tab): set up once, it adds Auto beside On and Off (the card's Auto button, a timer run as
+// Auto, a schedule's Auto action). In Auto the plug switches to keep the sensor's reading in the range. Changes save
+// straight away; setting it up needs a sensor and a range.
 const CLIMATE_DEFAULTS = { heat: [68, 70], cool: [72, 75], humidify: [40, 45], dehumidify: [50, 55] };
 let configClimate = { device: null, sensors: [] };
 
@@ -1170,8 +1193,9 @@ function showConfigClimate() {
         dehumidify: `On above ${high}${unit}, off once it's down to ${low}${unit}.`
     }[mode];
     document.getElementById('config-climate-hint').textContent =
-        `${value !== null && value !== undefined ? `${sensor.name} reads ${value}${unit} now. ` : ''}${rule} ` +
-        'Switches off if the sensor stops updating; pressing Off on the card turns thermostat mode off.';
+        `Adds Auto to the card, timer and schedules. In Auto: ${rule.charAt(0).toLowerCase()}${rule.slice(1)} ` +
+        `${value !== null && value !== undefined ? `${sensor.name} reads ${value}${unit} now. ` : ''}` +
+        'Switches off if the sensor stops updating.';
 }
 
 async function saveConfigClimate(changed) {
@@ -1198,6 +1222,11 @@ async function saveConfigClimate(changed) {
         if (!response.success) throw new Error(response.error || 'Not saved');
         status.textContent = 'Saved';
         setTimeout(() => { status.textContent = ''; }, 2000);
+        // The card, timer and schedules offer Auto only while it's set up
+        if (response.climate?.enabled) plugClimates[configClimate.device] = { ...(plugClimates[configClimate.device] || {}), ...response.climate };
+        else delete plugClimates[configClimate.device];
+        updateTimerRunAs();
+        setScheduleTarget(scheduleState.type, scheduleState.id, scheduleState.dimmable, scheduleState.presets);
         if (typeof checkForUpdates === 'function') checkForUpdates();
     } catch (error) {
         if (changed === enabled && enabled.checked) enabled.checked = false;  // couldn't turn it on as set

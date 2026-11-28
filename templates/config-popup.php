@@ -60,6 +60,32 @@
                         </select>
                     </div>
 
+                    <!-- Thermostat mode: set up here, it adds Auto beside On and Off (card, timer, schedules); in Auto
+                         the plug switches to keep a sensor in a range (js/config.js setupConfigClimate, shared/climate.php;
+                         plugs only, not devices set to stay on) -->
+                    <div class="form-group climate-setting" id="config-climate">
+                        <label class="config-checkbox climate-toggle">
+                            <input type="checkbox" id="config-climate-enabled"> Thermostat mode
+                            <span class="room-saved" id="config-climate-status" aria-live="polite"></span>
+                        </label>
+                        <div class="climate-fields">
+                            <select id="config-climate-mode" aria-label="What it does">
+                                <option value="heat">Heater: on when too cold</option>
+                                <option value="cool">Fan or AC: on when too warm</option>
+                                <option value="humidify">Humidifier: on when too dry</option>
+                                <option value="dehumidify">Dehumidifier: on when too humid</option>
+                            </select>
+                            <select id="config-climate-sensor" aria-label="Sensor"></select>
+                            <div class="climate-range">
+                                <input type="number" id="config-climate-low" step="1" aria-label="Low">
+                                <span>to</span>
+                                <input type="number" id="config-climate-high" step="1" aria-label="High">
+                                <span class="climate-unit" id="config-climate-unit">°F</span>
+                            </div>
+                            <small class="schedule-hint" id="config-climate-hint"></small>
+                        </div>
+                    </div>
+
                     <!-- Regular device settings -->
                     <div id="regular-config-elements">
                         <div class="form-group brightness-setting">
@@ -136,6 +162,10 @@
                             <span><i class="fas fa-hourglass-half"></i> <span id="config-timer-left"></span></span>
                             <button type="button" class="config-icon-reset" onclick="setConfigTimer(0)">Cancel</button>
                         </div>
+                        <div class="at-range timer-run-as" id="config-timer-run-as" role="group" aria-label="Run as" hidden>
+                            <button type="button" data-run-as="on" class="active" onclick="setTimerRunAs('on')">Run as On</button>
+                            <button type="button" data-run-as="auto" onclick="setTimerRunAs('auto')">Run as Auto</button>
+                        </div>
                         <div class="timer-choices">
                             <div class="at-range timer-presets" role="group" aria-label="Timer length">
                                 <button type="button" onclick="setConfigTimer(5)">5 min</button>
@@ -150,32 +180,7 @@
                                 <button type="button" class="config-icon-reset" onclick="startCustomTimer()">Start</button>
                             </div>
                         </div>
-                        <small class="schedule-hint">Turns it on now and off again when the time is up.</small>
-                    </div>
-
-                    <!-- Thermostat mode: the plug switches on and off to keep a sensor in a range (js/config.js
-                         setupConfigClimate, shared/climate.php; plugs only, not devices set to stay on) -->
-                    <div class="form-group climate-setting" id="config-climate">
-                        <label class="config-checkbox climate-toggle">
-                            <input type="checkbox" id="config-climate-enabled"> Thermostat mode
-                            <span class="room-saved" id="config-climate-status" aria-live="polite"></span>
-                        </label>
-                        <div class="climate-fields">
-                            <select id="config-climate-mode" aria-label="What it does">
-                                <option value="heat">Heater: on when too cold</option>
-                                <option value="cool">Fan or AC: on when too warm</option>
-                                <option value="humidify">Humidifier: on when too dry</option>
-                                <option value="dehumidify">Dehumidifier: on when too humid</option>
-                            </select>
-                            <select id="config-climate-sensor" aria-label="Sensor"></select>
-                            <div class="climate-range">
-                                <input type="number" id="config-climate-low" step="1" aria-label="Low">
-                                <span>to</span>
-                                <input type="number" id="config-climate-high" step="1" aria-label="High">
-                                <span class="climate-unit" id="config-climate-unit">°F</span>
-                            </div>
-                            <small class="schedule-hint" id="config-climate-hint"></small>
-                        </div>
+                        <small class="schedule-hint" id="config-timer-hint">Turns it on now and off again when the time is up.</small>
                     </div>
 
                     <div class="form-group schedule-setting">
