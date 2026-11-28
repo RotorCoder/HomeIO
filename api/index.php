@@ -2362,6 +2362,24 @@ $app->post('/electricity-rate', function (Request $request, Response $response) 
 
 // A plug's power draw over the last 1, 24, 168 or 720 hours, averaged into steps (1 min, 2 min, 15 min or 1 hour) with
 // each step's peak, plus its latest reading. energy_kwh estimates use over the period (readings ~1 a minute).
+// What each plug that measures power draws now, for the cards' corner badges: {watts: {device: watts}}. Plugs
+// offline or without a reading in the last 2 minutes are left out.
+$app->get('/power-now', function (Request $request, Response $response) use ($config) {
+    try {
+        $pdo = getDatabaseConnection($config);
+        ensurePowerTables($pdo);
+        $watts = [];
+        $rows = $pdo->query("SELECT device, brand, model, supportCmds, power FROM devices
+                             WHERE online = 1 AND power IS NOT NULL AND power_updated > NOW() - INTERVAL 2 MINUTE");
+        foreach ($rows->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if (deviceMeasuresPower($row)) $watts[$row['device']] = round((float)$row['power'], 1);
+        }
+        return sendSuccessResponse($response, ['watts' => (object)$watts]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
 $app->get('/power-history', function (Request $request, Response $response) use ($config) {
     try {
         $params = $request->getQueryParams();

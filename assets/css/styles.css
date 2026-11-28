@@ -5392,6 +5392,14 @@ button.icon-preview:hover {
 	pointer-events: none;
 }
 
+.energy-badge.energy-badge-watts {
+	top: 4px;
+	font-size: .65rem;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	opacity: 1;
+}
+
 /* The Washer & Dryer card (js/laundry.js): device-card size, washer left half, dryer right half */
 .device-card.laundry-card {
 	height: 94px;  /* a little shorter than a device card (99px) */

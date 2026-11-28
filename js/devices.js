@@ -229,11 +229,42 @@ function getDisplayName(name, roomName) {
 // idle worked out on the server from the plug's power (shared/power.php)
 const APPLIANCE_DONE_HOURS = 3;  // "Done 12 min ago" this long after a cycle, then plain "Idle"
 
-// A tiny bolt in the card's corner for plugs that track the energy they use
+// The card's corner for plugs that track the energy they use: what it draws now when over 1 W, else a tiny bolt.
+// The watts come from their own check every few seconds (the device list leaves them out so cards don't redraw).
+const POWER_BADGE_MS = 5000;
+const powerBadgeWatts = new Map();  // device -> watts at the last check
+
 function energyBadge(device) {
-    return device.measures_power && !device.isGroup
-        ? '<i class="fas fa-bolt energy-badge" title="Tracks energy use" aria-label="Tracks energy use"></i>' : '';
+    if (!device.measures_power || device.isGroup) return '';
+    return `<span class="energy-badge" data-power-badge="${escapeHtml(device.device)}">${powerBadgeHtml(powerBadgeWatts.get(device.device))}</span>`;
 }
+
+function powerBadgeHtml(watts) {
+    if (watts > 1) return `${watts < 10 ? watts.toFixed(1) : Math.round(watts)} W`;
+    return '<i class="fas fa-bolt" title="Tracks energy use" aria-label="Tracks energy use"></i>';
+}
+
+(function startPowerBadges() {
+    async function check() {
+        if (document.hidden || !document.querySelector('[data-power-badge]')) return;
+        try {
+            const response = await apiFetch('power-now');
+            if (!response.success) return;
+            powerBadgeWatts.clear();
+            Object.entries(response.watts || {}).forEach(([id, watts]) => powerBadgeWatts.set(id, Number(watts)));
+            document.querySelectorAll('[data-power-badge]').forEach(badge => {
+                const html = powerBadgeHtml(powerBadgeWatts.get(badge.dataset.powerBadge));
+                if (badge.innerHTML !== html) badge.innerHTML = html;
+                badge.classList.toggle('energy-badge-watts', powerBadgeWatts.get(badge.dataset.powerBadge) > 1);
+            });
+        } catch (error) {
+            console.error('Power badge check error:', error);
+        }
+    }
+    setInterval(check, POWER_BADGE_MS);
+    setTimeout(check, 1500);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+})();
 
 // "45 min", "1 h 5 min"
 function formatApplianceMinutes(minutes) {
