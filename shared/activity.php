@@ -66,6 +66,8 @@ function describeActivityCommand($command) {
             return ($command['as'] ?? '') === 'auto' ? "Auto for $length (timer)" : "turned on for $length (timer)";
         case 'cycle':  // an appliance watched through its plug (shared/power.php)
             if ($value === 'started') return 'started';
+            // a short run (a sump pump's): its seconds
+            if (isset($command['seconds']) && (int)$command['seconds'] < 120) return 'stopped (ran ' . (int)$command['seconds'] . ' s)';
             $minutes = (int)($command['minutes'] ?? 0);
             return 'finished' . ($minutes > 0 ? ' (' . ($minutes >= 60 ? intdiv($minutes, 60) . ' h ' . ($minutes % 60) . ' min' : "$minutes min") . ')' : '');
         default:

@@ -36,7 +36,7 @@ const APPLIANCE_TYPES = [
     'dryer' => ['label' => 'Dryer', 'watts' => 50, 'idle_minutes' => 3],
     'other' => ['label' => 'Appliance', 'watts' => 10, 'idle_minutes' => 3],
     // A sump pump runs for seconds at a time, often: a run ends a few seconds after it stops drawing power, and runs
-    // aren't put in Activity ('quiet')
+    // send no alerts ('quiet'); its runs go in Activity like a load, with how many seconds it ran
     'pump' => ['label' => 'Sump pump', 'watts' => 50, 'idle_minutes' => 1, 'off_watts' => 50, 'off_grace' => 6, 'quiet' => true]
 ];
 
@@ -208,10 +208,8 @@ function updateApplianceState($pdo, $device, $power, $now, $previousAt, $previou
                     ->execute([$now, $washer]);
             }
         }
-        if (!$settings['quiet']) {
-            logActivity($pdo, 'auto', $label, 'device', $id, $name, ['name' => 'cycle', 'value' => 'started']);
-            applianceAlert($pdo, $id, 'started');
-        }
+        logActivity($pdo, 'auto', $label, 'device', $id, $name, ['name' => 'cycle', 'value' => 'started'], $now);
+        if (!$settings['quiet']) applianceAlert($pdo, $id, 'started');
     };
     // Activity notes the door opening (at when it opened) once it has stayed open a moment, and its closing
     if ($doorOpen && $device['appliance_door_since'] && !$device['appliance_door_logged']
@@ -306,18 +304,19 @@ function finishApplianceCycle($pdo, $device, $settings, $cycleId, $lastActive, $
         $pdo->prepare("UPDATE devices SET appliance_unloaded_at = ? WHERE device = ?")->execute([$now, $id]);
     }
     $minutes = 0;
+    $seconds = 0;
     if ($cycleId) {
         $pdo->prepare("UPDATE appliance_cycles SET ended_at = ? WHERE id = ?")->execute([$lastActive, $cycleId]);
-        $stmt = $pdo->prepare("SELECT TIMESTAMPDIFF(MINUTE, started_at, ended_at) FROM appliance_cycles WHERE id = ?");
+        $stmt = $pdo->prepare("SELECT TIMESTAMPDIFF(SECOND, started_at, ended_at) FROM appliance_cycles WHERE id = ?");
         $stmt->execute([$cycleId]);
-        $minutes = (int)$stmt->fetchColumn();
+        $seconds = (int)$stmt->fetchColumn();
+        $minutes = intdiv($seconds, 60);
     }
-    if (!$settings['quiet']) {
-        // noted at when it really stopped, so it lists before a next load that revealed it had ended
-        logActivity($pdo, 'auto', $label, 'device', $id, $name, ['name' => 'cycle', 'value' => 'finished', 'minutes' => $minutes], $lastActive);
-        if (!$byDoor) {  // ended by opening its door: whoever opened it already knows, so no Done alert
-            applianceAlert($pdo, $id, 'finished', $minutes);
-        }
+    // noted at when it really stopped, so it lists before a next load that revealed it had ended
+    logActivity($pdo, 'auto', $label, 'device', $id, $name,
+        ['name' => 'cycle', 'value' => 'finished', 'minutes' => $minutes, 'seconds' => $seconds], $lastActive);
+    if (!$settings['quiet'] && !$byDoor) {  // ended by opening its door: whoever opened it already knows, so no Done alert
+        applianceAlert($pdo, $id, 'finished', $minutes);
     }
 }
 

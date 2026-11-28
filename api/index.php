@@ -2607,7 +2607,7 @@ $app->get('/device-state-history', function (Request $request, Response $respons
         if (!isset($params['group'])) {
             $stmt = $pdo->prepare("SELECT appliance_type FROM devices WHERE device = ?");
             $stmt->execute([$devices[0]]);
-            if (in_array($stmt->fetchColumn(), ['washer', 'dryer', 'other'], true)) {
+            if (in_array($stmt->fetchColumn(), ['washer', 'dryer', 'other', 'pump'], true)) {
                 ensurePowerTables($pdo);
                 $stmt = $pdo->prepare("SELECT started_at, ended_at FROM appliance_cycles
                                        WHERE device = ? AND (ended_at IS NULL OR ended_at >= ?) ORDER BY started_at");

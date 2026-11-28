@@ -61,6 +61,7 @@ async function showConfigMenu(deviceId) {
         const applianceType = !isGroup && configData.measures_power ? configData.appliance_type : null;
         const applianceDefaults = (configData.appliance_types || {})[applianceType] || {};
         popup.querySelector('.appliance-setting').style.display = applianceType ? '' : 'none';
+        popup.dataset.applianceType = applianceType || '';
         // The gear's settings are a washer, dryer or sump pump plug's: other plugs have none
         document.getElementById('config-power-gear').hidden = !applianceType;
         document.getElementById('config-appliance-label').textContent = applianceDefaults.label || '';
@@ -560,14 +561,16 @@ async function deleteConfigSchedule(scheduleId) {
 function prepareConfigTabs(isGroup, supportedCmds) {
     const popup = document.getElementById('config-popup');
     const hasPower = popup.dataset.measuresPower === '1';
-    const show = { general: true, rooms: true, schedules: true, activity: true, power: hasPower };
+    // Devices set to always stay on (Lock on / Keep on) have no schedules (they can't run), and open on Power: what
+    // they draw matters more than on/off actions they don't have. A sump pump opens on Activity instead, like the
+    // washer and dryer: its runs over time, then each start and stop.
+    const alwaysOn = !isGroup && Boolean(document.getElementById('config-power-lock').value);
+    const pump = popup.dataset.applianceType === 'pump';
+    const show = { general: true, rooms: true, schedules: !alwaysOn, activity: true, power: hasPower };
     document.querySelectorAll('#config-tabs button').forEach(button => {
         button.hidden = !show[button.dataset.tab];
     });
-    // Devices set to always stay on (Lock on / Keep on, like the sump pump) open on Power: what they're drawing matters
-    // more than on/off actions they don't have
-    const alwaysOn = !isGroup && Boolean(document.getElementById('config-power-lock').value);
-    setConfigTab(alwaysOn && hasPower ? 'power' : 'activity');
+    setConfigTab(alwaysOn && hasPower && !pump ? 'power' : 'activity');
 }
 
 function setConfigTab(tab) {
