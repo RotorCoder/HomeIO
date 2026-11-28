@@ -237,15 +237,42 @@ let plugClimates = {};  // plugs in thermostat mode (shared/climate.php): device
 function setDeviceTimers(timers, climates) {
     deviceTimers = timers || {};
     plugClimates = climates || {};
+    refreshClimateReadings();
 }
 
-// "· Auto 67° (68–70°)" after a plug's state while it's in Auto (thermostat mode)
+// A plug with thermostat mode shows its sensor's reading on the right of its card; tapping it opens that
+// sensor's history (the same popup as a room's reading)
+function climateReadingHtml(id) {
+    const climate = plugClimates[id];
+    if (!climate?.sensor || climate.value === null || climate.value === undefined) return '';
+    const unit = climate.measure === 'humidity' ? '%' : '°';
+    const name = climate.sensor_name || 'Sensor';
+    return `<button type="button" class="card-climate-reading${climate.stale ? ' stale' : ''}" data-mac="${escapeHtml(climate.sensor)}"
+                data-name="${escapeHtml(name)}" title="${escapeHtml(climate.stale ? `${name} isn't updating: Auto keeps it off` : `${name} history`)}"
+                onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)">${climate.stale ? '<i class="fas fa-triangle-exclamation"></i>' : ''}${Math.round(climate.value)}${unit}</button>`;
+}
+
+// Cards already showing: add, update or remove the reading as the dashboard data changes
+function refreshClimateReadings() {
+    document.querySelectorAll('.device-card[id^="device-"]:not([data-group-id])').forEach(card => {
+        const id = card.id.slice('device-'.length);
+        const html = climateReadingHtml(id);
+        const current = card.querySelector('.card-climate-reading');
+        if (!html) {
+            current?.remove();
+        } else if (!current || current.outerHTML.replace(/\s+/g, ' ') !== html.replace(/\s+/g, ' ')) {
+            current?.remove();
+            card.querySelector('.device-details')?.insertAdjacentHTML('afterend', html);
+        }
+    });
+}
+
+// "· Auto 68–70°" after a plug's state while it's in Auto (thermostat mode)
 function deviceClimateHtml(id) {
     const climate = plugClimates[id];
     if (!climate?.auto) return '';
     const unit = climate.measure === 'humidity' ? '%' : '°';
-    const now = climate.value !== null && climate.value !== undefined ? `${climate.value}${unit} ` : '';
-    return `<span class="device-climate"> · Auto ${now}(${climate.low}–${climate.high}${unit})</span>`;
+    return `<span class="device-climate"> · Auto ${climate.low}–${climate.high}${unit}${climate.stale ? ' · sensor not updating' : ''}</span>`;
 }
 
 function timerLeftText(offAt) {
@@ -507,6 +534,7 @@ function createDeviceCard(device, roomName = null) {
                         ${statusText}${preferredPowerState !== 'off' && isOnline ? deviceTimerHtml(device.isGroup ? 'group' : 'device', device.device) : ''}${device.isGroup ? '' : deviceClimateHtml(device.device)}
                     </p>
                 </div>
+                ${device.isGroup ? '' : climateReadingHtml(device.device)}
                 <button onclick="showConfigMenu('${deviceId}')" class="config-btn">
                     <i class="fas fa-xl fa-cog"></i>
                 </button>

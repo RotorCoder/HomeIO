@@ -152,7 +152,11 @@ function activePlugClimates($pdo) {
         $measure = CLIMATE_MODES[$row['mode']]['measure'] ?? 'temp';
         $sensor = $sensors[$row['sensor']] ?? null;
         $out[$row['device']] = ['auto' => (bool)$row['auto'], 'mode' => $row['mode'], 'measure' => $measure,
-                                'low' => (float)$row['low'], 'high' => (float)$row['high'], 'value' => $sensor[$measure] ?? null];
+                                'low' => (float)$row['low'], 'high' => (float)$row['high'], 'value' => $sensor[$measure] ?? null,
+                                'sensor' => $row['sensor'], 'sensor_name' => $sensor['name'] ?? null,
+                                // not updating: Auto holds it off (runPlugClimate); the card says so
+                                'stale' => !$sensor || empty($sensor['updated'])
+                                    || time() - strtotime($sensor['updated']) > CLIMATE_STALE_MINUTES * 60];
     }
     return $out;
 }
