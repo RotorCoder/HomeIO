@@ -70,7 +70,7 @@ function activityViewHtml() {
 // actions, as in a device's settings (the Activity tab). One view at a time, so their parts never clash.
 let activityBox = null;
 
-function mountActivityView(container, target = null) {
+function mountActivityView(container, target = null, days = 7) {  // days: the range it opens on
     unmountActivityView();
     activityBox = container;
     activityTarget = target;
@@ -78,7 +78,7 @@ function mountActivityView(container, target = null) {
     activityFilter = 'all';
     activityVersion = null;
     activitySeen = null;
-    loadActivity(7);
+    loadActivity(days);
     startActivityUpdates();
 }
 

@@ -205,7 +205,7 @@ function setLaundryTab(tab) {
             button.setAttribute('aria-selected', String(on));
         });
         if (plug && laundryView === 'activity') {
-            mountActivityView(box, { type: 'device', id: plug.device, name: tab === 'washer' ? 'Washer' : 'Dryer' });
+            mountActivityView(box, { type: 'device', id: plug.device, name: tab === 'washer' ? 'Washer' : 'Dryer' }, 1);  // loads show best over a day
         } else if (plug) {
             mountPowerView(box, plug.device);
         } else {
