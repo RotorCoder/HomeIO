@@ -6013,7 +6013,7 @@ button.icon-preview:hover {
 /* Device settings: tabs for groups of settings (js/config.js setConfigTab) */
 .config-tabs {
 	position: sticky;
-	top: 0;
+	top: -.5rem;  /* up through the popup's padding, so nothing scrolls by above it */
 	z-index: 2;
 	display: flex;
 	gap: .25rem;
@@ -6315,7 +6315,15 @@ button.icon-preview:hover {
 }
 
 .activity-state .activity-state-chart {
-	height: 130px;
+	height: 140px;
+	padding: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+/* Inside a settings tab the panel already has its padding */
+.config-tab-panel .activity-wrap {
+	padding: 0;
 }
 
 .activity-state .activity-state-note {
@@ -6324,5 +6332,6 @@ button.icon-preview:hover {
 
 /* Washer / Dryer: Activity and Power, under the machine's tab */
 .config-tabs.laundry-subtabs {
+	position: static;  /* only the main tabs stay at the top; these scroll away with the history */
 	margin-bottom: .6rem;
 }

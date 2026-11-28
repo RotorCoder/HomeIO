@@ -20,6 +20,7 @@ const APPLIANCE_CYCLE_KEEP_DAYS = 365;
 // "Done right away" still waits this long below its watts: a washer can drop to 0 W for 20-30 seconds between wash
 // and spin (its timer moving on), which a shorter wait took as the end of the load
 const APPLIANCE_OFF_GRACE_SECONDS = 120;
+const APPLIANCE_PEAK_SECONDS = 5;        // a load's peak is the most it drew for this long (not a motor's start-up surge)
 const APPLIANCE_TYPICAL_CYCLES = 5;      // the time remaining is from the median of this many recent loads
 // The dryer's door opening during a load: someone checking the clothes (then starting it again) or unloading. Opened
 // this far into a load and left open APPLIANCE_DOOR_CHECK_MINUTES, the load is over. Started again, it's the same load,
@@ -54,7 +55,8 @@ function ensurePowerTables($pdo) {
         ADD COLUMN IF NOT EXISTS appliance_off_watts FLOAT NULL,
         ADD COLUMN IF NOT EXISTS appliance_last_on DATETIME NULL,
         ADD COLUMN IF NOT EXISTS appliance_unloaded_at DATETIME NULL,
-        ADD COLUMN IF NOT EXISTS appliance_door_seen_at DATETIME NULL");
+        ADD COLUMN IF NOT EXISTS appliance_door_seen_at DATETIME NULL,
+        ADD COLUMN IF NOT EXISTS appliance_recent TEXT NULL");
     $pdo->exec("CREATE TABLE IF NOT EXISTS device_power_log (
         id BIGINT AUTO_INCREMENT PRIMARY KEY,
         device VARCHAR(64) NOT NULL,
@@ -124,7 +126,7 @@ function recordPowerReading($pdo, $deviceId, $power, $voltage = null, $energy = 
         $stmt = $pdo->prepare("SELECT device, device_name, preferredName, power, power_updated, appliance_type, appliance_watts,
                                       appliance_idle_minutes, appliance_state, appliance_since, appliance_last_active,
                                       appliance_door_watts, appliance_door_since, appliance_off_watts, appliance_last_on,
-                                      appliance_unloaded_at, appliance_door_seen_at
+                                      appliance_unloaded_at, appliance_door_seen_at, appliance_recent
                                FROM devices WHERE device = ?");
         $stmt->execute([$deviceId]);
         $device = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -178,7 +180,7 @@ function updateApplianceState($pdo, $device, $power, $now, $previousAt, $previou
     $start = function () use ($pdo, $id, $name, $label, $now, $settings) {
         // Started: a new cycle
         $pdo->prepare("UPDATE devices SET appliance_state = 'running', appliance_since = ?, appliance_last_active = ?, appliance_last_on = ?,
-                       appliance_door_seen_at = NULL WHERE device = ?")->execute([$now, $now, $now, $id]);
+                       appliance_door_seen_at = NULL, appliance_recent = NULL WHERE device = ?")->execute([$now, $now, $now, $id]);
         // The peak builds from readings held across two in a row (below), not a start-up blip
         $pdo->prepare("INSERT INTO appliance_cycles (device, started_at, peak_power) VALUES (?, ?, 0)")->execute([$id, $now]);
         if ($settings['type'] === 'dryer') {
@@ -224,8 +226,16 @@ function updateApplianceState($pdo, $device, $power, $now, $previousAt, $previou
         // The average of this reading and the one before, over the time between them
         $average = $previousPower !== null ? ($power + (float)$previousPower) / 2 : $power;
         $kwh = $seconds > 0 && $seconds <= POWER_GAP_SECONDS ? $average * $seconds / 3600 / 1000 : 0;
-        // Peak: the most held across two readings in a row, so a motor's split-second start-up surge doesn't count
-        $held = $previousPower !== null ? min($power, (float)$previousPower) : 0;
+        // Peak: the most held for APPLIANCE_PEAK_SECONDS, so a motor's start-up surge (a second or two) doesn't count.
+        // The recent readings are kept on the device: those in the last few seconds, plus the one just before them.
+        $t = strtotime($now);
+        $recent = array_values(array_filter(json_decode($device['appliance_recent'] ?? '', true) ?: [],
+            fn($r) => is_array($r) && $r[0] <= $t));
+        $recent[] = [$t, $power];
+        while (count($recent) > 1 && $recent[1][0] <= $t - APPLIANCE_PEAK_SECONDS) array_shift($recent);
+        $pdo->prepare("UPDATE devices SET appliance_recent = ? WHERE device = ?")->execute([json_encode($recent), $id]);
+        $held = $recent[0][0] <= $t - APPLIANCE_PEAK_SECONDS && $t - $recent[0][0] <= APPLIANCE_PEAK_SECONDS + 10
+            ? min(array_column($recent, 1)) : 0;
         $pdo->prepare("UPDATE appliance_cycles SET peak_power = GREATEST(peak_power, ?), energy_kwh = energy_kwh + ? WHERE id = ?")
             ->execute([$held, $kwh, $cycleId]);
     }
