@@ -206,9 +206,9 @@ function setLaundryTab(tab) {
             button.setAttribute('aria-selected', String(on));
         });
         if (plug && laundryView === 'activity') {
-            mountActivityView(box, { type: 'device', id: plug.device, name: tab === 'washer' ? 'Washer' : 'Dryer' }, 1);  // loads show best over a day
+            mountActivityView(box, { type: 'device', id: plug.device, name: tab === 'washer' ? 'Washer' : 'Dryer' });
         } else if (plug) {
-            mountPowerView(box, plug.device);
+            mountPowerView(box, plug.device, 168);  // a week of loads
         } else {
             box.innerHTML = `<p class="config-tab-empty">No ${tab} plug chosen yet.
                 <button type="button" class="config-icon-reset" onclick="setLaundryTab('setup')">Choose it in Setup</button></p>`;

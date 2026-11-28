@@ -141,8 +141,18 @@ function recordPowerReading($pdo, $deviceId, $power, $voltage = null, $energy = 
         $stmt->execute([$deviceId]);
         $lastLogged = $stmt->fetchColumn();
         if (!$estimated && (!$lastLogged || strtotime($now) - strtotime($lastLogged) >= POWER_LOG_SECONDS)) {
+            // A washer's or dryer's minute row is what it held over the last few seconds, so the one reading kept each
+            // minute can't land on a motor's start-up surge (it showed in the history's Peak)
+            $logged = $power;
+            if (in_array($device['appliance_type'], ['washer', 'dryer', 'other'], true)) {
+                foreach (json_decode($device['appliance_recent'] ?? '', true) ?: [] as $recent) {
+                    if (is_array($recent) && $recent[0] >= strtotime($now) - APPLIANCE_PEAK_SECONDS) {
+                        $logged = min($logged, (float)$recent[1]);
+                    }
+                }
+            }
             $pdo->prepare("INSERT INTO device_power_log (device, recorded_at, power, voltage, energy_today) VALUES (?, ?, ?, ?, ?)")
-                ->execute([$deviceId, $now, $power, $voltage, $energy]);
+                ->execute([$deviceId, $now, $logged, $voltage, $energy]);
         }
 
         updateApplianceState($pdo, $device, (float)$power, $now, $previousAt, $device['power'], $estimated);

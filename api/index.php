@@ -2443,11 +2443,43 @@ $app->get('/power-history', function (Request $request, Response $response) use 
         } catch (PDOException $e) {
             // nothing recorded yet (no device_power_log table)
         }
+        // Kasa plugs meter their own energy (kWh so far today, back to 0 at midnight): add up how much that grew over
+        // the period, from the last count before it. Exact, where the estimate above counts each minute's one reading
+        // as the whole minute. Other plugs keep the estimate (energy_measured false).
+        $measured = false;
+        $brand = $pdo->prepare("SELECT brand FROM devices WHERE device = ?");
+        $brand->execute([$params['device']]);
+        if ($brand->fetchColumn() === 'kasa') {
+            $stmt = $pdo->prepare("
+                (SELECT recorded_at, energy_today FROM device_power_log
+                 WHERE device = ? AND energy_today IS NOT NULL AND recorded_at <= NOW() - INTERVAL ? HOUR
+                 ORDER BY recorded_at DESC LIMIT 1)
+                UNION ALL
+                (SELECT recorded_at, energy_today FROM device_power_log
+                 WHERE device = ? AND energy_today IS NOT NULL AND recorded_at > NOW() - INTERVAL ? HOUR)
+                ORDER BY recorded_at
+            ");
+            $stmt->execute([$params['device'], $hours, $params['device'], $hours]);
+            $counts = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            if (count($counts) > 1) {
+                $counted = 0.0;
+                for ($i = 1; $i < count($counts); $i++) {
+                    $before = (float)$counts[$i - 1]['energy_today'];
+                    $count = (float)$counts[$i]['energy_today'];
+                    $sameDay = substr($counts[$i]['recorded_at'], 0, 10) === substr($counts[$i - 1]['recorded_at'], 0, 10);
+                    // a new day (or the plug restarting its count) starts again from 0
+                    $counted += $sameDay && $count >= $before ? $count - $before : $count;
+                }
+                $energy = $counted;
+                $measured = true;
+            }
+        }
 
         return sendSuccessResponse($response, [
             'step' => $step,
             'points' => $points,
             'energy_kwh' => round($energy, 3),
+            'energy_measured' => $measured,  // from the plug's own meter, not estimated
             'rate' => electricityRate($pdo),  // $ per kWh, for the costs shown
             'appliance' => $appliance,
             'cycles' => $cycles,

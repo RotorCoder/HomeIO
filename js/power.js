@@ -198,7 +198,7 @@ function renderPowerStats(data, hours) {
         </div>
         <div class="history-stat">
             <span class="history-stat-label">Energy</span>
-            <span>≈ ${data.energy_kwh.toFixed(data.energy_kwh < 10 ? 2 : 1)} kWh · ${formatEnergyCost(data.energy_kwh, data.rate)}</span>
+            <span>${data.energy_measured ? '' : '≈ '}${data.energy_kwh.toFixed(data.energy_kwh < 10 ? 2 : 1)} kWh · ${formatEnergyCost(data.energy_kwh, data.rate)}</span>
             <span><small>${hours === 1 ? '60 min' : hours === 24 ? '24 h' : hours === 168 ? '7 days' : '30 days'}</small></span>
         </div>`;
 }

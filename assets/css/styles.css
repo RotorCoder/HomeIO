@@ -6314,6 +6314,15 @@ button.icon-preview:hover {
 	overflow: visible;
 }
 
+/* Checkbox lists: the same 8px around the options on every side */
+.checkbox-list:has(> .config-checkbox) {
+	padding-bottom: 8px;
+}
+
+.checkbox-list > .config-checkbox:first-child {
+	margin-top: 0;
+}
+
 
 /* The gear's row overlaps the time buttons beside it: taps go through the row (only the gear itself takes them) */
 .config-power-head {
@@ -6349,4 +6358,48 @@ button.icon-preview:hover {
 .config-tabs.laundry-subtabs {
 	position: static;  /* only the main tabs stay at the top; these scroll away with the history */
 	margin-bottom: .6rem;
+}
+
+/* Cameras show no name over or under the picture (it's plain which camera is which); screen readers still get it */
+.camera-room-card .camera-room-info h3,
+.camera-card .camera-name {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+/* The status (Live / the picture's time) in the top right corner of the picture, 1px in */
+.camera-room-card .camera-room-info .camera-status {
+	position: absolute;
+	top: 1px;
+	right: 1px;
+}
+
+.camera-card {
+	position: relative;
+}
+
+.camera-card figcaption {
+	position: absolute;
+	top: 1px;
+	right: 1px;
+	z-index: 1;
+	padding: 0;
+	pointer-events: none;
+}
+
+.camera-card figcaption .camera-status:not(:empty) {
+	padding: .15rem .55rem;
+	border-radius: 999px;
+	background: rgba(0, 0, 0, .55);
+	text-shadow: 0 1px 2px rgba(0, 0, 0, .6);
+}
+
+/* Full screen: beside the close button, which has the corner */
+.camera-viewer .camera-card figcaption {
+	top: 1.4rem;
+	right: 4.25rem;
 }
