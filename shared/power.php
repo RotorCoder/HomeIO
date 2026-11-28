@@ -28,6 +28,7 @@ const APPLIANCE_TYPICAL_CYCLES = 5;      // the time remaining is from the media
 // A load ended by its door sends no Done alert: whoever opened it already knows.
 const APPLIANCE_DOOR_ENDS_AFTER_MINUTES = 10;
 const APPLIANCE_DOOR_CHECK_MINUTES = 5;
+const APPLIANCE_DOOR_LOG_SECONDS = 3;  // open this long before Activity notes it (not a flicker in the light's reading)
 
 // Defaults per kind: watts that mean it's running, and minutes below that before it counts as done
 const APPLIANCE_TYPES = [
@@ -56,7 +57,8 @@ function ensurePowerTables($pdo) {
         ADD COLUMN IF NOT EXISTS appliance_last_on DATETIME NULL,
         ADD COLUMN IF NOT EXISTS appliance_unloaded_at DATETIME NULL,
         ADD COLUMN IF NOT EXISTS appliance_door_seen_at DATETIME NULL,
-        ADD COLUMN IF NOT EXISTS appliance_recent TEXT NULL");
+        ADD COLUMN IF NOT EXISTS appliance_recent TEXT NULL,
+        ADD COLUMN IF NOT EXISTS appliance_door_logged TINYINT(1) NOT NULL DEFAULT 0");
     $pdo->exec("CREATE TABLE IF NOT EXISTS device_power_log (
         id BIGINT AUTO_INCREMENT PRIMARY KEY,
         device VARCHAR(64) NOT NULL,
@@ -126,7 +128,8 @@ function recordPowerReading($pdo, $deviceId, $power, $voltage = null, $energy = 
         $stmt = $pdo->prepare("SELECT device, device_name, preferredName, power, power_updated, appliance_type, appliance_watts,
                                       appliance_idle_minutes, appliance_state, appliance_since, appliance_last_active,
                                       appliance_door_watts, appliance_door_since, appliance_off_watts, appliance_last_on,
-                                      appliance_unloaded_at, appliance_door_seen_at, appliance_recent
+                                      appliance_unloaded_at, appliance_door_seen_at, appliance_recent,
+                                      appliance_door_logged
                                FROM devices WHERE device = ?");
         $stmt->execute([$deviceId]);
         $device = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -181,6 +184,10 @@ function updateApplianceState($pdo, $device, $power, $now, $previousAt, $previou
     $doorOpen = $doorWatts > 0 && !$active && abs($power - $doorWatts) <= max(3, $doorWatts * 0.35);
     if ($doorOpen !== ($device['appliance_door_since'] !== null)) {
         $pdo->prepare("UPDATE devices SET appliance_door_since = ? WHERE device = ?")->execute([$doorOpen ? $now : null, $id]);
+        if (!$doorOpen && $device['appliance_door_logged']) {
+            $pdo->prepare("UPDATE devices SET appliance_door_logged = 0 WHERE device = ?")->execute([$id]);
+            logActivity($pdo, 'auto', $label, 'device', $id, $name, ['name' => 'door', 'value' => 'closed'], $now);
+        }
         // The door opening once a load is over means it's being unloaded: no longer "Done", just idle
         if ($doorOpen && $device['appliance_state'] !== 'running') {
             $pdo->prepare("UPDATE devices SET appliance_unloaded_at = ? WHERE device = ?")->execute([$now, $id]);
@@ -206,6 +213,13 @@ function updateApplianceState($pdo, $device, $power, $now, $previousAt, $previou
             applianceAlert($pdo, $id, 'started');
         }
     };
+    // Activity notes the door opening (at when it opened) once it has stayed open a moment, and its closing
+    if ($doorOpen && $device['appliance_door_since'] && !$device['appliance_door_logged']
+        && strtotime($now) - strtotime($device['appliance_door_since']) >= APPLIANCE_DOOR_LOG_SECONDS) {
+        $pdo->prepare("UPDATE devices SET appliance_door_logged = 1 WHERE device = ?")->execute([$id]);
+        logActivity($pdo, 'auto', $label, 'device', $id, $name, ['name' => 'door', 'value' => 'open'], $device['appliance_door_since']);
+    }
+
     if ($active && !$running) {
         $start();
         return;

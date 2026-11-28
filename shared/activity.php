@@ -55,6 +55,8 @@ function describeActivityCommand($command) {
             return "color set to {$value}K";
         case 'toggle':
             return 'toggled';
+        case 'door':  // a dryer's door, sensed from its drum light (shared/power.php)
+            return $value === 'open' ? 'door opened' : 'door closed';
         case 'timer':  // shared/timers.php: minutes, 0 when cancelled
             $minutes = (int)$value;
             if ($minutes <= 0) return 'timer cancelled';
