@@ -1024,7 +1024,6 @@ function pickScheduleTarget() {
 
 // Timer (top of the Schedules tab): turn it on now and off after a preset or chosen length; while one runs, the time left and
 // Cancel. Devices set to stay on (Lock on / Keep on) have none: nothing may switch them off.
-const TIMER_OTHER_MINUTES = [10, 20, 45, 90, 180, 240, 360, 480, 720];
 let configTimer = { type: null, id: null, offAt: null, ticker: null };
 
 function formatTimerMinutes(minutes) {
@@ -1046,11 +1045,15 @@ function setupConfigTimer(type, id, locked) {
     configTimer.offAt = null;
     setting.style.display = locked ? 'none' : '';
     document.getElementById('config-timer-status').textContent = '';
-    const other = document.getElementById('config-timer-other');
-    if (!other.options.length) {
-        other.innerHTML = '<option value="">Other length…</option>' +
-            TIMER_OTHER_MINUTES.map(minutes => `<option value="${minutes}">${formatTimerMinutes(minutes)}</option>`).join('');
+    // Any other length: hours (0-12) and minutes (in fives)
+    const hours = document.getElementById('config-timer-hours');
+    const minutes = document.getElementById('config-timer-minutes');
+    if (!hours.options.length) {
+        hours.innerHTML = Array.from({ length: 13 }, (_, h) => `<option value="${h}">${h} h</option>`).join('');
+        minutes.innerHTML = Array.from({ length: 12 }, (_, i) => `<option value="${i * 5}">${i * 5} min</option>`).join('');
     }
+    hours.value = '1';
+    minutes.value = '0';
     showConfigTimer();
     if (locked) return;
     apiFetch(`timer?type=${encodeURIComponent(type)}&id=${encodeURIComponent(id)}`).then(response => {
@@ -1080,6 +1083,16 @@ function showConfigTimer() {
     };
     update();
     if (configTimer.offAt) configTimer.ticker = setInterval(update, 10000);
+}
+
+function startCustomTimer() {
+    const minutes = Number(document.getElementById('config-timer-hours').value) * 60
+        + Number(document.getElementById('config-timer-minutes').value);
+    if (minutes < 1) {
+        showError('Choose how long the timer runs');
+        return;
+    }
+    setConfigTimer(Math.min(minutes, 720));
 }
 
 async function setConfigTimer(minutes) {

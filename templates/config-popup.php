@@ -144,8 +144,11 @@
                                 <button type="button" onclick="setConfigTimer(60)">1 h</button>
                                 <button type="button" onclick="setConfigTimer(120)">2 h</button>
                             </div>
-                            <select id="config-timer-other" aria-label="Other timer length"
-                                    onchange="if (this.value) setConfigTimer(Number(this.value)); this.value = ''"></select>
+                            <div class="timer-custom">
+                                <select id="config-timer-hours" aria-label="Hours"></select>
+                                <select id="config-timer-minutes" aria-label="Minutes"></select>
+                                <button type="button" class="config-icon-reset" onclick="startCustomTimer()">Start</button>
+                            </div>
                         </div>
                         <small class="schedule-hint">Turns it on now and off again when the time is up.</small>
                     </div>

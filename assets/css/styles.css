@@ -6417,9 +6417,17 @@ button.icon-preview:hover {
 	margin-top: .35rem;
 }
 
-.timer-choices select {
+.timer-custom {
+	display: flex;
 	flex: 1;
-	min-width: 9rem;
+	align-items: center;
+	gap: .4rem;
+	min-width: 14rem;
+}
+
+.timer-custom select {
+	flex: 1;
+	min-width: 0;
 }
 
 .timer-active {
