@@ -219,6 +219,23 @@ body {
 	flex: 1 1 50%;
 }
 
+/* Timer (a thermostat plug's card): amber while one runs */
+.device-controls .btn.active[data-timer] {
+	background-color: #fef3c7;
+	border-color: #d97706;
+	color: #b45309;
+}
+
+.device-controls .btn[data-timer] {
+	white-space: nowrap;
+}
+
+/* The card's Timer dialog: over everything, like the schedule dialog */
+#timer-popup {
+	z-index: 1004;
+	background: rgba(0, 0, 0, .85);
+}
+
 /* Auto (thermostat mode): blue when selected */
 .device-controls .btn.active[data-auto] {
 	background-color: #dbeafe;

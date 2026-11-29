@@ -238,6 +238,16 @@ function setDeviceTimers(timers, climates) {
     deviceTimers = timers || {};
     plugClimates = climates || {};
     refreshClimateReadings();
+    refreshTimerButtons();
+}
+
+function refreshTimerButtons() {
+    document.querySelectorAll('.device-controls .btn[data-timer]').forEach(button => {
+        const id = button.closest('.device-card').id.slice('device-'.length);
+        const html = timerButtonText(id);
+        if (button.innerHTML !== html) button.innerHTML = html;
+        button.classList.toggle('active', Boolean(deviceTimers[`device:${id}`]));
+    });
 }
 
 // A plug with thermostat mode shows its sensor's reading on the right of its card; tapping it opens that
@@ -281,6 +291,13 @@ function timerLeftText(offAt) {
     return ` · off in ${minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`}`;
 }
 
+// A thermostat plug's Timer button: "Timer", or the time left while one runs (js/timer-popup.js)
+function timerButtonText(id) {
+    const offAt = deviceTimers[`device:${id}`];
+    const left = offAt ? timerLeftText(offAt).replace(' · off in ', '') : '';
+    return left ? `<i class="fas fa-hourglass-half"></i> ${left}` : '<i class="fas fa-hourglass-half"></i> Timer';
+}
+
 function deviceTimerHtml(type, id) {
     const offAt = deviceTimers[`${type}:${id}`];
     if (!offAt) return '';
@@ -292,6 +309,7 @@ setInterval(() => {
         const text = timerLeftText(span.dataset.offAt);
         if (span.textContent !== text) span.textContent = text;
     });
+    refreshTimerButtons();
 }, 15000);
 
 // The card's corner for plugs that track the energy they use: what it draws now when over 1 W, else a tiny bolt.
@@ -479,7 +497,9 @@ function createDeviceCard(device, roomName = null) {
                             class="btn ${preferredPowerState === 'on' && !inAuto ? 'active' : ''}"
                             data-power="on">On</button>
                     ${canAuto ? `<button onclick="sendCommand('device', '${device.device}', 'auto', 'on')"
-                            class="btn ${inAuto ? 'active' : ''}" data-auto="1">Auto</button>` : ''}
+                            class="btn ${inAuto ? 'active' : ''}" data-auto="1">Auto</button>
+                    <button onclick="showTimerPopup('device', '${device.device}', ${escapeHtml(JSON.stringify(displayName))})"
+                            class="btn ${deviceTimers[`device:${device.device}`] ? 'active' : ''}" data-timer="1">${timerButtonText(device.device)}</button>` : ''}
                 </div>`;
         }
     }
