@@ -230,6 +230,10 @@ body {
 	white-space: nowrap;
 }
 
+.device-controls .btn[data-timer] i {
+	margin-right: .35rem;  /* the button lays out as flex, which drops the space before "Timer" */
+}
+
 /* The card's Timer dialog: over everything, like the schedule dialog */
 #timer-popup {
 	z-index: 1004;
