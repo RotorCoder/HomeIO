@@ -1052,3 +1052,20 @@ html[data-theme="dark"] .popup-close-bar button {
 	border-color: var(--d-border);
 	color: var(--d-text);
 }
+
+/* Preset and range choices: separate buttons (styles.css) */
+html[data-theme="dark"] .at-range {
+	background: none;
+}
+
+html[data-theme="dark"] .at-range button {
+	border-color: var(--d-border);
+	background: var(--d-surface);
+	color: var(--d-muted);
+}
+
+html[data-theme="dark"] .at-range button.active {
+	border-color: #2563eb;
+	background: #2563eb;
+	color: white;
+}

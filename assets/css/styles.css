@@ -6571,3 +6571,30 @@ html[data-theme="dark"] .timer-active {
 .pump-alert-row input {
 	width: 5rem;
 }
+
+/* Preset and range choices (time ranges, who, timer lengths, run as): separate buttons with a gap, not one joined
+   pill; the chosen one blue like the settings tabs */
+.at-range {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .4rem;
+	overflow: visible;
+	padding: 0;
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
+}
+
+.at-range button {
+	padding: .4rem .75rem;
+	border: 1px solid #d1d5db;
+	border-radius: 8px;
+	background: white;
+}
+
+.at-range button.active {
+	border-color: #3b82f6;
+	background: #3b82f6;
+	color: white;
+	box-shadow: none;
+}
