@@ -3,7 +3,11 @@
 // The service writes each thermostat's state here as Sensi pushes it; the API reads it and queues commands.
 
 const SENSI_HEARTBEAT_SECONDS = 120;  // the service is "connected" if its heartbeat is newer than this
-const SENSI_FAN_TIMER_SECONDS = 1800; // a fan switched from Auto to On goes back to Auto after this long
+const SENSI_FAN_TIMER_SECONDS = 1800; // a fan switched from Auto to On goes back to Auto after this long, unless the
+                                      // thermostat's settings say otherwise (fan_timer_minutes; 0 = stays on)
+// The Unix time a fan switched On now goes back to Auto, as SQL for a sensi_thermostats row (NULL: it stays on)
+const SENSI_FAN_OFF_AT_SQL = "IF(COALESCE(fan_timer_minutes, " . (SENSI_FAN_TIMER_SECONDS / 60) . ") > 0,
+    UNIX_TIMESTAMP() + COALESCE(fan_timer_minutes, " . (SENSI_FAN_TIMER_SECONDS / 60) . ") * 60, NULL)";
 
 function ensureSensiTable($pdo) {
     $pdo->exec("CREATE TABLE IF NOT EXISTS sensi_thermostats (
@@ -31,6 +35,8 @@ function ensureSensiTable($pdo) {
         // Times that must survive daylight-saving changes are Unix times, not local DATETIMEs: when the
         // clocks fall back, a local time in the repeated hour is ambiguous and can be read an hour late
         $pdo->exec("ALTER TABLE sensi_thermostats ADD COLUMN IF NOT EXISTS fan_off_at INT UNSIGNED NULL");
+        // How long Fan On runs before going back to Auto, in minutes (NULL: SENSI_FAN_TIMER_SECONDS; 0: until switched)
+        $pdo->exec("ALTER TABLE sensi_thermostats ADD COLUMN IF NOT EXISTS fan_timer_minutes SMALLINT NULL");
         // The room whose header shows its reading, like a thermometer's room (its control card's rooms are 'rooms')
         $pdo->exec("ALTER TABLE sensi_thermostats ADD COLUMN IF NOT EXISTS sensor_room INT NULL");
         $pdo->exec("ALTER TABLE command_queue ADD COLUMN IF NOT EXISTS not_before INT UNSIGNED NULL");

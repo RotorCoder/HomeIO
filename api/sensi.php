@@ -18,7 +18,7 @@ function queryThermostats($pdo) {
     $connected = time() - $heartbeat < SENSI_HEARTBEAT_SECONDS;
     $rows = $pdo->query("
         SELECT id, name, model, temp, humidity, scale, mode, heat_set, cool_set, fan, running, online, rooms, updated, state,
-               fan_off_at, sensor_room, sensor_rooms
+               fan_off_at, fan_timer_minutes, sensor_room, sensor_rooms
         FROM sensi_thermostats ORDER BY name
     ")->fetchAll(PDO::FETCH_ASSOC);
     foreach ($rows as &$row) {
@@ -28,6 +28,7 @@ function queryThermostats($pdo) {
         // The rooms whose headers show its reading (sensor_room: the first, for older pages)
         $row['sensor_rooms'] = sensorRoomList($row['sensor_rooms'] ?? '[]');
         $row['sensor_room'] = $row['sensor_rooms'][0] ?? null;
+        $row['fan_timer_minutes'] = $row['fan_timer_minutes'] !== null ? (int)$row['fan_timer_minutes'] : SENSI_FAN_TIMER_SECONDS / 60;
 
         // A hold overrides the schedule: "temporary" until hold_end (the next scheduled change), or permanent
         $state = json_decode($row['state'] ?: '{}', true) ?: [];
@@ -141,9 +142,9 @@ class SensiRoutes {
                     ->execute([$thermostat['id'], json_encode($event)]);
                 $pdo->prepare("UPDATE sensi_thermostats SET $column = ? WHERE id = ?")->execute([$value, $thermostat['id']]);
                 if ($column === 'fan') {
-                    // Fan On runs for SENSI_FAN_TIMER_SECONDS, then sensi-monitor puts it back to Auto
-                    $pdo->prepare("UPDATE sensi_thermostats SET fan_off_at = IF(? = 'on', UNIX_TIMESTAMP() + ?, NULL) WHERE id = ?")
-                        ->execute([$value, SENSI_FAN_TIMER_SECONDS, $thermostat['id']]);
+                    // Fan On runs for its timer (the thermostat's settings), then sensi-monitor puts it back to Auto
+                    $pdo->prepare("UPDATE sensi_thermostats SET fan_off_at = IF(? = 'on', " . SENSI_FAN_OFF_AT_SQL . ", NULL) WHERE id = ?")
+                        ->execute([$value, $thermostat['id']]);
                 }
                 wakeCommandProcessor('sensi');
                 logActivity($pdo, 'user', requestUser($request), 'thermostat', $thermostat['id'], $thermostat['name'],
@@ -241,6 +242,18 @@ class SensiRoutes {
                     saveSensorRooms($pdo, 'thermostat', $data['id'], $data['sensor_rooms']);
                 } elseif (array_key_exists('sensor_room', $data)) {
                     saveSensorRooms($pdo, 'thermostat', $data['id'], $data['sensor_room'] ? [$data['sensor_room']] : []);
+                }
+                // How long Fan On runs before going back to Auto: minutes, 0 = until switched back
+                if (isset($data['fan_timer_minutes'])) {
+                    $minutes = (int)$data['fan_timer_minutes'];
+                    if ($minutes < 0 || $minutes > 720) throw new Exception('The fan timer runs up to 12 hours');
+                    $stmt = $pdo->prepare("UPDATE sensi_thermostats SET fan_timer_minutes = ? WHERE id = ? AND NOT (fan_timer_minutes <=> ?)");
+                    $stmt->execute([$minutes, $data['id'], $minutes]);
+                    if ($stmt->rowCount()) {
+                        // Changed while the fan is on: its timer runs the new length from now
+                        $pdo->prepare("UPDATE sensi_thermostats SET fan_off_at = IF(fan = 'on', " . SENSI_FAN_OFF_AT_SQL . ", NULL) WHERE id = ?")
+                            ->execute([$data['id']]);
+                    }
                 }
                 return sendSuccessResponse($response, ['message' => 'Thermostat updated']);
             } catch (Exception $e) {

@@ -6598,3 +6598,10 @@ html[data-theme="dark"] .timer-active {
 	color: white;
 	box-shadow: none;
 }
+
+/* Thermostat settings: the fan timer choice */
+#tstat-fan-timer {
+	display: block;
+	width: 100%;
+	margin-bottom: .3rem;
+}

@@ -236,14 +236,15 @@ function storeSensiState($pdo, $devices, $log) {
             $s['hold_mode'] ?? null, ($s['status'] ?? '') === 'online' ? 1 : 0
         ]);
 
-        // Fan turned On (here, in the Sensi app or at the thermostat) starts the timer; Auto clears it
+        // Fan turned On (here, in the Sensi app or at the thermostat) starts its timer (the thermostat's settings;
+        // none when set to stay on); Auto clears it
         $pdo->prepare("
             UPDATE sensi_thermostats SET fan_off_at = CASE
                 WHEN fan <> 'on' THEN NULL
-                WHEN fan_off_at IS NULL THEN UNIX_TIMESTAMP() + ?
+                WHEN fan_off_at IS NULL THEN " . SENSI_FAN_OFF_AT_SQL . "
                 ELSE fan_off_at END
             WHERE id = ?
-        ")->execute([SENSI_FAN_TIMER_SECONDS, $device['icd_id']]);
+        ")->execute([$device['icd_id']]);
         if (($lastLogged[$device['icd_id']] ?? '') !== $line) {
             $log->logInfoMsg($line);
             $lastLogged[$device['icd_id']] = $line;

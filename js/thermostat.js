@@ -247,6 +247,15 @@ function showThermostatSettings(id) {
                 <div id="thermostat-config-form" onchange="saveThermostatSettings('${tid}')">
                     <div class="config-tab-panel" data-tab="general">
                         <div class="form-group">
+                            <label for="tstat-fan-timer">Fan On runs for <span class="room-saved" id="tstat-fan-saved" aria-live="polite"></span></label>
+                            <select id="tstat-fan-timer" data-fan-timer>
+                                ${[[15, '15 minutes'], [30, '30 minutes'], [45, '45 minutes'], [60, '1 hour'], [90, '1.5 hours'], [120, '2 hours'],
+                                   [180, '3 hours'], [240, '4 hours'], [0, 'Until I switch it back to Auto']].map(([minutes, label]) =>
+                                    `<option value="${minutes}" ${Number(t.fan_timer_minutes ?? 30) === minutes ? 'selected' : ''}>${label}</option>`).join('')}
+                            </select>
+                            <small class="schedule-hint">Then the fan goes back to Auto, whether it was switched on here, in the Sensi app or at the thermostat.</small>
+                        </div>
+                        <div class="form-group">
                             <label>Brand</label>
                             <div class="tstat-brand">Sensi${t.model ? ' · ' + escapeHtml(t.model) : ''}</div>
                         </div>
@@ -309,17 +318,20 @@ async function saveThermostatSettings(id) {
     const ticked = list => Array.from(popup.querySelectorAll(`.checkbox-list input[data-list="${list}"]:checked`)).map(cb => Number(cb.value));
     const rooms = ticked('rooms');
     const sensorRooms = ticked('reading');
+    const fanTimer = Number(popup.querySelector('[data-fan-timer]')?.value ?? 30);
     try {
         const response = await apiFetch('thermostat-settings', {
-            method: 'POST', body: JSON.stringify({ id, rooms, sensor_rooms: sensorRooms })
+            method: 'POST', body: JSON.stringify({ id, rooms, sensor_rooms: sensorRooms, fan_timer_minutes: fanTimer })
         });
         if (!response.success) throw new Error(response.error || 'Failed to save');
         const t = thermostatById(id);
         if (t) {
             t.rooms = rooms;
             t.sensor_rooms = sensorRooms;
+            t.fan_timer_minutes = fanTimer;
         }
-        const saved = popup.querySelector('.room-saved');
+        // "Saved" beside whichever setting is showing
+        const saved = popup.querySelector('.config-tab-panel:not([hidden]) .room-saved') || popup.querySelector('.room-saved');
         saved.textContent = 'Saved';
         clearTimeout(saved.hideTimer);
         saved.hideTimer = setTimeout(() => { saved.textContent = ''; }, 1500);
