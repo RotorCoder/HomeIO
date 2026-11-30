@@ -535,7 +535,7 @@ async function saveConfigSchedule() {
     const time = document.getElementById('schedule-time').value;
     const endTime = document.getElementById('schedule-end-time').value;
     if ((trigger === 'time' || trigger === 'keep') && !time) {
-        showError('Pick a time for the schedule');
+        showError('Pick a time for the automation');
         return;
     }
     const days = [...document.querySelectorAll('#schedule-days button.selected')].map(button => Number(button.dataset.day));
@@ -590,7 +590,7 @@ async function toggleConfigSchedule(scheduleId, enabled) {
     try {
         await postSchedule('save-device-schedule', { id: scheduleId, enabled });
     } catch (error) {
-        showError('Failed to update schedule: ' + error.message);
+        showError('Failed to update automation: ' + error.message);
         console.error('Schedule error:', error);
     }
     await afterScheduleChange();
@@ -598,14 +598,14 @@ async function toggleConfigSchedule(scheduleId, enabled) {
 
 async function deleteConfigSchedule(scheduleId) {
     const schedule = scheduleState.schedules.find(item => item.id === scheduleId);
-    if (schedule && !confirm(`Delete the "${formatScheduleWhen(schedule)}" schedule (${scheduleActionLabel(schedule.action)})?`)) {
+    if (schedule && !confirm(`Delete the "${formatScheduleWhen(schedule)}" automation (${scheduleActionLabel(schedule.action)})?`)) {
         return;
     }
     try {
         await postSchedule('delete-device-schedule', { id: scheduleId });
         if (scheduleState.editingId === scheduleId) closeScheduleEditor();
     } catch (error) {
-        showError('Failed to delete schedule: ' + error.message);
+        showError('Failed to delete automation: ' + error.message);
         console.error('Schedule error:', error);
     }
     await afterScheduleChange();
@@ -964,7 +964,7 @@ function showScheduleManager() {
                 <div class="schedule-manager">
                     <div class="schedule-add-row">
                         <button type="button" class="config-icon-reset" onclick="addScheduleFromManager()">
-                            <i class="fas fa-plus"></i> Add schedule
+                            <i class="fas fa-plus"></i> Add automation
                         </button>
                     </div>
                     <div id="schedule-manager-list" class="schedule-manager-list">
@@ -1073,7 +1073,7 @@ function addScheduleFromManager() {
             `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join('')}</optgroup>` : '';
     }).join('');
     if (!select.options.length) {
-        showError('There are no devices or groups to schedule');
+        showError('There are no devices or groups to automate');
         return;
     }
     select.selectedIndex = 0;
