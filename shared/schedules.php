@@ -299,7 +299,8 @@ function motionAutomationReady($pdo, $schedule, DateTime $now) {
     return true;
 }
 
-// The target's first device's state (a group by its first member)
+// Whether the target is on (a group by its first member): what it last reported, or what HomeIO last told it.
+// Some devices (Govee through its cloud) take a while to report a change, so "told to be on" counts as on.
 function motionTargetOn($pdo, $schedule) {
     if ($schedule['target_type'] === 'group') {
         $stmt = $pdo->prepare("SELECT devices FROM device_groups WHERE id = ?");
@@ -308,9 +309,9 @@ function motionTargetOn($pdo, $schedule) {
     } else {
         $device = $schedule['target_id'];
     }
-    $stmt = $pdo->prepare("SELECT COALESCE(powerState, preferredPowerState) FROM devices WHERE device = ?");
+    $stmt = $pdo->prepare("SELECT powerState = 'on' OR preferredPowerState = 'on' FROM devices WHERE device = ?");
     $stmt->execute([$device]);
-    return $stmt->fetchColumn() === 'on';
+    return (bool)$stmt->fetchColumn();
 }
 
 // Motion started on a sensor (shared/hue_sensors.php calls this as it happens)
@@ -352,8 +353,9 @@ function runMotionOffTimers($pdo, $log = null) {
                          WHERE s.trigger_type = 'motion' AND s.motion_on = 1")->fetchAll(PDO::FETCH_ASSOC);
     foreach ($rows as $schedule) {
         try {
-            if (!motionTargetOn($pdo, $schedule) && $schedule['action'] !== 'auto') {
-                // switched off some other way: nothing left to turn off
+            if (!motionTargetOn($pdo, $schedule) && $schedule['action'] !== 'auto'
+                && (!$schedule['last_run'] || time() - strtotime($schedule['last_run']) > 180)) {
+                // switched off some other way (allowing a slow device a few minutes to report): nothing left to turn off
                 $pdo->prepare("UPDATE device_schedules SET motion_on = 0 WHERE id = ?")->execute([$schedule['id']]);
                 continue;
             }
