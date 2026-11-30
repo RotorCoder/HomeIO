@@ -5,7 +5,7 @@
 // (cron, every minute) runs whatever is due. Sun times use $config['weather_location'].
 
 const SCHEDULE_ACTIONS = ['on', 'off', 'low', 'medium', 'high', 'auto'];  // auto: thermostat mode (shared/climate.php)
-const SCHEDULE_TRIGGERS = ['time', 'sunrise', 'sunset', 'keep', 'motion'];  // motion: runMotionAutomations below
+const SCHEDULE_TRIGGERS = ['time', 'sunrise', 'sunset', 'keep', 'motion', 'reading'];  // motion, reading: below
 // A keep schedule corrects a device at most this often, so a device that won't stay put isn't flooded
 const SCHEDULE_KEEP_RETRY_SECONDS = 120;
 const SCHEDULE_MAX_OFFSET = 240;  // minutes before/after sunrise or sunset
@@ -57,6 +57,14 @@ function ensureScheduleTable($pdo) {
     // "Then" as a sequence (runAutomationSteps below): [{type: 'set', action}, {type: 'wait', minutes}, ...];
     // null means just `action`. A run waiting between steps is kept in automation_runs.
     $pdo->exec("ALTER TABLE device_schedules ADD COLUMN IF NOT EXISTS steps TEXT NULL");
+    // Reading triggers (runReadingAutomations below): which reading of `sensor`, which way it crosses which value,
+    // and whether it's past the line now (null: not checked yet, so a reading already past fires once)
+    $pdo->exec("ALTER TABLE device_schedules
+        MODIFY COLUMN sensor VARCHAR(64) NULL,
+        ADD COLUMN IF NOT EXISTS reading VARCHAR(10) NULL,
+        ADD COLUMN IF NOT EXISTS reading_op VARCHAR(5) NULL,
+        ADD COLUMN IF NOT EXISTS reading_value FLOAT NULL,
+        ADD COLUMN IF NOT EXISTS reading_past TINYINT(1) NULL");
     $pdo->exec("CREATE TABLE IF NOT EXISTS automation_runs (
         schedule_id INT NOT NULL PRIMARY KEY,
         next_step INT NOT NULL,
@@ -151,7 +159,7 @@ function runDueSchedules($pdo, $log, $location) {
 
     // Devices set to stay on have no schedules running (their schedules are switched off; this also covers any left on)
     if (function_exists('ensurePowerLock')) ensurePowerLock($pdo);
-    $schedules = $pdo->query("SELECT * FROM device_schedules WHERE enabled = 1 AND trigger_type NOT IN ('keep', 'motion')"
+    $schedules = $pdo->query("SELECT * FROM device_schedules WHERE enabled = 1 AND trigger_type NOT IN ('keep', 'motion', 'reading')"
         . " AND NOT (target_type = 'device' AND target_id IN (SELECT device FROM devices WHERE power_lock IS NOT NULL))")->fetchAll(PDO::FETCH_ASSOC);
     foreach ($schedules as $schedule) {
         $repeating = $schedule['days'] !== '';
@@ -353,6 +361,50 @@ function runMotionAutomations($pdo, $mac, $log = null) {
             if ($log) $log->logErrorMsg("Motion automation {$schedule['id']} failed: " . $e->getMessage());
         }
     }
+}
+
+// ---- Reading triggers: when a sensor's temperature, humidity or light level crosses a value (drops below / rises
+// above), checked every minute by the schedule runner. It fires as the reading goes past the line, then waits until the
+// reading has come back past it by a margin before it can fire again, so a reading hovering on the line doesn't
+// keep triggering it. A stale reading is left alone.
+function readingMargin($reading, $value) {
+    if ($reading === 'humidity') return 2;
+    if ($reading === 'light') return max(1, abs($value) * 0.1);
+    return 1;  // degrees
+}
+
+function runReadingAutomations($pdo, $log = null) {
+    ensureScheduleTable($pdo);
+    $schedules = $pdo->query("SELECT * FROM device_schedules WHERE enabled = 1 AND trigger_type = 'reading'
+        AND NOT (target_type = 'device' AND target_id IN (SELECT device FROM devices WHERE power_lock IS NOT NULL))")->fetchAll(PDO::FETCH_ASSOC);
+    $now = scheduleNow();
+    $fired = 0;
+    foreach ($schedules as $schedule) {
+        try {
+            [$value, $updated] = automationSensorReading($pdo, $schedule['sensor'], $schedule['reading']);
+            if ($value === null || !$updated || time() - strtotime($updated) > CONDITION_STALE_MINUTES * 60) continue;
+            $line = (float)$schedule['reading_value'];
+            $below = $schedule['reading_op'] === 'below';
+            $past = $below ? $value < $line : $value > $line;
+            $margin = readingMargin($schedule['reading'], $line);
+            $back = $below ? $value >= $line + $margin : $value <= $line - $margin;
+            if ($past && !$schedule['reading_past']) {
+                $pdo->prepare("UPDATE device_schedules SET reading_past = 1 WHERE id = ?")->execute([$schedule['id']]);
+                if (!in_array($now->format('w'), explode(',', $schedule['days']), true)) continue;
+                if (!automationConditionsMet($pdo, $schedule)) continue;
+                runAutomationSteps($pdo, $schedule, 0, 'Reading', $log);
+                $pdo->prepare("UPDATE device_schedules SET last_run = NOW() WHERE id = ?")->execute([$schedule['id']]);
+                if ($log) $log->logInfoMsg("Reading automation {$schedule['id']}: {$schedule['reading']} $value went {$schedule['reading_op']} $line");
+                $fired++;
+            } elseif ($back && $schedule['reading_past'] !== '0' && $schedule['reading_past'] !== 0) {
+                // back on the other side, past the margin: it can fire again
+                $pdo->prepare("UPDATE device_schedules SET reading_past = 0 WHERE id = ?")->execute([$schedule['id']]);
+            }
+        } catch (Exception $e) {
+            if ($log) $log->logErrorMsg("Reading automation {$schedule['id']} failed: " . $e->getMessage());
+        }
+    }
+    return $fired;
 }
 
 // ---- Then: an automation's steps, in order: set the target (an action), or wait some minutes. A wait is kept in

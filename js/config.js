@@ -409,6 +409,18 @@ function describeSteps(schedule, label = action => scheduleActionLabel(action, s
     return steps.map(step => step.type === 'wait' ? `wait ${formatStepWait(step.minutes)}` : label(step.action)).join(' → ');
 }
 
+// The reading trigger's sensor list: those with the chosen reading; and its unit
+function renderReadingSensors() {
+    const reading = document.getElementById('schedule-reading').value;
+    const select = document.getElementById('schedule-reading-sensor');
+    const current = select.value || select.dataset.want || '';
+    const sensors = conditionSensors.filter(x => reading === 'temp' || (reading === 'humidity' ? x.humidity : x.light));
+    select.innerHTML = sensors.map(x => `<option value="${escapeHtml(x.id)}">${escapeHtml(x.name)}</option>`).join('');
+    if (sensors.some(x => x.id === current)) select.value = current;
+    delete select.dataset.want;
+    document.getElementById('schedule-reading-unit').textContent = { temp: '°F', humidity: '%', light: 'lux' }[reading];
+}
+
 function setMotionSensors(sensors) {
     scheduleState.motionSensors = sensors || [];
     const select = document.getElementById('schedule-sensor');
@@ -463,6 +475,12 @@ function formatScheduleWhen(schedule) {
     }
     if (schedule.trigger === 'motion') {
         return `Motion: ${schedule.sensor_name || 'sensor'}`;  // light, times and the rest are its "only if" conditions
+    }
+    if (schedule.trigger === 'reading') {
+        // "Basement temperature drops below 50°F"
+        const name = { temp: 'temperature', humidity: 'humidity', light: 'light level' }[schedule.reading] || schedule.reading;
+        const unit = { temp: '°F', humidity: '%', light: ' lux' }[schedule.reading] || '';
+        return `${schedule.sensor_name || 'Sensor'} ${name} ${schedule.reading_op === 'above' ? 'rises above' : 'drops below'} ${schedule.reading_value}${unit}`;
     }
     return formatScheduleTime(schedule.time);
 }
@@ -521,9 +539,12 @@ function scheduleTriggerChanged() {
 function updateScheduleTriggerFields() {
     const trigger = document.getElementById('schedule-trigger').value;
     const motion = trigger === 'motion';
+    const reading = trigger === 'reading';
     const keep = trigger === 'keep';
     const sun = trigger === 'sunrise' || trigger === 'sunset';
-    document.getElementById('schedule-time-picker').style.display = sun || motion ? 'none' : '';
+    document.getElementById('schedule-time-picker').style.display = sun || motion || reading ? 'none' : '';
+    document.getElementById('schedule-reading-fields').style.display = reading ? '' : 'none';
+    if (reading) renderReadingSensors();
     document.getElementById('schedule-end-time-picker').style.display = keep ? '' : 'none';
     document.getElementById('schedule-offset').style.display = sun ? '' : 'none';
     document.getElementById('schedule-motion-fields').style.display = motion ? '' : 'none';  // When: its sensor
@@ -532,7 +553,9 @@ function updateScheduleTriggerFields() {
     document.querySelectorAll('#schedule-action option').forEach(option => {
         option.textContent = scheduleActionLabel(option.value, keep);
     });
-    document.getElementById('schedule-hint').textContent = motion
+    document.getElementById('schedule-hint').textContent = reading
+        ? 'Works on the highlighted days. Acts as the reading crosses the value, then again only once it has come back.'
+        : motion
         ? 'Works on the highlighted days. Only changes it if it\'s off, and only turns off what it turned on.'
         : keep
         ? 'Keeps it that way during the window on the highlighted days: if it\'s changed, it\'s put back within about a minute.'
@@ -623,7 +646,7 @@ async function loadConfigSchedules() {
 const SCHEDULE_DAY_START = 5 * 60;
 
 function scheduleMinuteOfDay(schedule) {
-    if (schedule.trigger === 'motion') return 1440;  // after the timed ones
+    if (schedule.trigger === 'motion' || schedule.trigger === 'reading') return 1440;  // after the timed ones
     let minutes;
     if (schedule.trigger === 'sunrise' || schedule.trigger === 'sunset') {
         const sun = scheduleState.sun?.[schedule.trigger] || (schedule.trigger === 'sunrise' ? '06:30' : '18:00');
@@ -761,6 +784,13 @@ function editConfigSchedule(scheduleId) {
     if (schedule.trigger === 'motion') {
         document.getElementById('schedule-sensor').value = schedule.sensor || '';
     }
+    if (schedule.trigger === 'reading') {
+        document.getElementById('schedule-reading').value = schedule.reading || 'temp';
+        document.getElementById('schedule-reading-sensor').dataset.want = schedule.sensor || '';
+        document.getElementById('schedule-reading-sensor').value = '';
+        document.getElementById('schedule-reading-op').value = schedule.reading_op || 'below';
+        document.getElementById('schedule-reading-value').value = schedule.reading_value ?? 50;
+    }
     document.getElementById('schedule-enabled').checked = schedule.enabled;
     const actionSelect = document.getElementById('schedule-action');
     actionSelect.value = schedule.action;
@@ -811,7 +841,7 @@ async function saveConfigSchedule() {
             return;
         }
     }
-    if ((trigger === 'keep' || trigger === 'motion') && !days.length) {
+    if (['keep', 'motion', 'reading'].includes(trigger) && !days.length) {
         showError(trigger === 'keep' ? 'Pick the days to keep it' : 'Pick the days it works on');
         return;
     }
@@ -819,7 +849,11 @@ async function saveConfigSchedule() {
         trigger,
         time: trigger === 'time' || trigger === 'keep' ? time : undefined,
         end_time: trigger === 'keep' ? endTime : undefined,
-        sensor: trigger === 'motion' ? document.getElementById('schedule-sensor').value : undefined,
+        sensor: trigger === 'motion' ? document.getElementById('schedule-sensor').value
+            : trigger === 'reading' ? document.getElementById('schedule-reading-sensor').value : undefined,
+        reading: trigger === 'reading' ? document.getElementById('schedule-reading').value : undefined,
+        reading_op: trigger === 'reading' ? document.getElementById('schedule-reading-op').value : undefined,
+        reading_value: trigger === 'reading' ? document.getElementById('schedule-reading-value').value : undefined,
         steps: collectScheduleSteps(),
         conditions: collectScheduleConditions(),
         condition_match: document.getElementById('schedule-condition-match').value,

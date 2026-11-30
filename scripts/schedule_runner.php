@@ -29,6 +29,7 @@ try {
     );
     runDueSchedules($pdo, $log, $config['weather_location'] ?? null);
     runKeepSchedules($pdo, $log);
+    runReadingAutomations($pdo, $log);  // a sensor reading crossing a value (shared/schedules.php)
     runKeepOnDevices($pdo, $log);  // devices set to "Keep on" in their settings
     runLaundryAlerts($pdo, $log);  // Washer & Dryer reminders (shared/notify.php)
     runPumpAlerts($pdo, $log);     // sump pump plug offline / hasn't run (shared/notify.php)

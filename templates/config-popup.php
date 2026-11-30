@@ -303,6 +303,7 @@
                             <option value="sunset">At sunset</option>
                             <option value="keep">Keep during</option>
                             <option value="motion">Motion is seen</option>
+                            <option value="reading">A reading crosses a value</option>
                         </select>
                         <!-- Hour, minute and AM/PM of our own: the phone's clock dial didn't show which half was picked.
                              The 24-hour time the schedule saves is kept in the hidden input. -->
@@ -353,6 +354,24 @@
                             <option value="120">2 hours after</option>
                         </select>
                     </div>
+                        <!-- A sensor reading crossing a value (shared/schedules.php runReadingAutomations) -->
+                        <div class="schedule-motion-fields" id="schedule-reading-fields" style="display: none;">
+                            <div class="condition-fields">
+                                <select id="schedule-reading" aria-label="Reading" onchange="renderReadingSensors()">
+                                    <option value="temp">Temperature</option>
+                                    <option value="humidity">Humidity</option>
+                                    <option value="light">Light level</option>
+                                </select>
+                                <span>of</span>
+                                <select id="schedule-reading-sensor" aria-label="Sensor"></select>
+                                <select id="schedule-reading-op" aria-label="Which way">
+                                    <option value="below">drops below</option>
+                                    <option value="above">rises above</option>
+                                </select>
+                                <input type="number" id="schedule-reading-value" step="1" value="50" aria-label="Value">
+                                <span id="schedule-reading-unit">°F</span>
+                            </div>
+                        </div>
                         <div class="schedule-motion-fields" id="schedule-motion-fields" style="display: none;">
                         <div class="schedule-add-row">
                             <label for="schedule-sensor">Sensor</label>
