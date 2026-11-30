@@ -117,7 +117,7 @@ async function loadRemoteButtonMappings() {
                 <div class="room-card ${remoteHidden.has(remoteName) ? 'remote-is-hidden' : ''}" data-remote="${escapeHtml(remoteName)}">
                     <div class="room-card-header" onclick="toggleRemoteCard(this.parentElement.dataset.remote)">
                         <div class="room-card-header-content">
-                            <i class="fas fa-gamepad"></i>
+                            ${remoteIconHtml(remoteName, mappings)}
                             <span class="remote-title">${escapeHtml(remoteDisplayNames[remoteName] || remoteName)}</span>
                         </div>
                     </div>
@@ -457,6 +457,39 @@ function createButtonMappingHtml(mapping) {
             ${gear}
         </div>
     `;
+}
+
+// A drawing of the remote by model (outline, in the text color), so each card shows which remote it is:
+//   Hue dimmer switch RWL022 (2021): power button on top, brighten, dim, and the small Hue button at the bottom
+//   Hue dimmer switch RWL020/RWL021 (older): On, brighten, dim, Off, four even buttons
+//   Govee Bluetooth remotes (GV5122 / GV5125 / GV5126): a pad with their buttons
+// Any other remote falls back to a generic one.
+function remoteIconHtml(remoteName, mappings = []) {
+    const model = (hueRemoteDevices[remoteName] || {}).model || (remoteName.match(/^GV\d{4}/) || [''])[0];
+    const svg = body => `<svg class="remote-model-icon" viewBox="0 0 16 24" aria-hidden="true" fill="none" stroke="currentColor"
+        stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+    const title = model ? `${model}` : 'Remote';
+    let body;
+    if (model === 'RWL022') {
+        body = `<rect x="2" y="1" width="12" height="22" rx="3"/>
+            <rect x="4" y="3" width="8" height="7" rx="1.5"/><path d="M8 4.8v1.6M6.6 5.6a2 2 0 1 0 2.8 0"/>
+            <rect x="4" y="11.2" width="8" height="3.4" rx="1"/><path d="M7 12.9h2M8 11.9v2"/>
+            <rect x="4" y="15.6" width="8" height="3.4" rx="1"/><path d="M7 17.3h2"/>
+            <rect x="6" y="20" width="4" height="1.6" rx=".8"/>`;
+    } else if (model === 'RWL020' || model === 'RWL021') {
+        body = `<rect x="2" y="1" width="12" height="22" rx="2.5"/>
+            ${[3, 8, 13, 18].map(y => `<rect x="4" y="${y}" width="8" height="3.6" rx="1"/>`).join('')}
+            <path d="M8 4v1.6M7 9.8h2M8 8.8v2M7 14.8h2"/><circle cx="8" cy="19.8" r=".8"/>`;
+    } else if (model.startsWith('GV')) {
+        // Its buttons, from the highest one HomeIO has seen pressed or set (1, 2 or 6)
+        const count = Math.max(1, ...mappings.map(m => Number(m.button_number) || 1).filter(n => n < 10));
+        const spots = count === 1 ? [[8, 12, 4]] : count <= 2 ? [[8, 8, 3], [8, 16, 3]]
+            : Array.from({ length: Math.min(count, 6) }, (_, i) => [5.2 + (i % 2) * 5.6, 5.5 + Math.floor(i / 2) * 6.5, 2.2]);
+        body = `<rect x="1.5" y="1.5" width="13" height="21" rx="4"/>${spots.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}`;
+    } else {
+        return '<i class="fas fa-gamepad"></i>';
+    }
+    return `<span class="remote-model" title="${escapeHtml(title)}">${svg(body)}</span>`;
 }
 
 // Redraw the remotes after a change, keeping the one being worked on open and the page where it was

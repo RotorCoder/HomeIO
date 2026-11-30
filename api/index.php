@@ -2138,6 +2138,7 @@ $app->get('/hue-remote-config', function (Request $request, Response $response) 
                         $remoteDevices[substr($item['metadata']['name'] ?? 'Hue remote', 0, 20)] = [
                             'id' => $item['id'],
                             'product' => $item['product_data']['product_name'] ?? 'Hue remote',
+                            'model' => $item['product_data']['model_id'] ?? null,  // e.g. RWL022: its icon
                             'buttons' => $buttons,
                             'last_press' => null
                         ];
