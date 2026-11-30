@@ -6672,6 +6672,10 @@ html[data-theme="dark"] .timer-active {
 }
 
 /* Services: Govee's daily request allowance */
+#govee-usage-card {
+	height: auto;
+}
+
 .govee-usage {
 	display: flex;
 	flex-direction: column;
