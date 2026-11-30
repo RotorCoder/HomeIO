@@ -229,7 +229,7 @@ function changeConditionType(index, type) {
 
 function renderScheduleConditions() {
     const match = document.getElementById('schedule-condition-match');
-    match.hidden = scheduleConditions.length < 2;  // and / or only matters with two or more
+    match.hidden = false;  // always shown, so AND / OR is easy to find (it only changes anything with two or more)
     if (!match.dataset.wired) {
         match.dataset.wired = '1';
         match.addEventListener('change', () => { collectScheduleConditions(); renderScheduleConditions(); });
