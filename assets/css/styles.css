@@ -6670,3 +6670,28 @@ html[data-theme="dark"] .timer-active {
 .schedule-motion-fields .config-checkbox {
 	margin-top: 0;
 }
+
+/* Services: Govee's daily request allowance */
+.govee-usage {
+	display: flex;
+	flex-direction: column;
+	gap: .35rem;
+	padding: 0 1rem .8rem;
+}
+
+.govee-usage-meter {
+	height: 8px;
+	border-radius: 999px;
+	background: rgba(127, 127, 127, .25);
+	overflow: hidden;
+}
+
+.govee-usage-meter span {
+	display: block;
+	height: 100%;
+	background: #3b82f6;
+}
+
+.govee-usage-meter.low span {
+	background: #dc2626;
+}

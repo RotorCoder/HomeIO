@@ -32,6 +32,7 @@ try {
     runKeepOnDevices($pdo, $log);  // devices set to "Keep on" in their settings
     runLaundryAlerts($pdo, $log);  // Washer & Dryer reminders (shared/notify.php)
     runPumpAlerts($pdo, $log);     // sump pump plug offline / hasn't run (shared/notify.php)
+    runGoveeLimitAlert($pdo, $log); // Govee cloud requests running low (shared/notify.php)
     runPlugClimate($pdo, $log);    // plugs in thermostat mode (shared/climate.php)
     // Hue remotes on the bridge (shared/hue_sync.php): after a preset or group change, and hourly to catch edits
     $huePending = $pdo->query("SELECT value FROM settings WHERE name = 'hue_sync_pending'")->fetchColumn();

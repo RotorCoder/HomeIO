@@ -221,6 +221,18 @@ async function showServicesManagement() {
             <div class="popup-content">
                 <div class="room-cards-container services-cards">
                     ${serverCardHtml()}
+                    <div class="room-card" id="govee-usage-card" hidden>
+                        <div class="room-card-header">
+                            <div class="room-card-header-content">
+                                <i class="fas fa-cloud"></i>
+                                <span>Govee cloud</span>
+                            </div>
+                            <div class="service-header-right">
+                                <small class="server-summary" id="govee-usage-summary"></small>
+                            </div>
+                        </div>
+                        <div class="govee-usage" id="govee-usage"></div>
+                    </div>
                     <div class="room-cards-container" id="services-list">
                         <div class="loading-state">
                             <i class="fas fa-spinner fa-spin"></i> Loading services...
@@ -555,9 +567,26 @@ async function loadSystemStats() {
         systemStats = response;
         renderServerStats();
         renderServiceUsage();
+        renderGoveeUsage();
     } catch (error) {
         console.error('Server stats error:', error);
     }
+}
+
+// Govee's daily allowance (10,000 requests): used and left today, a meter, and when it resets
+function renderGoveeUsage() {
+    const card = document.getElementById('govee-usage-card');
+    const usage = systemStats?.govee;
+    if (!card) return;
+    card.hidden = !usage;
+    if (!usage) return;
+    const percent = Math.min(100, Math.round(usage.used / usage.limit * 100));
+    document.getElementById('govee-usage-summary').textContent = `${usage.remaining.toLocaleString()} left today`;
+    document.getElementById('govee-usage').innerHTML = `
+        <div class="govee-usage-meter${usage.low ? ' low' : ''}"><span style="width: ${percent}%"></span></div>
+        <small>${usage.used.toLocaleString()} of ${usage.limit.toLocaleString()} requests used${usage.reset
+            ? ` · resets ${new Date(usage.reset * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}${usage.low
+            ? ' · <strong>running low</strong>: Govee lights wait if it runs out' : ''}</small>`;
 }
 
 function formatBytes(bytes) {

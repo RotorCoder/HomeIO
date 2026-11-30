@@ -316,3 +316,37 @@ function runPumpAlerts($pdo, $log) {
     if ($state !== $before) notifySaveSetting($pdo, 'pump_alert_state', $state);
     return $sent;
 }
+
+// ---- Govee cloud allowance (api/govee.php records Govee's limit figures with every reply in govee_api_calls):
+// 10,000 requests a day per account. goveeUsage() for the Services page; an alert once per day when it runs low.
+const GOVEE_LOW_REMAINING = 1000;
+
+function goveeUsage($pdo) {
+    try {
+        $row = $pdo->query("SELECT `X-RateLimit-Remaining` AS remaining, `X-RateLimit-Limit` AS `limit`, `X-RateLimit-Reset` AS reset
+                            FROM govee_api_calls WHERE `X-RateLimit-Remaining` IS NOT NULL ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        return null;  // no Govee requests recorded yet
+    }
+    if (!$row || !$row['limit']) return null;
+    $reset = $row['reset'] ? strtotime($row['reset']) : null;
+    $limit = (int)$row['limit'];
+    // Past its reset time, the allowance is full again (nothing asked of Govee since)
+    $remaining = $reset && $reset < time() ? $limit : (int)$row['remaining'];
+    return ['remaining' => $remaining, 'limit' => $limit, 'used' => $limit - $remaining,
+            'reset' => $reset && $reset > time() ? $reset : null, 'low' => $remaining < GOVEE_LOW_REMAINING];
+}
+
+// Every minute (scripts/schedule_runner.php): one alert per day when Govee requests are running low
+function runGoveeLimitAlert($pdo, $log) {
+    if (!notifyConfigured()) return 0;
+    $usage = goveeUsage($pdo);
+    if (!$usage || !$usage['low'] || !$usage['reset']) return 0;
+    $sentFor = notifySetting($pdo, 'govee_limit_alert')['reset'] ?? null;
+    if ($sentFor == $usage['reset']) return 0;  // already said so for this day
+    notifySaveSetting($pdo, 'govee_limit_alert', ['reset' => $usage['reset']]);
+    $ok = sendNotification('Govee requests running low', number_format($usage['remaining']) . ' of ' . number_format($usage['limit'])
+        . " left for today (resets " . date('g:i A', $usage['reset']) . "). If they run out, Govee lights wait until then.", 4, ['warning']);
+    if ($ok) $log->logInfoMsg('Alert sent: Govee requests running low');
+    return $ok ? 1 : 0;
+}

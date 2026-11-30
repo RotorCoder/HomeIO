@@ -3054,7 +3054,7 @@ $app->get('/service-status', function (Request $request, Response $response) {
 
 // CPU, memory, disk and uptime for the server, plus memory and CPU time per HomeIO service.
 // Service CPU is cumulative nanoseconds; the page turns it into a percentage between refreshes.
-$app->get('/system-stats', function (Request $request, Response $response) {
+$app->get('/system-stats', function (Request $request, Response $response) use ($config) {
     try {
         $cpuTimes = function () {
             // Floats: PHP here is 32-bit and these counters outgrow its integers
@@ -3109,6 +3109,7 @@ $app->get('/system-stats', function (Request $request, Response $response) {
             ],
             'disk' => ['total' => $diskTotal, 'used' => $diskTotal - $diskFree],
             'uptime' => (int)floatval(file_get_contents('/proc/uptime')),
+            'govee' => goveeUsage(getDatabaseConnection($config)),  // Govee cloud requests today (shared/notify.php)
             'services' => (object)$services,
             'sampled' => microtime(true)
         ]);
