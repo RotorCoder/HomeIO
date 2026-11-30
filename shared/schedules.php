@@ -378,8 +378,16 @@ function runMotionAutomations($pdo, $mac, $log = null) {
                 logAutomation($pdo, $schedule['id'], 'skipped', "Motion on $sensorName: it was already on (set by hand), so it was left alone", 10);
                 continue;
             }
-            logAutomation($pdo, $schedule['id'], 'trigger', "Motion on $sensorName" . ($restart ? ': started its steps again' : ''));
-            runAutomationSteps($pdo, $schedule, 0, 'Motion', $log);
+            // Steps already running and the light still on: just restart the wait (the actions before it are done and
+            // still hold, so sending them again would only repeat a command); if it was switched off meanwhile, start over
+            $from = 0;
+            if ($restart && motionTargetOn($pdo, $schedule)) {
+                foreach (automationSteps($schedule) as $i => $step) {
+                    if ($step['type'] === 'wait') { $from = $i; break; }
+                }
+            }
+            logAutomation($pdo, $schedule['id'], 'trigger', "Motion on $sensorName" . ($restart ? ($from ? ': restarted its wait' : ': started its steps again') : ''));
+            runAutomationSteps($pdo, $schedule, $from, 'Motion', $log);
             $pdo->prepare("UPDATE device_schedules SET last_run = NOW() WHERE id = ?")->execute([$schedule['id']]);
             if ($log) $log->logInfoMsg("Motion automation {$schedule['id']}: started its steps");
         } catch (Exception $e) {
