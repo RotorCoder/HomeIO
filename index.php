@@ -19,7 +19,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=20261130j">
+        <link rel="stylesheet" href="assets/css/styles.css?v=20261130l">
         <link rel="stylesheet" href="assets/css/dark.css?v=20261129b">
         <script src="assets/vendor/chartjs/chart.min.js" integrity="sha384-7NrRHqlWUj2hJl3a/dZj/a1GxuQc56mJ3aYsEnydBYrY1jR+RSt6SBvK3sHfj+mJ"></script>
         <script src="assets/vendor/chartjs/chartjs-adapter-date-fns.bundle.min.js" integrity="sha384-cVMg8E3QFwTvGCDuK+ET4PD341jF3W8nO1auiXfuZNQkzbUUiBGLsIQUE+b1mxws"></script>
@@ -63,7 +63,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/ui.js?v=20261130c"></script>
         <script src="js/devices.js?v=20261129a"></script>
         <script src="js/groups.js?v=20261101j"></script>
-        <script src="js/config.js?v=20261130h"></script>
+        <script src="js/config.js?v=20261130j"></script>
         <script src="js/timer-popup.js?v=20261129a"></script>
         <script src="js/comfort-zones.js?v=20261127a"></script>
         <script src="js/temperature.js?v=20261130a"></script>

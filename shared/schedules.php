@@ -54,6 +54,21 @@ function ensureScheduleTable($pdo) {
     $pdo->exec("ALTER TABLE device_schedules
         ADD COLUMN IF NOT EXISTS conditions TEXT NULL,
         ADD COLUMN IF NOT EXISTS condition_match VARCHAR(3) NOT NULL DEFAULT 'all'");
+    // "Then" as a sequence (runAutomationSteps below): [{type: 'set', action}, {type: 'wait', minutes}, ...];
+    // null means just `action`. A run waiting between steps is kept in automation_runs.
+    $pdo->exec("ALTER TABLE device_schedules ADD COLUMN IF NOT EXISTS steps TEXT NULL");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS automation_runs (
+        schedule_id INT NOT NULL PRIMARY KEY,
+        next_step INT NOT NULL,
+        resume_at DATETIME NOT NULL,
+        source VARCHAR(30) NOT NULL DEFAULT 'Schedule'
+    )");
+    // Motion automations made before steps turned off after off_minutes without motion: that's now
+    // "set it, wait that long, off" (each new motion starts the steps again, so the wait counts from the last)
+    $pdo->exec("UPDATE device_schedules SET steps = JSON_ARRAY(JSON_OBJECT('type', 'set', 'action', action),
+                    JSON_OBJECT('type', 'wait', 'minutes', off_minutes), JSON_OBJECT('type', 'set', 'action', 'off')),
+                    off_minutes = NULL
+                WHERE trigger_type = 'motion' AND steps IS NULL AND off_minutes IS NOT NULL AND off_minutes > 0");
     $done = true;
 }
 
@@ -183,19 +198,8 @@ function runDueSchedules($pdo, $log, $location) {
             continue;
         }
         try {
-            if ($schedule['action'] === 'auto') {
-                // Thermostat mode: the plug switches itself for its sensor from now on
-                enterPlugAuto($pdo, $schedule['target_id'], 'auto', 'Schedule', $log);
-                $log->logInfoMsg("Ran schedule {$schedule['id']}: {$schedule['target_id']} to Auto (due $due)");
-                $ran++;
-                continue;
-            }
-            leavePlugAuto($pdo, $schedule['target_type'], $schedule['target_id']);  // On or Off leaves Auto
-            [$name, $value] = scheduleCommand($pdo, $schedule['target_type'], $schedule['target_id'], $schedule['action']);
-            $targetName = queueDeviceCommand($pdo, $schedule['target_type'], $schedule['target_id'], $name, $value);
-            logActivity($pdo, 'auto', 'Schedule', $schedule['target_type'], $schedule['target_id'], $targetName,
-                ['name' => $name, 'value' => $value]);
-            $log->logInfoMsg("Ran schedule {$schedule['id']}: " . ($targetName ?? $schedule['target_id']) . " $name $value (due $due)");
+            runAutomationSteps($pdo, $schedule, 0, 'Schedule', $log);  // its Then: one action, or steps with waits
+            $log->logInfoMsg("Ran schedule {$schedule['id']} (due $due)");
             $ran++;
         } catch (Exception $e) {
             $log->logErrorMsg("Schedule {$schedule['id']} failed: " . $e->getMessage());
@@ -324,7 +328,9 @@ function motionTargetOn($pdo, $schedule) {
     return (bool)$stmt->fetchColumn();
 }
 
-// Motion started on a sensor (shared/hue_sensors.php calls this as it happens)
+// Motion started on a sensor (shared/hue_sensors.php calls this as it happens). An automation whose steps are still
+// running (it lit the light and is waiting to turn it off) starts them again, so a wait counts from the last motion;
+// otherwise it starts only if the light is off, so one someone set by hand is left alone.
 function runMotionAutomations($pdo, $mac, $log = null) {
     ensureScheduleTable($pdo);
     $stmt = $pdo->prepare("SELECT * FROM device_schedules WHERE enabled = 1 AND trigger_type = 'motion' AND sensor = ?
@@ -334,52 +340,112 @@ function runMotionAutomations($pdo, $mac, $log = null) {
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $schedule) {
         try {
             if (!motionAutomationReady($pdo, $schedule, $now) || !automationConditionsMet($pdo, $schedule)) continue;
-            if ($schedule['action'] === 'off') {
-                if (!motionTargetOn($pdo, $schedule)) continue;
-            } elseif ($schedule['motion_on'] || motionTargetOn($pdo, $schedule)) {
-                continue;  // it's on already (turned on by this, or set by someone): leave it as it is
+            $running = $pdo->prepare("SELECT 1 FROM automation_runs WHERE schedule_id = ?");
+            $running->execute([$schedule['id']]);
+            $first = automationSteps($schedule)[0] ?? ['type' => 'set', 'action' => $schedule['action']];
+            if (!$running->fetchColumn() && ($first['action'] ?? '') !== 'off' && motionTargetOn($pdo, $schedule)) {
+                continue;  // on already, set by someone: leave it as it is
             }
-            if ($schedule['action'] === 'auto') {
-                enterPlugAuto($pdo, $schedule['target_id'], 'auto', 'Motion', $log);
-            } else {
-                leavePlugAuto($pdo, $schedule['target_type'], $schedule['target_id']);
-                [$name, $value] = scheduleCommand($pdo, $schedule['target_type'], $schedule['target_id'], $schedule['action']);
-                $targetName = queueDeviceCommand($pdo, $schedule['target_type'], $schedule['target_id'], $name, $value);
-                logActivity($pdo, 'auto', 'Motion', $schedule['target_type'], $schedule['target_id'], $targetName, ['name' => $name, 'value' => $value]);
-            }
-            $pdo->prepare("UPDATE device_schedules SET motion_on = ?, last_run = NOW() WHERE id = ?")
-                ->execute([$schedule['action'] === 'off' ? 0 : 1, $schedule['id']]);
-            if ($log) $log->logInfoMsg("Motion automation {$schedule['id']}: {$schedule['action']}");
+            runAutomationSteps($pdo, $schedule, 0, 'Motion', $log);
+            $pdo->prepare("UPDATE device_schedules SET last_run = NOW() WHERE id = ?")->execute([$schedule['id']]);
+            if ($log) $log->logInfoMsg("Motion automation {$schedule['id']}: started its steps");
         } catch (Exception $e) {
             if ($log) $log->logErrorMsg("Motion automation {$schedule['id']} failed: " . $e->getMessage());
         }
     }
 }
 
-// Every minute: turn off what a motion automation turned on once its sensor has had no motion for off_minutes
-function runMotionOffTimers($pdo, $log = null) {
-    ensureScheduleTable($pdo);
-    $rows = $pdo->query("SELECT s.*, h.motion, h.motion_at FROM device_schedules s JOIN hue_sensors h ON h.mac = s.sensor
-                         WHERE s.trigger_type = 'motion' AND s.motion_on = 1")->fetchAll(PDO::FETCH_ASSOC);
-    foreach ($rows as $schedule) {
-        try {
-            if (!motionTargetOn($pdo, $schedule) && $schedule['action'] !== 'auto'
-                && (!$schedule['last_run'] || time() - strtotime($schedule['last_run']) > 180)) {
-                // switched off some other way (allowing a slow device a few minutes to report): nothing left to turn off
-                $pdo->prepare("UPDATE device_schedules SET motion_on = 0 WHERE id = ?")->execute([$schedule['id']]);
-                continue;
+// ---- Then: an automation's steps, in order: set the target (an action), or wait some minutes. A wait is kept in
+// automation_runs and picked up by runAutomationRuns (the schedule runner, waiting within its minute for it).
+const AUTOMATION_MAX_STEPS = 10;
+
+function automationSteps($schedule) {
+    $steps = json_decode($schedule['steps'] ?? '', true);
+    return is_array($steps) && $steps ? $steps : [['type' => 'set', 'action' => $schedule['action']]];
+}
+
+// Check and tidy steps from the editor; returns [steps JSON or null, the first action] or throws
+function cleanAutomationSteps($steps, $type, $id, $pdo, $keep) {
+    if (!is_array($steps) || !$steps) throw new Exception('Add something for it to do');
+    if (count($steps) > AUTOMATION_MAX_STEPS) throw new Exception('Up to ' . AUTOMATION_MAX_STEPS . ' steps');
+    $clean = [];
+    foreach (array_values($steps) as $i => $step) {
+        $n = $i + 1;
+        if (($step['type'] ?? '') === 'wait') {
+            $minutes = (int)($step['minutes'] ?? 0);
+            if ($minutes < 1 || $minutes > 1440) throw new Exception("Step $n: wait 1 minute to 24 hours");
+            $clean[] = ['type' => 'wait', 'minutes' => $minutes];
+        } else {
+            $action = $step['action'] ?? '';
+            if (!in_array($action, SCHEDULE_ACTIONS, true)) throw new Exception("Step $n: pick what to do");
+            if ($action === 'auto' && ($type !== 'device' || !function_exists('plugCanAuto') || !plugCanAuto($pdo, $id))) {
+                throw new Exception('Set up thermostat mode in its settings (General tab) to use Auto');
             }
-            if ($schedule['off_minutes'] === null || (int)$schedule['off_minutes'] <= 0 || $schedule['motion']) continue;
-            if ($schedule['motion_at'] && time() - strtotime($schedule['motion_at']) < (int)$schedule['off_minutes'] * 60) continue;
-            leavePlugAuto($pdo, $schedule['target_type'], $schedule['target_id']);
-            $targetName = queueDeviceCommand($pdo, $schedule['target_type'], $schedule['target_id'], 'turn', 'off');
-            logActivity($pdo, 'auto', 'Motion (no motion)', $schedule['target_type'], $schedule['target_id'], $targetName, ['name' => 'turn', 'value' => 'off']);
-            $pdo->prepare("UPDATE device_schedules SET motion_on = 0 WHERE id = ?")->execute([$schedule['id']]);
-            if ($log) $log->logInfoMsg("Motion automation {$schedule['id']}: off after {$schedule['off_minutes']} min without motion");
-        } catch (Exception $e) {
-            if ($log) $log->logErrorMsg("Motion automation {$schedule['id']} off failed: " . $e->getMessage());
+            $clean[] = ['type' => 'set', 'action' => $action];
         }
     }
+    $sets = array_values(array_filter($clean, fn($s) => $s['type'] === 'set'));
+    if (!$sets) throw new Exception('Add something for it to do');
+    if ($keep && count($clean) > 1) throw new Exception('Keep during holds one state: it has no waits or further steps');
+    return [count($clean) === 1 ? null : json_encode($clean), $sets[0]['action']];
+}
+
+// Set the automation's target to one action ('on', 'off', 'low' ... or 'auto' for thermostat mode)
+function applyAutomationAction($pdo, $schedule, $action, $source, $log = null) {
+    if ($action === 'auto') {
+        enterPlugAuto($pdo, $schedule['target_id'], 'auto', $source, $log);
+        return;
+    }
+    leavePlugAuto($pdo, $schedule['target_type'], $schedule['target_id']);  // On or Off leaves Auto
+    [$name, $value] = scheduleCommand($pdo, $schedule['target_type'], $schedule['target_id'], $action);
+    $targetName = queueDeviceCommand($pdo, $schedule['target_type'], $schedule['target_id'], $name, $value);
+    logActivity($pdo, 'auto', $source, $schedule['target_type'], $schedule['target_id'], $targetName, ['name' => $name, 'value' => $value]);
+}
+
+// Run the steps from $from until a wait (kept for later) or the end (any earlier run of it is replaced)
+function runAutomationSteps($pdo, $schedule, $from, $source, $log = null) {
+    $steps = automationSteps($schedule);
+    $pdo->prepare("DELETE FROM automation_runs WHERE schedule_id = ?")->execute([$schedule['id']]);
+    for ($i = $from; $i < count($steps); $i++) {
+        $step = $steps[$i];
+        if ($step['type'] === 'wait') {
+            if ($i + 1 >= count($steps)) return;  // a wait at the end has nothing to wait for
+            $pdo->prepare("INSERT INTO automation_runs (schedule_id, next_step, resume_at, source) VALUES (?, ?, NOW() + INTERVAL ? MINUTE, ?)")
+                ->execute([$schedule['id'], $i + 1, (int)$step['minutes'], $source]);
+            return;
+        }
+        applyAutomationAction($pdo, $schedule, $step['action'], $source, $log);
+    }
+}
+
+// Carry on any run whose wait is over (an automation switched off or deleted meanwhile is dropped)
+function runAutomationRuns($pdo, $log = null) {
+    ensureScheduleTable($pdo);
+    $due = $pdo->query("SELECT r.*, s.id AS sid, s.enabled FROM automation_runs r LEFT JOIN device_schedules s ON s.id = r.schedule_id
+                        WHERE r.resume_at <= NOW()")->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($due as $run) {
+        if (!$run['sid'] || !$run['enabled']) {
+            $pdo->prepare("DELETE FROM automation_runs WHERE schedule_id = ?")->execute([$run['schedule_id']]);
+            continue;
+        }
+        $stmt = $pdo->prepare("SELECT * FROM device_schedules WHERE id = ?");
+        $stmt->execute([$run['schedule_id']]);
+        $schedule = $stmt->fetch(PDO::FETCH_ASSOC);
+        try {
+            runAutomationSteps($pdo, $schedule, (int)$run['next_step'], $run['source'], $log);
+            if ($log) $log->logInfoMsg("Automation {$schedule['id']}: carried on after its wait");
+        } catch (Exception $e) {
+            $pdo->prepare("DELETE FROM automation_runs WHERE schedule_id = ?")->execute([$run['schedule_id']]);
+            if ($log) $log->logErrorMsg("Automation {$schedule['id']} step failed: " . $e->getMessage());
+        }
+    }
+    return count($due);
+}
+
+// When the next run carries on (Unix time), or null: the schedule runner waits within its minute for it
+function nextAutomationRunAt($pdo) {
+    $next = $pdo->query("SELECT UNIX_TIMESTAMP(MIN(resume_at)) FROM automation_runs")->fetchColumn();
+    return $next ? (int)$next : null;
 }
 
 // ---- "Only if" conditions on an automation, joined by AND (condition_match 'all') or OR ('any'):

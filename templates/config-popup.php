@@ -386,6 +386,12 @@
                     </section>
                     <section class="auto-section">
                         <div class="auto-section-label">Then</div>
+                        <!-- Steps in order: actions, and waits between them (js/config.js renderScheduleSteps) -->
+                        <div id="schedule-steps" class="schedule-steps"></div>
+                        <div class="condition-add" id="schedule-step-add">
+                            <button type="button" class="config-icon-reset" onclick="addScheduleStep('set')"><i class="fas fa-plus"></i> Add action</button>
+                            <button type="button" class="config-icon-reset" onclick="addScheduleStep('wait')"><i class="fas fa-hourglass-half"></i> Add wait</button>
+                        </div>
                     <div class="schedule-add-row">
                         <select id="schedule-action" aria-label="Action"></select>
                         <label class="schedule-switch" title="Enabled when green">
@@ -394,17 +400,6 @@
                             <span class="schedule-switch-text"></span>
                         </label>
                     </div>
-                        <div class="schedule-motion-fields schedule-motion-then" id="schedule-motion-then" style="display: none;">
-                        <div class="schedule-add-row">
-                            <label for="schedule-off-minutes">then off after</label>
-                            <select id="schedule-off-minutes">
-                                <option value="1">1 min without motion</option><option value="2">2 min without motion</option>
-                                <option value="5" selected>5 min without motion</option><option value="10">10 min without motion</option>
-                                <option value="15">15 min without motion</option><option value="30">30 min without motion</option>
-                                <option value="60">1 hour without motion</option><option value="">Never (stay on)</option>
-                            </select>
-                        </div>
-                        </div>
                     <small class="schedule-hint schedule-locked-note" id="schedule-locked-note" style="display: none;">
                         <i class="fas fa-lock"></i> This device is set to stay on, so its automations stay off. Set On/off to Normal in its settings to use them.
                     </small>

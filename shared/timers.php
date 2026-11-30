@@ -105,7 +105,10 @@ function runDueTimers($pdo, $log, $untilSeconds = 50) {
                 $log->logErrorMsg("Timer failed for {$timer['target_type']} {$timer['target_id']}: " . $e->getMessage());
             }
         }
+        // Automation steps waiting to carry on (shared/schedules.php) end on time too
+        if (function_exists('runAutomationRuns')) runAutomationRuns($pdo, $log);
         $next = $pdo->query("SELECT UNIX_TIMESTAMP(MIN(off_at)) FROM device_timers")->fetchColumn();
+        if (function_exists('nextAutomationRunAt') && ($runAt = nextAutomationRunAt($pdo)) && (!$next || $runAt < $next)) $next = $runAt;
         if (!$next || $next > $stopAt) break;
         sleep(max(1, (int)$next - time()));
     }

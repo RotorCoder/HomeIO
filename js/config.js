@@ -166,6 +166,10 @@ function conditionDefaults(type) {
         sun: { type, when: 'dark' },
         device: { type, target_type: first[0], target_id: first.slice(1).join(':'), state: 'off' },
         sensor: { type, sensor: conditionSensors[0]?.id || '', reading: 'temp', op: 'below', value: 68 },
+        // Temperature, Humidity and Light level are sensor conditions on that reading, from a sensor that has it
+        temp: { type: 'sensor', sensor: conditionSensors[0]?.id || '', reading: 'temp', op: 'below', value: 68 },
+        humidity: { type: 'sensor', sensor: (conditionSensors.find(x => x.humidity) || {}).id || '', reading: 'humidity', op: 'above', value: 60 },
+        light: { type: 'sensor', sensor: (conditionSensors.find(x => x.light) || {}).id || '', reading: 'light', op: 'below', value: 10 },
         motion: { type, sensor: scheduleState.motionSensors[0]?.id || '', seen: false, minutes: 10 }
     }[type];
 }
@@ -263,10 +267,11 @@ function conditionRowHtml(c, path) {
         fields = `<select data-f="target">${conditionTargets().map(t => opt(t.key, t.name, `${c.target_type}:${c.target_id}`)).join('')}</select>
             <select data-f="state">${opt('on', 'is on', c.state)}${opt('off', 'is off', c.state)}</select>`;
     } else if (c.type === 'sensor') {
-        const sensor = conditionSensors.find(x => x.id === c.sensor) || {};
-        fields = `<select data-f="sensor" ${redraw}>${conditionSensors.map(x => opt(x.id, x.name, c.sensor)).join('')}</select>
-            <select data-f="reading" ${redraw}>${opt('temp', 'temperature', c.reading)}${sensor.humidity ? opt('humidity', 'humidity', c.reading) : ''}${sensor.light ? opt('light', 'light level', c.reading) : ''}</select>
-            <select data-f="op">${opt('above', 'above', c.op)}${opt('below', 'below', c.op)}</select>
+        // the sensors that have this reading
+        const sensors = conditionSensors.filter(x => c.reading === 'temp' || (c.reading === 'humidity' ? x.humidity : x.light));
+        fields = `<select data-f="sensor">${sensors.map(x => opt(x.id, x.name, c.sensor)).join('')}</select>
+            <input type="hidden" data-f="reading" value="${escapeHtml(c.reading)}">
+            <select data-f="op">${opt('above', 'is above', c.op)}${opt('below', 'is below', c.op)}</select>
             <input type="number" data-f="value" value="${escapeHtml(String(c.value))}" step="1" aria-label="Value">
             <span class="condition-unit">${c.reading === 'humidity' ? '%' : c.reading === 'light' ? 'lux' : '°F'}</span>`;
     } else if (c.type === 'motion') {
@@ -275,12 +280,16 @@ function conditionRowHtml(c, path) {
             <span>in the last</span>
             <select data-f="minutes">${[1, 2, 5, 10, 15, 30, 60, 120].map(m => opt(m, m < 60 ? `${m} min` : `${m / 60} h`, c.minutes)).join('')}</select>`;
     }
-    const kinds = [['time', 'Time'], ['sun', 'Sun'], ['device', 'Device'], ['sensor', 'Sensor'], ['motion', 'Motion']]
+    const kinds = [['time', 'Time'], ['sun', 'Sun'], ['device', 'Device'], ['temp', 'Temperature'], ['humidity', 'Humidity'],
+                   ['light', 'Light level'], ['motion', 'Motion']]
         .filter(([kind]) => kind !== 'motion' || scheduleState.motionSensors.length)
-        .filter(([kind]) => kind !== 'sensor' || conditionSensors.length);
+        .filter(([kind]) => kind !== 'temp' || conditionSensors.length)
+        .filter(([kind]) => kind !== 'humidity' || conditionSensors.some(x => x.humidity))
+        .filter(([kind]) => kind !== 'light' || conditionSensors.some(x => x.light));
+    const kind = c.type === 'sensor' ? c.reading : c.type;  // a sensor condition shows as its reading
     return `
         <div class="condition-fields" data-path="${path}">
-            <select data-f="type" onchange="changeConditionType('${path}', this.value)">${kinds.map(([k, label]) => opt(k, label, c.type)).join('')}</select>
+            <select data-f="type" onchange="changeConditionType('${path}', this.value)">${kinds.map(([k, label]) => opt(k, label, kind)).join('')}</select>
             ${fields}
             <button type="button" class="condition-remove" onclick="removeScheduleCondition('${path}')" aria-label="Remove condition"><i class="fas fa-times"></i></button>
         </div>`;
@@ -333,13 +342,71 @@ function describeConditions(schedule) {
             case 'time': return `${formatScheduleTime(c.from)}–${formatScheduleTime(c.until)}`;
             case 'sun': return c.when === 'dark' ? "it's dark" : "it's light";
             case 'device': return `${targets.get(`${c.target_type}:${c.target_id}`) || c.target_type} ${c.state}`;
-            case 'sensor': return `${sensorName(c.sensor)} ${c.reading === 'temp' ? 'temperature' : c.reading === 'light' ? 'light' : 'humidity'} ${c.op} ${c.value}${c.reading === 'humidity' ? '%' : c.reading === 'light' ? ' lux' : '°'}`;
+            case 'sensor': return `${sensorName(c.sensor)} ${c.reading === 'temp' ? 'temperature' : c.reading === 'light' ? 'light' : 'humidity'} ${c.op} ${c.value}${c.reading === 'humidity' ? '%' : c.reading === 'light' ? ' lux' : '°F'}`;
             case 'motion': return `${c.seen ? 'motion' : 'no motion'} on ${sensorName(c.sensor)} in ${c.minutes < 60 ? `${c.minutes} min` : `${c.minutes / 60} h`}`;
             default: return c.type;
         }
     };
     const list = (items, match) => items.map(text).join(match === 'any' ? ' OR ' : ' AND ');
     return ' · if ' + list(conditions, schedule.condition_match);
+}
+
+// ---- Then: the automation's steps in order (shared/schedules.php runAutomationSteps): set an action, or wait.
+// #schedule-action holds the action choices for this target (and is the first action, for older code).
+let scheduleSteps = [];
+const STEP_WAITS = [1, 2, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360, 480, 720, 1440];
+
+function formatStepWait(minutes) {
+    if (minutes < 60) return `${minutes} min`;
+    return `${minutes / 60} h`.replace('.5 h', '½ h');
+}
+
+function renderScheduleSteps() {
+    const keep = document.getElementById('schedule-trigger').value === 'keep';
+    if (keep) scheduleSteps = scheduleSteps.filter(step => step.type === 'set').slice(0, 1);  // keep holds one state
+    if (!scheduleSteps.length) scheduleSteps = [{ type: 'set', action: document.getElementById('schedule-action').value }];
+    const choices = document.getElementById('schedule-action').innerHTML;
+    document.getElementById('schedule-steps').innerHTML = scheduleSteps.map((step, i) => `
+        ${i ? '<span class="step-arrow"><i class="fas fa-arrow-down"></i></span>' : ''}
+        <div class="condition-fields schedule-step" data-i="${i}">
+            ${step.type === 'wait'
+                ? `<span>Wait</span><select data-f="minutes">${STEP_WAITS.map(m => `<option value="${m}" ${m === Number(step.minutes) ? 'selected' : ''}>${formatStepWait(m)}</option>`).join('')}</select>`
+                : `<select data-f="action">${choices}</select>`}
+            ${scheduleSteps.length > 1 ? `<button type="button" class="condition-remove" onclick="removeScheduleStep(${i})" aria-label="Remove step"><i class="fas fa-times"></i></button>` : ''}
+        </div>`).join('');
+    document.querySelectorAll('#schedule-steps [data-f="action"]').forEach((select, i) => {
+        const step = scheduleSteps.filter(s => s.type === 'set')[i];
+        select.value = step.action;
+        if (select.selectedIndex === -1) select.selectedIndex = 0;
+    });
+    document.getElementById('schedule-step-add').hidden = keep;
+}
+
+function collectScheduleSteps() {
+    document.querySelectorAll('#schedule-steps .schedule-step').forEach(row => {
+        const step = scheduleSteps[Number(row.dataset.i)];
+        const field = row.querySelector('[data-f]');
+        if (step && field) step[field.dataset.f] = field.dataset.f === 'minutes' ? Number(field.value) : field.value;
+    });
+    return scheduleSteps;
+}
+
+function addScheduleStep(type) {
+    collectScheduleSteps();
+    scheduleSteps.push(type === 'wait' ? { type: 'wait', minutes: 5 } : { type: 'set', action: 'off' });
+    renderScheduleSteps();
+}
+
+function removeScheduleStep(index) {
+    collectScheduleSteps();
+    scheduleSteps.splice(index, 1);
+    renderScheduleSteps();
+}
+
+// "High (100%) → wait 15 min → Turn off", for the lists
+function describeSteps(schedule, label = action => scheduleActionLabel(action, schedule.trigger === 'keep')) {
+    const steps = schedule.steps || [{ type: 'set', action: schedule.action }];
+    return steps.map(step => step.type === 'wait' ? `wait ${formatStepWait(step.minutes)}` : label(step.action)).join(' → ');
 }
 
 function setMotionSensors(sensors) {
@@ -442,8 +509,11 @@ function updateScheduleTime(prefix = 'schedule') {
 // Picking "When motion is seen" on a new automation starts it on turning the light on, not off
 function scheduleTriggerChanged() {
     const action = document.getElementById('schedule-action');
-    if (document.getElementById('schedule-trigger').value === 'motion' && action.value === 'off' && action.options.length > 1) {
-        action.selectedIndex = 1;
+    collectScheduleSteps();
+    if (document.getElementById('schedule-trigger').value === 'motion' && !scheduleState.editingId
+        && scheduleSteps.length === 1 && scheduleSteps[0].action === 'off' && action.options.length > 1) {
+        // a new motion automation starts as: light it, wait 5 minutes, off
+        scheduleSteps = [{ type: 'set', action: action.options[1].value }, { type: 'wait', minutes: 5 }, { type: 'set', action: 'off' }];
     }
     updateScheduleTriggerFields();
 }
@@ -457,7 +527,7 @@ function updateScheduleTriggerFields() {
     document.getElementById('schedule-end-time-picker').style.display = keep ? '' : 'none';
     document.getElementById('schedule-offset').style.display = sun ? '' : 'none';
     document.getElementById('schedule-motion-fields').style.display = motion ? '' : 'none';  // When: its sensor
-    document.getElementById('schedule-motion-then').style.display = motion ? '' : 'none';   // Then: off after
+    renderScheduleSteps();
     document.querySelectorAll('#schedule-popup .schedule-keep-only').forEach(el => { el.style.display = keep ? '' : 'none'; });
     document.querySelectorAll('#schedule-action option').forEach(option => {
         option.textContent = scheduleActionLabel(option.value, keep);
@@ -498,6 +568,10 @@ function setScheduleTarget(type, id, dimmable, presets) {
     const keep = document.getElementById('schedule-trigger')?.value === 'keep';
     document.getElementById('schedule-action').innerHTML = actions
         .map(action => `<option value="${action}">${scheduleActionLabel(action, keep)}</option>`).join('');
+    if (document.getElementById('schedule-steps')) {  // the steps' action choices follow the target
+        collectScheduleSteps();
+        renderScheduleSteps();
+    }
 
     const daysBox = document.getElementById('schedule-days');
     if (!daysBox.dataset.ready) {
@@ -598,9 +672,8 @@ function scheduleSwitchHtml(schedule) {
 }
 
 // What a schedule does, as its list row says it; a motion automation adds when it turns off again
-function scheduleItemAction(schedule, label = scheduleActionLabel(schedule.action, schedule.trigger === 'keep')) {
-    if (schedule.trigger !== 'motion' || schedule.action === 'off') return label;
-    return `${label}, ${schedule.off_minutes ? `off after ${schedule.off_minutes < 60 ? `${schedule.off_minutes} min` : `${schedule.off_minutes / 60} h`} without motion` : 'stays on'}`;
+function scheduleItemAction(schedule, label = null) {
+    return describeSteps(schedule, label || (action => scheduleActionLabel(action, schedule.trigger === 'keep')));
 }
 
 function scheduleLockedTag(schedule) {
@@ -636,7 +709,7 @@ function resetScheduleForm() {
     setScheduleTime('10:00', 'schedule-end');
     document.getElementById('schedule-enabled').checked = true;
     document.getElementById('schedule-action').selectedIndex = 0;
-    document.getElementById('schedule-off-minutes').value = '5';
+    scheduleSteps = [];
     scheduleConditions = [];
     document.getElementById('schedule-condition-match').value = 'all';
     renderScheduleConditions();
@@ -687,7 +760,6 @@ function editConfigSchedule(scheduleId) {
     setScheduleTime(schedule.trigger === 'keep' && schedule.end_time ? schedule.end_time : '10:00', 'schedule-end');
     if (schedule.trigger === 'motion') {
         document.getElementById('schedule-sensor').value = schedule.sensor || '';
-        document.getElementById('schedule-off-minutes').value = schedule.off_minutes ? String(schedule.off_minutes) : '';
     }
     document.getElementById('schedule-enabled').checked = schedule.enabled;
     const actionSelect = document.getElementById('schedule-action');
@@ -700,6 +772,7 @@ function editConfigSchedule(scheduleId) {
     document.querySelectorAll('#schedule-days button').forEach(button => {
         button.classList.toggle('selected', schedule.days.includes(Number(button.dataset.day)));
     });
+    scheduleSteps = JSON.parse(JSON.stringify(schedule.steps || [{ type: 'set', action: schedule.action }]));
     scheduleConditions = JSON.parse(JSON.stringify(schedule.conditions || []));
     document.getElementById('schedule-condition-match').value = schedule.condition_match === 'any' ? 'any' : 'all';
     renderScheduleConditions();
@@ -747,7 +820,7 @@ async function saveConfigSchedule() {
         time: trigger === 'time' || trigger === 'keep' ? time : undefined,
         end_time: trigger === 'keep' ? endTime : undefined,
         sensor: trigger === 'motion' ? document.getElementById('schedule-sensor').value : undefined,
-        off_minutes: trigger === 'motion' ? document.getElementById('schedule-off-minutes').value || null : undefined,
+        steps: collectScheduleSteps(),
         conditions: collectScheduleConditions(),
         condition_match: document.getElementById('schedule-condition-match').value,
         offset: trigger === 'time' || trigger === 'keep' ? 0 : Number(document.getElementById('schedule-offset').value),
@@ -1216,7 +1289,7 @@ function renderScheduleManager() {
                     <div class="schedule-item ${schedule.enabled ? '' : 'disabled'}">
                         <button type="button" class="schedule-item-text" title="Edit" onclick="editScheduleFromManager(${schedule.id})">
                             <span class="schedule-item-time">${formatScheduleWhen(schedule)}</span>
-                            <span class="schedule-item-action">${escapeHtml(scheduleItemAction(schedule, scheduleManagerActionLabel(schedule.action, presets, schedule.trigger === 'keep')))}</span>
+                            <span class="schedule-item-action">${escapeHtml(scheduleItemAction(schedule, action => scheduleManagerActionLabel(action, presets, schedule.trigger === 'keep')))}</span>
                             <span class="schedule-item-days">${formatScheduleDays(schedule)}${escapeHtml(describeConditions(schedule))}${scheduleLockedTag(schedule)}</span>
                         </button>
                         ${scheduleSwitchHtml(schedule)}

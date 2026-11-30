@@ -38,7 +38,6 @@ try {
     $huePending = $pdo->query("SELECT value FROM settings WHERE name = 'hue_sync_pending'")->fetchColumn();
     try {
         refreshHueSensors($pdo, $log);  // Hue motion sensors: temperature, motion, light (shared/hue_sensors.php)
-        runMotionOffTimers($pdo, $log); // motion automations: off after a quiet spell (shared/schedules.php)
     } catch (Throwable $e) {
         $log->logErrorMsg("Hue sensors: " . $e->getMessage());
     }
