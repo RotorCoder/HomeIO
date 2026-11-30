@@ -392,10 +392,7 @@ async function copyRemoteSettings(select) {
         if (!response.success) {
             throw new Error(response.error || 'Failed to copy settings');
         }
-        await loadRemoteButtonMappings();
-        // Keep the remote that was copied to open
-        const card = document.querySelector(`div[data-remote="${CSS.escape(to)}"]`);
-        if (card && !card.classList.contains('expanded')) toggleRemoteCard(to);
+        await reloadKeepingRemoteOpen(to);  // the remote that was copied to stays open
     } catch (error) {
         console.error('Error copying remote settings:', error);
         showError('Failed to copy settings: ' + error.message);
@@ -460,6 +457,16 @@ function createButtonMappingHtml(mapping) {
             ${gear}
         </div>
     `;
+}
+
+// Redraw the remotes after a change, keeping the one being worked on open and the page where it was
+async function reloadKeepingRemoteOpen(remoteName) {
+    const list = document.querySelector('#remote-popup .popup-content') || document.scrollingElement;
+    const scroll = list ? list.scrollTop : 0;
+    await loadRemoteButtonMappings();
+    const card = document.querySelector(`div[data-remote="${CSS.escape(remoteName)}"]`);
+    if (card && !card.classList.contains('expanded')) toggleRemoteCard(remoteName);
+    if (list) list.scrollTop = scroll;
 }
 
 function toggleRemoteCard(remoteName) {
@@ -786,7 +793,7 @@ async function saveButtonMapping() {
         }
 
         hideButtonTargetPicker();
-        await loadRemoteButtonMappings();
+        await reloadKeepingRemoteOpen(currentRemoteName);
         if (response.hue_sync_error) showError('Saved, but the Hue Bridge couldn\'t be updated: ' + response.hue_sync_error);
 
     } catch (error) {
@@ -807,7 +814,7 @@ async function clearButtonMapping() {
             throw new Error(response.error || 'Failed to clear the button');
         }
         hideButtonTargetPicker();
-        await loadRemoteButtonMappings();
+        await reloadKeepingRemoteOpen(currentRemoteName);
     } catch (error) {
         showError('Failed to clear the button: ' + error.message);
     }
