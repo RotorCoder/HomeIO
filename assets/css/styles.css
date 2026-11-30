@@ -6877,3 +6877,53 @@ html[data-theme="dark"] .timer-active {
 		border-radius: 0;
 	}
 }
+
+/* Automation editor: Settings / Activity tabs, and its history */
+.schedule-editor-tabs[hidden],
+.schedule-editor-activity[hidden],
+#schedule-editor-form[hidden],
+#schedule-popup .device-picker-buttons[hidden] {
+	display: none;
+}
+
+.schedule-editor-activity {
+	display: flex;
+	flex-direction: column;
+	gap: .15rem;
+}
+
+.automation-log-row {
+	display: flex;
+	align-items: baseline;
+	gap: .55rem;
+	padding: .35rem .2rem;
+	border-bottom: 1px solid rgba(127, 127, 127, .18);
+	font-size: .88rem;
+}
+
+.automation-log-time {
+	flex: none;
+	width: 4.6rem;
+	opacity: .7;
+	font-variant-numeric: tabular-nums;
+}
+
+.automation-log-row i {
+	flex: none;
+	width: 1rem;
+	text-align: center;
+	color: #3b82f6;
+}
+
+.automation-log-skipped,
+.automation-log-wait {
+	opacity: .75;
+}
+
+.automation-log-skipped i {
+	color: #9ca3af;
+}
+
+.automation-log-failed i {
+	color: #dc2626;
+}

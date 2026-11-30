@@ -57,6 +57,15 @@ function ensureScheduleTable($pdo) {
     // "Then" as a sequence (runAutomationSteps below): [{type: 'set', action}, {type: 'wait', minutes}, ...];
     // null means just `action`. A run waiting between steps is kept in automation_runs.
     $pdo->exec("ALTER TABLE device_schedules ADD COLUMN IF NOT EXISTS steps TEXT NULL");
+    // Each automation's own history (its editor's Activity tab): what set it off, each step, and why it didn't act
+    $pdo->exec("CREATE TABLE IF NOT EXISTS automation_log (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        schedule_id INT NOT NULL,
+        at DATETIME NOT NULL,
+        kind VARCHAR(12) NOT NULL,
+        text VARCHAR(255) NOT NULL,
+        KEY idx_schedule_at (schedule_id, at)
+    )");
     // Reading triggers (runReadingAutomations below): which reading of `sensor`, which way it crosses which value,
     // and whether it's past the line now (null: not checked yet, so a reading already past fires once)
     $pdo->exec("ALTER TABLE device_schedules
@@ -201,15 +210,20 @@ function runDueSchedules($pdo, $log, $location) {
         // Mark it done first, so a failure can't make it repeat every minute
         $pdo->prepare("UPDATE device_schedules SET last_run = ?" . ($repeating ? '' : ', enabled = 0') . " WHERE id = ?")
             ->execute([$due, $schedule['id']]);
+        $when = $schedule['trigger_type'] === 'time' ? 'At ' . date('g:i A', strtotime($due)) : ucfirst($schedule['trigger_type'])
+            . ($schedule['offset_minutes'] ? ' (' . ($schedule['offset_minutes'] > 0 ? '+' : '') . $schedule['offset_minutes'] . ' min)' : '');
         if (!automationConditionsMet($pdo, $schedule, $location)) {
+            logAutomation($pdo, $schedule['id'], 'skipped', "$when: its conditions weren't met, so it didn't act");
             $log->logInfoMsg("Schedule {$schedule['id']}: its conditions aren't met, so it didn't run (due $due)");
             continue;
         }
         try {
+            logAutomation($pdo, $schedule['id'], 'trigger', $when);
             runAutomationSteps($pdo, $schedule, 0, 'Schedule', $log);  // its Then: one action, or steps with waits
             $log->logInfoMsg("Ran schedule {$schedule['id']} (due $due)");
             $ran++;
         } catch (Exception $e) {
+            logAutomation($pdo, $schedule['id'], 'failed', 'Failed: ' . $e->getMessage());
             $log->logErrorMsg("Schedule {$schedule['id']} failed: " . $e->getMessage());
         }
     }
@@ -274,6 +288,7 @@ function runKeepSchedules($pdo, $log) {
                 $pdo->prepare("UPDATE device_schedules SET last_run = ? WHERE id = ?")->execute([$now->format('Y-m-d H:i:s'), $schedule['id']]);
                 try {
                     enterPlugAuto($pdo, $deviceId, 'auto', 'Schedule (keep)', $log);
+                    logAutomation($pdo, $schedule['id'], 'step', 'Put it back in Auto (it had been changed)');
                     $corrected++;
                 } catch (Exception $e) {
                     $log->logErrorMsg("Keep schedule {$schedule['id']} failed: " . $e->getMessage());
@@ -289,6 +304,7 @@ function runKeepSchedules($pdo, $log) {
                 leavePlugAuto($pdo, 'device', $deviceId);
                 $targetName = queueDeviceCommand($pdo, 'device', $deviceId, $name, $value);
                 logActivity($pdo, 'auto', 'Schedule (keep)', 'device', $deviceId, $targetName, ['name' => $name, 'value' => $value]);
+                logAutomation($pdo, $schedule['id'], 'step', 'Put ' . ($targetName ?? 'it') . ' back: ' . describeActivityCommand(['name' => $name, 'value' => $value]) . ' (it had been changed)');
                 $log->logInfoMsg("Keep schedule {$schedule['id']}: put " . ($targetName ?? $deviceId) . " back to $name $value");
                 $corrected++;
             } catch (Exception $e) {
@@ -347,17 +363,27 @@ function runMotionAutomations($pdo, $mac, $log = null) {
     $now = scheduleNow();
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $schedule) {
         try {
-            if (!motionAutomationReady($pdo, $schedule, $now) || !automationConditionsMet($pdo, $schedule)) continue;
+            if (!motionAutomationReady($pdo, $schedule, $now)) continue;  // not one of its days
+            $sensorName = automationSensorName($pdo, $mac);
+            if (!automationConditionsMet($pdo, $schedule)) {
+                logAutomation($pdo, $schedule['id'], 'skipped', "Motion on $sensorName: its conditions weren't met, so it didn't act", 10);
+                continue;
+            }
             $running = $pdo->prepare("SELECT 1 FROM automation_runs WHERE schedule_id = ?");
             $running->execute([$schedule['id']]);
+            $restart = (bool)$running->fetchColumn();
             $first = automationSteps($schedule)[0] ?? ['type' => 'set', 'action' => $schedule['action']];
-            if (!$running->fetchColumn() && ($first['action'] ?? '') !== 'off' && motionTargetOn($pdo, $schedule)) {
-                continue;  // on already, set by someone: leave it as it is
+            if (!$restart && ($first['action'] ?? '') !== 'off' && motionTargetOn($pdo, $schedule)) {
+                // on already, set by someone: leave it as it is
+                logAutomation($pdo, $schedule['id'], 'skipped', "Motion on $sensorName: it was already on (set by hand), so it was left alone", 10);
+                continue;
             }
+            logAutomation($pdo, $schedule['id'], 'trigger', "Motion on $sensorName" . ($restart ? ': started its steps again' : ''));
             runAutomationSteps($pdo, $schedule, 0, 'Motion', $log);
             $pdo->prepare("UPDATE device_schedules SET last_run = NOW() WHERE id = ?")->execute([$schedule['id']]);
             if ($log) $log->logInfoMsg("Motion automation {$schedule['id']}: started its steps");
         } catch (Exception $e) {
+            logAutomation($pdo, $schedule['id'], 'failed', 'Failed: ' . $e->getMessage());
             if ($log) $log->logErrorMsg("Motion automation {$schedule['id']} failed: " . $e->getMessage());
         }
     }
@@ -391,7 +417,14 @@ function runReadingAutomations($pdo, $log = null) {
             if ($past && !$schedule['reading_past']) {
                 $pdo->prepare("UPDATE device_schedules SET reading_past = 1 WHERE id = ?")->execute([$schedule['id']]);
                 if (!in_array($now->format('w'), explode(',', $schedule['days']), true)) continue;
-                if (!automationConditionsMet($pdo, $schedule)) continue;
+                $unit = ['temp' => '°F', 'humidity' => '%', 'light' => ' lux'][$schedule['reading']] ?? '';
+                $what = automationSensorName($pdo, $schedule['sensor']) . ' ' . ['temp' => 'temperature', 'humidity' => 'humidity', 'light' => 'light level'][$schedule['reading']]
+                    . " {$value}{$unit} went {$schedule['reading_op']} {$line}{$unit}";
+                if (!automationConditionsMet($pdo, $schedule)) {
+                    logAutomation($pdo, $schedule['id'], 'skipped', "$what: its conditions weren't met, so it didn't act");
+                    continue;
+                }
+                logAutomation($pdo, $schedule['id'], 'trigger', ucfirst($what));
                 runAutomationSteps($pdo, $schedule, 0, 'Reading', $log);
                 $pdo->prepare("UPDATE device_schedules SET last_run = NOW() WHERE id = ?")->execute([$schedule['id']]);
                 if ($log) $log->logInfoMsg("Reading automation {$schedule['id']}: {$schedule['reading']} $value went {$schedule['reading_op']} $line");
@@ -401,6 +434,7 @@ function runReadingAutomations($pdo, $log = null) {
                 $pdo->prepare("UPDATE device_schedules SET reading_past = 0 WHERE id = ?")->execute([$schedule['id']]);
             }
         } catch (Exception $e) {
+            logAutomation($pdo, $schedule['id'], 'failed', 'Failed: ' . $e->getMessage());
             if ($log) $log->logErrorMsg("Reading automation {$schedule['id']} failed: " . $e->getMessage());
         }
     }
@@ -446,12 +480,43 @@ function cleanAutomationSteps($steps, $type, $id, $pdo, $keep) {
 function applyAutomationAction($pdo, $schedule, $action, $source, $log = null) {
     if ($action === 'auto') {
         enterPlugAuto($pdo, $schedule['target_id'], 'auto', $source, $log);
+        logAutomation($pdo, $schedule['id'], 'step', 'Set to Auto (thermostat mode)');
         return;
     }
     leavePlugAuto($pdo, $schedule['target_type'], $schedule['target_id']);  // On or Off leaves Auto
     [$name, $value] = scheduleCommand($pdo, $schedule['target_type'], $schedule['target_id'], $action);
     $targetName = queueDeviceCommand($pdo, $schedule['target_type'], $schedule['target_id'], $name, $value);
     logActivity($pdo, 'auto', $source, $schedule['target_type'], $schedule['target_id'], $targetName, ['name' => $name, 'value' => $value]);
+    logAutomation($pdo, $schedule['id'], 'step', ucfirst(describeActivityCommand(['name' => $name, 'value' => $value])));
+}
+
+// One line of an automation's history. dedupeMinutes: skip it if the same line was noted that recently (a busy
+// motion sensor that keeps being skipped for the same reason shouldn't fill the list)
+function logAutomation($pdo, $scheduleId, $kind, $text, $dedupeMinutes = 0) {
+    try {
+        if ($dedupeMinutes > 0) {
+            $stmt = $pdo->prepare("SELECT 1 FROM automation_log WHERE schedule_id = ? AND text = ? AND at > NOW() - INTERVAL ? MINUTE LIMIT 1");
+            $stmt->execute([$scheduleId, mb_substr($text, 0, 255), $dedupeMinutes]);
+            if ($stmt->fetchColumn()) return;
+        }
+        $pdo->prepare("INSERT INTO automation_log (schedule_id, at, kind, text) VALUES (?, NOW(), ?, ?)")
+            ->execute([$scheduleId, $kind, mb_substr($text, 0, 255)]);
+        if (mt_rand(1, 500) === 1) $pdo->exec("DELETE FROM automation_log WHERE at < NOW() - INTERVAL 30 DAY");
+    } catch (Exception $e) {
+        error_log('HomeIO automation log: ' . $e->getMessage());
+    }
+}
+
+function automationSensorName($pdo, $sensor) {
+    $stmt = $pdo->prepare("SELECT COALESCE(NULLIF(display_name, ''), name) FROM thermometers WHERE mac = ?");
+    $stmt->execute([$sensor]);
+    $name = $stmt->fetchColumn();
+    if (!$name && strpos((string)$sensor, 'thermostat:') === 0) {
+        $stmt = $pdo->prepare("SELECT name FROM sensi_thermostats WHERE id = ?");
+        $stmt->execute([substr($sensor, strlen('thermostat:'))]);
+        $name = $stmt->fetchColumn();
+    }
+    return $name ?: 'sensor';
 }
 
 // Run the steps from $from until a wait (kept for later) or the end (any earlier run of it is replaced)
@@ -464,6 +529,8 @@ function runAutomationSteps($pdo, $schedule, $from, $source, $log = null) {
             if ($i + 1 >= count($steps)) return;  // a wait at the end has nothing to wait for
             $pdo->prepare("INSERT INTO automation_runs (schedule_id, next_step, resume_at, source) VALUES (?, ?, NOW() + INTERVAL ? MINUTE, ?)")
                 ->execute([$schedule['id'], $i + 1, (int)$step['minutes'], $source]);
+            $minutes = (int)$step['minutes'];
+            logAutomation($pdo, $schedule['id'], 'wait', 'Waiting ' . ($minutes < 60 ? "$minutes min" : ($minutes / 60) . ' h'));
             return;
         }
         applyAutomationAction($pdo, $schedule, $step['action'], $source, $log);
@@ -484,6 +551,7 @@ function runAutomationRuns($pdo, $log = null) {
         $stmt->execute([$run['schedule_id']]);
         $schedule = $stmt->fetch(PDO::FETCH_ASSOC);
         try {
+            logAutomation($pdo, $schedule['id'], 'wait', 'Wait over, carrying on');
             runAutomationSteps($pdo, $schedule, (int)$run['next_step'], $run['source'], $log);
             if ($log) $log->logInfoMsg("Automation {$schedule['id']}: carried on after its wait");
         } catch (Exception $e) {

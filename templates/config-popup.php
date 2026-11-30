@@ -286,7 +286,13 @@
             </button>
         </div>
         <div class="popup-content">
-            <div class="form-group schedule-setting">
+            <!-- An automation that exists: its settings, or its own history (js/config.js setScheduleEditorTab) -->
+            <div class="config-tabs schedule-editor-tabs" id="schedule-editor-tabs" role="tablist" hidden>
+                <button type="button" role="tab" data-tab="settings" onclick="setScheduleEditorTab('settings')"><i class="fas fa-sliders"></i> Settings</button>
+                <button type="button" role="tab" data-tab="activity" onclick="setScheduleEditorTab('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
+            </div>
+            <div class="schedule-editor-activity" id="schedule-editor-activity" hidden></div>
+            <div class="form-group schedule-setting" id="schedule-editor-form">
                 <div class="schedule-add">
                     <!-- Only when adding from the Automations screen: which device or group -->
                     <div class="schedule-target-row" id="schedule-target-row" style="display: none;">

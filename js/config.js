@@ -752,9 +752,54 @@ function openScheduleEditor(scheduleId = null, pickTarget = false) {
         resetScheduleForm();
     }
     document.getElementById('schedule-popup-title').textContent = scheduleId ? 'Edit automation' : 'New automation';
+    document.getElementById('schedule-editor-tabs').hidden = !scheduleId;  // a new one has no history yet
+    setScheduleEditorTab('settings');
     document.getElementById('schedule-delete-btn').style.display = scheduleId ? '' : 'none';
     applyScheduleLock();
     document.getElementById('schedule-popup').style.display = 'block';
+}
+
+// The editor's tabs: Settings, or Activity (this automation's own history: what set it off, each step, what it skipped)
+function setScheduleEditorTab(tab) {
+    document.querySelectorAll('#schedule-editor-tabs button').forEach(button => {
+        const on = button.dataset.tab === tab;
+        button.classList.toggle('active', on);
+        button.setAttribute('aria-selected', String(on));
+    });
+    document.getElementById('schedule-editor-form').hidden = tab !== 'settings';
+    document.getElementById('schedule-editor-activity').hidden = tab !== 'activity';
+    document.querySelector('#schedule-popup .device-picker-buttons').hidden = tab !== 'settings';
+    if (tab === 'activity') loadScheduleEditorActivity();
+}
+
+const AUTOMATION_LOG_ICONS = { trigger: 'fa-bolt', step: 'fa-arrow-right', wait: 'fa-hourglass-half', skipped: 'fa-ban', failed: 'fa-triangle-exclamation' };
+
+async function loadScheduleEditorActivity() {
+    const box = document.getElementById('schedule-editor-activity');
+    box.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div>';
+    try {
+        const response = await apiFetch(`automation-activity?id=${encodeURIComponent(scheduleState.editingId)}`);
+        if (!response.success) throw new Error(response.error || 'Failed to load its activity');
+        if (!response.entries.length) {
+            box.innerHTML = '<div class="schedule-empty">Nothing yet. Each time it runs (or is skipped), it shows here.</div>';
+            return;
+        }
+        let day = '';
+        box.innerHTML = response.entries.map(entry => {
+            const at = parseLocalTimestamp(entry.at);
+            const label = activityDayLabel(at);
+            const head = label !== day ? `<h4 class="activity-day">${escapeHtml(label)}</h4>` : '';
+            day = label;
+            return `${head}
+                <div class="automation-log-row automation-log-${escapeHtml(entry.kind)}">
+                    <span class="automation-log-time">${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
+                    <i class="fas ${AUTOMATION_LOG_ICONS[entry.kind] || 'fa-circle'}"></i>
+                    <span>${escapeHtml(entry.text)}</span>
+                </div>`;
+        }).join('');
+    } catch (error) {
+        box.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
+    }
 }
 
 function closeScheduleEditor() {

@@ -1044,6 +1044,22 @@ function scheduleRows($pdo, $type = null, $id = null) {
     }, $stmt->fetchAll(PDO::FETCH_ASSOC));
 }
 
+// One automation's history, newest first (its editor's Activity tab): the last 30 days, up to 300 lines
+$app->get('/automation-activity', function (Request $request, Response $response) use ($config) {
+    try {
+        $params = $request->getQueryParams();
+        validateRequiredParams($params, ['id']);
+        $pdo = getDatabaseConnection($config);
+        ensureScheduleTable($pdo);
+        $stmt = $pdo->prepare("SELECT at, kind, text FROM automation_log WHERE schedule_id = ? AND at > NOW() - INTERVAL 30 DAY
+                               ORDER BY id DESC LIMIT 300");
+        $stmt->execute([(int)$params['id']]);
+        return sendSuccessResponse($response, ['entries' => $stmt->fetchAll(PDO::FETCH_ASSOC)]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
 // Motion sensors an automation can use: [{id, name}]
 function motionSensorChoices($pdo) {
     ensureHueSensorTable($pdo);
