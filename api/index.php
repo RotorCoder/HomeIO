@@ -1140,13 +1140,11 @@ $app->post('/save-device-schedule', function (Request $request, Response $respon
             if (!$stmt->fetchColumn()) throw new Exception('Pick the motion sensor');
             $offMinutes = $offMinutes === null || $offMinutes === '' ? null : (int)$offMinutes;
             if ($offMinutes !== null && ($offMinutes < 1 || $offMinutes > 240)) throw new Exception('Turn off after 1 to 240 minutes');
-            $maxLux = $maxLux === null || $maxLux === '' ? null : max(0, (float)$maxLux);
-            if ($motionWindow) {
-                if (!$validTime($time) || !$validTime($endTime) || $time === $endTime) throw new Exception('Pick when it starts and ends');
-            } else {
-                $time = '00:00';
-                $endTime = null;
-            }
+            // Light, times and the like are "only if" conditions now, not options of their own
+            $maxLux = null;
+            $motionWindow = false;
+            $time = '00:00';
+            $endTime = null;
             $offset = 0;
         } else {
             $sensor = $offMinutes = $maxLux = null;

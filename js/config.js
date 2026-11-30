@@ -333,12 +333,7 @@ function formatScheduleWhen(schedule) {
         return `${formatScheduleTime(schedule.time)} – ${formatScheduleTime(schedule.end_time || '00:00')}`;
     }
     if (schedule.trigger === 'motion') {
-        // "Motion: Hallway, when dark, 9:00 PM – 6:00 AM"
-        const light = { 10: 'when dark', 50: 'when dim', 200: 'when not bright' }[schedule.max_lux]
-            ?? (schedule.max_lux !== null ? `under ${schedule.max_lux} lux` : '');
-        return [`Motion: ${schedule.sensor_name || 'sensor'}`, light,
-            schedule.motion_window ? `${formatScheduleTime(schedule.time)} – ${formatScheduleTime(schedule.end_time || '00:00')}` : '']
-            .filter(Boolean).join(', ');
+        return `Motion: ${schedule.sensor_name || 'sensor'}`;  // light, times and the rest are its "only if" conditions
     }
     return formatScheduleTime(schedule.time);
 }
@@ -394,14 +389,13 @@ function scheduleTriggerChanged() {
 function updateScheduleTriggerFields() {
     const trigger = document.getElementById('schedule-trigger').value;
     const motion = trigger === 'motion';
-    const windowed = motion && document.getElementById('schedule-motion-window').checked;  // "Only between" times
     const keep = trigger === 'keep';
     const sun = trigger === 'sunrise' || trigger === 'sunset';
-    document.getElementById('schedule-time-picker').style.display = sun || (motion && !windowed) ? 'none' : '';
-    document.getElementById('schedule-end-time-picker').style.display = keep || windowed ? '' : 'none';
+    document.getElementById('schedule-time-picker').style.display = sun || motion ? 'none' : '';
+    document.getElementById('schedule-end-time-picker').style.display = keep ? '' : 'none';
     document.getElementById('schedule-offset').style.display = sun ? '' : 'none';
     document.getElementById('schedule-motion-fields').style.display = motion ? '' : 'none';
-    document.querySelectorAll('#schedule-popup .schedule-keep-only').forEach(el => { el.style.display = keep || windowed ? '' : 'none'; });
+    document.querySelectorAll('#schedule-popup .schedule-keep-only').forEach(el => { el.style.display = keep ? '' : 'none'; });
     document.querySelectorAll('#schedule-action option').forEach(option => {
         option.textContent = scheduleActionLabel(option.value, keep);
     });
@@ -583,8 +577,6 @@ function resetScheduleForm() {
     scheduleConditions = [];
     document.getElementById('schedule-condition-match').value = 'all';
     renderScheduleConditions();
-    document.getElementById('schedule-max-lux').value = '';
-    document.getElementById('schedule-motion-window').checked = false;
     // A new schedule starts on every day of the week; untick days to skip them, or all of them to run once
     document.querySelectorAll('#schedule-days button').forEach(button => button.classList.add('selected'));
     updateScheduleTriggerFields();
@@ -628,14 +620,11 @@ function editConfigSchedule(scheduleId) {
         offsetSelect.insertAdjacentHTML('beforeend', `<option value="${schedule.offset}">${formatScheduleOffset(schedule.offset)}</option>`);
         offsetSelect.value = String(schedule.offset);
     }
-    const windowed = schedule.trigger === 'keep' || (schedule.trigger === 'motion' && schedule.motion_window);
-    setScheduleTime(schedule.trigger === 'time' || windowed ? schedule.time : '18:00');
-    setScheduleTime(windowed && schedule.end_time ? schedule.end_time : '10:00', 'schedule-end');
+    setScheduleTime(schedule.trigger === 'time' || schedule.trigger === 'keep' ? schedule.time : '18:00');
+    setScheduleTime(schedule.trigger === 'keep' && schedule.end_time ? schedule.end_time : '10:00', 'schedule-end');
     if (schedule.trigger === 'motion') {
         document.getElementById('schedule-sensor').value = schedule.sensor || '';
         document.getElementById('schedule-off-minutes').value = schedule.off_minutes ? String(schedule.off_minutes) : '';
-        document.getElementById('schedule-max-lux').value = schedule.max_lux !== null ? String(schedule.max_lux) : '';
-        document.getElementById('schedule-motion-window').checked = schedule.motion_window;
     }
     document.getElementById('schedule-enabled').checked = schedule.enabled;
     const actionSelect = document.getElementById('schedule-action');
@@ -673,7 +662,6 @@ async function saveConfigSchedule() {
         return;
     }
     const trigger = document.getElementById('schedule-trigger').value;
-    const motionWindow = trigger === 'motion' && document.getElementById('schedule-motion-window').checked;
     const time = document.getElementById('schedule-time').value;
     const endTime = document.getElementById('schedule-end-time').value;
     if ((trigger === 'time' || trigger === 'keep') && !time) {
@@ -681,7 +669,7 @@ async function saveConfigSchedule() {
         return;
     }
     const days = [...document.querySelectorAll('#schedule-days button.selected')].map(button => Number(button.dataset.day));
-    if (trigger === 'keep' || motionWindow) {
+    if (trigger === 'keep') {
         if (time === endTime) {
             showError('The start and end times must differ');
             return;
@@ -693,12 +681,10 @@ async function saveConfigSchedule() {
     }
     const body = {
         trigger,
-        time: trigger === 'time' || trigger === 'keep' || motionWindow ? time : undefined,
-        end_time: trigger === 'keep' || motionWindow ? endTime : undefined,
+        time: trigger === 'time' || trigger === 'keep' ? time : undefined,
+        end_time: trigger === 'keep' ? endTime : undefined,
         sensor: trigger === 'motion' ? document.getElementById('schedule-sensor').value : undefined,
         off_minutes: trigger === 'motion' ? document.getElementById('schedule-off-minutes').value || null : undefined,
-        max_lux: trigger === 'motion' ? document.getElementById('schedule-max-lux').value || null : undefined,
-        motion_window: trigger === 'motion' ? motionWindow : undefined,
         conditions: collectScheduleConditions(),
         condition_match: document.getElementById('schedule-condition-match').value,
         offset: trigger === 'time' || trigger === 'keep' ? 0 : Number(document.getElementById('schedule-offset').value),

@@ -365,18 +365,6 @@
                                 <option value="60">1 hour without motion</option><option value="">Never (stay on)</option>
                             </select>
                         </div>
-                        <div class="schedule-add-row">
-                            <label for="schedule-max-lux">Only when</label>
-                            <select id="schedule-max-lux">
-                                <option value="">Any light</option>
-                                <option value="10">It's dark (under 10 lux)</option>
-                                <option value="50">It's dim (under 50 lux)</option>
-                                <option value="200">Not bright (under 200 lux)</option>
-                            </select>
-                        </div>
-                        <label class="config-checkbox">
-                            <input type="checkbox" id="schedule-motion-window" onchange="updateScheduleTriggerFields()"> Only between certain times
-                        </label>
                     </div>
                     <div class="schedule-add-row">
                         <select id="schedule-action" aria-label="Action"></select>

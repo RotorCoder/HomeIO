@@ -288,8 +288,9 @@ function runKeepSchedules($pdo, $log) {
 }
 
 // ---- Motion automations: when a motion sensor sees motion, set the target (only if it's off, so a light someone set
-// isn't changed); after off_minutes without motion, turn off what the automation turned on. Optional: only at or
-// under max_lux (the sensor's light level), only on its days, only in its window (run_time to end_time).
+// isn't changed); after off_minutes without motion, turn off what the automation turned on. Only on its days; light
+// level, times and the rest are its "only if" conditions (automationConditionsMet). (max_lux and motion_window, its
+// own light and time options before conditions, are still honored for any automation saved with them.)
 
 // Whether a motion automation applies now (days, window, light)
 function motionAutomationReady($pdo, $schedule, DateTime $now) {
