@@ -659,7 +659,7 @@ const SETTINGS_ITEMS = [
     { group: 'home', icon: 'fa-layer-group', label: 'Groups', action: 'showGroupManagement()' },
     { group: 'home', icon: 'fa-gamepad', label: 'Remotes', action: 'showRemoteManagement()' },
     { group: 'home', icon: 'fa-video', label: 'Cameras', action: 'showCameras()' },
-    { group: 'home', icon: 'fa-clock', label: 'Schedules', action: 'showScheduleManager()' },
+    { group: 'home', icon: 'fa-clock', label: 'Automations', action: 'showScheduleManager()' },
     { group: 'home', icon: 'fa-bolt', label: 'Electricity', action: 'showElectricitySettings()' },
     { group: 'climate', icon: 'fa-temperature-half', label: 'Sensor Data', action: 'showAllTempHistory()' },
     { group: 'climate', icon: 'fa-map', label: 'House Map', action: 'showHouseMap()' },

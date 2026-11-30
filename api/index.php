@@ -985,7 +985,8 @@ $app->get('/device-schedules', function (Request $request, Response $response) u
         $pdo = getDatabaseConnection($config);
         return sendSuccessResponse($response, [
             'schedules' => scheduleRows($pdo, $params['type'], $params['id']),
-            'sun' => scheduleSunToday($config)
+            'sun' => scheduleSunToday($config),
+            'motion_sensors' => motionSensorChoices($pdo)
         ]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
@@ -996,7 +997,8 @@ $app->get('/device-schedules', function (Request $request, Response $response) u
 $app->get('/all-schedules', function (Request $request, Response $response) use ($config, $log) {
     try {
         $pdo = getDatabaseConnection($config);
-        return sendSuccessResponse($response, ['schedules' => scheduleRows($pdo), 'sun' => scheduleSunToday($config)]);
+        return sendSuccessResponse($response, ['schedules' => scheduleRows($pdo), 'sun' => scheduleSunToday($config),
+            'motion_sensors' => motionSensorChoices($pdo)]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }
@@ -1011,7 +1013,8 @@ function scheduleRows($pdo, $type = null, $id = null) {
         SELECT s.id, s.target_type, s.target_id, s.action, s.trigger_type AS `trigger`,
                TIME_FORMAT(s.run_time, '%H:%i') AS time, s.offset_minutes AS `offset`,
                TIME_FORMAT(s.end_time, '%H:%i') AS end_time, s.days, s.run_date, s.enabled,
-               s.last_run,
+               s.last_run, s.sensor, s.off_minutes, s.max_lux, s.motion_window,
+               (SELECT COALESCE(NULLIF(t.display_name, ''), t.name) FROM thermometers t WHERE t.mac = s.sensor) AS sensor_name,
                -- a device set to stay on (Lock on / Keep on) has its schedules held off
                (s.target_type = 'device' AND EXISTS (SELECT 1 FROM devices d WHERE d.device = s.target_id AND d.power_lock IS NOT NULL)) AS locked,
                CASE s.target_type
@@ -1019,7 +1022,7 @@ function scheduleRows($pdo, $type = null, $id = null) {
                    ELSE (SELECT g.name FROM device_groups g WHERE g.id = s.target_id)
                END AS target_name
         FROM device_schedules s $where
-        ORDER BY FIELD(s.trigger_type, 'sunrise', 'time', 'sunset'), s.run_time, s.offset_minutes, s.id
+        ORDER BY FIELD(s.trigger_type, 'sunrise', 'time', 'sunset', 'keep', 'motion'), s.run_time, s.offset_minutes, s.id
     ");
     $stmt->execute($type !== null ? [$type, $id] : []);
     return array_map(function ($row) {
@@ -1028,8 +1031,18 @@ function scheduleRows($pdo, $type = null, $id = null) {
         $row['enabled'] = (bool)$row['enabled'];
         $row['locked'] = (bool)$row['locked'];
         $row['days'] = $row['days'] === '' ? [] : array_map('intval', explode(',', $row['days']));
+        $row['off_minutes'] = $row['off_minutes'] !== null ? (int)$row['off_minutes'] : null;
+        $row['max_lux'] = $row['max_lux'] !== null ? (float)$row['max_lux'] : null;
+        $row['motion_window'] = (bool)$row['motion_window'];
         return $row;
     }, $stmt->fetchAll(PDO::FETCH_ASSOC));
+}
+
+// Motion sensors an automation can use: [{id, name}]
+function motionSensorChoices($pdo) {
+    ensureHueSensorTable($pdo);
+    return $pdo->query("SELECT h.mac AS id, COALESCE(NULLIF(t.display_name, ''), t.name) AS name
+                        FROM hue_sensors h JOIN thermometers t USING (mac) ORDER BY name")->fetchAll(PDO::FETCH_ASSOC);
 }
 
 // Today's sun times, shown next to the Sunrise/Sunset choices
@@ -1090,7 +1103,33 @@ $app->post('/save-device-schedule', function (Request $request, Response $respon
             throw new Exception('Invalid trigger');
         }
         $validTime = fn($t) => is_string($t) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $t);
-        if ($trigger === 'keep') {
+        $sensor = $data['sensor'] ?? $existing['sensor'] ?? null;
+        $offMinutes = array_key_exists('off_minutes', $data) ? $data['off_minutes'] : ($existing['off_minutes'] ?? null);
+        $maxLux = array_key_exists('max_lux', $data) ? $data['max_lux'] : ($existing['max_lux'] ?? null);
+        $motionWindow = isset($data['motion_window']) ? (bool)$data['motion_window'] : (bool)($existing['motion_window'] ?? false);
+        if ($trigger === 'motion') {
+            // When a motion sensor sees motion (shared/schedules.php runMotionAutomations)
+            ensureHueSensorTable($pdo);
+            $stmt = $pdo->prepare("SELECT 1 FROM hue_sensors WHERE mac = ?");
+            $stmt->execute([(string)$sensor]);
+            if (!$stmt->fetchColumn()) throw new Exception('Pick the motion sensor');
+            $offMinutes = $offMinutes === null || $offMinutes === '' ? null : (int)$offMinutes;
+            if ($offMinutes !== null && ($offMinutes < 1 || $offMinutes > 240)) throw new Exception('Turn off after 1 to 240 minutes');
+            $maxLux = $maxLux === null || $maxLux === '' ? null : max(0, (float)$maxLux);
+            if ($motionWindow) {
+                if (!$validTime($time) || !$validTime($endTime) || $time === $endTime) throw new Exception('Pick when it starts and ends');
+            } else {
+                $time = '00:00';
+                $endTime = null;
+            }
+            $offset = 0;
+        } else {
+            $sensor = $offMinutes = $maxLux = null;
+            $motionWindow = false;
+        }
+        if ($trigger === 'motion') {
+            // checked above
+        } elseif ($trigger === 'keep') {
             // Hold the state from time to end_time
             if (!$validTime($time) || !$validTime($endTime)) {
                 throw new Exception('Pick a start and end time');
@@ -1124,30 +1163,32 @@ $app->post('/save-device-schedule', function (Request $request, Response $respon
         }
         sort($days);
         $daysStr = implode(',', $days);
-        if ($trigger === 'keep' && $daysStr === '') {
-            throw new Exception('Pick the days to keep it');
+        if (($trigger === 'keep' || $trigger === 'motion') && $daysStr === '') {
+            throw new Exception($trigger === 'keep' ? 'Pick the days to keep it' : 'Pick the days it works on');
         }
-        if ($trigger !== 'keep') {
+        if ($trigger !== 'keep' && !($trigger === 'motion' && $motionWindow)) {
             $endTime = null;
         }
-        $runDate = $daysStr === '' && $trigger !== 'keep' ? scheduleOnceDate($trigger, $time, $offset, $config['weather_location'] ?? null) : null;
+        $runDate = $daysStr === '' && $trigger !== 'keep' && $trigger !== 'motion'
+            ? scheduleOnceDate($trigger, $time, $offset, $config['weather_location'] ?? null) : null;
         // A keep schedule acts straight away if its window is on; the others never run a time already past
-        $lastRun = $trigger === 'keep' ? null : scheduleNow()->format('Y-m-d H:i:s');
+        $lastRun = $trigger === 'keep' || $trigger === 'motion' ? null : scheduleNow()->format('Y-m-d H:i:s');
 
         if ($existing) {
             $pdo->prepare("
                 UPDATE device_schedules SET action = ?, trigger_type = ?, run_time = ?, offset_minutes = ?, end_time = ?,
-                    days = ?, run_date = ?, enabled = ?, last_run = ?
+                    days = ?, run_date = ?, enabled = ?, last_run = ?, sensor = ?, off_minutes = ?, max_lux = ?, motion_window = ?
                 WHERE id = ?
-            ")->execute([$action, $trigger, $time, $offset, $endTime, $daysStr, $runDate, $enabled ? 1 : 0, $lastRun, $existing['id']]);
+            ")->execute([$action, $trigger, $time, $offset, $endTime, $daysStr, $runDate, $enabled ? 1 : 0, $lastRun,
+                $sensor, $offMinutes, $maxLux, $motionWindow ? 1 : 0, $existing['id']]);
             $id = (int)$existing['id'];
         } else {
             $pdo->prepare("
                 INSERT INTO device_schedules (target_type, target_id, action, trigger_type, run_time, offset_minutes,
-                    end_time, days, run_date, enabled, last_run, created_by)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    end_time, days, run_date, enabled, last_run, created_by, sensor, off_minutes, max_lux, motion_window)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ")->execute([$type, $target, $action, $trigger, $time, $offset, $endTime, $daysStr, $runDate, $enabled ? 1 : 0,
-                $lastRun, requestUser($request)]);
+                $lastRun, requestUser($request), $sensor, $offMinutes, $maxLux, $motionWindow ? 1 : 0]);
             $id = (int)$pdo->lastInsertId();
         }
 

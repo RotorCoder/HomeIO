@@ -9,6 +9,9 @@ require $config['sharedpath'].'/logger.php';
 require_once __DIR__ . '/../shared/command_wake.php';
 require_once __DIR__ . '/../shared/activity.php';
 require_once __DIR__ . '/../shared/hue_sensors.php';
+require_once __DIR__ . '/../shared/device_commands.php';   // motion automations, run as motion starts
+require_once __DIR__ . '/../shared/schedules.php';
+require_once __DIR__ . '/../shared/climate.php';
 
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 

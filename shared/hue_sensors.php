@@ -68,6 +68,10 @@ function hueSensorMotion($pdo, $mac, $motion) {
     }
     $pdo->prepare("UPDATE hue_sensors SET motion = ?, motion_at = IF(?, NOW(), motion_at) WHERE mac = ?")
         ->execute([$motion ? 1 : 0, $motion ? 1 : 0, $mac]);
+    // Motion automations (shared/schedules.php) act on it straight away
+    if ($motion && !$before['motion'] && function_exists('runMotionAutomations')) {
+        runMotionAutomations($pdo, $mac);
+    }
 }
 
 function hueSensorLight($pdo, $mac, $level) {

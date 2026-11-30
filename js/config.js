@@ -142,7 +142,18 @@ async function showConfigMenu(deviceId) {
         }
 
 // Schedules: what the open settings popup is showing
-const scheduleState = { type: null, id: null, dimmable: false, presets: {}, schedules: [], sun: null, editingId: null };
+const scheduleState = { type: null, id: null, dimmable: false, presets: {}, schedules: [], sun: null, editingId: null, motionSensors: [] };
+
+// The motion sensors an automation can use (from the schedules responses), in the editor's Sensor list
+function setMotionSensors(sensors) {
+    scheduleState.motionSensors = sensors || [];
+    const select = document.getElementById('schedule-sensor');
+    const current = select.value;
+    select.innerHTML = scheduleState.motionSensors.map(sensor =>
+        `<option value="${escapeHtml(sensor.id)}">${escapeHtml(sensor.name)}</option>`).join('');
+    if (current) select.value = current;
+    document.querySelector('#schedule-trigger option[value="motion"]').hidden = !scheduleState.motionSensors.length;
+}
 const SCHEDULE_DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 // keep: worded for a "Keep during" schedule ("Keep off", "Keep at Low (25%)")
@@ -186,6 +197,14 @@ function formatScheduleWhen(schedule) {
     if (schedule.trigger === 'keep') {
         return `${formatScheduleTime(schedule.time)} – ${formatScheduleTime(schedule.end_time || '00:00')}`;
     }
+    if (schedule.trigger === 'motion') {
+        // "Motion: Hallway, when dark, 9:00 PM – 6:00 AM"
+        const light = { 10: 'when dark', 50: 'when dim', 200: 'when not bright' }[schedule.max_lux]
+            ?? (schedule.max_lux !== null ? `under ${schedule.max_lux} lux` : '');
+        return [`Motion: ${schedule.sensor_name || 'sensor'}`, light,
+            schedule.motion_window ? `${formatScheduleTime(schedule.time)} – ${formatScheduleTime(schedule.end_time || '00:00')}` : '']
+            .filter(Boolean).join(', ');
+    }
     return formatScheduleTime(schedule.time);
 }
 
@@ -228,18 +247,32 @@ function updateScheduleTime(prefix = 'schedule') {
 }
 
 // Show the fields the chosen kind needs: a time, a sun offset, or a keep window's start and end
+// Picking "When motion is seen" on a new automation starts it on turning the light on, not off
+function scheduleTriggerChanged() {
+    const action = document.getElementById('schedule-action');
+    if (document.getElementById('schedule-trigger').value === 'motion' && action.value === 'off' && action.options.length > 1) {
+        action.selectedIndex = 1;
+    }
+    updateScheduleTriggerFields();
+}
+
 function updateScheduleTriggerFields() {
     const trigger = document.getElementById('schedule-trigger').value;
+    const motion = trigger === 'motion';
+    const windowed = motion && document.getElementById('schedule-motion-window').checked;  // "Only between" times
     const keep = trigger === 'keep';
     const sun = trigger === 'sunrise' || trigger === 'sunset';
-    document.getElementById('schedule-time-picker').style.display = sun ? 'none' : '';
-    document.getElementById('schedule-end-time-picker').style.display = keep ? '' : 'none';
+    document.getElementById('schedule-time-picker').style.display = sun || (motion && !windowed) ? 'none' : '';
+    document.getElementById('schedule-end-time-picker').style.display = keep || windowed ? '' : 'none';
     document.getElementById('schedule-offset').style.display = sun ? '' : 'none';
-    document.querySelectorAll('#schedule-popup .schedule-keep-only').forEach(el => { el.style.display = keep ? '' : 'none'; });
+    document.getElementById('schedule-motion-fields').style.display = motion ? '' : 'none';
+    document.querySelectorAll('#schedule-popup .schedule-keep-only').forEach(el => { el.style.display = keep || windowed ? '' : 'none'; });
     document.querySelectorAll('#schedule-action option').forEach(option => {
         option.textContent = scheduleActionLabel(option.value, keep);
     });
-    document.getElementById('schedule-hint').textContent = keep
+    document.getElementById('schedule-hint').textContent = motion
+        ? 'Works on the highlighted days. Only changes it if it\'s off, and only turns off what it turned on.'
+        : keep
         ? 'Keeps it that way during the window on the highlighted days: if it\'s changed, it\'s put back within about a minute.'
         : 'Repeats on the highlighted days. Tap a day to skip it; with none highlighted it runs once.';
 }
@@ -304,15 +337,16 @@ async function loadConfigSchedules() {
     try {
         const response = await apiFetch(`device-schedules?type=${type}&id=${encodeURIComponent(id)}`);
         if (!response.success) {
-            throw new Error(response.error || 'Failed to load schedules');
+            throw new Error(response.error || 'Failed to load automations');
         }
         if (scheduleState.type !== type || scheduleState.id !== id) return;  // another device was opened meanwhile
         scheduleState.schedules = response.schedules;
         scheduleState.sun = response.sun;
+        setMotionSensors(response.motion_sensors);
         updateScheduleSunLabels();
         renderConfigSchedules();
     } catch (error) {
-        showError('Failed to load schedules: ' + error.message);
+        showError('Failed to load automations: ' + error.message);
         console.error('Schedule error:', error);
     }
 }
@@ -322,6 +356,7 @@ async function loadConfigSchedules() {
 const SCHEDULE_DAY_START = 5 * 60;
 
 function scheduleMinuteOfDay(schedule) {
+    if (schedule.trigger === 'motion') return 1440;  // after the timed ones
     let minutes;
     if (schedule.trigger === 'sunrise' || schedule.trigger === 'sunset') {
         const sun = scheduleState.sun?.[schedule.trigger] || (schedule.trigger === 'sunrise' ? '06:30' : '18:00');
@@ -342,14 +377,14 @@ function renderConfigSchedules() {
     const list = document.getElementById('config-schedules');
     if (!list) return;
     if (scheduleState.schedules.length === 0) {
-        list.innerHTML = '<div class="schedule-empty">No schedules</div>';
+        list.innerHTML = '<div class="schedule-empty">No automations</div>';
         return;
     }
     list.innerHTML = sortSchedulesByTime(scheduleState.schedules).map(schedule => `
         <div class="schedule-item ${schedule.enabled ? '' : 'disabled'} ${schedule.id === scheduleState.editingId ? 'editing' : ''}">
             <button type="button" class="schedule-item-text" title="Edit" onclick="openScheduleEditor(${schedule.id})">
                 <span class="schedule-item-time">${formatScheduleWhen(schedule)}</span>
-                <span class="schedule-item-action">${scheduleActionLabel(schedule.action, schedule.trigger === 'keep')}</span>
+                <span class="schedule-item-action">${scheduleItemAction(schedule)}</span>
                 <span class="schedule-item-days">${formatScheduleDays(schedule)}${scheduleLockedTag(schedule)}</span>
             </button>
             ${scheduleSwitchHtml(schedule)}
@@ -367,6 +402,12 @@ function scheduleSwitchHtml(schedule) {
             <span class="schedule-switch-track" aria-hidden="true"></span>
             <span class="schedule-switch-text"></span>
         </label>`;
+}
+
+// What a schedule does, as its list row says it; a motion automation adds when it turns off again
+function scheduleItemAction(schedule, label = scheduleActionLabel(schedule.action, schedule.trigger === 'keep')) {
+    if (schedule.trigger !== 'motion' || schedule.action === 'off') return label;
+    return `${label}, ${schedule.off_minutes ? `off after ${schedule.off_minutes < 60 ? `${schedule.off_minutes} min` : `${schedule.off_minutes / 60} h`} without motion` : 'stays on'}`;
 }
 
 function scheduleLockedTag(schedule) {
@@ -402,6 +443,9 @@ function resetScheduleForm() {
     setScheduleTime('10:00', 'schedule-end');
     document.getElementById('schedule-enabled').checked = true;
     document.getElementById('schedule-action').selectedIndex = 0;
+    document.getElementById('schedule-off-minutes').value = '5';
+    document.getElementById('schedule-max-lux').value = '';
+    document.getElementById('schedule-motion-window').checked = false;
     // A new schedule starts on every day of the week; untick days to skip them, or all of them to run once
     document.querySelectorAll('#schedule-days button').forEach(button => button.classList.add('selected'));
     updateScheduleTriggerFields();
@@ -417,7 +461,7 @@ function openScheduleEditor(scheduleId = null, pickTarget = false) {
     } else {
         resetScheduleForm();
     }
-    document.getElementById('schedule-popup-title').textContent = scheduleId ? 'Edit schedule' : 'New schedule';
+    document.getElementById('schedule-popup-title').textContent = scheduleId ? 'Edit automation' : 'New automation';
     document.getElementById('schedule-delete-btn').style.display = scheduleId ? '' : 'none';
     applyScheduleLock();
     document.getElementById('schedule-popup').style.display = 'block';
@@ -445,8 +489,15 @@ function editConfigSchedule(scheduleId) {
         offsetSelect.insertAdjacentHTML('beforeend', `<option value="${schedule.offset}">${formatScheduleOffset(schedule.offset)}</option>`);
         offsetSelect.value = String(schedule.offset);
     }
-    setScheduleTime(schedule.trigger === 'time' || schedule.trigger === 'keep' ? schedule.time : '18:00');
-    setScheduleTime(schedule.trigger === 'keep' && schedule.end_time ? schedule.end_time : '10:00', 'schedule-end');
+    const windowed = schedule.trigger === 'keep' || (schedule.trigger === 'motion' && schedule.motion_window);
+    setScheduleTime(schedule.trigger === 'time' || windowed ? schedule.time : '18:00');
+    setScheduleTime(windowed && schedule.end_time ? schedule.end_time : '10:00', 'schedule-end');
+    if (schedule.trigger === 'motion') {
+        document.getElementById('schedule-sensor').value = schedule.sensor || '';
+        document.getElementById('schedule-off-minutes').value = schedule.off_minutes ? String(schedule.off_minutes) : '';
+        document.getElementById('schedule-max-lux').value = schedule.max_lux !== null ? String(schedule.max_lux) : '';
+        document.getElementById('schedule-motion-window').checked = schedule.motion_window;
+    }
     document.getElementById('schedule-enabled').checked = schedule.enabled;
     const actionSelect = document.getElementById('schedule-action');
     actionSelect.value = schedule.action;
@@ -476,10 +527,11 @@ async function postSchedule(endpoint, body) {
 
 async function saveConfigSchedule() {
     if (document.getElementById('schedule-target-row').style.display !== 'none' && !scheduleState.id) {
-        showError('Pick the device or group for this schedule');
+        showError('Pick the device or group for this automation');
         return;
     }
     const trigger = document.getElementById('schedule-trigger').value;
+    const motionWindow = trigger === 'motion' && document.getElementById('schedule-motion-window').checked;
     const time = document.getElementById('schedule-time').value;
     const endTime = document.getElementById('schedule-end-time').value;
     if ((trigger === 'time' || trigger === 'keep') && !time) {
@@ -487,20 +539,24 @@ async function saveConfigSchedule() {
         return;
     }
     const days = [...document.querySelectorAll('#schedule-days button.selected')].map(button => Number(button.dataset.day));
-    if (trigger === 'keep') {
+    if (trigger === 'keep' || motionWindow) {
         if (time === endTime) {
             showError('The start and end times must differ');
             return;
         }
-        if (!days.length) {
-            showError('Pick the days to keep it');
-            return;
-        }
+    }
+    if ((trigger === 'keep' || trigger === 'motion') && !days.length) {
+        showError(trigger === 'keep' ? 'Pick the days to keep it' : 'Pick the days it works on');
+        return;
     }
     const body = {
         trigger,
-        time: trigger === 'time' || trigger === 'keep' ? time : undefined,
-        end_time: trigger === 'keep' ? endTime : undefined,
+        time: trigger === 'time' || trigger === 'keep' || motionWindow ? time : undefined,
+        end_time: trigger === 'keep' || motionWindow ? endTime : undefined,
+        sensor: trigger === 'motion' ? document.getElementById('schedule-sensor').value : undefined,
+        off_minutes: trigger === 'motion' ? document.getElementById('schedule-off-minutes').value || null : undefined,
+        max_lux: trigger === 'motion' ? document.getElementById('schedule-max-lux').value || null : undefined,
+        motion_window: trigger === 'motion' ? motionWindow : undefined,
         offset: trigger === 'time' || trigger === 'keep' ? 0 : Number(document.getElementById('schedule-offset').value),
         action: document.getElementById('schedule-action').value,
         days,
@@ -523,7 +579,7 @@ async function saveConfigSchedule() {
         clearTimeout(status.hideTimer);
         status.hideTimer = setTimeout(() => { status.textContent = ''; }, 1500);
     } catch (error) {
-        showError('Failed to save schedule: ' + error.message);
+        showError('Failed to save automation: ' + error.message);
         console.error('Schedule error:', error);
     } finally {
         button.disabled = false;
@@ -901,7 +957,7 @@ function showScheduleManager() {
     popup.innerHTML = `
         <div class="popup-container">
             <div class="popup-header">
-                <h3><i class="fas fa-clock"></i> Schedules</h3>
+                <h3><i class="fas fa-clock"></i> Automations</h3>
                 <button onclick="hideScheduleManager()" class="close-popup-btn"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content">
@@ -912,7 +968,7 @@ function showScheduleManager() {
                         </button>
                     </div>
                     <div id="schedule-manager-list" class="schedule-manager-list">
-                        <div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading schedules...</div>
+                        <div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading automations...</div>
                     </div>
                 </div>
             </div>
@@ -929,12 +985,13 @@ function hideScheduleManager() {
 async function loadScheduleManager() {
     try {
         const response = await apiFetch('all-schedules');
-        if (!response.success) throw new Error(response.error || 'Failed to load schedules');
+        if (!response.success) throw new Error(response.error || 'Failed to load automations');
         scheduleManagerList = response.schedules || [];
         scheduleState.sun = response.sun;
+        setMotionSensors(response.motion_sensors);
         renderScheduleManager();
     } catch (error) {
-        showError('Failed to load schedules: ' + error.message);
+        showError('Failed to load automations: ' + error.message);
     }
 }
 
@@ -942,7 +999,7 @@ function renderScheduleManager() {
     const list = document.getElementById('schedule-manager-list');
     if (!list) return;
     if (!scheduleManagerList.length) {
-        list.innerHTML = '<div class="schedule-empty">No schedules yet. Add one here, or from a device\'s settings.</div>';
+        list.innerHTML = '<div class="schedule-empty">No automations yet. Add one here, or from a device\'s settings.</div>';
         return;
     }
     // One section per device or group, sorted by name
@@ -965,7 +1022,7 @@ function renderScheduleManager() {
                     <div class="schedule-item ${schedule.enabled ? '' : 'disabled'}">
                         <button type="button" class="schedule-item-text" title="Edit" onclick="editScheduleFromManager(${schedule.id})">
                             <span class="schedule-item-time">${formatScheduleWhen(schedule)}</span>
-                            <span class="schedule-item-action">${escapeHtml(scheduleManagerActionLabel(schedule.action, presets, schedule.trigger === 'keep'))}</span>
+                            <span class="schedule-item-action">${escapeHtml(scheduleItemAction(schedule, scheduleManagerActionLabel(schedule.action, presets, schedule.trigger === 'keep')))}</span>
                             <span class="schedule-item-days">${formatScheduleDays(schedule)}${scheduleLockedTag(schedule)}</span>
                         </button>
                         ${scheduleSwitchHtml(schedule)}
@@ -1202,7 +1259,7 @@ function showConfigClimate() {
         dehumidify: `On above ${high}${unit}, off once it's down to ${low}${unit}.`
     }[mode];
     document.getElementById('config-climate-hint').textContent =
-        `Adds Auto to the card, timer and schedules. In Auto: ${rule.charAt(0).toLowerCase()}${rule.slice(1)} ` +
+        `Adds Auto to the card, timer and automations. In Auto: ${rule.charAt(0).toLowerCase()}${rule.slice(1)} ` +
         `${value !== null && value !== undefined ? `${sensor.name} reads ${value}${unit} now. ` : ''}` +
         'Switches off if the sensor stops updating.';
 }

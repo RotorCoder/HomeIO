@@ -14,7 +14,7 @@
             <div class="config-tabs" id="config-tabs" role="tablist" aria-label="Settings">
                 <button type="button" role="tab" data-tab="activity" onclick="setConfigTab('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
                 <button type="button" role="tab" data-tab="power" onclick="setConfigTab('power')"><i class="fas fa-bolt"></i> Power</button>
-                <button type="button" role="tab" data-tab="schedules" onclick="setConfigTab('schedules')"><i class="fas fa-clock"></i> Schedules</button>
+                <button type="button" role="tab" data-tab="schedules" onclick="setConfigTab('schedules')"><i class="fas fa-clock"></i> Automations</button>
                 <button type="button" role="tab" data-tab="alerts" onclick="setConfigTab('alerts')"><i class="fas fa-bell"></i> Alerts</button>
                 <button type="button" role="tab" data-tab="rooms" onclick="setConfigTab('rooms')"><i class="fas fa-door-open"></i> Rooms</button>
                 <button type="button" role="tab" data-tab="general" onclick="setConfigTab('general')"><i class="fas fa-sliders"></i> General</button>
@@ -207,11 +207,11 @@
                     </div>
 
                     <div class="form-group schedule-setting">
-                        <label>Schedules</label>
+                        <label>Automations</label>
                         <div id="config-schedules" class="schedule-list"></div>
                         <div class="schedule-add-row">
                             <button type="button" class="config-icon-reset" onclick="openScheduleEditor()">
-                                <i class="fas fa-plus"></i> Add schedule
+                                <i class="fas fa-plus"></i> Add automation
                             </button>
                             <span class="room-saved" id="schedule-status" aria-live="polite"></span>
                         </div>
@@ -280,7 +280,7 @@
 <div id="schedule-popup" class="popup-overlay schedule-popup" style="display: none;">
     <div class="popup-container">
         <div class="popup-header">
-            <h3><i class="fas fa-clock"></i> <span id="schedule-popup-title">New schedule</span></h3>
+            <h3><i class="fas fa-clock"></i> <span id="schedule-popup-title">New automation</span></h3>
             <button type="button" onclick="closeScheduleEditor()" class="close-popup-btn" aria-label="Close">
                 <i class="fas fa-times"></i>
             </button>
@@ -288,17 +288,18 @@
         <div class="popup-content">
             <div class="form-group schedule-setting">
                 <div class="schedule-add">
-                    <!-- Only when adding from the Schedules screen: which device or group -->
+                    <!-- Only when adding from the Automations screen: which device or group -->
                     <div class="schedule-target-row" id="schedule-target-row" style="display: none;">
                         <label for="schedule-target">For</label>
                         <select id="schedule-target" onchange="pickScheduleTarget()"></select>
                     </div>
                     <div class="schedule-add-row">
-                        <select id="schedule-trigger" aria-label="When" onchange="updateScheduleTriggerFields()">
+                        <select id="schedule-trigger" aria-label="When" onchange="scheduleTriggerChanged()">
                             <option value="time">At a time</option>
                             <option value="sunrise">At sunrise</option>
                             <option value="sunset">At sunset</option>
                             <option value="keep">Keep during</option>
+                            <option value="motion">When motion is seen</option>
                         </select>
                         <!-- Hour, minute and AM/PM of our own: the phone's clock dial didn't show which half was picked.
                              The 24-hour time the schedule saves is kept in the hidden input. -->
@@ -349,6 +350,34 @@
                             <option value="120">2 hours after</option>
                         </select>
                     </div>
+                    <!-- When motion is seen (shared/schedules.php runMotionAutomations) -->
+                    <div class="schedule-motion-fields" id="schedule-motion-fields" style="display: none;">
+                        <div class="schedule-add-row">
+                            <label for="schedule-sensor">Sensor</label>
+                            <select id="schedule-sensor"></select>
+                        </div>
+                        <div class="schedule-add-row">
+                            <label for="schedule-off-minutes">Then off after</label>
+                            <select id="schedule-off-minutes">
+                                <option value="1">1 min without motion</option><option value="2">2 min without motion</option>
+                                <option value="5" selected>5 min without motion</option><option value="10">10 min without motion</option>
+                                <option value="15">15 min without motion</option><option value="30">30 min without motion</option>
+                                <option value="60">1 hour without motion</option><option value="">Never (stay on)</option>
+                            </select>
+                        </div>
+                        <div class="schedule-add-row">
+                            <label for="schedule-max-lux">Only when</label>
+                            <select id="schedule-max-lux">
+                                <option value="">Any light</option>
+                                <option value="10">It's dark (under 10 lux)</option>
+                                <option value="50">It's dim (under 50 lux)</option>
+                                <option value="200">Not bright (under 200 lux)</option>
+                            </select>
+                        </div>
+                        <label class="config-checkbox">
+                            <input type="checkbox" id="schedule-motion-window" onchange="updateScheduleTriggerFields()"> Only between certain times
+                        </label>
+                    </div>
                     <div class="schedule-add-row">
                         <select id="schedule-action" aria-label="Action"></select>
                         <label class="schedule-switch" title="Enabled when green">
@@ -367,7 +396,7 @@
                         <button type="button" data-day="6" title="Saturday">S</button>
                     </div>
                     <small class="schedule-hint schedule-locked-note" id="schedule-locked-note" style="display: none;">
-                        <i class="fas fa-lock"></i> This device is set to stay on, so its schedules stay off. Set On/off to Normal in its settings to use them.
+                        <i class="fas fa-lock"></i> This device is set to stay on, so its automations stay off. Set On/off to Normal in its settings to use them.
                     </small>
                     <small class="schedule-hint" id="schedule-hint">Repeats on the highlighted days. Tap a day to skip it; with none highlighted it runs once.</small>
                 </div>

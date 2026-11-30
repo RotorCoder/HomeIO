@@ -5,7 +5,7 @@
 // (cron, every minute) runs whatever is due. Sun times use $config['weather_location'].
 
 const SCHEDULE_ACTIONS = ['on', 'off', 'low', 'medium', 'high', 'auto'];  // auto: thermostat mode (shared/climate.php)
-const SCHEDULE_TRIGGERS = ['time', 'sunrise', 'sunset', 'keep'];
+const SCHEDULE_TRIGGERS = ['time', 'sunrise', 'sunset', 'keep', 'motion'];  // motion: runMotionAutomations below
 // A keep schedule corrects a device at most this often, so a device that won't stay put isn't flooded
 const SCHEDULE_KEEP_RETRY_SECONDS = 120;
 const SCHEDULE_MAX_OFFSET = 240;  // minutes before/after sunrise or sunset
@@ -41,6 +41,15 @@ function ensureScheduleTable($pdo) {
         ADD COLUMN IF NOT EXISTS trigger_type VARCHAR(8) NOT NULL DEFAULT 'time' AFTER action,
         ADD COLUMN IF NOT EXISTS offset_minutes SMALLINT NOT NULL DEFAULT 0 AFTER run_time,
         ADD COLUMN IF NOT EXISTS end_time TIME NULL AFTER offset_minutes");
+    // Motion automations: the sensor (thermometers.mac of a Hue motion sensor), minutes without motion before turning
+    // off (null: never), the lux it must be at or under (null: any light), whether run_time-end_time limits it, and
+    // whether it turned the target on (so only what it turned on is turned off again)
+    $pdo->exec("ALTER TABLE device_schedules
+        ADD COLUMN IF NOT EXISTS sensor VARCHAR(17) NULL,
+        ADD COLUMN IF NOT EXISTS off_minutes SMALLINT NULL,
+        ADD COLUMN IF NOT EXISTS max_lux FLOAT NULL,
+        ADD COLUMN IF NOT EXISTS motion_window TINYINT(1) NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS motion_on TINYINT(1) NOT NULL DEFAULT 0");
     $done = true;
 }
 
@@ -123,7 +132,7 @@ function runDueSchedules($pdo, $log, $location) {
 
     // Devices set to stay on have no schedules running (their schedules are switched off; this also covers any left on)
     if (function_exists('ensurePowerLock')) ensurePowerLock($pdo);
-    $schedules = $pdo->query("SELECT * FROM device_schedules WHERE enabled = 1 AND trigger_type <> 'keep'"
+    $schedules = $pdo->query("SELECT * FROM device_schedules WHERE enabled = 1 AND trigger_type NOT IN ('keep', 'motion')"
         . " AND NOT (target_type = 'device' AND target_id IN (SELECT device FROM devices WHERE power_lock IS NOT NULL))")->fetchAll(PDO::FETCH_ASSOC);
     foreach ($schedules as $schedule) {
         $repeating = $schedule['days'] !== '';
@@ -269,3 +278,94 @@ function runKeepSchedules($pdo, $log) {
     return $corrected;
 }
 
+// ---- Motion automations: when a motion sensor sees motion, set the target (only if it's off, so a light someone set
+// isn't changed); after off_minutes without motion, turn off what the automation turned on. Optional: only at or
+// under max_lux (the sensor's light level), only on its days, only in its window (run_time to end_time).
+
+// Whether a motion automation applies now (days, window, light)
+function motionAutomationReady($pdo, $schedule, DateTime $now) {
+    if ($schedule['motion_window'] && $schedule['end_time'] !== null) {
+        // only in its window, on its days (a window crossing midnight belongs to the day it starts)
+        if (!scheduleKeepActive($schedule, $now)) return false;
+    } elseif (!in_array($now->format('w'), explode(',', $schedule['days']), true)) {
+        return false;
+    }
+    if ($schedule['max_lux'] !== null) {
+        $stmt = $pdo->prepare("SELECT light_lux FROM hue_sensors WHERE mac = ?");
+        $stmt->execute([$schedule['sensor']]);
+        $lux = $stmt->fetchColumn();
+        if ($lux !== false && $lux !== null && (float)$lux > (float)$schedule['max_lux']) return false;  // light enough
+    }
+    return true;
+}
+
+// The target's first device's state (a group by its first member)
+function motionTargetOn($pdo, $schedule) {
+    if ($schedule['target_type'] === 'group') {
+        $stmt = $pdo->prepare("SELECT devices FROM device_groups WHERE id = ?");
+        $stmt->execute([$schedule['target_id']]);
+        $device = (json_decode($stmt->fetchColumn() ?: '[]', true) ?: [null])[0];
+    } else {
+        $device = $schedule['target_id'];
+    }
+    $stmt = $pdo->prepare("SELECT COALESCE(powerState, preferredPowerState) FROM devices WHERE device = ?");
+    $stmt->execute([$device]);
+    return $stmt->fetchColumn() === 'on';
+}
+
+// Motion started on a sensor (shared/hue_sensors.php calls this as it happens)
+function runMotionAutomations($pdo, $mac, $log = null) {
+    ensureScheduleTable($pdo);
+    $stmt = $pdo->prepare("SELECT * FROM device_schedules WHERE enabled = 1 AND trigger_type = 'motion' AND sensor = ?
+        AND NOT (target_type = 'device' AND target_id IN (SELECT device FROM devices WHERE power_lock IS NOT NULL))");
+    $stmt->execute([$mac]);
+    $now = scheduleNow();
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $schedule) {
+        try {
+            if (!motionAutomationReady($pdo, $schedule, $now)) continue;
+            if ($schedule['action'] === 'off') {
+                if (!motionTargetOn($pdo, $schedule)) continue;
+            } elseif ($schedule['motion_on'] || motionTargetOn($pdo, $schedule)) {
+                continue;  // it's on already (turned on by this, or set by someone): leave it as it is
+            }
+            if ($schedule['action'] === 'auto') {
+                enterPlugAuto($pdo, $schedule['target_id'], 'auto', 'Motion', $log);
+            } else {
+                leavePlugAuto($pdo, $schedule['target_type'], $schedule['target_id']);
+                [$name, $value] = scheduleCommand($pdo, $schedule['target_type'], $schedule['target_id'], $schedule['action']);
+                $targetName = queueDeviceCommand($pdo, $schedule['target_type'], $schedule['target_id'], $name, $value);
+                logActivity($pdo, 'auto', 'Motion', $schedule['target_type'], $schedule['target_id'], $targetName, ['name' => $name, 'value' => $value]);
+            }
+            $pdo->prepare("UPDATE device_schedules SET motion_on = ?, last_run = NOW() WHERE id = ?")
+                ->execute([$schedule['action'] === 'off' ? 0 : 1, $schedule['id']]);
+            if ($log) $log->logInfoMsg("Motion automation {$schedule['id']}: {$schedule['action']}");
+        } catch (Exception $e) {
+            if ($log) $log->logErrorMsg("Motion automation {$schedule['id']} failed: " . $e->getMessage());
+        }
+    }
+}
+
+// Every minute: turn off what a motion automation turned on once its sensor has had no motion for off_minutes
+function runMotionOffTimers($pdo, $log = null) {
+    ensureScheduleTable($pdo);
+    $rows = $pdo->query("SELECT s.*, h.motion, h.motion_at FROM device_schedules s JOIN hue_sensors h ON h.mac = s.sensor
+                         WHERE s.trigger_type = 'motion' AND s.motion_on = 1")->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($rows as $schedule) {
+        try {
+            if (!motionTargetOn($pdo, $schedule) && $schedule['action'] !== 'auto') {
+                // switched off some other way: nothing left to turn off
+                $pdo->prepare("UPDATE device_schedules SET motion_on = 0 WHERE id = ?")->execute([$schedule['id']]);
+                continue;
+            }
+            if ($schedule['off_minutes'] === null || (int)$schedule['off_minutes'] <= 0 || $schedule['motion']) continue;
+            if ($schedule['motion_at'] && time() - strtotime($schedule['motion_at']) < (int)$schedule['off_minutes'] * 60) continue;
+            leavePlugAuto($pdo, $schedule['target_type'], $schedule['target_id']);
+            $targetName = queueDeviceCommand($pdo, $schedule['target_type'], $schedule['target_id'], 'turn', 'off');
+            logActivity($pdo, 'auto', 'Motion (no motion)', $schedule['target_type'], $schedule['target_id'], $targetName, ['name' => 'turn', 'value' => 'off']);
+            $pdo->prepare("UPDATE device_schedules SET motion_on = 0 WHERE id = ?")->execute([$schedule['id']]);
+            if ($log) $log->logInfoMsg("Motion automation {$schedule['id']}: off after {$schedule['off_minutes']} min without motion");
+        } catch (Exception $e) {
+            if ($log) $log->logErrorMsg("Motion automation {$schedule['id']} off failed: " . $e->getMessage());
+        }
+    }
+}

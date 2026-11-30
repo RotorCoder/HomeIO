@@ -6649,3 +6649,24 @@ html[data-theme="dark"] .timer-active {
 	color: #16a34a;
 	font-weight: 600;
 }
+
+/* Automation editor: the motion trigger's fields */
+.schedule-motion-fields {
+	display: flex;
+	flex-direction: column;
+	gap: .45rem;
+	margin: .2rem 0 .4rem;
+}
+
+.schedule-motion-fields .schedule-add-row label {
+	min-width: 6.5rem;
+	font-weight: normal;
+}
+
+.schedule-motion-fields .schedule-add-row select {
+	flex: 1;
+}
+
+.schedule-motion-fields .config-checkbox {
+	margin-top: 0;
+}
