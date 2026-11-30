@@ -456,6 +456,21 @@ class GoveeRoutes {
             foreach ($commands as $command) {
                 $requests[$command['id']] = [$command['device'], $command['model'], json_decode($command['command'], true)];
             }
+            // A brightness sent to a light that's off lights it, but Govee's cloud keeps reporting it off (only a
+            // turn-on changes what it reports), so the updater read it back as off and HomeIO showed it off.
+            // Turn it on first, then set the brightness.
+            $turnOnFirst = [];
+            $isOn = $this->pdo->prepare("SELECT powerState = 'on' FROM devices WHERE device = ?");
+            foreach ($requests as $id => [$device, $model, $cmd]) {
+                if (($cmd['name'] ?? '') !== 'brightness') continue;
+                $isOn->execute([$device]);
+                if (!$isOn->fetchColumn()) $turnOnFirst[$id] = [$device, $model, ['name' => 'turn', 'value' => 'on']];
+            }
+            foreach ($this->sendCommands($turnOnFirst) as $id => $outcome) {
+                if ($outcome instanceof Exception) {
+                    $this->log->logErrorMsg("Turn on before brightness failed for {$turnOnFirst[$id][0]}: " . $outcome->getMessage());
+                }
+            }
             $sent = $this->sendCommands($requests);
 
             $results = [];
