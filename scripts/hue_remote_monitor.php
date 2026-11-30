@@ -125,13 +125,17 @@ while (true) {
         $log->logInfoMsg("Watching " . count($buttonMap) . " Hue remote buttons");
 
         $buffer = '';
+        $connectedAt = time();
         $curl = curl_init("https://{$config['hue_bridge_ip']}/eventstream/clip/v2");
         curl_setopt_array($curl, [
             CURLOPT_CONNECTTIMEOUT => 10,
             CURLOPT_TIMEOUT => 0,
-            // The bridge sends keep-alives; treat 5 quiet minutes as a dead connection
-            CURLOPT_LOW_SPEED_LIMIT => 1,
-            CURLOPT_LOW_SPEED_TIME => 300,
+            // The bridge sends nothing while no one presses a button, so silence isn't a dead connection (treating
+            // 5 quiet minutes as one reconnected every 5 minutes, missing presses in each gap). TCP keepalive finds
+            // a truly broken one instead: probed after a minute idle, given up after about 4 more minutes unanswered.
+            CURLOPT_TCP_KEEPALIVE => 1,
+            CURLOPT_TCP_KEEPIDLE => 60,
+            CURLOPT_TCP_KEEPINTVL => 30,
             CURLOPT_SSL_VERIFYHOST => 0,
             CURLOPT_SSL_VERIFYPEER => 0,
             CURLOPT_HTTPHEADER => [
@@ -162,6 +166,10 @@ while (true) {
         $error = curl_error($curl);
         curl_close($curl);
         $log->logInfoMsg("Event stream ended" . ($error ? ": $error" : '') . "; reconnecting");
+        // A connection that ran a while just dropped: straight back (presses are missed while it's down). One that
+        // failed at once (the bridge restarting, say): wait a little before trying again.
+        sleep(time() - $connectedAt > 30 ? 1 : 5);
+        continue;
     } catch (Exception $e) {
         $log->logErrorMsg("Hue remote monitor error: " . $e->getMessage());
     }
