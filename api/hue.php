@@ -353,8 +353,6 @@ class HueRoutes {
         }
     }
 
-    const HUE_TRANSITION_MS = 100;  // how long a light takes to change (the bridge's own default fade is 400 ms)
-
     // Hue takes color temperature in mirek (1,000,000 / Kelvin), 153 (6500 K) to 500 (2000 K)
     private static function kelvinToMirek($kelvin) {
         return max(153, min(500, (int)round(1000000 / max(1, (int)$kelvin))));
@@ -371,8 +369,7 @@ class HueRoutes {
         return (int)$row['preferredColorTem'];
     }
 
-    // A ready-to-send request for one light's command (run by processBatch). Changes take HUE_TRANSITION_MS rather
-    // than the bridge's default 0.4 s fade, so a button press shows at once.
+    // A ready-to-send request for one light's command (run by processBatch); the bridge fades the change as usual
     private function lightRequest($device, $cmd) {
         // Validate basic parameters
         if (!$device) {
@@ -430,7 +427,6 @@ class HueRoutes {
             $hueCmd['color_temperature'] = ['mirek' => self::kelvinToMirek($kelvin)];
         }
     
-        $hueCmd['dynamics'] = ['duration' => self::HUE_TRANSITION_MS];
 
         if (empty($this->bridgeIP) || empty($this->apiKey)) {
             throw new Exception('Hue bridge configuration missing');
@@ -454,7 +450,8 @@ class HueRoutes {
             ),
             CURLOPT_POSTFIELDS => json_encode($hueCmd)
         ));
-        $this->log->logInfoMsg("Sending command to Hue bridge: $url " . json_encode($hueCmd));
+        $this->log->logInfoMsg("Sending command to Hue bridge at " . gmdate('H:i:s') . sprintf('.%03dZ', (int)(fmod(microtime(true), 1) * 1000))
+            . ": $url " . json_encode($hueCmd));
         return $curl;
     }
 

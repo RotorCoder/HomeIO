@@ -98,6 +98,10 @@ function handleEvents($json) {
             // short_release = a tap; long_press fires once when a hold is recognised.
             // initial_press, repeat and long_release are ignored.
             $action = $item['button']['button_report']['event'] ?? $item['button']['last_event'] ?? null;
+            // Timing (to see where a press's delay goes): when the bridge says it happened, and when it got here
+            $log->logInfoMsg(sprintf("Button event %s: bridge %s, received %s", $action,
+                $item['button']['button_report']['updated'] ?? '?', DateTime::createFromFormat('U.u', sprintf('%.6F', microtime(true)))
+                    ->setTimezone(new DateTimeZone('UTC'))->format('H:i:s.v') . 'Z'));
             if ($action !== 'short_release' && $action !== 'long_press') continue;
 
             if (!isset($buttonMap[$item['id']])) {
