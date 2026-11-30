@@ -288,7 +288,8 @@ function conditionRowHtml(c, path) {
 
 function renderScheduleConditions() {
     const match = document.getElementById('schedule-condition-match');
-    match.hidden = false;  // always shown, so AND / OR is easy to find (it only changes anything with two or more)
+    match.hidden = !scheduleConditions.length;  // AND / OR for the conditions, once there are some
+    document.getElementById('schedule-if-none').hidden = scheduleConditions.length > 0;
     if (!match.dataset.wired) {
         match.dataset.wired = '1';
         match.addEventListener('change', () => { collectScheduleConditions(); renderScheduleConditions(); });
@@ -455,7 +456,8 @@ function updateScheduleTriggerFields() {
     document.getElementById('schedule-time-picker').style.display = sun || motion ? 'none' : '';
     document.getElementById('schedule-end-time-picker').style.display = keep ? '' : 'none';
     document.getElementById('schedule-offset').style.display = sun ? '' : 'none';
-    document.getElementById('schedule-motion-fields').style.display = motion ? '' : 'none';
+    document.getElementById('schedule-motion-fields').style.display = motion ? '' : 'none';  // When: its sensor
+    document.getElementById('schedule-motion-then').style.display = motion ? '' : 'none';   // Then: off after
     document.querySelectorAll('#schedule-popup .schedule-keep-only').forEach(el => { el.style.display = keep ? '' : 'none'; });
     document.querySelectorAll('#schedule-action option').forEach(option => {
         option.textContent = scheduleActionLabel(option.value, keep);

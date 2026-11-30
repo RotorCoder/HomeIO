@@ -6789,3 +6789,39 @@ html[data-theme="dark"] .timer-active {
 	opacity: .7;
 	cursor: pointer;
 }
+
+/* Automation editor: When / If / Then sections, read top to bottom as a statement */
+.auto-section {
+	display: flex;
+	flex-direction: column;
+	gap: .45rem;
+	padding: .6rem .6rem .7rem;
+	border: 1px solid rgba(127, 127, 127, .28);
+	border-radius: 10px;
+}
+
+.auto-section + .auto-section {
+	margin-top: .6rem;
+}
+
+.auto-section-label {
+	align-self: flex-start;
+	padding: .1rem .55rem;
+	border-radius: 999px;
+	background: #3b82f6;
+	color: white;
+	font-size: .75rem;
+	font-weight: 700;
+	letter-spacing: .04em;
+	text-transform: uppercase;
+}
+
+.auto-section .schedule-conditions {
+	margin-top: 0;
+	padding-top: 0;
+	border-top: none;
+}
+
+#schedule-if-none[hidden] {
+	display: none;
+}

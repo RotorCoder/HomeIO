@@ -293,13 +293,16 @@
                         <label for="schedule-target">For</label>
                         <select id="schedule-target" onchange="pickScheduleTarget()"></select>
                     </div>
+                    <!-- An automation reads as a statement: WHEN its trigger, IF its conditions, THEN its action -->
+                    <section class="auto-section">
+                        <div class="auto-section-label">When</div>
                     <div class="schedule-add-row">
                         <select id="schedule-trigger" aria-label="When" onchange="scheduleTriggerChanged()">
                             <option value="time">At a time</option>
                             <option value="sunrise">At sunrise</option>
                             <option value="sunset">At sunset</option>
                             <option value="keep">Keep during</option>
-                            <option value="motion">When motion is seen</option>
+                            <option value="motion">Motion is seen</option>
                         </select>
                         <!-- Hour, minute and AM/PM of our own: the phone's clock dial didn't show which half was picked.
                              The 24-hour time the schedule saves is kept in the hidden input. -->
@@ -350,30 +353,12 @@
                             <option value="120">2 hours after</option>
                         </select>
                     </div>
-                    <!-- When motion is seen (shared/schedules.php runMotionAutomations) -->
-                    <div class="schedule-motion-fields" id="schedule-motion-fields" style="display: none;">
+                        <div class="schedule-motion-fields" id="schedule-motion-fields" style="display: none;">
                         <div class="schedule-add-row">
                             <label for="schedule-sensor">Sensor</label>
                             <select id="schedule-sensor"></select>
                         </div>
-                        <div class="schedule-add-row">
-                            <label for="schedule-off-minutes">Then off after</label>
-                            <select id="schedule-off-minutes">
-                                <option value="1">1 min without motion</option><option value="2">2 min without motion</option>
-                                <option value="5" selected>5 min without motion</option><option value="10">10 min without motion</option>
-                                <option value="15">15 min without motion</option><option value="30">30 min without motion</option>
-                                <option value="60">1 hour without motion</option><option value="">Never (stay on)</option>
-                            </select>
                         </div>
-                    </div>
-                    <div class="schedule-add-row">
-                        <select id="schedule-action" aria-label="Action"></select>
-                        <label class="schedule-switch" title="Enabled when green">
-                            <input type="checkbox" id="schedule-enabled" checked>
-                            <span class="schedule-switch-track" aria-hidden="true"></span>
-                            <span class="schedule-switch-text"></span>
-                        </label>
-                    </div>
                     <div class="schedule-days" id="schedule-days" role="group" aria-label="Repeat on">
                         <button type="button" data-day="0" title="Sunday">S</button>
                         <button type="button" data-day="1" title="Monday">M</button>
@@ -383,21 +368,47 @@
                         <button type="button" data-day="5" title="Friday">F</button>
                         <button type="button" data-day="6" title="Saturday">S</button>
                     </div>
-                    <small class="schedule-hint schedule-locked-note" id="schedule-locked-note" style="display: none;">
-                        <i class="fas fa-lock"></i> This device is set to stay on, so its automations stay off. Set On/off to Normal in its settings to use them.
-                    </small>
                     <small class="schedule-hint" id="schedule-hint">Repeats on the highlighted days. Tap a day to skip it; with none highlighted it runs once.</small>
+                    </section>
+                    <section class="auto-section">
+                        <div class="auto-section-label">If</div>
                     <!-- "Only if" conditions, joined by AND or OR (js/config.js renderScheduleConditions, shared/schedules.php) -->
                     <div class="schedule-conditions" id="schedule-conditions">
                         <div class="schedule-conditions-head">
-                            <label>Only if</label>
                             <select id="schedule-condition-match" aria-label="All or any">
                                 <option value="all">all of these (AND)</option>
                                 <option value="any">any of these (OR)</option>
                             </select>
                         </div>
+                        <small class="schedule-hint" id="schedule-if-none">Always: no conditions. Add some to limit when it acts.</small>
                         <div id="schedule-condition-list"></div>
                     </div>
+                    </section>
+                    <section class="auto-section">
+                        <div class="auto-section-label">Then</div>
+                    <div class="schedule-add-row">
+                        <select id="schedule-action" aria-label="Action"></select>
+                        <label class="schedule-switch" title="Enabled when green">
+                            <input type="checkbox" id="schedule-enabled" checked>
+                            <span class="schedule-switch-track" aria-hidden="true"></span>
+                            <span class="schedule-switch-text"></span>
+                        </label>
+                    </div>
+                        <div class="schedule-motion-fields schedule-motion-then" id="schedule-motion-then" style="display: none;">
+                        <div class="schedule-add-row">
+                            <label for="schedule-off-minutes">then off after</label>
+                            <select id="schedule-off-minutes">
+                                <option value="1">1 min without motion</option><option value="2">2 min without motion</option>
+                                <option value="5" selected>5 min without motion</option><option value="10">10 min without motion</option>
+                                <option value="15">15 min without motion</option><option value="30">30 min without motion</option>
+                                <option value="60">1 hour without motion</option><option value="">Never (stay on)</option>
+                            </select>
+                        </div>
+                        </div>
+                    <small class="schedule-hint schedule-locked-note" id="schedule-locked-note" style="display: none;">
+                        <i class="fas fa-lock"></i> This device is set to stay on, so its automations stay off. Set On/off to Normal in its settings to use them.
+                    </small>
+                    </section>
                 </div>
             </div>
         </div>
