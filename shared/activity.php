@@ -57,6 +57,8 @@ function describeActivityCommand($command) {
             return 'toggled';
         case 'auto':  // a plug put in Auto: thermostat mode (shared/climate.php)
             return 'set to Auto';
+        case 'motion':  // a Hue motion sensor (shared/hue_sensors.php)
+            return 'motion detected';
         case 'door':  // a dryer's door, sensed from its drum light (shared/power.php)
             return $value === 'open' ? 'door opened' : 'door closed';
         case 'timer':  // shared/timers.php: minutes, 0 when cancelled

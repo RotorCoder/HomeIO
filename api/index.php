@@ -19,6 +19,7 @@ require __DIR__ . '/../shared/schedules.php';
 require __DIR__ . '/../shared/timers.php';
 require __DIR__ . '/../shared/climate.php';
 require __DIR__ . '/../shared/hue_sync.php';
+require __DIR__ . '/../shared/hue_sensors.php';
 require __DIR__ . '/../shared/remote_actions.php';
 require __DIR__ . '/../shared/power.php';
 require __DIR__ . '/weather.php';
@@ -1666,7 +1667,9 @@ $app->get('/thermometer-list', function (Request $request, Response $response) u
         // Bluetooth receivers write the thermometers table)
         $muted = json_decode(getSetting($pdo, 'sensor_alert_muted') ?? '[]', true) ?: [];
         $hidden = hiddenSensorMacs($pdo);
+        $hueExtras = hueSensorExtras($pdo);  // Hue motion sensors: motion and light level too
         foreach ($thermometers as &$thermometer) {
+            if (isset($hueExtras[$thermometer['mac']])) $thermometer['hue'] = $hueExtras[$thermometer['mac']];
             $thermometer['alert_muted'] = in_array($thermometer['mac'], $muted, true);
             $thermometer['hidden'] = in_array($thermometer['mac'], $hidden, true);
             $thermometer['rooms'] = sensorRoomList($thermometer['rooms']);  // every room showing its reading

@@ -6631,3 +6631,21 @@ html[data-theme="dark"] .timer-active {
 	width: 1.1rem;
 	height: 1.65rem;
 }
+
+/* A Hue motion sensor's motion and light on its Sensors card */
+.current-readings .sensor-motion,
+.current-readings .sensor-light {
+	margin: 0 .35rem;
+	white-space: nowrap;
+	color: #6b7280;
+}
+
+.current-readings .sensor-motion i,
+.current-readings .sensor-light i {
+	margin-right: .2rem;
+}
+
+.current-readings .sensor-motion.active {
+	color: #16a34a;
+	font-weight: 600;
+}

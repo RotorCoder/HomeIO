@@ -223,7 +223,7 @@ function renderAllTempsSensors() {
                 <span class="at-sensor-now">
                     <span class="at-sensor-temp">${Math.round(s.temp)}°</span>
                     ${allTempsTrendIcon(st.trend)}
-                    <span class="at-sensor-humidity"><i class="fas fa-droplet"></i> ${Math.round(s.humidity)}%</span>
+                    ${s.humidity !== null && s.humidity !== undefined ? `<span class="at-sensor-humidity"><i class="fas fa-droplet"></i> ${Math.round(s.humidity)}%</span>` : ''}
                 </span>
                 <span class="at-sensor-meta">${extremes}</span>
                 <span class="at-sensor-meta">${details}</span>

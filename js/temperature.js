@@ -425,7 +425,8 @@ async function loadThermometerList() {
                         </div>
                         <div class="current-readings">
                             <span class="temperature">${therm.temp}°F</span>
-                            <span class="humidity">${therm.humidity}%</span>
+                            ${therm.humidity !== null ? `<span class="humidity">${therm.humidity}%</span>` : ''}
+                            ${therm.hue ? hueSensorReadingsHtml(therm.hue) : ''}
                             <span class="battery" style="color:${getBatteryColor(therm.battery)}">${therm.battery}%<i class="fas ${getBatteryIcon(therm.battery)}" style="margin-left:3px"></i></span>
                         </div>
                     </div>
@@ -455,6 +456,8 @@ async function loadThermometerList() {
                             <i class="fas fa-bell-slash"></i> Mute menu warning
                         </label>
                         <div class="sensor-details">
+                            ${therm.hue ? `<small>Motion: ${therm.hue.motion ? 'now' : therm.hue.motion_at ? `last seen ${escapeHtml(formatAge(minutesSince(therm.hue.motion_at)))} ago` : 'none seen yet'}</small>
+                            <small>Light: ${therm.hue.light_lux !== null ? `${therm.hue.light_lux} lux` : 'no reading yet'}</small>` : ''}
                             <small>Model: ${escapeHtml(therm.model || 'Unknown')}</small>
                             <small>MAC: ${escapeHtml(therm.mac)}</small>
                             <small>Last Update: ${age === null ? 'Never' : new Date(String(therm.updated).replace(' ', 'T')).toLocaleString() + ' (' + formatAge(age) + ' ago)'}</small>
@@ -794,4 +797,11 @@ async function setSensorHidden(mac, hidden) {
     } catch (error) {
         showError('Failed to change the sensor: ' + error.message);
     }
+}
+
+// A Hue motion sensor's extra readings in its card header: motion now (or how long ago) and the light level
+function hueSensorReadingsHtml(hue) {
+    const motion = hue.motion ? 'now' : hue.motion_at ? `${formatAge(minutesSince(hue.motion_at))} ago` : '–';
+    return `<span class="sensor-motion${hue.motion ? ' active' : ''}" title="Motion"><i class="fas fa-person-walking"></i> ${escapeHtml(motion)}</span>
+        ${hue.light_lux !== null ? `<span class="sensor-light" title="Light level"><i class="fas fa-sun"></i> ${hue.light_lux} lx</span>` : ''}`;
 }

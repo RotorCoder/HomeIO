@@ -6,6 +6,9 @@
 
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
+require_once __DIR__ . '/../shared/command_wake.php';
+require_once __DIR__ . '/../shared/activity.php';
+require_once __DIR__ . '/../shared/hue_sensors.php';
 
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
@@ -93,6 +96,18 @@ function handleEvents($json) {
 
     foreach ($events as $event) {
         foreach ($event['data'] ?? [] as $item) {
+            if (in_array($item['type'] ?? '', ['motion', 'temperature', 'light_level'], true)) {
+                // A Hue motion sensor's reading (shared/hue_sensors.php)
+                global $pdo;
+                try {
+                    if (!$pdo) $pdo = getDatabaseConnection($config);
+                    hueSensorEvent($pdo, $item);
+                } catch (Throwable $e) {
+                    $pdo = null;
+                    $log->logErrorMsg("Hue sensor event: " . $e->getMessage());
+                }
+                continue;
+            }
             if (($item['type'] ?? '') !== 'button') continue;
 
             // short_release = a tap; long_press fires once when a hold is recognised.

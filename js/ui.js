@@ -15,7 +15,7 @@ function roomTempHtml(thermometers) {
                      onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"
                      title="${escapeHtml(displayName)}"
                      style="cursor: pointer; margin-left: 10px;">
-            ${therm.temp}°F ${therm.humidity}%
+            ${therm.temp}°F${therm.humidity !== null && therm.humidity !== undefined ? ` ${therm.humidity}%` : ''}
         </span>`;
     }).join('');
 }
