@@ -170,22 +170,90 @@ function conditionDefaults(type) {
     }[type];
 }
 
-function addScheduleCondition() {
+// Conditions form a tree: the automation's own list (its AND / OR in #schedule-condition-match), and groups inside
+// it ({type: 'group', match, conditions}) up to CONDITION_MAX_DEPTH deep. A row is addressed by its path, e.g. "1.0"
+// is the first condition in the second item's group.
+const CONDITION_MAX_DEPTH = 3;
+
+function conditionList(path) {
+    if (path === '') return scheduleConditions;
+    return conditionAt(path)?.conditions || [];
+}
+
+function conditionAt(path) {
+    let list = scheduleConditions;
+    let node = null;
+    for (const i of path.split('.').map(Number)) {
+        node = list[i];
+        list = node?.conditions || [];
+    }
+    return node;
+}
+
+function addScheduleCondition(path = '') {
     collectScheduleConditions();
-    scheduleConditions.push(conditionDefaults('sun'));
+    conditionList(path).push(conditionDefaults('sun'));
     renderScheduleConditions();
 }
 
-function removeScheduleCondition(index) {
+function addConditionGroup(path = '') {
     collectScheduleConditions();
-    scheduleConditions.splice(index, 1);
+    conditionList(path).push({ type: 'group', match: 'any', conditions: [conditionDefaults('sun')] });
     renderScheduleConditions();
+}
+
+function removeScheduleCondition(path) {
+    collectScheduleConditions();
+    const parts = path.split('.');
+    const index = Number(parts.pop());
+    conditionList(parts.join('.')).splice(index, 1);
+    renderScheduleConditions();
+}
+
+function changeConditionType(path, type) {
+    collectScheduleConditions();
+    const parts = path.split('.');
+    const index = Number(parts.pop());
+    conditionList(parts.join('.'))[index] = conditionDefaults(type);
+    renderScheduleConditions();
+}
+
+// A list of conditions at a path: each row, with AND / OR between them, then the add buttons
+function conditionListHtml(list, path, match, depth) {
+    const join = match === 'any' ? 'OR' : 'AND';
+    const rows = list.map((c, i) => {
+        const childPath = path === '' ? String(i) : `${path}.${i}`;
+        return (i ? `<span class="condition-join">${join}</span>` : '') +
+            (c.type === 'group' ? conditionGroupHtml(c, childPath, depth) : conditionRowHtml(c, childPath));
+    }).join('');
+    return `${rows}
+        <div class="condition-add">
+            <button type="button" class="config-icon-reset" onclick="addScheduleCondition('${path}')"><i class="fas fa-plus"></i> Add condition</button>
+            ${depth < CONDITION_MAX_DEPTH ? `<button type="button" class="config-icon-reset" onclick="addConditionGroup('${path}')"><i class="fas fa-layer-group"></i> Add group</button>` : ''}
+        </div>`;
+}
+
+// A nested group: its own AND / OR, its conditions (and groups), and a remove button
+function conditionGroupHtml(group, path, depth) {
+    return `
+        <div class="condition-group" data-path="${path}">
+            <div class="condition-group-head">
+                <span>Group:</span>
+                <select data-f="match" onchange="collectScheduleConditions(); renderScheduleConditions()">
+                    <option value="all" ${group.match !== 'any' ? 'selected' : ''}>all of these (AND)</option>
+                    <option value="any" ${group.match === 'any' ? 'selected' : ''}>any of these (OR)</option>
+                </select>
+                <button type="button" class="condition-remove" onclick="removeScheduleCondition('${path}')" aria-label="Remove group"><i class="fas fa-times"></i></button>
+            </div>
+            ${conditionListHtml(group.conditions || [], path, group.match, depth + 1)}
+        </div>`;
 }
 
 // One condition's fields: its kind, then what that kind needs
-function conditionRowHtml(c, index) {
+function conditionRowHtml(c, path) {
     const opt = (value, label, current) => `<option value="${escapeHtml(String(value))}" ${String(value) === String(current) ? 'selected' : ''}>${escapeHtml(label)}</option>`;
     const times = current => CONDITION_TIMES.map(t => opt(t, formatScheduleTime(t), current)).join('');
+    const redraw = 'onchange="collectScheduleConditions(); renderScheduleConditions()"';
     let fields = '';
     if (c.type === 'time') {
         fields = `<select data-f="from">${times(c.from)}</select><span>to</span><select data-f="until">${times(c.until)}</select>`;
@@ -196,8 +264,8 @@ function conditionRowHtml(c, index) {
             <select data-f="state">${opt('on', 'is on', c.state)}${opt('off', 'is off', c.state)}</select>`;
     } else if (c.type === 'sensor') {
         const sensor = conditionSensors.find(x => x.id === c.sensor) || {};
-        fields = `<select data-f="sensor" onchange="collectScheduleConditions(); renderScheduleConditions()">${conditionSensors.map(x => opt(x.id, x.name, c.sensor)).join('')}</select>
-            <select data-f="reading" onchange="collectScheduleConditions(); renderScheduleConditions()">${opt('temp', 'temperature', c.reading)}${sensor.humidity ? opt('humidity', 'humidity', c.reading) : ''}${sensor.light ? opt('light', 'light level', c.reading) : ''}</select>
+        fields = `<select data-f="sensor" ${redraw}>${conditionSensors.map(x => opt(x.id, x.name, c.sensor)).join('')}</select>
+            <select data-f="reading" ${redraw}>${opt('temp', 'temperature', c.reading)}${sensor.humidity ? opt('humidity', 'humidity', c.reading) : ''}${sensor.light ? opt('light', 'light level', c.reading) : ''}</select>
             <select data-f="op">${opt('above', 'above', c.op)}${opt('below', 'below', c.op)}</select>
             <input type="number" data-f="value" value="${escapeHtml(String(c.value))}" step="1" aria-label="Value">
             <span class="condition-unit">${c.reading === 'humidity' ? '%' : c.reading === 'light' ? 'lux' : '°F'}</span>`;
@@ -211,20 +279,11 @@ function conditionRowHtml(c, index) {
         .filter(([kind]) => kind !== 'motion' || scheduleState.motionSensors.length)
         .filter(([kind]) => kind !== 'sensor' || conditionSensors.length);
     return `
-        <div class="schedule-condition" data-index="${index}">
-            ${index ? `<span class="condition-join">${document.getElementById('schedule-condition-match').value === 'any' ? 'OR' : 'AND'}</span>` : ''}
-            <div class="condition-fields">
-                <select data-f="type" onchange="changeConditionType(${index}, this.value)">${kinds.map(([k, label]) => opt(k, label, c.type)).join('')}</select>
-                ${fields}
-                <button type="button" class="condition-remove" onclick="removeScheduleCondition(${index})" aria-label="Remove condition"><i class="fas fa-times"></i></button>
-            </div>
+        <div class="condition-fields" data-path="${path}">
+            <select data-f="type" onchange="changeConditionType('${path}', this.value)">${kinds.map(([k, label]) => opt(k, label, c.type)).join('')}</select>
+            ${fields}
+            <button type="button" class="condition-remove" onclick="removeScheduleCondition('${path}')" aria-label="Remove condition"><i class="fas fa-times"></i></button>
         </div>`;
-}
-
-function changeConditionType(index, type) {
-    collectScheduleConditions();
-    scheduleConditions[index] = conditionDefaults(type);
-    renderScheduleConditions();
 }
 
 function renderScheduleConditions() {
@@ -234,15 +293,15 @@ function renderScheduleConditions() {
         match.dataset.wired = '1';
         match.addEventListener('change', () => { collectScheduleConditions(); renderScheduleConditions(); });
     }
-    document.getElementById('schedule-condition-list').innerHTML = scheduleConditions.map(conditionRowHtml).join('');
+    document.getElementById('schedule-condition-list').innerHTML = conditionListHtml(scheduleConditions, '', match.value, 1);
 }
 
-// Read the condition rows back (plain fields; the list is redrawn only when one is added, removed or retyped)
+// Read every row back into the tree (plain fields; the list is redrawn only when its shape changes)
 function collectScheduleConditions() {
-    document.querySelectorAll('#schedule-condition-list .schedule-condition').forEach(row => {
-        const c = scheduleConditions[Number(row.dataset.index)];
+    document.querySelectorAll('#schedule-condition-list [data-path]').forEach(row => {
+        const c = conditionAt(row.dataset.path);
         if (!c) return;
-        row.querySelectorAll('[data-f]').forEach(field => {
+        row.querySelectorAll(':scope > [data-f], :scope > .condition-group-head > [data-f]').forEach(field => {
             const f = field.dataset.f;
             if (f === 'type') return;
             if (f === 'target') {
@@ -261,7 +320,7 @@ function collectScheduleConditions() {
     return scheduleConditions;
 }
 
-// " · if it's dark AND TV Backlight off", for the automation lists
+// " · if it's dark AND (TV Backlight off OR Small Fan off)", for the automation lists
 function describeConditions(schedule) {
     const conditions = schedule.conditions || [];
     if (!conditions.length) return '';
@@ -269,6 +328,7 @@ function describeConditions(schedule) {
     const sensorName = id => (conditionSensors.find(x => x.id === id) || scheduleState.motionSensors.find(x => x.id === id) || {}).name || 'sensor';
     const text = c => {
         switch (c.type) {
+            case 'group': return `(${list(c.conditions || [], c.match)})`;
             case 'time': return `${formatScheduleTime(c.from)}–${formatScheduleTime(c.until)}`;
             case 'sun': return c.when === 'dark' ? "it's dark" : "it's light";
             case 'device': return `${targets.get(`${c.target_type}:${c.target_id}`) || c.target_type} ${c.state}`;
@@ -277,7 +337,8 @@ function describeConditions(schedule) {
             default: return c.type;
         }
     };
-    return ' · if ' + conditions.map(text).join(schedule.condition_match === 'any' ? ' OR ' : ' AND ');
+    const list = (items, match) => items.map(text).join(match === 'any' ? ' OR ' : ' AND ');
+    return ' · if ' + list(conditions, schedule.condition_match);
 }
 
 function setMotionSensors(sensors) {

@@ -389,18 +389,34 @@ function runMotionOffTimers($pdo, $log = null) {
 //   {type: 'sensor', sensor, reading: 'temp' | 'humidity' | 'light', op: 'above' | 'below', value}
 //                                         sensor: a thermometer's mac or "thermostat:<id>"; a stale reading fails it
 //   {type: 'motion', sensor, seen: true | false, minutes}                 motion was / wasn't seen in the last N min
-const CONDITION_TYPES = ['time', 'sun', 'device', 'sensor', 'motion'];
+//   {type: 'group', match: 'all' | 'any', conditions: [...]}              a nested group with its own AND / OR
+//                                                                         (up to CONDITION_MAX_DEPTH levels)
+const CONDITION_TYPES = ['time', 'sun', 'device', 'sensor', 'motion', 'group'];
+const CONDITION_MAX_DEPTH = 3;
+const CONDITION_MAX_TOTAL = 20;
 const CONDITION_STALE_MINUTES = 30;  // a sensor reading older than this doesn't count
 
 // Check and tidy a list of conditions from the editor; returns it ready to store (JSON), or throws
 function cleanAutomationConditions($conditions) {
     if (!is_array($conditions)) return null;
-    if (count($conditions) > 10) throw new Exception('Up to 10 conditions');
+    $total = 0;
+    $clean = cleanConditionList($conditions, 1, $total);
+    return $clean ? json_encode($clean) : null;
+}
+
+// One level of conditions (a group's, or the automation's own), checked and tidied; $total counts every condition
+function cleanConditionList($conditions, $depth, &$total, $where = '') {
     $validTime = fn($t) => is_string($t) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $t);
     $clean = [];
     foreach (array_values($conditions) as $i => $c) {
-        $n = $i + 1;
+        $n = $where . ($i + 1);
+        if (++$total > CONDITION_MAX_TOTAL) throw new Exception('Up to ' . CONDITION_MAX_TOTAL . ' conditions');
         switch ($c['type'] ?? '') {
+            case 'group':
+                if ($depth >= CONDITION_MAX_DEPTH) throw new Exception('Groups go up to ' . CONDITION_MAX_DEPTH . ' levels deep');
+                $inner = cleanConditionList(is_array($c['conditions'] ?? null) ? $c['conditions'] : [], $depth + 1, $total, "$n.");
+                if ($inner) $clean[] = ['type' => 'group', 'match' => ($c['match'] ?? '') === 'any' ? 'any' : 'all', 'conditions' => $inner];
+                break;
             case 'time':
                 if (!$validTime($c['from'] ?? null) || !$validTime($c['until'] ?? null) || $c['from'] === $c['until']) {
                     throw new Exception("Condition $n: pick two different times");
@@ -433,7 +449,7 @@ function cleanAutomationConditions($conditions) {
                 throw new Exception("Condition $n: unknown kind");
         }
     }
-    return $clean ? json_encode($clean) : null;
+    return $clean;
 }
 
 function automationConditionsMet($pdo, $schedule, $location = null) {
@@ -443,7 +459,12 @@ function automationConditionsMet($pdo, $schedule, $location = null) {
         global $config;
         $location = $config['weather_location'] ?? null;
     }
-    $any = ($schedule['condition_match'] ?? 'all') === 'any';
+    return conditionListMet($pdo, $conditions, ($schedule['condition_match'] ?? 'all') === 'any', $location);
+}
+
+// A list of conditions: all of them (AND) or any one (OR); an empty group counts as met
+function conditionListMet($pdo, $conditions, $any, $location) {
+    if (!$conditions) return true;
     foreach ($conditions as $condition) {
         try {
             $met = automationConditionMet($pdo, $condition, $location);
@@ -459,6 +480,8 @@ function automationConditionsMet($pdo, $schedule, $location = null) {
 function automationConditionMet($pdo, $c, $location) {
     $now = scheduleNow();
     switch ($c['type']) {
+        case 'group':
+            return conditionListMet($pdo, $c['conditions'] ?? [], ($c['match'] ?? 'all') === 'any', $location);
         case 'time':
             $time = $now->format('H:i');
             return $c['from'] < $c['until'] ? ($time >= $c['from'] && $time < $c['until'])

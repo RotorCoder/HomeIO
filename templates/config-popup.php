@@ -397,7 +397,6 @@
                             </select>
                         </div>
                         <div id="schedule-condition-list"></div>
-                        <button type="button" class="config-icon-reset" onclick="addScheduleCondition()"><i class="fas fa-plus"></i> Add condition</button>
                     </div>
                 </div>
             </div>

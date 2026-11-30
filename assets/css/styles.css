@@ -6724,10 +6724,33 @@ html[data-theme="dark"] .timer-active {
 	display: none;
 }
 
-.schedule-condition {
+#schedule-condition-list {
 	display: flex;
 	flex-direction: column;
-	gap: .3rem;
+	gap: .35rem;
+}
+
+/* A nested group: its own AND / OR, indented with a line down its side */
+.condition-group {
+	display: flex;
+	flex-direction: column;
+	gap: .35rem;
+	padding: .45rem .45rem .45rem .6rem;
+	border: 1px solid rgba(127, 127, 127, .3);
+	border-left: 3px solid #3b82f6;
+	border-radius: 8px;
+}
+
+.condition-group-head {
+	display: flex;
+	align-items: center;
+	gap: .4rem;
+}
+
+.condition-add {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .4rem;
 }
 
 .condition-join {
