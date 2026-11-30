@@ -305,53 +305,56 @@ class HueRoutes {
         ];
     }
     
+    // Send the batch's commands to the bridge all at once (each light on its own connection, in parallel), so a
+    // button or group that changes several lights changes them together, in about the time of one request
     public function processBatch($maxCommands = 5) {
         try {
-            // Get next batch of commands with superseding logic
             $commands = $this->getNextBatchWithSuperseding($maxCommands);
-            
-            // Process commands
             $results = [];
+            $multi = curl_multi_init();
+            curl_multi_setopt($multi, CURLMOPT_MAX_TOTAL_CONNECTIONS, 6);  // a few at a time: the bridge is small
+            $pending = [];  // command id => [command, curl handle]
             foreach ($commands as $command) {
                 try {
-                    // Send command to Hue bridge
-                    $result = $this->sendCommand(
-                        $command['device'],
-                        json_decode($command['command'], true)
-                    );
-                    
-                    // Mark as complete
-                    $this->markCommandComplete($command['id'], true);
-                    
-                    $results[] = [
-                        'command_id' => $command['id'],
-                        'result' => $result,
-                        'success' => true
-                    ];
-                    
+                    $curl = $this->lightRequest($command['device'], json_decode($command['command'], true));
+                    curl_multi_add_handle($multi, $curl);
+                    $pending[$command['id']] = [$command, $curl];
                 } catch (Exception $e) {
-                    // Mark as failed
                     $this->markCommandComplete($command['id'], false, $e->getMessage());
-                    
-                    $results[] = [
-                        'command_id' => $command['id'],
-                        'error' => $e->getMessage(),
-                        'success' => false
-                    ];
+                    $results[] = ['command_id' => $command['id'], 'error' => $e->getMessage(), 'success' => false];
                 }
             }
-            
+            do {
+                $status = curl_multi_exec($multi, $running);
+                if ($running) curl_multi_select($multi, 0.5);
+            } while ($running && $status === CURLM_OK);
+
+            foreach ($pending as $id => [$command, $curl]) {
+                try {
+                    $this->checkLightResponse($curl);
+                    $this->markCommandComplete($id, true);
+                    $results[] = ['command_id' => $id, 'result' => ['success' => true, 'message' => 'Command sent successfully'], 'success' => true];
+                } catch (Exception $e) {
+                    $this->markCommandComplete($id, false, $e->getMessage());
+                    $results[] = ['command_id' => $id, 'error' => $e->getMessage(), 'success' => false];
+                }
+                curl_multi_remove_handle($multi, $curl);
+                curl_close($curl);
+            }
+            curl_multi_close($multi);
+
             return [
                 'success' => true,
                 'processed' => count($results),
                 'results' => $results
             ];
-            
         } catch (Exception $e) {
             throw new Exception('Failed to process Hue commands: ' . $e->getMessage());
         }
     }
-    
+
+    const HUE_TRANSITION_MS = 100;  // how long a light takes to change (the bridge's own default fade is 400 ms)
+
     // Hue takes color temperature in mirek (1,000,000 / Kelvin), 153 (6500 K) to 500 (2000 K)
     private static function kelvinToMirek($kelvin) {
         return max(153, min(500, (int)round(1000000 / max(1, (int)$kelvin))));
@@ -368,7 +371,9 @@ class HueRoutes {
         return (int)$row['preferredColorTem'];
     }
 
-    public function sendCommand($device, $cmd) {
+    // A ready-to-send request for one light's command (run by processBatch). Changes take HUE_TRANSITION_MS rather
+    // than the bridge's default 0.4 s fade, so a button press shows at once.
+    private function lightRequest($device, $cmd) {
         // Validate basic parameters
         if (!$device) {
             throw new Exception('Device ID is required');
@@ -425,76 +430,53 @@ class HueRoutes {
             $hueCmd['color_temperature'] = ['mirek' => self::kelvinToMirek($kelvin)];
         }
     
-        // Validate bridge IP and API key
+        $hueCmd['dynamics'] = ['duration' => self::HUE_TRANSITION_MS];
+
         if (empty($this->bridgeIP) || empty($this->apiKey)) {
             throw new Exception('Hue bridge configuration missing');
         }
-    
-        // Set up curl with more robust error handling
+        $url = "https://{$this->bridgeIP}/clip/v2/resource/light/{$device}";
         $curl = curl_init();
-        
         if ($curl === false) {
             throw new Exception('Failed to initialize curl');
         }
-        
-        $url = "https://{$this->bridgeIP}/clip/v2/resource/light/{$device}";
-        
         curl_setopt_array($curl, array(
             CURLOPT_URL => $url,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CUSTOMREQUEST => 'PUT',
             CURLOPT_SSL_VERIFYHOST => 0,
             CURLOPT_SSL_VERIFYPEER => 0,
-            CURLOPT_CONNECTTIMEOUT => 5, // 5 second connection timeout
-            CURLOPT_TIMEOUT => 10,       // 10 second execution timeout
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT => 10,
             CURLOPT_HTTPHEADER => array(
                 'hue-application-key: ' . $this->apiKey,
                 'Content-Type: application/json'
             ),
             CURLOPT_POSTFIELDS => json_encode($hueCmd)
         ));
-    
-        $this->log->logInfoMsg("Sending command to Hue bridge: $url");
-        $this->log->logInfoMsg("Command payload: " . json_encode($hueCmd));
-    
-        $response = curl_exec($curl);
-        
-        if ($response === false) {
-            $error = curl_error($curl);
-            $errno = curl_errno($curl);
-            curl_close($curl);
-            throw new Exception("Curl error ($errno): $error");
-        }
-        
+        $this->log->logInfoMsg("Sending command to Hue bridge: $url " . json_encode($hueCmd));
+        return $curl;
+    }
+
+    // Whether the bridge took a light's command (throws with the reason if not)
+    private function checkLightResponse($curl) {
+        $response = curl_multi_getcontent($curl);
         $httpCode = curl_getinfo($curl, CURLINFO_HTTP_CODE);
-        curl_close($curl);
-        
-        $this->log->logInfoMsg("Hue bridge response (HTTP $httpCode): $response");
-        
         if ($httpCode === 0) {
-            throw new Exception("Failed to connect to Hue bridge at {$this->bridgeIP}");
+            throw new Exception("Failed to connect to Hue bridge at {$this->bridgeIP}: " . curl_error($curl));
         }
-        
+        $this->log->logInfoMsg("Hue bridge response (HTTP $httpCode): $response");
         // 207: the bridge accepted the command but can't reach the light (often switched off at the wall)
-        if ($httpCode === 207 && strpos($response, 'communication_error') !== false) {
+        if ($httpCode === 207 && strpos((string)$response, 'communication_error') !== false) {
             throw new Exception("Light not reachable by the Hue bridge (switched off at the wall or out of range)");
         }
-
         if ($httpCode !== 200) {
             throw new Exception("Failed to communicate with Hue bridge (HTTP $httpCode): $response");
         }
-        
-        $result = json_decode($response, true);
-        
-        // Check for Hue API errors
+        $result = json_decode((string)$response, true);
         if (is_array($result) && isset($result[0]['error'])) {
             throw new Exception($result[0]['error']['description']);
         }
-        
-        return [
-            'success' => true,
-            'message' => 'Command sent successfully'
-        ];
     }
 
     // Zigbee status of each Hue device ("connected", "connectivity_issue", ...), keyed by device id.
