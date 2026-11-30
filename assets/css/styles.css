@@ -4576,6 +4576,16 @@ button.icon-preview:hover {
     color: #b45309;
 }
 
+/* A HomeIO action programmed on the Hue Bridge (shared/hue_sync.php) */
+.button-bridge-note {
+    font-size: 0.75rem;
+    color: #2563eb;
+}
+
+html[data-theme="dark"] .button-bridge-note {
+    color: #93c5fd;
+}
+
 /* Desktop: the management screens (Rooms, Groups, Sensors, Remotes, Services, Users) show every card
    open in a grid instead of a single column of cards that expand one at a time. Phones keep the
    collapsible list. !important beats the inline display the toggle functions set. */

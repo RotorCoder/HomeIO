@@ -18,6 +18,7 @@ require __DIR__ . '/../shared/device_commands.php';
 require __DIR__ . '/../shared/schedules.php';
 require __DIR__ . '/../shared/timers.php';
 require __DIR__ . '/../shared/climate.php';
+require __DIR__ . '/../shared/hue_sync.php';
 require __DIR__ . '/../shared/remote_actions.php';
 require __DIR__ . '/../shared/power.php';
 require __DIR__ . '/weather.php';
@@ -164,6 +165,30 @@ $app = AppFactory::create();
 $app->setBasePath('/homeio/api');
 $app->addRoutingMiddleware();
 $app->add('validateApiKey'); // commant out to disable API key requirement (degugging only)
+
+// Hue remotes run on the Hue Bridge where they can (shared/hue_sync.php): a change to a remote's buttons is pushed
+// to the bridge straight away (any problem comes back as hue_sync_error); a change to a device's presets or a group
+// is picked up by the schedule runner within a minute (so saving a setting doesn't wait on the bridge)
+$app->add(function (Request $request, $handler) use ($config) {
+    $response = $handler->handle($request);
+    if ($request->getMethod() !== 'POST' || $response->getStatusCode() !== 200) return $response;
+    $route = basename($request->getUri()->getPath());
+    if (in_array($route, ['update-remote-mapping', 'copy-remote-mappings', 'delete-remote-mapping'], true)) {
+        $pdo = getDatabaseConnection($config);
+        if ($error = syncHueRemotesQuietly($pdo)) {
+            $body = json_decode((string)$response->getBody(), true);
+            if (is_array($body)) {
+                $body['hue_sync_error'] = $error;
+                $fresh = new \Slim\Psr7\Response();
+                $fresh->getBody()->write(json_encode($body));
+                return $fresh->withHeader('Content-Type', 'application/json');
+            }
+        }
+    } elseif (in_array($route, ['update-device-config', 'update-device-group', 'delete-device-group'], true)) {
+        setSetting(getDatabaseConnection($config), 'hue_sync_pending', '1');
+    }
+    return $response;
+});
 $app->addErrorMiddleware(true, true, true);
 
 // Initialize logger
@@ -2209,7 +2234,15 @@ $app->get('/hue-remote-config', function (Request $request, Response $response) 
             }
         }
 
-        return sendSuccessResponse($response, ['remotes' => (object)$result, 'devices' => (object)$remoteDevices]);
+        // Presses HomeIO has programmed on the bridge (shared/hue_sync.php): the page says so instead of "Hue app"
+        $onBridge = [];
+        try {
+            $onBridge = hueButtonsOnBridge(getDatabaseConnection($config));
+        } catch (Throwable $e) {
+            // not synced yet
+        }
+        return sendSuccessResponse($response, ['remotes' => (object)$result, 'devices' => (object)$remoteDevices,
+            'on_bridge' => (object)$onBridge]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }

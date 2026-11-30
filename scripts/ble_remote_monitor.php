@@ -4,6 +4,7 @@ require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
 require_once __DIR__ . '/../shared/command_wake.php';
 require_once __DIR__ . '/../shared/remote_actions.php';
+require_once __DIR__ . '/../shared/hue_sync.php';
 
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 $dbConfig = $config['db_config'];
@@ -339,7 +340,15 @@ try {
                         ");
                         $stmt->execute([$button['id']]);
 
-                        if ($stmt->rowCount() > 0) {
+                        if ($stmt->rowCount() > 0 && hueButtonOnBridge($pdo, $button['remote_name'], $button['button_number'])) {
+                            // Programmed on the Hue Bridge (shared/hue_sync.php): it has already done it; just note it
+                            $action = $mapping[0];
+                            $first = isset($action['group']) ? (getGroupDevices($pdo, $action['group'])[0] ?? null) : $action['device'];
+                            $command = $first ? resolvePresetBrightness($pdo, $first, $action['command']) : $action['command'];
+                            markButtonExecuted($pdo, $button['id'], isset($action['group']) ? 'group' : 'device',
+                                $action['group'] ?? $action['device'], $command);
+                            $log->logInfoMsg("Button {$button['remote_name']} {$button['button_number']}: done by the Hue Bridge");
+                        } elseif ($stmt->rowCount() > 0) {
                             // Run every action in order; each toggle works out its own next state
                             $ran = [];
                             foreach ($mapping as $action) {

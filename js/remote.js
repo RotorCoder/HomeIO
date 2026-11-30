@@ -46,12 +46,14 @@ async function loadRemoteButtonMappings() {
         // What the Hue app makes Hue remote buttons do; the screen still works if the bridge can't be reached
         hueRemoteActions = {};
         hueRemoteDevices = {};
+        hueOnBridge = {};
         remoteStats = response.stats || {};
         try {
             const hue = await apiFetch('hue-remote-config');
             if (hue.success) {
                 hueRemoteActions = hue.remotes || {};
                 hueRemoteDevices = hue.devices || {};
+                hueOnBridge = hue.on_bridge || {};
             }
         } catch (e) {
             console.warn('Could not read Hue remote setup:', e);
@@ -307,6 +309,7 @@ function handleBrightnessLevelChange() {
 }
 
 let hueRemoteActions = {};
+let hueOnBridge = {};  // presses HomeIO has programmed on the Hue Bridge: remote => {button: true}
 let hueRemoteDevices = {};
 let remoteStats = {};
 
@@ -408,9 +411,16 @@ function createButtonMappingHtml(mapping) {
     // The button's actions (the remotes list collects them; a Hue button not in the database has none)
     const actions = mapping.actions || (mapping.mapped == 1 && mapping.target_id ? [mapping] : []);
     const mapped = actions.length > 0;
-    const hue = hueAction(mapping);
+    // Programmed on the Hue Bridge from this setup (shared/hue_sync.php): the bridge's action is this one
+    const onBridge = mapped && Boolean((hueOnBridge[mapping.remote_name] || {})[mapping.button_number]);
+    const hue = onBridge ? null : hueAction(mapping);
+    const gear = `
+            <button class="config-btn" data-remote="${escapeHtml(mapping.remote_name)}"
+                    onclick="showButtonTargetPicker(this.dataset.remote, ${mapping.button_number})" title="Configure ${buttonLabel(mapping.button_number).toLowerCase()}">
+                <i class="fas fa-lg fa-cog"></i>
+            </button>`;
 
-    // Set up in the Hue app: show what it does instead of HomeIO setup
+    // Set up in the Hue app: show what it does; the gear sets a HomeIO action in its place
     if (hue && !mapped) {
         return `
             <div class="button-mapping button-hue">
@@ -421,6 +431,7 @@ function createButtonMappingHtml(mapping) {
                     </div>
                     <div class="button-target-action">${escapeHtml(hue)}</div>
                 </div>
+                ${gear}
             </div>
         `;
     }
@@ -442,13 +453,11 @@ function createButtonMappingHtml(mapping) {
             <div class="button-target">
                 ${mapped ? `
                     ${actionHtml}
+                    ${onBridge ? '<div class="button-bridge-note"><i class="fas fa-bolt"></i> Runs on the Hue Bridge</div>' : ''}
                     ${hue ? `<div class="button-hue-conflict"><i class="fas fa-triangle-exclamation"></i> Hue app also does: ${escapeHtml(hue)}</div>` : ''}
                 ` : `<div class="button-target-name">${holdTag(mapping.button_number)}Not set</div>`}
             </div>
-            <button class="config-btn" data-remote="${escapeHtml(mapping.remote_name)}"
-                    onclick="showButtonTargetPicker(this.dataset.remote, ${mapping.button_number})" title="Configure ${buttonLabel(mapping.button_number).toLowerCase()}">
-                <i class="fas fa-lg fa-cog"></i>
-            </button>
+            ${gear}
         </div>
     `;
 }
@@ -778,6 +787,7 @@ async function saveButtonMapping() {
 
         hideButtonTargetPicker();
         await loadRemoteButtonMappings();
+        if (response.hue_sync_error) showError('Saved, but the Hue Bridge couldn\'t be updated: ' + response.hue_sync_error);
 
     } catch (error) {
         console.error('Error saving button mapping:', error);
