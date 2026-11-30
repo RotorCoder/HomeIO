@@ -460,8 +460,7 @@ function createButtonMappingHtml(mapping) {
 }
 
 // A drawing of the remote by model (outline, in the text color), so each card shows which remote it is:
-//   Hue dimmer switch RWL022 (2021): power button on top, brighten, dim, and the small Hue button at the bottom
-//   Hue dimmer switch RWL020/RWL021 (older): On, brighten, dim, Off, four even buttons
+//   Hue dimmer switches (RWL020 / RWL021 / RWL022): four even buttons in a column
 //   Govee Bluetooth remotes (GV5122 / GV5125 / GV5126): a pad with their buttons
 // Any other remote falls back to a generic one.
 function remoteIconHtml(remoteName, mappings = []) {
@@ -470,16 +469,10 @@ function remoteIconHtml(remoteName, mappings = []) {
         stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
     const title = model ? `${model}` : 'Remote';
     let body;
-    if (model === 'RWL022') {
-        body = `<rect x="2" y="1" width="12" height="22" rx="3"/>
-            <rect x="4" y="3" width="8" height="7" rx="1.5"/><path d="M8 4.8v1.6M6.6 5.6a2 2 0 1 0 2.8 0"/>
-            <rect x="4" y="11.2" width="8" height="3.4" rx="1"/><path d="M7 12.9h2M8 11.9v2"/>
-            <rect x="4" y="15.6" width="8" height="3.4" rx="1"/><path d="M7 17.3h2"/>
-            <rect x="6" y="20" width="4" height="1.6" rx=".8"/>`;
-    } else if (model === 'RWL020' || model === 'RWL021') {
+    if (model === 'RWL022' || model === 'RWL020' || model === 'RWL021') {
+        // Four even buttons in a column: power, brighten, dim, and the bottom button
         body = `<rect x="2" y="1" width="12" height="22" rx="2.5"/>
-            ${[3, 8, 13, 18].map(y => `<rect x="4" y="${y}" width="8" height="3.6" rx="1"/>`).join('')}
-            <path d="M8 4v1.6M7 9.8h2M8 8.8v2M7 14.8h2"/><circle cx="8" cy="19.8" r=".8"/>`;
+            ${[3, 8, 13, 18].map(y => `<rect x="4" y="${y}" width="8" height="3.6" rx="1"/>`).join('')}`;
     } else if (model.startsWith('GV')) {
         // Its buttons, from the highest one HomeIO has seen pressed or set (1, 2 or 6)
         const count = Math.max(1, ...mappings.map(m => Number(m.button_number) || 1).filter(n => n < 10));
