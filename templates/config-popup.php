@@ -399,6 +399,18 @@
                         <i class="fas fa-lock"></i> This device is set to stay on, so its automations stay off. Set On/off to Normal in its settings to use them.
                     </small>
                     <small class="schedule-hint" id="schedule-hint">Repeats on the highlighted days. Tap a day to skip it; with none highlighted it runs once.</small>
+                    <!-- "Only if" conditions, joined by AND or OR (js/config.js renderScheduleConditions, shared/schedules.php) -->
+                    <div class="schedule-conditions" id="schedule-conditions">
+                        <div class="schedule-conditions-head">
+                            <label>Only if</label>
+                            <select id="schedule-condition-match" aria-label="All or any">
+                                <option value="all">all of these (AND)</option>
+                                <option value="any">any of these (OR)</option>
+                            </select>
+                        </div>
+                        <div id="schedule-condition-list"></div>
+                        <button type="button" class="config-icon-reset" onclick="addScheduleCondition()"><i class="fas fa-plus"></i> Add condition</button>
+                    </div>
                 </div>
             </div>
         </div>

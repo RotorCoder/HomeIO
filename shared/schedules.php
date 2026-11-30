@@ -50,6 +50,10 @@ function ensureScheduleTable($pdo) {
         ADD COLUMN IF NOT EXISTS max_lux FLOAT NULL,
         ADD COLUMN IF NOT EXISTS motion_window TINYINT(1) NOT NULL DEFAULT 0,
         ADD COLUMN IF NOT EXISTS motion_on TINYINT(1) NOT NULL DEFAULT 0");
+    // "Only if" conditions (automationConditionsMet below): a JSON list, and whether all or any must hold
+    $pdo->exec("ALTER TABLE device_schedules
+        ADD COLUMN IF NOT EXISTS conditions TEXT NULL,
+        ADD COLUMN IF NOT EXISTS condition_match VARCHAR(3) NOT NULL DEFAULT 'all'");
     $done = true;
 }
 
@@ -174,6 +178,10 @@ function runDueSchedules($pdo, $log, $location) {
         // Mark it done first, so a failure can't make it repeat every minute
         $pdo->prepare("UPDATE device_schedules SET last_run = ?" . ($repeating ? '' : ', enabled = 0') . " WHERE id = ?")
             ->execute([$due, $schedule['id']]);
+        if (!automationConditionsMet($pdo, $schedule, $location)) {
+            $log->logInfoMsg("Schedule {$schedule['id']}: its conditions aren't met, so it didn't run (due $due)");
+            continue;
+        }
         try {
             if ($schedule['action'] === 'auto') {
                 // Thermostat mode: the plug switches itself for its sensor from now on
@@ -232,6 +240,7 @@ function runKeepSchedules($pdo, $log) {
         ->fetchAll(PDO::FETCH_ASSOC);
     foreach ($schedules as $schedule) {
         if (!scheduleKeepActive($schedule, $now)) continue;
+        if (!automationConditionsMet($pdo, $schedule)) continue;  // its "only if" conditions don't hold now
         if ($schedule['last_run'] !== null && $now->getTimestamp() - strtotime($schedule['last_run']) < SCHEDULE_KEEP_RETRY_SECONDS) continue;
 
         if ($schedule['target_type'] === 'group') {
@@ -323,7 +332,7 @@ function runMotionAutomations($pdo, $mac, $log = null) {
     $now = scheduleNow();
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $schedule) {
         try {
-            if (!motionAutomationReady($pdo, $schedule, $now)) continue;
+            if (!motionAutomationReady($pdo, $schedule, $now) || !automationConditionsMet($pdo, $schedule)) continue;
             if ($schedule['action'] === 'off') {
                 if (!motionTargetOn($pdo, $schedule)) continue;
             } elseif ($schedule['motion_on'] || motionTargetOn($pdo, $schedule)) {
@@ -370,4 +379,147 @@ function runMotionOffTimers($pdo, $log = null) {
             if ($log) $log->logErrorMsg("Motion automation {$schedule['id']} off failed: " . $e->getMessage());
         }
     }
+}
+
+// ---- "Only if" conditions on an automation, joined by AND (condition_match 'all') or OR ('any'):
+//   {type: 'time', from: 'HH:MM', until: 'HH:MM'}                       now is in that window (may cross midnight)
+//   {type: 'sun', when: 'dark' | 'light'}                                after sunset and before sunrise, or between
+//   {type: 'device', target_type: 'device' | 'group', target_id, state: 'on' | 'off'}
+//   {type: 'sensor', sensor, reading: 'temp' | 'humidity' | 'light', op: 'above' | 'below', value}
+//                                         sensor: a thermometer's mac or "thermostat:<id>"; a stale reading fails it
+//   {type: 'motion', sensor, seen: true | false, minutes}                 motion was / wasn't seen in the last N min
+const CONDITION_TYPES = ['time', 'sun', 'device', 'sensor', 'motion'];
+const CONDITION_STALE_MINUTES = 30;  // a sensor reading older than this doesn't count
+
+// Check and tidy a list of conditions from the editor; returns it ready to store (JSON), or throws
+function cleanAutomationConditions($conditions) {
+    if (!is_array($conditions)) return null;
+    if (count($conditions) > 10) throw new Exception('Up to 10 conditions');
+    $validTime = fn($t) => is_string($t) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $t);
+    $clean = [];
+    foreach (array_values($conditions) as $i => $c) {
+        $n = $i + 1;
+        switch ($c['type'] ?? '') {
+            case 'time':
+                if (!$validTime($c['from'] ?? null) || !$validTime($c['until'] ?? null) || $c['from'] === $c['until']) {
+                    throw new Exception("Condition $n: pick two different times");
+                }
+                $clean[] = ['type' => 'time', 'from' => $c['from'], 'until' => $c['until']];
+                break;
+            case 'sun':
+                $clean[] = ['type' => 'sun', 'when' => ($c['when'] ?? '') === 'light' ? 'light' : 'dark'];
+                break;
+            case 'device':
+                if (!in_array($c['target_type'] ?? '', ['device', 'group'], true) || empty($c['target_id'])) {
+                    throw new Exception("Condition $n: pick a device or group");
+                }
+                $clean[] = ['type' => 'device', 'target_type' => $c['target_type'], 'target_id' => (string)$c['target_id'],
+                            'state' => ($c['state'] ?? '') === 'off' ? 'off' : 'on'];
+                break;
+            case 'sensor':
+                if (empty($c['sensor']) || !in_array($c['reading'] ?? '', ['temp', 'humidity', 'light'], true) || !is_numeric($c['value'] ?? null)) {
+                    throw new Exception("Condition $n: pick a sensor, a reading and a value");
+                }
+                $clean[] = ['type' => 'sensor', 'sensor' => (string)$c['sensor'], 'reading' => $c['reading'],
+                            'op' => ($c['op'] ?? '') === 'below' ? 'below' : 'above', 'value' => (float)$c['value']];
+                break;
+            case 'motion':
+                if (empty($c['sensor'])) throw new Exception("Condition $n: pick the motion sensor");
+                $clean[] = ['type' => 'motion', 'sensor' => (string)$c['sensor'], 'seen' => !empty($c['seen']),
+                            'minutes' => max(1, min(1440, (int)($c['minutes'] ?? 5)))];
+                break;
+            default:
+                throw new Exception("Condition $n: unknown kind");
+        }
+    }
+    return $clean ? json_encode($clean) : null;
+}
+
+function automationConditionsMet($pdo, $schedule, $location = null) {
+    $conditions = json_decode($schedule['conditions'] ?? '', true);
+    if (!is_array($conditions) || !$conditions) return true;
+    if ($location === null) {
+        global $config;
+        $location = $config['weather_location'] ?? null;
+    }
+    $any = ($schedule['condition_match'] ?? 'all') === 'any';
+    foreach ($conditions as $condition) {
+        try {
+            $met = automationConditionMet($pdo, $condition, $location);
+        } catch (Exception $e) {
+            $met = false;
+        }
+        if ($any && $met) return true;
+        if (!$any && !$met) return false;
+    }
+    return !$any;
+}
+
+function automationConditionMet($pdo, $c, $location) {
+    $now = scheduleNow();
+    switch ($c['type']) {
+        case 'time':
+            $time = $now->format('H:i');
+            return $c['from'] < $c['until'] ? ($time >= $c['from'] && $time < $c['until'])
+                : ($time >= $c['from'] || $time < $c['until']);
+        case 'sun':
+            $sun = scheduleSunTimes($now->format('Y-m-d'), $location);
+            if (!$sun) return false;
+            $dark = $now < $sun['sunrise'] || $now >= $sun['sunset'];
+            return $c['when'] === 'dark' ? $dark : !$dark;
+        case 'device':
+            if ($c['target_type'] === 'group') {
+                $stmt = $pdo->prepare("SELECT devices FROM device_groups WHERE id = ?");
+                $stmt->execute([$c['target_id']]);
+                $devices = json_decode($stmt->fetchColumn() ?: '[]', true) ?: [];
+                if (!$devices) return false;
+                $marks = implode(',', array_fill(0, count($devices), '?'));
+                $stmt = $pdo->prepare("SELECT COUNT(*) FROM devices WHERE device IN ($marks) AND powerState = 'on'");
+                $stmt->execute(array_values($devices));
+                $on = (int)$stmt->fetchColumn() > 0;  // a group is on while any of it is
+            } else {
+                $stmt = $pdo->prepare("SELECT powerState FROM devices WHERE device = ?");
+                $stmt->execute([$c['target_id']]);
+                $on = $stmt->fetchColumn() === 'on';
+            }
+            return $c['state'] === 'on' ? $on : !$on;
+        case 'sensor':
+            [$value, $updated] = automationSensorReading($pdo, $c['sensor'], $c['reading']);
+            if ($value === null || !$updated || time() - strtotime($updated) > CONDITION_STALE_MINUTES * 60) return false;
+            return $c['op'] === 'above' ? $value > $c['value'] : $value < $c['value'];
+        case 'motion':
+            $stmt = $pdo->prepare("SELECT motion, motion_at FROM hue_sensors WHERE mac = ?");
+            $stmt->execute([$c['sensor']]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$row) return false;
+            $seen = $row['motion'] || ($row['motion_at'] && time() - strtotime($row['motion_at']) <= $c['minutes'] * 60);
+            return $c['seen'] ? (bool)$seen : !$seen;
+    }
+    return false;
+}
+
+// A sensor's reading and when it was taken: [value, updated] (value null when it has none)
+function automationSensorReading($pdo, $sensor, $reading) {
+    if ($reading === 'light') {
+        $stmt = $pdo->prepare("SELECT light_lux, light_at FROM hue_sensors WHERE mac = ?");
+        $stmt->execute([$sensor]);
+        $row = $stmt->fetch(PDO::FETCH_NUM);
+        // light is reported as it changes: while the sensor's thermometer row is fresh, the last level stands
+        if ($row) {
+            $stmt = $pdo->prepare("SELECT updated FROM thermometers WHERE mac = ?");
+            $stmt->execute([$sensor]);
+            return [$row[0] !== null ? (float)$row[0] : null, $stmt->fetchColumn() ?: $row[1]];
+        }
+        return [null, null];
+    }
+    $column = $reading === 'humidity' ? 'humidity' : 'temp';
+    if (strpos($sensor, 'thermostat:') === 0) {
+        $stmt = $pdo->prepare("SELECT $column, updated FROM sensi_thermostats WHERE id = ?");
+        $stmt->execute([substr($sensor, strlen('thermostat:'))]);
+    } else {
+        $stmt = $pdo->prepare("SELECT $column, updated FROM thermometers WHERE mac = ?");
+        $stmt->execute([$sensor]);
+    }
+    $row = $stmt->fetch(PDO::FETCH_NUM);
+    return $row ? [$row[0] !== null ? (float)$row[0] : null, $row[1]] : [null, null];
 }

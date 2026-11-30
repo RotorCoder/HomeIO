@@ -6699,3 +6699,70 @@ html[data-theme="dark"] .timer-active {
 .govee-usage-meter.low span {
 	background: #dc2626;
 }
+
+/* Automation editor: "Only if" conditions */
+.schedule-conditions {
+	display: flex;
+	flex-direction: column;
+	gap: .45rem;
+	margin-top: .6rem;
+	padding-top: .6rem;
+	border-top: 1px solid rgba(127, 127, 127, .25);
+}
+
+.schedule-conditions-head {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+}
+
+.schedule-conditions-head label {
+	margin: 0;
+}
+
+.schedule-conditions-head select[hidden] {
+	display: none;
+}
+
+.schedule-condition {
+	display: flex;
+	flex-direction: column;
+	gap: .3rem;
+}
+
+.condition-join {
+	align-self: flex-start;
+	padding: 0 .45rem;
+	border-radius: 999px;
+	background: #3b82f6;
+	color: white;
+	font-size: .7rem;
+	font-weight: 600;
+}
+
+.condition-fields {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .35rem;
+	padding: .45rem;
+	border: 1px solid rgba(127, 127, 127, .3);
+	border-radius: 8px;
+}
+
+.condition-fields select {
+	max-width: 100%;
+}
+
+.condition-fields input[type="number"] {
+	width: 4.5rem;
+}
+
+.condition-remove {
+	margin-left: auto;
+	border: none;
+	background: none;
+	color: inherit;
+	opacity: .7;
+	cursor: pointer;
+}
