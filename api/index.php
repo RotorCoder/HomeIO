@@ -716,6 +716,9 @@ function cameraList($pdo) {
             'live' => ($camera['type'] ?? '') !== 'port9000',  // those have no RTSP: snapshots only
             // Picture shape ("32/9") from config.php, so cards start at the right size before a picture arrives
             'aspect' => preg_match('#^\d+(\.\d+)?\s*/\s*\d+(\.\d+)?$#', $camera['aspect'] ?? '') ? $camera['aspect'] : null,
+            // Footage it uploads over FTP (camera-recordings.php): only cameras with a folder on the recordings drive
+            'recordings' => is_dir(rtrim($config['camera_recordings_path'] ?? '/srv/cameras', '/') . '/'
+                . basename($camera['ftp_dir'] ?? $camera['id'])),
         ];
         $cameras[$camera['id']] = $entry;
         $list[] = $entry + ['rooms' => $rooms[$camera['id']] ?? [], 'zoom' => $zooms[$camera['id']] ?? null];
@@ -3094,7 +3097,9 @@ function homeioServices() {
         'homeio-kasa' => 'Kasa Plug Reader',
         'kasa-processor' => 'Kasa Command Processor',
         'kasa-updater' => 'Kasa Device Updater',
-        'sensi-monitor' => 'Sensi Thermostat Monitor'
+        'sensi-monitor' => 'Sensi Thermostat Monitor',
+        'govee-thermometer' => 'Govee Thermometer Receiver',
+        'govee-remote' => 'Govee Remote Receiver'
     ];
 }
 
@@ -3169,6 +3174,16 @@ $app->get('/system-stats', function (Request $request, Response $response) use (
         $load = array_map('floatval', array_slice(explode(' ', file_get_contents('/proc/loadavg')), 0, 3));
         $diskTotal = disk_total_space('/');
         $diskFree = disk_free_space('/');
+        // Every drive: the system disk, and the camera recordings drive when it's mounted (its own device)
+        $disks = [['name' => 'System disk', 'path' => '/', 'total' => $diskTotal, 'used' => $diskTotal - $diskFree]];
+        $recordings = rtrim($config['camera_recordings_path'] ?? '/srv/cameras', '/');
+        if (is_dir($recordings) && @stat($recordings)['dev'] !== @stat('/')['dev']) {
+            $recTotal = @disk_total_space($recordings);
+            $recFree = @disk_free_space($recordings);
+            if ($recTotal) {
+                $disks[] = ['name' => 'Recordings disk', 'path' => $recordings, 'total' => $recTotal, 'used' => $recTotal - $recFree];
+            }
+        }
 
         return sendSuccessResponse($response, [
             'cpu' => [
@@ -3183,6 +3198,7 @@ $app->get('/system-stats', function (Request $request, Response $response) use (
                 'swap_used' => ($meminfo['SwapTotal'] ?? 0) - ($meminfo['SwapFree'] ?? 0)
             ],
             'disk' => ['total' => $diskTotal, 'used' => $diskTotal - $diskFree],
+            'disks' => $disks,
             'uptime' => (int)floatval(file_get_contents('/proc/uptime')),
             'govee' => goveeUsage(getDatabaseConnection($config)),  // Govee cloud requests today (shared/notify.php)
             'services' => (object)$services,
@@ -3212,7 +3228,9 @@ $app->get('/service-logs', function (Request $request, Response $response) use (
             'sensi-monitor',
             'homeio-kasa',
             'kasa-processor',
-            'kasa-updater'
+            'kasa-updater',
+            'govee-thermometer',
+            'govee-remote'
         ];
 
         // Validate service name
@@ -3256,7 +3274,9 @@ $app->post('/control-service', function (Request $request, Response $response) u
             'sensi-monitor',
             'homeio-kasa',
             'kasa-processor',
-            'kasa-updater'
+            'kasa-updater',
+            'govee-thermometer',
+            'govee-remote'
         ];
 
         // Validate service name

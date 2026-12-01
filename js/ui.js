@@ -618,18 +618,21 @@ function renderServerStats() {
             </div>`;
     };
     const memoryPercent = memory.total ? memory.used / memory.total * 100 : 0;
-    const diskPercent = disk.total ? disk.used / disk.total * 100 : 0;
+    // Every drive (system disk, camera recordings drive); an older server sends just the one
+    const disks = (systemStats.disks || [{ name: 'Disk', ...disk }])
+        .map(d => ({ ...d, percent: d.total ? d.used / d.total * 100 : 0 }));
 
     const summary = document.getElementById('server-summary');
     if (summary) {
-        summary.textContent = `CPU ${Math.round(cpu.percent)}% · Mem ${Math.round(memoryPercent)}% · Disk ${Math.round(diskPercent)}% · Up ${formatUptime(uptime)}`;
+        const diskSummary = disks.map(d => `${disks.length > 1 ? d.name.replace(/ disk$/, '') : 'Disk'} ${Math.round(d.percent)}%`).join(' · ');
+        summary.textContent = `CPU ${Math.round(cpu.percent)}% · Mem ${Math.round(memoryPercent)}% · ${diskSummary} · Up ${formatUptime(uptime)}`;
     }
 
     container.innerHTML = `
         <div class="server-meters">
             ${meter('CPU', cpu.percent, `Load ${cpu.load.map(l => l.toFixed(2)).join(' · ')} on ${cpu.cores} core${cpu.cores === 1 ? '' : 's'}`)}
             ${meter('Memory', memoryPercent, `${formatBytes(memory.used)} of ${formatBytes(memory.total)}${memory.swap_used > 0 ? ` · swap ${formatBytes(memory.swap_used)}` : ''}`)}
-            ${meter('Disk', diskPercent, `${formatBytes(disk.used)} of ${formatBytes(disk.total)}`)}
+            ${disks.map(d => meter(d.name, d.percent, `${formatBytes(d.used)} of ${formatBytes(d.total)} · ${formatBytes(d.total - d.used)} free`)).join('')}
         </div>`;
 }
 

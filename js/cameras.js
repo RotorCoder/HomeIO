@@ -43,7 +43,11 @@ async function showCameras() {
             </div>
             <figcaption>
                 <span class="camera-name">${escapeHtml(camera.name)}</span>
-                <span class="camera-status"></span>
+                <span class="camera-caption-right">
+                    <span class="camera-status"></span>
+                    ${camera.recordings ? `<button type="button" class="camera-rec-btn" title="Recordings uploaded by this camera"
+                            onclick="showCameraRecordings(this.closest('.camera-card').dataset.id)"><i class="fas fa-folder-open"></i><span>Recordings</span></button>` : ''}
+                </span>
             </figcaption>
         </figure>`).join('');
 
@@ -56,6 +60,7 @@ async function showCameras() {
 }
 
 function hideCameras() {
+    closeCameraRecordings();
     document.getElementById('cameras-popup').style.display = 'none';
     document.querySelectorAll('#cameras-grid .camera-card').forEach(stopCamera);
     document.getElementById('cameras-grid').innerHTML = '';
@@ -590,9 +595,222 @@ document.addEventListener('visibilitychange', () => {
     if (viewer?.dataset.paused) {
         delete viewer.dataset.paused;
         startCamera(viewer.querySelector('.camera-card'));
-    } else if (document.getElementById('cameras-popup')?.style.display === 'block') {
+    } else if (document.getElementById('cameras-popup')?.style.display === 'block' && !document.getElementById('camera-recordings')) {
         document.querySelectorAll('#cameras-grid .camera-card').forEach(card => {
             if (cameraList.find(c => c.id === card.dataset.id)?.configured) startCamera(card);
         });
     }
+});
+
+// Recordings: the clips and snapshots each camera uploads over FTP to this server (the Seagate drive,
+// /srv/cameras), listed and played by camera-recordings.php. Opened from a camera card's Recordings button;
+// the live cards pause while it's open, as for full screen.
+const CAMERA_RECORDINGS_PAGE = 120;
+let cameraRecordings = { id: null, files: [], filter: 'all', shown: CAMERA_RECORDINGS_PAGE, playing: null };
+
+function cameraRecordingUrl(path, download = false) {
+    return `camera-recordings.php?id=${encodeURIComponent(cameraRecordings.id)}&file=${encodeURIComponent(path)}`
+        + (download ? '&download=1' : '');
+}
+
+function cameraFormatBytes(bytes) {
+    if (!(bytes > 0)) return '0 B';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+    return `${(bytes / 1024 ** i).toFixed(i >= 2 ? 1 : 0)} ${units[i]}`;
+}
+
+function showCameraRecordings(id) {
+    const camera = cameraList.find(c => c.id === id);
+    if (!camera) return;
+    closeCameraRecordings();
+    document.querySelectorAll('#cameras-grid .camera-card').forEach(stopCamera);  // resume on close
+
+    const panel = document.createElement('div');
+    panel.id = 'camera-recordings';
+    panel.className = 'camera-recordings';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', `${camera.name} recordings`);
+    panel.innerHTML = `
+        <div class="camera-rec-header">
+            <h3><i class="fas fa-folder-open"></i> ${escapeHtml(camera.name)} recordings</h3>
+            <div class="camera-rec-filters" role="group" aria-label="Show">
+                <button type="button" data-filter="all" class="active">All</button>
+                <button type="button" data-filter="video">Videos</button>
+                <button type="button" data-filter="image">Snapshots</button>
+            </div>
+            <button type="button" class="camera-rec-icon-btn" title="Refresh" aria-label="Refresh" onclick="loadCameraRecordings()"><i class="fas fa-sync-alt"></i></button>
+            <button type="button" class="camera-rec-icon-btn" title="Close" aria-label="Close" onclick="closeCameraRecordings()"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="camera-rec-disk" hidden></div>
+        <div class="camera-rec-body">
+            <div class="camera-rec-player"><div class="camera-message">Pick a recording from the list</div></div>
+            <div class="camera-rec-list"></div>
+        </div>
+        <div class="camera-rec-footer"></div>`;
+    document.body.appendChild(panel);
+
+    panel.querySelectorAll('.camera-rec-filters button').forEach(button => button.addEventListener('click', () => {
+        panel.querySelectorAll('.camera-rec-filters button').forEach(b => b.classList.toggle('active', b === button));
+        cameraRecordings.filter = button.dataset.filter;
+        cameraRecordings.shown = CAMERA_RECORDINGS_PAGE;
+        renderCameraRecordings();
+    }));
+    // One listener for the whole list: rows and "Show more"
+    panel.querySelector('.camera-rec-list').addEventListener('click', event => {
+        const row = event.target.closest('.camera-rec-item');
+        if (row) return playCameraRecording(row.dataset.path);
+        if (event.target.closest('.camera-rec-more')) {
+            cameraRecordings.shown += CAMERA_RECORDINGS_PAGE;
+            renderCameraRecordings();
+        }
+    });
+
+    cameraRecordings = { id, files: [], filter: 'all', shown: CAMERA_RECORDINGS_PAGE, playing: null };
+    loadCameraRecordings();
+}
+
+async function loadCameraRecordings() {
+    const panel = document.getElementById('camera-recordings');
+    if (!panel) return;
+    const id = cameraRecordings.id;
+    const list = panel.querySelector('.camera-rec-list');
+    list.innerHTML = '<div class="camera-rec-note"><i class="fas fa-spinner fa-spin"></i> Loading…</div>';
+    try {
+        const response = await fetch(`camera-recordings.php?id=${encodeURIComponent(id)}`, { credentials: 'same-origin', cache: 'no-store' });
+        const data = await response.json();
+        if (!data.success) throw new Error(data.error || 'Could not load recordings');
+        if (cameraRecordings.id !== id || !document.getElementById('camera-recordings')) return;  // closed meanwhile
+        cameraRecordings.files = data.files || [];
+        cameraRecordings.note = data.note || '';
+        panel.querySelector('.camera-rec-footer').textContent =
+            `${data.total} file${data.total === 1 ? '' : 's'} · ${cameraFormatBytes(data.bytes)} · kept 30 days`;
+        renderCameraRecordingsDisk(panel.querySelector('.camera-rec-disk'), data.disk, data.bytes);
+        renderCameraRecordings();
+    } catch (error) {
+        list.innerHTML = `<div class="camera-rec-note">${escapeHtml(error.message)}</div>`;
+    }
+}
+
+// Space on the recordings drive: a bar with this camera's footage, everything else on the drive, and what's free
+function renderCameraRecordingsDisk(box, disk, cameraBytes) {
+    if (!disk || !(disk.total > 0)) {
+        box.hidden = true;
+        return;
+    }
+    const pct = n => Math.min(100, Math.max(0, 100 * n / disk.total));
+    const used = pct(disk.used);
+    const mine = Math.min(pct(cameraBytes), used);
+    const free = disk.total - disk.used;
+    const level = used >= 90 ? 'full' : used >= 75 ? 'high' : '';
+    box.hidden = false;
+    box.innerHTML = `
+        <div class="camera-rec-disk-text">
+            <span><i class="fas fa-hdd"></i> Recordings drive: <strong>${cameraFormatBytes(free)} free</strong> of ${cameraFormatBytes(disk.total)}</span>
+            <span>${Math.round(used)}% used · this camera ${cameraFormatBytes(cameraBytes)}</span>
+        </div>
+        <div class="camera-rec-disk-bar ${level}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(used)}"
+             aria-label="Recordings drive ${Math.round(used)}% used">
+            <span class="camera-rec-disk-mine" style="width: ${mine}%"></span><span class="camera-rec-disk-other" style="width: ${used - mine}%"></span>
+        </div>`;
+}
+
+function renderCameraRecordings() {
+    const panel = document.getElementById('camera-recordings');
+    if (!panel) return;
+    const list = panel.querySelector('.camera-rec-list');
+    const { filter, shown, playing } = cameraRecordings;
+    const files = cameraRecordings.files.filter(f => filter === 'all' || f.type === filter);
+    if (!files.length) {
+        const what = filter === 'video' ? 'videos' : filter === 'image' ? 'snapshots' : 'recordings';
+        list.innerHTML = `<div class="camera-rec-note">${escapeHtml(cameraRecordings.note || `No ${what} yet`)}</div>`;
+        return;
+    }
+
+    const icons = { video: 'fa-film', image: 'fa-image', other: 'fa-file' };
+    let html = '';
+    let day = null;
+    files.slice(0, shown).forEach(file => {
+        const when = new Date(file.time * 1000);
+        const label = when.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+        if (label !== day) {
+            day = label;
+            html += `<div class="camera-rec-day">${escapeHtml(label)}</div>`;
+        }
+        html += `
+            <button type="button" class="camera-rec-item${file.path === playing ? ' active' : ''}" data-path="${escapeHtml(file.path)}" title="${escapeHtml(file.name)}">
+                <i class="fas ${icons[file.type] || icons.other}"></i>
+                <span class="camera-rec-time">${when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}</span>
+                <span class="camera-rec-size">${file.uploading ? 'uploading…' : cameraFormatBytes(file.size)}</span>
+            </button>`;
+    });
+    if (files.length > shown) {
+        html += `<button type="button" class="camera-rec-more">Show more (${files.length - shown} older)</button>`;
+    }
+    list.innerHTML = html;
+}
+
+function playCameraRecording(path) {
+    const panel = document.getElementById('camera-recordings');
+    const file = cameraRecordings.files.find(f => f.path === path);
+    if (!panel || !file) return;
+    cameraRecordings.playing = path;
+    panel.querySelectorAll('.camera-rec-item').forEach(row => row.classList.toggle('active', row.dataset.path === path));
+
+    const player = panel.querySelector('.camera-rec-player');
+    stopCameraRecordingPlayer(player);
+    const when = new Date(file.time * 1000).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    const caption = `
+        <div class="camera-rec-caption">
+            <span>${escapeHtml(when)} · ${cameraFormatBytes(file.size)}</span>
+            <a href="${cameraRecordingUrl(path, true)}" class="camera-rec-download"><i class="fas fa-download"></i> Download</a>
+        </div>`;
+
+    if (file.type === 'video') {
+        player.innerHTML = `<div class="camera-rec-media"><video controls autoplay playsinline preload="metadata"></video></div>${caption}`;
+        const video = player.querySelector('video');
+        // Reolink uploads its main stream, which on the Driveway camera is H.265: not every browser plays it.
+        // Some refuse it (error); others play just the sound, with no picture (a video width of 0).
+        const cantPlay = () => {
+            if (!video.isConnected) return;
+            stopCameraRecordingPlayer(player);
+            player.querySelector('.camera-rec-media').innerHTML = `
+                <div class="camera-message">This browser can't play this video (the camera records H.265).
+                Use Download to watch it, or open HomeIO in Safari or Edge.</div>`;
+        };
+        video.addEventListener('error', cantPlay);
+        video.addEventListener('loadedmetadata', () => { if (video.videoWidth === 0) cantPlay(); });
+        video.src = cameraRecordingUrl(path);
+    } else if (file.type === 'image') {
+        player.innerHTML = `<div class="camera-rec-media"><img alt="${escapeHtml(file.name)}" src="${cameraRecordingUrl(path)}"></div>${caption}`;
+    } else {
+        player.innerHTML = `<div class="camera-rec-media"><div class="camera-message">${escapeHtml(file.name)}: no preview for this kind of file</div></div>${caption}`;
+    }
+    // On phones the player sits above the list: bring it into view
+    if (window.matchMedia('(max-width: 800px)').matches) player.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function stopCameraRecordingPlayer(player) {
+    player?.querySelectorAll('video').forEach(video => {
+        video.pause();
+        video.removeAttribute('src');  // stop downloading the clip
+        video.load();
+    });
+}
+
+function closeCameraRecordings() {
+    const panel = document.getElementById('camera-recordings');
+    if (!panel) return;
+    stopCameraRecordingPlayer(panel.querySelector('.camera-rec-player'));
+    panel.remove();
+    cameraRecordings.id = null;
+    if (document.getElementById('cameras-popup')?.style.display === 'block' && !document.getElementById('camera-viewer')) {
+        document.querySelectorAll('#cameras-grid .camera-card').forEach(card => {
+            if (cameraList.find(c => c.id === card.dataset.id)?.configured) startCamera(card);
+        });
+    }
+}
+
+document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !document.getElementById('camera-viewer')) closeCameraRecordings();
 });

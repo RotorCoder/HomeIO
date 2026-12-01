@@ -5801,6 +5801,11 @@ html[data-theme="dark"] .button-bridge-note {
 		flex-basis: 100%;
 		padding-left: 2.4rem;  /* under the name */
 	}
+
+	/* Closed, the card still grows to fit the figures when they wrap (two drives make the line longer) */
+	.server-room-card:not(.expanded) {
+		height: auto;
+	}
 }
 
 
@@ -6926,4 +6931,336 @@ html[data-theme="dark"] .timer-active {
 
 .automation-log-failed i {
 	color: #dc2626;
+}
+
+/* Camera recordings (FTP uploads on this server): opened from a camera card's Recordings button
+   (js/cameras.js). Dark in both themes, like the camera cards. */
+.camera-card figcaption .camera-caption-right {
+	display: flex;
+	align-items: center;
+	gap: .6rem;
+	min-width: 0;
+}
+
+/* The caption lets taps through to the picture (full screen); the button takes its own */
+.camera-card figcaption .camera-rec-btn {
+	pointer-events: auto;
+}
+
+.camera-rec-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: .35rem;
+	padding: .2rem .55rem;
+	border: 1px solid #374151;
+	border-radius: 6px;
+	background: #111827;
+	color: #e5e7eb;
+	font-size: .8rem;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.camera-rec-btn:hover,
+.camera-rec-btn:focus-visible {
+	background: #1f2937;
+	border-color: #4b5563;
+}
+
+.camera-recordings {
+	position: fixed;
+	inset: 0;
+	z-index: 1900;  /* over the Cameras page, under the full-screen camera */
+	display: flex;
+	flex-direction: column;
+	background: #0b0b0b;
+	color: #e5e7eb;
+}
+
+.camera-rec-header {
+	display: flex;
+	align-items: center;
+	gap: .6rem;
+	padding: .6rem .8rem;
+	border-bottom: 1px solid #1f2937;
+	flex-wrap: wrap;
+}
+
+.camera-rec-header h3 {
+	flex: 1;
+	min-width: 10rem;
+	margin: 0;
+	font-size: 1.05rem;
+	font-weight: 600;
+}
+
+.camera-rec-filters {
+	display: inline-flex;
+	border: 1px solid #374151;
+	border-radius: 6px;
+	overflow: hidden;
+}
+
+.camera-rec-filters button {
+	padding: .3rem .7rem;
+	border: none;
+	background: transparent;
+	color: #9ca3af;
+	font-size: .85rem;
+	cursor: pointer;
+}
+
+.camera-rec-filters button + button {
+	border-left: 1px solid #374151;
+}
+
+.camera-rec-filters button.active {
+	background: #1f2937;
+	color: #f9fafb;
+}
+
+.camera-rec-icon-btn {
+	width: 2.25rem;
+	height: 2.25rem;
+	border: none;
+	border-radius: 50%;
+	background: #1f2937;
+	color: #e5e7eb;
+	cursor: pointer;
+}
+
+.camera-rec-icon-btn:hover {
+	background: #374151;
+}
+
+.camera-rec-disk {
+	padding: .5rem .8rem .6rem;
+	border-bottom: 1px solid #1f2937;
+	font-size: .82rem;
+	color: #9ca3af;
+}
+
+.camera-rec-disk-text {
+	display: flex;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: .25rem 1rem;
+	margin-bottom: .35rem;
+}
+
+.camera-rec-disk-text strong {
+	color: #e5e7eb;
+	font-weight: 600;
+}
+
+.camera-rec-disk-bar {
+	display: flex;
+	height: .5rem;
+	border-radius: 999px;
+	overflow: hidden;
+	background: #1f2937;
+}
+
+.camera-rec-disk-mine {
+	background: #3b82f6;  /* this camera's footage */
+}
+
+.camera-rec-disk-other {
+	background: #64748b;  /* everything else on the drive */
+}
+
+.camera-rec-disk-bar.high .camera-rec-disk-mine {
+	background: #f59e0b;
+}
+
+.camera-rec-disk-bar.full .camera-rec-disk-mine {
+	background: #ef4444;
+}
+
+.camera-rec-body {
+	flex: 1;
+	min-height: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 320px;
+}
+
+.camera-rec-player {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	background: #000;
+}
+
+.camera-rec-media {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.camera-rec-player > .camera-message {
+	position: static;
+	flex: 1;
+}
+
+.camera-rec-media video,
+.camera-rec-media img {
+	max-width: 100%;
+	max-height: 100%;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	background: #000;
+}
+
+.camera-rec-caption {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: .75rem;
+	padding: .5rem .8rem;
+	font-size: .85rem;
+	color: #9ca3af;
+	background: #0b0b0b;
+}
+
+.camera-rec-download {
+	color: #93c5fd;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.camera-rec-download:hover {
+	text-decoration: underline;
+}
+
+.camera-rec-list {
+	overflow-y: auto;
+	border-left: 1px solid #1f2937;
+	padding-bottom: 1rem;
+}
+
+.camera-rec-day {
+	position: sticky;
+	top: 0;
+	padding: .45rem .8rem;
+	background: #111827;
+	color: #d1d5db;
+	font-size: .8rem;
+	font-weight: 600;
+}
+
+.camera-rec-item {
+	display: flex;
+	align-items: center;
+	gap: .6rem;
+	width: 100%;
+	padding: .5rem .8rem;
+	border: none;
+	border-bottom: 1px solid #161b22;
+	background: transparent;
+	color: #e5e7eb;
+	font-size: .88rem;
+	text-align: left;
+	cursor: pointer;
+}
+
+.camera-rec-item:hover,
+.camera-rec-item:focus-visible {
+	background: #161b22;
+}
+
+.camera-rec-item.active {
+	background: #1e3a5f;
+}
+
+.camera-rec-item i {
+	width: 1rem;
+	color: #9ca3af;
+	text-align: center;
+}
+
+.camera-rec-time {
+	flex: 1;
+	font-variant-numeric: tabular-nums;
+}
+
+.camera-rec-size {
+	color: #9ca3af;
+	font-size: .8rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.camera-rec-more {
+	display: block;
+	width: calc(100% - 1.6rem);
+	margin: .75rem .8rem 0;
+	padding: .5rem;
+	border: 1px solid #374151;
+	border-radius: 6px;
+	background: #111827;
+	color: #e5e7eb;
+	cursor: pointer;
+}
+
+.camera-rec-note {
+	padding: 1.5rem 1rem;
+	color: #9ca3af;
+	text-align: center;
+}
+
+.camera-rec-footer {
+	padding: .45rem .8rem;
+	border-top: 1px solid #1f2937;
+	color: #6b7280;
+	font-size: .8rem;
+}
+
+/* Phones and narrow windows: player on top, list below, the whole panel scrolls */
+@media (max-width: 800px) {
+	.camera-rec-body {
+		display: block;
+		overflow-y: auto;
+	}
+
+	.camera-rec-player {
+		min-height: 0;
+	}
+
+	.camera-rec-media {
+		aspect-ratio: 16 / 9;
+		flex: none;
+	}
+
+	.camera-rec-player > .camera-message {
+		padding: 1.25rem 1rem;
+	}
+
+	.camera-rec-list {
+		overflow: visible;
+		border-left: none;
+		border-top: 1px solid #1f2937;
+	}
+
+	.camera-rec-btn span {
+		display: none;  /* just the folder icon */
+	}
+
+	/* Title, Refresh and Close on the first line; the filters under them */
+	.camera-rec-header h3 {
+		min-width: 0;
+		font-size: 1rem;
+	}
+
+	.camera-rec-filters {
+		order: 3;
+		width: 100%;
+	}
+
+	.camera-rec-filters button {
+		flex: 1;
+	}
 }
