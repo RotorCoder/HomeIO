@@ -281,9 +281,17 @@
     <div class="popup-container">
         <div class="popup-header">
             <h3><i class="fas fa-clock"></i> <span id="schedule-popup-title">New automation</span></h3>
-            <button type="button" onclick="closeScheduleEditor()" class="close-popup-btn" aria-label="Close">
-                <i class="fas fa-times"></i>
-            </button>
+            <div class="schedule-popup-header-right">
+                <!-- On or off for this automation, at the top so it's the first thing seen; saved with Save -->
+                <label class="schedule-switch" title="Enabled when green">
+                    <input type="checkbox" id="schedule-enabled" checked>
+                    <span class="schedule-switch-track" aria-hidden="true"></span>
+                    <span class="schedule-switch-text"></span>
+                </label>
+                <button type="button" onclick="closeScheduleEditor()" class="close-popup-btn" aria-label="Close">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
         </div>
         <div class="popup-content">
             <!-- An automation that exists: its settings, or its own history (js/config.js setScheduleEditorTab) -->
@@ -419,11 +427,6 @@
                         </div>
                     <div class="schedule-add-row">
                         <select id="schedule-action" aria-label="Action"></select>
-                        <label class="schedule-switch" title="Enabled when green">
-                            <input type="checkbox" id="schedule-enabled" checked>
-                            <span class="schedule-switch-track" aria-hidden="true"></span>
-                            <span class="schedule-switch-text"></span>
-                        </label>
                     </div>
                     <small class="schedule-hint schedule-locked-note" id="schedule-locked-note" style="display: none;">
                         <i class="fas fa-lock"></i> This device is set to stay on, so its automations stay off. Set On/off to Normal in its settings to use them.

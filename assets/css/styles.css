@@ -3857,6 +3857,14 @@ button.icon-preview:hover {
 }
 
 /* Enabled/Disabled switch on each schedule and in the add/edit form */
+/* Automation editor: its Enabled switch sits in the header, beside the close button */
+.schedule-popup-header-right {
+	display: flex;
+	align-items: center;
+	gap: .9rem;
+	flex: none;
+}
+
 /* .form-group .schedule-switch: the form's ".form-group label { display: block }" otherwise wins, which collapsed
    the track and left the knob over the word "Enabled" */
 .schedule-switch,
@@ -5531,6 +5539,13 @@ html[data-theme="dark"] .button-bridge-note {
 	padding: 2px;
 	font-size: .8rem;
 	opacity: .7;
+}
+
+/* On desktop the card's gear sits in the dryer half's top right corner, so the dryer's bolt/watts move left of it */
+@media (min-width: 1024px) {
+	.laundry-half:last-child .energy-badge {
+		right: 30px;
+	}
 }
 
 .laundry-half.appliance-running {

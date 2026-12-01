@@ -35,3 +35,4 @@ db_backup/
 
 # House floor plan for the House Map (a picture of the home; repo is public)
 config/house-map*
+config/config.php.bak*
