@@ -6,9 +6,6 @@ remotes and cameras from several brands on one fast page, without ads or cloud d
 <p align="center">
     <img src="assets/images/HomeIO-mobile.png" width="280" alt="HomeIO on a phone">
 </p>
-<p align="center">
-    <img src="assets/images/HomeIO-desktop.png" width="800" alt="HomeIO on a desktop">
-</p>
 
 ## Features
 
