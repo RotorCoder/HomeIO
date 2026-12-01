@@ -3,6 +3,13 @@
 A self-hosted, phone-friendly smart home web app written in PHP. It puts lights, plugs, thermostats, sensors,
 remotes and cameras from several brands on one fast page, without ads or cloud dashboards.
 
+<p align="center">
+    <img src="assets/images/HomeIO-mobile.png" width="280" alt="HomeIO on a phone">
+</p>
+<p align="center">
+    <img src="assets/images/HomeIO-desktop.png" width="800" alt="HomeIO on a desktop">
+</p>
+
 ## Features
 
 - **Rooms and groups**: rooms with icons and device categories, multi-room devices, groups that control
