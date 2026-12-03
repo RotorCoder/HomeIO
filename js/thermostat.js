@@ -73,9 +73,11 @@ function thermostatCardHtml(t) {
     const setpoint = thermostatSetpoint(t);
     const setpointLabel = setpoint !== null ? `${setpoint}°` : (t.mode === 'auto' ? `${t.heat_set}–${t.cool_set}°` : '—');
     const usable = t.online;
-    // Icon red while heating, blue while cooling, otherwise grey like a device that's off (dimmer when offline)
+    // Icon red while heating, blue while cooling; white (the dark theme's text color, dark text on the light theme) when
+    // set to heat or cool but the temperature doesn't call for it; grey like a device that's off when the system is off
     const iconColor = !usable ? 'var(--icon-offline)'
-        : t.running === 'heat' ? '#dc2626' : t.running === 'cool' ? '#2563eb' : 'var(--icon-off)';
+        : t.running === 'heat' ? '#dc2626' : t.running === 'cool' ? '#2563eb'
+        : t.mode === 'off' ? 'var(--icon-off)' : 'var(--d-text, #374151)';
     // A thermometer, with an up arrow while heating and a down arrow while cooling
     const icon = !usable ? 'fa-temperature-half'
         : t.running === 'heat' ? 'fa-temperature-arrow-up' : t.running === 'cool' ? 'fa-temperature-arrow-down' : 'fa-temperature-half';
