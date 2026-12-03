@@ -6583,7 +6583,7 @@ html[data-theme="dark"] .timer-active {
 
 /* The other reading (humidity beside a temperature), smaller */
 .card-climate-other {
-	font-size: .8rem;
+	font-size: 1.04rem;  /* 30% over the original .8rem */
 	opacity: .75;
 }
 

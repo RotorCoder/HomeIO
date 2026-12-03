@@ -58,6 +58,16 @@ function thermostatStatus(t) {
     return t.mode === 'off' ? 'Off' : 'Idle';
 }
 
+// Its temperature large with the humidity smaller beside it, on the right of the card like a thermostat-mode plug's
+// reading (js/devices.js climateReadingHtml); tapping it opens the history
+function thermostatReadingHtml(t) {
+    if (t.temp === null || t.temp === undefined) return '';
+    const humidity = t.humidity === null || t.humidity === undefined ? ''
+        : `<small class="card-climate-other">${Math.round(t.humidity)}%</small>`;
+    return `<button type="button" class="card-climate-reading" data-mac="thermostat:${escapeHtml(t.id)}" data-name="${escapeHtml(t.name)}"
+                title="${escapeHtml(t.name)} history" onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span>${Math.round(t.temp)}°</span>${humidity}</button>`;
+}
+
 function thermostatCardHtml(t) {
     const id = escapeHtml(t.id);
     const setpoint = thermostatSetpoint(t);
@@ -70,7 +80,7 @@ function thermostatCardHtml(t) {
                 <div class="device-icon"><i class="fas fa-2x fa-temperature-half thermostat-icon"></i></div>
                 <div class="device-details">
                     <h3>${escapeHtml(t.name)}</h3>
-                    <p class="device-status">${Math.round(t.temp)}° · ${t.humidity}% · ${escapeHtml(thermostatStatus(t))}</p>
+                    <p class="device-status">${escapeHtml(thermostatStatus(t))}${thermostatReadingHtml(t)}</p>
                 </div>
                 <button onclick="showThermostatSettings('${id}')" class="config-btn" title="Settings">
                     <i class="fas fa-xl fa-cog"></i>
