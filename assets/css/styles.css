@@ -3375,15 +3375,6 @@ body {
 	line-height: 1.1;
 }
 
-/* Icon red while heating, blue while cooling */
-.thermostat-card[data-running="heat"] .thermostat-icon {
-	color: #dc2626;
-}
-
-.thermostat-card[data-running="cool"] .thermostat-icon {
-	color: #2563eb;
-}
-
 .thermostat-card .fa-fan {
 	margin-right: .4rem;
 }
