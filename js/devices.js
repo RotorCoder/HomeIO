@@ -21,8 +21,22 @@ function iconSpinsWhenOn(device) {
     return (device.device_name || '').toLowerCase().includes('fan');
 }
 
+// The icon a device's card shows (its own or the default for its name)
+function deviceBaseIcon(device) {
+    return device.icon || getDefaultDeviceIcon(device.device_name);
+}
+
+// A thermometer icon on a heater or fan/AC plug in thermostat mode follows the thermostat card: an up arrow while
+// heating, a down arrow while cooling, a plain thermometer otherwise. Any other icon stays as it is.
+function deviceIconName(id, baseIcon, online, powerState) {
+    const climate = typeof plugClimates !== 'undefined' ? plugClimates[id] : null;
+    if (!climate || !/^fa-temperature-/.test(baseIcon) || (climate.mode !== 'heat' && climate.mode !== 'cool')) return baseIcon;
+    return online && climateIconState(id, powerState) === 'active'
+        ? (climate.mode === 'heat' ? 'fa-temperature-arrow-up' : 'fa-temperature-arrow-down') : 'fa-temperature-half';
+}
+
 function getDeviceIcon(device, isOn = false) {
-    const icon = device.icon || getDefaultDeviceIcon(device.device_name);
+    const icon = deviceIconName(device.device, deviceBaseIcon(device), device.online, device.preferredPowerState);
     return `fa-solid fa-2x ${icon}${isOn && iconSpinsWhenOn(device) ? ' fa-spin' : ''}`;
 }
 
@@ -238,6 +252,7 @@ function setDeviceTimers(timers, climates) {
     deviceTimers = timers || {};
     plugClimates = climates || {};
     refreshClimateReadings();
+    refreshClimateIcons();
     refreshTimerButtons();
 }
 
@@ -328,13 +343,51 @@ function energyBadge(device, always = false) {
     return `<span class="energy-badge" data-power-badge="${escapeHtml(device.device)}">${powerBadgeHtml(powerBadgeWatts.get(device.device))}</span>`;
 }
 
-// A device card's icon color. A plug in thermostat Heat mode that's on and drawing over HEATING_WATTS (its heater actually
-// heating) is red, like the thermostat card while it heats. CSS variables so the dark theme can use brighter colors.
+// Plugs in thermostat mode (heater, fan or AC, humidifier, dehumidifier) color their icon like the thermostat card:
+// 'active' doing its job (on; a heater also drawing over HEATING_WATTS, so its own thermostat has it heating), 'ready'
+// in Auto waiting for its sensor or on but not working, 'off' otherwise. Null for plugs without thermostat mode.
 const HEATING_WATTS = 100;
+const CLIMATE_ACTIVE_COLORS = { heat: '#dc2626', cool: '#2563eb', humidify: '#06b6d4', dehumidify: '#06b6d4' };
+function climateIconState(id, powerState) {
+    const climate = plugClimates[id];
+    if (!climate) return null;
+    const on = powerState === 'on';
+    const working = climate.mode !== 'heat' || !powerBadgeWatts.has(id) || powerBadgeWatts.get(id) > HEATING_WATTS;
+    if (on && working) return 'active';
+    return on || climate.auto ? 'ready' : 'off';
+}
+
+// A device card's icon color: thermostat-mode plugs as above (their mode's color, white when ready, grey when off),
+// others on or off. CSS variables so the dark theme can use brighter colors (white is the dark theme's text color).
 function deviceIconColor(id, online, powerState) {
     if (!online) return 'var(--icon-offline)';
-    if (powerState !== 'on') return 'var(--icon-off)';
-    return plugClimates[id]?.mode === 'heat' && powerBadgeWatts.get(id) > HEATING_WATTS ? '#dc2626' : 'var(--icon-on)';
+    const climate = climateIconState(id, powerState);
+    if (climate === 'active') return CLIMATE_ACTIVE_COLORS[plugClimates[id].mode] || 'var(--icon-on)';
+    if (climate === 'ready') return 'var(--d-text, #374151)';
+    if (climate === 'off') return 'var(--icon-off)';
+    return powerState === 'on' ? 'var(--icon-on)' : 'var(--icon-off)';
+}
+
+// Swap a card icon's thermometer for its state (deviceIconName), from the icon the card was drawn with
+function setClimateIconName(icon, id, online, powerState) {
+    const base = icon.dataset.baseIcon;
+    if (!base) return;
+    const name = deviceIconName(id, base, online, powerState);
+    if (icon.classList.contains(name)) return;
+    [...icon.classList].filter(c => c.startsWith('fa-temperature-')).forEach(c => icon.classList.remove(c));
+    icon.classList.add(name);
+}
+
+// Redraw the icons of thermostat-mode plugs (their color and thermometer depend on Auto and on what they draw)
+function refreshClimateIcons() {
+    Object.keys(plugClimates).forEach(id => {
+        const state = deviceStates.get(id);
+        if (!state) return;
+        document.querySelectorAll(`[id="device-${CSS.escape(id)}"] .device-icon i`).forEach(icon => {
+            setClimateIconName(icon, id, !!state.online, state.preferredPowerState);
+            icon.style.color = deviceIconColor(id, !!state.online, state.preferredPowerState);
+        });
+    });
 }
 
 function powerBadgeHtml(watts) {
@@ -344,7 +397,7 @@ function powerBadgeHtml(watts) {
 
 (function startPowerBadges() {
     async function check() {
-        // Needed for badges on show, and for heater plugs (their icon turns red while heating) shown or not
+        // Needed for badges on show, and for heater plugs (their icon shows when they draw heating power) shown or not
         const heaters = Object.keys(plugClimates).filter(id => plugClimates[id]?.mode === 'heat');
         if (document.hidden || (!document.querySelector('[data-power-badge]') && !heaters.length)) return;
         try {
@@ -357,14 +410,8 @@ function powerBadgeHtml(watts) {
                 if (badge.innerHTML !== html) badge.innerHTML = html;
                 badge.classList.toggle('energy-badge-watts', powerBadgeWatts.get(badge.dataset.powerBadge) > 1);
             });
-            // A heater plug's icon turns red while it draws heating power (deviceIconColor)
-            heaters.forEach(id => {
-                const state = deviceStates.get(id);
-                if (!state) return;
-                document.querySelectorAll(`[id="device-${CSS.escape(id)}"] .device-icon i`).forEach(icon => {
-                    icon.style.color = deviceIconColor(id, !!state.online, state.preferredPowerState);
-                });
-            });
+            // A heater plug's icon shows whether it's drawing heating power (climateIconState)
+            if (heaters.length) refreshClimateIcons();
         } catch (error) {
             console.error('Power badge check error:', error);
         }
@@ -569,7 +616,7 @@ function createDeviceCard(device, roomName = null) {
             ${energyBadge(device)}
             <div class="device-info">
                 <div class="device-icon">
-                    <i class="${icon}" style="color: ${iconColor}"></i>
+                    <i class="${icon}" data-base-icon="${device.isGroup ? '' : escapeHtml(deviceBaseIcon(device))}" style="color: ${iconColor}"></i>
                 </div>
                 <div class="device-details">
                     <h3>${displayName}</h3>
@@ -598,6 +645,7 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
     if (iconElement) {
         const iconColor = deviceIconColor(deviceId, !!device.online, device.preferredPowerState);
         iconElement.style.color = iconColor;
+        setClimateIconName(iconElement, deviceId, !!device.online, device.preferredPowerState);  // a thermometer follows its state
         // Icons set to spin (fans by default) spin only while online and on
         iconElement.classList.toggle('fa-spin',
             deviceElement.dataset.spin === '1' && !!device.online && device.preferredPowerState === 'on');
