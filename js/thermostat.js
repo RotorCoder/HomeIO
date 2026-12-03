@@ -76,11 +76,14 @@ function thermostatCardHtml(t) {
     // Icon red while heating, blue while cooling, otherwise grey like a device that's off (dimmer when offline)
     const iconColor = !usable ? 'var(--icon-offline)'
         : t.running === 'heat' ? '#dc2626' : t.running === 'cool' ? '#2563eb' : 'var(--icon-off)';
+    // A thermometer, with an up arrow while heating and a down arrow while cooling
+    const icon = !usable ? 'fa-temperature-half'
+        : t.running === 'heat' ? 'fa-temperature-arrow-up' : t.running === 'cool' ? 'fa-temperature-arrow-down' : 'fa-temperature-half';
     return `
         <div class="device-card thermostat-card ${usable ? 'device-online' : 'device-offline'}" id="thermostat-${id}"
              data-running="${escapeHtml(t.running || 'idle')}">
             <div class="device-info">
-                <div class="device-icon"><i class="fas fa-2x fa-temperature-half thermostat-icon" style="color: ${iconColor}"></i></div>
+                <div class="device-icon"><i class="fas fa-2x ${icon} thermostat-icon" style="color: ${iconColor}"></i></div>
                 <div class="device-details">
                     <h3>${escapeHtml(t.name)}</h3>
                     <p class="device-status">${escapeHtml(thermostatStatus(t))}${thermostatReadingHtml(t)}</p>

@@ -72,7 +72,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/cameras.js?v=20261130w"></script>
         <script src="js/weather.js?v=20261101j"></script>
         <script src="js/windows.js?v=20261101j"></script>
-        <script src="js/thermostat.js?v=20261203e"></script>
+        <script src="js/thermostat.js?v=20261203f"></script>
         <script src="js/main.js?v=20261128b"></script>
         <script src="js/rooms.js?v=20261127e"></script>
         <script src="js/icon-picker.js?v=20261024"></script>
