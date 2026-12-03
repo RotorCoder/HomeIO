@@ -24,14 +24,13 @@ function comfortColorStyle(temp) {
     return zone ? ` style="color: rgb(${zone.rgb}); opacity: 1"` : '';
 }
 
-// Indoor humidity by how far it is from ideal (50-60%): green inside it, then yellow within 5 points, orange within 10,
-// red beyond. An inline color style for a reading shown as a whole percent, or '' without a reading.
-const HUMIDITY_IDEAL = [50, 60];
+// Indoor humidity by how near ideal it is: green 45-60%; below it yellow 38-44, orange 31-37, red 30 and under;
+// above it yellow 61-65, orange 66-70, red over 70. An inline color style for a whole-percent reading, or '' without one.
 function humidityColorStyle(humidity) {
     if (humidity === null || humidity === undefined || humidity === '' || isNaN(Number(humidity))) return '';
     const h = Math.round(Number(humidity));
-    const off = h < HUMIDITY_IDEAL[0] ? HUMIDITY_IDEAL[0] - h : h > HUMIDITY_IDEAL[1] ? h - HUMIDITY_IDEAL[1] : 0;
-    const rgb = off === 0 ? '34, 197, 94' : off <= 5 ? '234, 179, 8' : off <= 10 ? '249, 115, 22' : '239, 68, 68';
+    const level = h >= 45 && h <= 60 ? 0 : h > 60 ? (h <= 65 ? 1 : h <= 70 ? 2 : 3) : (h >= 38 ? 1 : h >= 31 ? 2 : 3);
+    const rgb = ['34, 197, 94', '234, 179, 8', '249, 115, 22', '239, 68, 68'][level];
     return ` style="color: rgb(${rgb}); opacity: 1"`;
 }
 
