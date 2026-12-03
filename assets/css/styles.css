@@ -1585,6 +1585,19 @@ body {
 	display: none;
 }
 
+/* A room's reading like the thermostat card's: the temperature large, the humidity smaller beside it */
+.room-temp-info .room-reading-temp {
+	font-size: 1.6rem;
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+}
+
+.room-temp-info .room-reading-humidity {
+	margin-left: 6px;
+	font-size: 1.04rem;
+	font-variant-numeric: tabular-nums;
+}
+
 .sensor-hidden-tag {
 	font-size: .75rem;
 	color: #6b7280;

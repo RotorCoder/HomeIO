@@ -7,7 +7,8 @@ function showError(message) {
 }
 
 // One clickable reading per sensor in a room header; used on load and by the auto-update. Every reading takes the
-// comfort colors (js/comfort-zones.js: temperature by comfort zone, humidity by how near ideal).
+// comfort colors (js/comfort-zones.js: temperature by comfort zone, humidity by how near ideal), the temperature
+// large and the humidity smaller beside it like the thermostat card.
 function roomTempHtml(thermometers) {
     return thermometers.map(therm => {
         const displayName = therm.display_name || therm.name || 'Unknown Sensor';
@@ -17,7 +18,7 @@ function roomTempHtml(thermometers) {
                      onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"
                      title="${escapeHtml(displayName)}"
                      style="cursor: pointer; margin-left: 10px;">
-            <span${comfortColorStyle(therm.temp)}>${therm.temp}°F</span>${hasHumidity ? ` <span${humidityColorStyle(therm.humidity)}>${therm.humidity}%</span>` : ''}
+            <span class="room-reading-temp"${comfortColorStyle(therm.temp)}>${Math.round(therm.temp)}°</span>${hasHumidity ? `<span class="room-reading-humidity"${humidityColorStyle(therm.humidity)}>${Math.round(therm.humidity)}%</span>` : ''}
         </span>`;
     }).join('');
 }
