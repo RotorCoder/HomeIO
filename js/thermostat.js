@@ -59,11 +59,11 @@ function thermostatStatus(t) {
 }
 
 // Its temperature large with the humidity smaller beside it, on the right of the card like a thermostat-mode plug's
-// reading (js/devices.js climateReadingHtml), the temperature in its comfort zone's color; tapping it opens the history
+// reading (js/devices.js climateReadingHtml), the temperature in its comfort zone's color and the humidity by how near ideal it is; tapping it opens the history
 function thermostatReadingHtml(t) {
     if (t.temp === null || t.temp === undefined) return '';
     const humidity = t.humidity === null || t.humidity === undefined ? ''
-        : `<small class="card-climate-other">${Math.round(t.humidity)}%</small>`;
+        : `<small class="card-climate-other"${humidityColorStyle(t.humidity)}>${Math.round(t.humidity)}%</small>`;
     return `<button type="button" class="card-climate-reading" data-mac="thermostat:${escapeHtml(t.id)}" data-name="${escapeHtml(t.name)}"
                 title="${escapeHtml(t.name)} history" onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span${comfortColorStyle(t.temp)}>${Math.round(t.temp)}°</span>${humidity}</button>`;
 }

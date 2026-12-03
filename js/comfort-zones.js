@@ -21,7 +21,18 @@ function comfortZoneFor(temp) {
 // An inline color style for a temperature shown as whole degrees (the cards' readings), or '' without a reading
 function comfortColorStyle(temp) {
     const zone = comfortZoneFor(temp === null || temp === undefined || temp === '' ? temp : Math.round(Number(temp)));
-    return zone ? ` style="color: rgb(${zone.rgb})"` : '';
+    return zone ? ` style="color: rgb(${zone.rgb}); opacity: 1"` : '';
+}
+
+// Indoor humidity by how far it is from ideal (50-60%): green inside it, then yellow within 5 points, orange within 10,
+// red beyond. An inline color style for a reading shown as a whole percent, or '' without a reading.
+const HUMIDITY_IDEAL = [50, 60];
+function humidityColorStyle(humidity) {
+    if (humidity === null || humidity === undefined || humidity === '' || isNaN(Number(humidity))) return '';
+    const h = Math.round(Number(humidity));
+    const off = h < HUMIDITY_IDEAL[0] ? HUMIDITY_IDEAL[0] - h : h > HUMIDITY_IDEAL[1] ? h - HUMIDITY_IDEAL[1] : 0;
+    const rgb = off === 0 ? '34, 197, 94' : off <= 5 ? '234, 179, 8' : off <= 10 ? '249, 115, 22' : '239, 68, 68';
+    return ` style="color: rgb(${rgb}); opacity: 1"`;
 }
 
 // Shade each zone as a horizontal band across a chart's plot area, with its name at the right edge where
