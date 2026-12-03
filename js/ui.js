@@ -6,16 +6,21 @@ function showError(message) {
     errorElement.style.display = 'block';
 }
 
-// One clickable reading per sensor in a room header; used on load and by the auto-update
+// One clickable reading per sensor in a room header; used on load and by the auto-update. Indoor readings take the
+// comfort colors (js/comfort-zones.js: temperature by comfort zone, humidity by how near ideal); a sensor named for
+// outdoors or the garage keeps the plain color, as comfort doesn't apply there.
+const OUTDOOR_SENSOR_NAMES = /outside|outdoor|garage/i;
 function roomTempHtml(thermometers) {
     return thermometers.map(therm => {
         const displayName = therm.display_name || therm.name || 'Unknown Sensor';
+        const indoor = !OUTDOOR_SENSOR_NAMES.test(`${therm.display_name || ''} ${therm.name || ''}`);
+        const hasHumidity = therm.humidity !== null && therm.humidity !== undefined;
         return `<span class="room-temp-info" 
                      data-mac="${escapeHtml(therm.mac)}" data-name="${escapeHtml(displayName)}"
                      onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"
                      title="${escapeHtml(displayName)}"
                      style="cursor: pointer; margin-left: 10px;">
-            ${therm.temp}°F${therm.humidity !== null && therm.humidity !== undefined ? ` ${therm.humidity}%` : ''}
+            <span${indoor ? comfortColorStyle(therm.temp) : ''}>${therm.temp}°F</span>${hasHumidity ? ` <span${indoor ? humidityColorStyle(therm.humidity) : ''}>${therm.humidity}%</span>` : ''}
         </span>`;
     }).join('');
 }
