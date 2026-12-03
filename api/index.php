@@ -588,7 +588,7 @@ $app->get('/device-config', function (Request $request, Response $response) use 
             ensurePowerLock($pdo);
             $stmt = $pdo->prepare("SELECT low, medium, high, preferredColorTem, show_in_room, preferredName, icon, spin_when_on,
                                           brand, model, supportCmds, appliance_type, appliance_watts, appliance_idle_minutes,
-                                          appliance_door_watts, appliance_off_watts, power_lock
+                                          appliance_door_watts, appliance_off_watts, power_lock, show_power
                                    FROM devices WHERE device = ?");
             $stmt->execute([$deviceId]);
             $deviceConfig = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -1348,6 +1348,7 @@ $app->post('/update-device-config', function (Request $request, Response $respon
             'deviceGroup' => 'deviceGroup',
             'icon' => 'icon',
             'spin_when_on' => 'spin_when_on',
+            'show_power' => 'show_power',
             'appliance_type' => 'appliance_type',
             'appliance_watts' => 'appliance_watts',
             'appliance_idle_minutes' => 'appliance_idle_minutes',
@@ -1416,6 +1417,9 @@ $app->post('/update-device-config', function (Request $request, Response $respon
         }
         if (isset($data['spin_when_on']) && $data['spin_when_on'] !== '') {
             $data['spin_when_on'] = $data['spin_when_on'] ? 1 : 0;
+        }
+        if (isset($data['show_power']) && $data['show_power'] !== '') {
+            $data['show_power'] = $data['show_power'] ? 1 : 0;  // the power draw badge on its card
         }
         $colorTempChanged = false;
         if (array_key_exists('preferredColorTem', $data)) {

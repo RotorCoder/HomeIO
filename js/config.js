@@ -56,6 +56,9 @@ async function showConfigMenu(deviceId) {
         popup.dataset.measuresPower = !isGroup && configData.measures_power ? '1' : '';
         toggleConfigPowerSettings(false);
         popup.querySelector('.power-lock-setting').style.display = isGroup ? 'none' : '';
+        // Plugs that measure power can show their draw on the card (off until ticked)
+        popup.querySelector('.show-power-setting').style.display = !isGroup && configData.measures_power ? '' : 'none';
+        document.getElementById('config-show-power').checked = Number(configData.show_power) === 1;
         document.getElementById('config-power-lock').value = configData.power_lock || '';
         // A plug on the Washer & Dryer card can fine-tune when its machine counts as running and done
         const applianceType = !isGroup && configData.measures_power ? configData.appliance_type : null;
@@ -1119,6 +1122,9 @@ async function saveDeviceConfig() {
             config.icon = icon;
             config.spin_when_on = document.getElementById('config-spin').checked ? 1 : 0;
             config.power_lock = document.getElementById('config-power-lock').value;
+            if (document.querySelector('#config-popup .show-power-setting').style.display !== 'none') {
+                config.show_power = document.getElementById('config-show-power').checked ? 1 : 0;
+            }
             if (document.querySelector('#config-popup .appliance-setting').style.display !== 'none') {
                 config.appliance_watts = document.getElementById('config-appliance-watts').value.trim();
                 config.appliance_idle_minutes = document.getElementById('config-appliance-idle').value.trim();

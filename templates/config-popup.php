@@ -51,6 +51,13 @@
                         </label>
                     </div>
 
+                    <!-- Plugs that measure power: show what it draws in the card's corner (js/devices.js energyBadge; off by default) -->
+                    <div class="form-group show-power-setting">
+                        <label class="config-checkbox">
+                            <input type="checkbox" id="config-show-power"> Show power draw on card
+                        </label>
+                    </div>
+
                     <!-- Devices that must stay on: no on/off buttons, and HomeIO won't switch them off (not for groups) -->
                     <div class="form-group power-lock-setting">
                         <label for="config-power-lock">On/off</label>

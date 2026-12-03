@@ -317,13 +317,14 @@ setInterval(() => {
     refreshTimerButtons();
 }, 15000);
 
-// The card's corner for plugs that track the energy they use: what it draws now when over 1 W, else nothing.
+// The card's corner for plugs that track the energy they use and have "Show power draw on card" ticked (General
+// settings; always on the Washer & Dryer card): what it draws now when over 1 W, else nothing.
 // The watts come from their own check every few seconds (the device list leaves them out so cards don't redraw).
 const POWER_BADGE_MS = 5000;
 const powerBadgeWatts = new Map();  // device -> watts at the last check
 
-function energyBadge(device) {
-    if (!device.measures_power || device.isGroup) return '';
+function energyBadge(device, always = false) {
+    if (!device.measures_power || device.isGroup || (!always && Number(device.show_power) !== 1)) return '';
     return `<span class="energy-badge" data-power-badge="${escapeHtml(device.device)}">${powerBadgeHtml(powerBadgeWatts.get(device.device))}</span>`;
 }
 
@@ -343,7 +344,9 @@ function powerBadgeHtml(watts) {
 
 (function startPowerBadges() {
     async function check() {
-        if (document.hidden || !document.querySelector('[data-power-badge]')) return;
+        // Needed for badges on show, and for heater plugs (their icon turns red while heating) shown or not
+        const heaters = Object.keys(plugClimates).filter(id => plugClimates[id]?.mode === 'heat');
+        if (document.hidden || (!document.querySelector('[data-power-badge]') && !heaters.length)) return;
         try {
             const response = await apiFetch('power-now');
             if (!response.success) return;
@@ -353,13 +356,14 @@ function powerBadgeHtml(watts) {
                 const html = powerBadgeHtml(powerBadgeWatts.get(badge.dataset.powerBadge));
                 if (badge.innerHTML !== html) badge.innerHTML = html;
                 badge.classList.toggle('energy-badge-watts', powerBadgeWatts.get(badge.dataset.powerBadge) > 1);
-                // A heater plug's icon turns red while it draws heating power (deviceIconColor)
-                const id = badge.dataset.powerBadge;
+            });
+            // A heater plug's icon turns red while it draws heating power (deviceIconColor)
+            heaters.forEach(id => {
                 const state = deviceStates.get(id);
-                const icon = badge.closest('.device-card')?.querySelector('.device-icon i');
-                if (icon && state && plugClimates[id]?.mode === 'heat') {
+                if (!state) return;
+                document.querySelectorAll(`[id="device-${CSS.escape(id)}"] .device-icon i`).forEach(icon => {
                     icon.style.color = deviceIconColor(id, !!state.online, state.preferredPowerState);
-                }
+                });
             });
         } catch (error) {
             console.error('Power badge check error:', error);

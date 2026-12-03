@@ -46,6 +46,7 @@ function ensurePowerTables($pdo) {
     $pdo->exec("ALTER TABLE devices
         ADD COLUMN IF NOT EXISTS power_updated DATETIME NULL AFTER voltage,
         ADD COLUMN IF NOT EXISTS appliance_type VARCHAR(12) NULL,
+        ADD COLUMN IF NOT EXISTS show_power TINYINT(1) NOT NULL DEFAULT 0,
         ADD COLUMN IF NOT EXISTS appliance_watts FLOAT NULL,
         ADD COLUMN IF NOT EXISTS appliance_idle_minutes INT NULL,
         ADD COLUMN IF NOT EXISTS appliance_state VARCHAR(8) NULL,
