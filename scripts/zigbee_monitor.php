@@ -6,8 +6,10 @@
 // (brand 'zigbee'; zigbee_devices maps it, see api/zigbee.php), and keeps its name and abilities current. Its state
 // messages set on/off (and brightness), its availability sets online, and plugs that measure power have each
 // reading saved with recordPowerReading() (shared/power.php). Zigbee2MQTT's energy is a running total in kWh; HomeIO
-// keeps kWh today, so the total at the day's first reading is kept as that day's base. Plugs only report when the
-// power changes, so a steady reading is saved again every POWER_REPEAT_SECONDS (appliances and the history see it).
+// keeps kWh today, so the total at the day's first reading is kept as that day's base. Zigbee2MQTT repeats a device's
+// last known values in every message, so a plug that stops reporting (its reporting lost in a firmware update, say)
+// would look stuck: each power plug is asked for a fresh reading every POWER_POLL_SECONDS instead, and a plug that's
+// off counts as drawing 0 W whatever stale power its message carries.
 //
 // Remotes: button presses are queued in remote_buttons, where ble_remote_monitor.php runs the mapped action as it
 // does for the Hue bridge and Govee remotes. The Zigbee2MQTT name is the remote_name, so a remote moved here from the
@@ -23,7 +25,7 @@ $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 const HOLD_OFFSET = 10;
 const MQTT_HOST = '127.0.0.1';
 const BASE_TOPIC = 'zigbee2mqtt';
-const POWER_REPEAT_SECONDS = 30;
+const POWER_POLL_SECONDS = 30;
 
 // Zigbee2MQTT action prefix => button number (Hue dimmer switch: 1 on, 2 up, 3 down, 4 off / Hue button)
 const BUTTONS = ['on' => 1, 'up' => 2, 'down' => 3, 'off' => 4];
@@ -151,9 +153,11 @@ function handleState($dev, $data) {
     $args[] = $id;
     $pdo->prepare("UPDATE devices SET " . implode(', ', $sets) . " WHERE device = ?")->execute($args);
 
-    if ($dev['power'] && (isset($data['power']) || isset($data['energy']))) {
+    $off = ($data['state'] ?? null) === 'OFF';
+    if ($dev['power'] && (isset($data['power']) || isset($data['energy']) || $off)) {
         $prev = $lastPower[$id] ?? [0, null, null, null];
         $watts = isset($data['power']) && is_numeric($data['power']) ? (float)$data['power'] : $prev[1];
+        if ($off) $watts = 0.0;  // switched off it draws nothing (the power beside it may be a stale value)
         $volts = isset($data['voltage']) && is_numeric($data['voltage']) ? (float)$data['voltage'] : $prev[2];
         $energy = isset($data['energy']) && is_numeric($data['energy']) ? energyToday($dev['ieee'], (float)$data['energy']) : $prev[3];
         if ($watts !== null) savePower($id, $watts, $volts, $energy);
@@ -169,11 +173,18 @@ function handleAvailability($dev, $payload) {
     if (!$online) unset($lastPower[$dev['device']]);
 }
 
-// A steady plug sends nothing: save its reading again so the history and appliances keep up
-function repeatPower() {
-    global $lastPower;
-    foreach ($lastPower as $id => [$at, $watts, $volts, $energy]) {
-        if (time() - $at >= POWER_REPEAT_SECONDS) savePower($id, $watts, $volts, $energy);
+// Ask every power plug for a fresh reading (its answer comes back as a state message), so the history and appliances
+// see real readings even from a plug that has stopped reporting on its own
+$lastPoll = 0;
+function pollPower() {
+    global $byName, $lastPoll;
+    if (time() - $lastPoll < POWER_POLL_SECONDS) return;
+    $lastPoll = time();
+    foreach ($byName as $name => $dev) {
+        if (!$dev['power']) continue;
+        exec(sprintf('mosquitto_pub -h %s -t %s -m %s 2>/dev/null', escapeshellarg(MQTT_HOST),
+            escapeshellarg(BASE_TOPIC . '/' . $name . '/get'),
+            escapeshellarg(json_encode(['state' => '', 'power' => '', 'voltage' => '', 'energy' => '']))));
     }
 }
 
@@ -300,10 +311,10 @@ while (true) {
             }
         }
         try {
-            repeatPower();
+            pollPower();
         } catch (Throwable $e) {
             $pdo = null;
-            $log->logErrorMsg("Repeating power readings: " . $e->getMessage());
+            $log->logErrorMsg("Polling power readings: " . $e->getMessage());
         }
     }
     $err = trim((string)stream_get_contents($pipes[2]));
