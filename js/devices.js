@@ -312,7 +312,7 @@ setInterval(() => {
     refreshTimerButtons();
 }, 15000);
 
-// The card's corner for plugs that track the energy they use: what it draws now when over 1 W, else a tiny bolt.
+// The card's corner for plugs that track the energy they use: what it draws now when over 1 W, else nothing.
 // The watts come from their own check every few seconds (the device list leaves them out so cards don't redraw).
 const POWER_BADGE_MS = 5000;
 const powerBadgeWatts = new Map();  // device -> watts at the last check
@@ -324,7 +324,7 @@ function energyBadge(device) {
 
 function powerBadgeHtml(watts) {
     if (watts > 1) return `${watts < 10 ? watts.toFixed(1) : Math.round(watts)} W`;
-    return '<i class="fas fa-bolt" title="Tracks energy use" aria-label="Tracks energy use"></i>';
+    return '';
 }
 
 (function startPowerBadges() {
