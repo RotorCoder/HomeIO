@@ -154,6 +154,7 @@ function activePlugClimates($pdo) {
         $out[$row['device']] = ['auto' => (bool)$row['auto'], 'mode' => $row['mode'], 'measure' => $measure,
                                 'low' => (float)$row['low'], 'high' => (float)$row['high'], 'value' => $sensor[$measure] ?? null,
                                 'sensor' => $row['sensor'], 'sensor_name' => $sensor['name'] ?? null,
+                                'temp' => $sensor['temp'] ?? null, 'humidity' => $sensor['humidity'] ?? null,  // both, for the card
                                 // not updating: Auto holds it off (runPlugClimate); the card says so
                                 'stale' => !$sensor || empty($sensor['updated'])
                                     || time() - strtotime($sensor['updated']) > CLIMATE_STALE_MINUTES * 60];

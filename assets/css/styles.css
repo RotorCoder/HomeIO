@@ -6549,23 +6549,42 @@ html[data-theme="dark"] .timer-active {
 	width: 5rem;
 }
 
-/* A thermostat-mode plug's sensor reading, on its status line (it sits in it, with no top or bottom, so it keeps
-   that line's height) and centered over its Auto button, the card's right third (tap: the sensor's history). The
-   name row sits 10px in from the card's sides, so the third's middle is 5/6 of the card less those 10px. */
+/* A thermostat-mode plug's sensor reading: centered vertically in the name row (.device-info, its positioned
+   parent) and horizontally over its Auto button, the card's right third (tap: the sensor's history). The name row
+   sits 10px in from the card's sides, so the third's middle is 5/6 of the card less those 10px. */
 .card-climate-reading {
 	position: absolute;
+	top: 50%;
 	left: calc(83.333% + 6.67px);
-	transform: translateX(-50%);
+	transform: translate(-50%, -50%);
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
 	margin: 0;
 	padding: 0 .25rem;
 	border: none;
 	background: none;
 	color: inherit;
-	font-size: 1rem;  /* the same size as a room's reading in its header */
+	font-size: 1.6rem;
 	line-height: 1;
 	white-space: nowrap;
 	font-variant-numeric: tabular-nums;
 	cursor: pointer;
+}
+
+/* Wide screens show the settings gear at the card's right: the readings end just left of it */
+@media (min-width: 1024px) {
+	.card-climate-reading {
+		left: auto;
+		right: 2.75rem;
+		transform: translateY(-50%);
+	}
+}
+
+/* The other reading (humidity beside a temperature), smaller */
+.card-climate-other {
+	font-size: .8rem;
+	opacity: .75;
 }
 
 .device-details:has(.card-climate-reading) {

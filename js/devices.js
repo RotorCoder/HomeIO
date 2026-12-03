@@ -250,16 +250,20 @@ function refreshTimerButtons() {
     });
 }
 
-// A plug with thermostat mode shows its sensor's reading on the right of its card; tapping it opens that
-// sensor's history (the same popup as a room's reading)
+// A plug with thermostat mode shows its sensor's reading on the right of its card, the one it switches on large and
+// the other (humidity beside a temperature, or the reverse) smaller next to it; tapping it opens that sensor's history
+// (the same popup as a room's reading)
 function climateReadingHtml(id) {
     const climate = plugClimates[id];
     if (!climate?.sensor || climate.value === null || climate.value === undefined) return '';
     const unit = climate.measure === 'humidity' ? '%' : '°';
     const name = climate.sensor_name || 'Sensor';
+    const otherValue = climate.measure === 'humidity' ? climate.temp : climate.humidity;
+    const other = otherValue === null || otherValue === undefined ? ''
+        : `<small class="card-climate-other">${Math.round(otherValue)}${climate.measure === 'humidity' ? '°' : '%'}</small>`;
     return `<button type="button" class="card-climate-reading${climate.stale ? ' stale' : ''}" data-mac="${escapeHtml(climate.sensor)}"
                 data-name="${escapeHtml(name)}" title="${escapeHtml(climate.stale ? `${name} isn't updating: Auto keeps it off` : `${name} history`)}"
-                onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)">${climate.stale ? '<i class="fas fa-triangle-exclamation"></i>' : ''}${Math.round(climate.value)}${unit}</button>`;
+                onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span>${climate.stale ? '<i class="fas fa-triangle-exclamation"></i>' : ''}${Math.round(climate.value)}${unit}</span>${other}</button>`;
 }
 
 // Cards already showing: add, update or remove the reading as the dashboard data changes
