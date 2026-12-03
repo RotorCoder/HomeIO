@@ -60,7 +60,7 @@ header("X-Frame-Options: SAMEORIGIN");
             };
         </script>
         <script src="js/api-secure.js?v=20261128c"></script>
-        <script src="js/ui.js?v=20261130w"></script>
+        <script src="js/ui.js?v=20261202b"></script>
         <script src="js/devices.js?v=20261129a"></script>
         <script src="js/groups.js?v=20261101j"></script>
         <script src="js/config.js?v=20261130l"></script>

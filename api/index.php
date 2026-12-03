@@ -12,6 +12,7 @@ require __DIR__ . '/govee.php';
 require __DIR__ . '/hue.php';
 require __DIR__ . '/vesync.php';
 require __DIR__ . '/kasa.php';
+require __DIR__ . '/zigbee.php';
 require __DIR__ . '/../shared/command_wake.php';
 require __DIR__ . '/../shared/activity.php';
 require __DIR__ . '/../shared/device_commands.php';
@@ -207,6 +208,9 @@ $vesyncRoutes->register();
 
 $kasaRoutes = new KasaRoutes($app, $config, $log);
 $kasaRoutes->register();
+
+$zigbeeRoutes = new ZigbeeRoutes($app, $config, $log);
+$zigbeeRoutes->register();
 
 $windowRoutes = new WindowRoutes($app, $config);
 $windowRoutes->register();
@@ -1291,7 +1295,7 @@ $app->post('/delete-device-schedule', function (Request $request, Response $resp
 
 // Refresh button in the device settings: re-read one device's state from its brand now instead of
 // waiting for the next background update
-$app->post('/refresh-device', function (Request $request, Response $response) use ($config, $log, $goveeRoutes, $hueRoutes, $vesyncRoutes, $kasaRoutes) {
+$app->post('/refresh-device', function (Request $request, Response $response) use ($config, $log, $goveeRoutes, $hueRoutes, $vesyncRoutes, $kasaRoutes, $zigbeeRoutes) {
     try {
         $data = json_decode($request->getBody()->getContents(), true);
         validateRequiredParams($data, ['device']);
@@ -1301,7 +1305,7 @@ $app->post('/refresh-device', function (Request $request, Response $response) us
         $stmt->execute([$data['device']]);
         $brand = $stmt->fetchColumn();
 
-        $handlers = ['govee' => $goveeRoutes, 'hue' => $hueRoutes, 'vesync' => $vesyncRoutes, 'kasa' => $kasaRoutes];
+        $handlers = ['govee' => $goveeRoutes, 'hue' => $hueRoutes, 'vesync' => $vesyncRoutes, 'kasa' => $kasaRoutes, 'zigbee' => $zigbeeRoutes];
         if (!isset($handlers[$brand])) {
             throw new Exception($brand ? "Refreshing $brand devices is not supported" : 'Unknown device');
         }
@@ -2139,6 +2143,7 @@ function queryAllDevices($pdo) {
 function deviceMeasuresPower($device) {
     if ($device['brand'] === 'vesync') return in_array($device['model'], VeSyncRoutes::POWER_OUTLETS, true);
     if ($device['brand'] === 'kasa') return in_array('power', json_decode($device['supportCmds'] ?? '[]', true) ?: [], true);
+    if ($device['brand'] === 'zigbee') return in_array('power', json_decode($device['supportCmds'] ?? '[]', true) ?: [], true);
     return false;
 }
 
@@ -2703,7 +2708,7 @@ $app->get('/power-history', function (Request $request, Response $response) use 
         $measured = false;
         $brand = $pdo->prepare("SELECT brand FROM devices WHERE device = ?");
         $brand->execute([$params['device']]);
-        if ($brand->fetchColumn() === 'kasa') {
+        if (in_array($brand->fetchColumn(), ['kasa', 'zigbee'], true)) {
             $stmt = $pdo->prepare("
                 (SELECT recorded_at, energy_today FROM device_power_log
                  WHERE device = ? AND energy_today IS NOT NULL AND recorded_at <= NOW() - INTERVAL ? HOUR
@@ -3087,6 +3092,8 @@ function homeioServices() {
     return [
         'ble-remote-monitor' => 'Bluetooth Remote Processor',
         'hue-remote-monitor' => 'Hue Remote Listener',
+        'zigbee-monitor' => 'Zigbee Listener',
+        'zigbee-processor' => 'Zigbee Command Processor',
         'state-synchronizer' => 'Device State Synchronizer',
         'govee-processor' => 'Govee Command Processor',
         'govee-updater' => 'Govee Device Updater',
@@ -3099,7 +3106,8 @@ function homeioServices() {
         'kasa-updater' => 'Kasa Device Updater',
         'sensi-monitor' => 'Sensi Thermostat Monitor',
         'govee-thermometer' => 'Govee Thermometer Receiver',
-        'govee-remote' => 'Govee Remote Receiver'
+        'govee-remote' => 'Govee Remote Receiver',
+        'ble-presence' => 'Phone Presence Scanner'
     ];
 }
 
@@ -3130,6 +3138,17 @@ $app->get('/service-status', function (Request $request, Response $response) {
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }
+});
+
+// Links to other management pages on this server, for the Services page (admin only via api-proxy: they can carry
+// a login, like Zigbee2MQTT's token)
+$app->get('/admin-links', function (Request $request, Response $response) use ($config) {
+    $links = [];
+    if (!empty($config['zigbee2mqtt_url'])) {
+        $links[] = ['title' => 'Zigbee2MQTT', 'icon' => 'fa-network-wired', 'url' => $config['zigbee2mqtt_url'],
+                    'note' => 'Pair and manage Zigbee devices (home network only)'];
+    }
+    return sendSuccessResponse($response, ['links' => $links]);
 });
 
 // CPU, memory, disk and uptime for the server, plus memory and CPU time per HomeIO service.
@@ -3221,6 +3240,8 @@ $app->get('/service-logs', function (Request $request, Response $response) use (
             'vesync-processor',
             'ble-remote-monitor',
             'hue-remote-monitor',
+            'zigbee-monitor',
+            'zigbee-processor',
             'govee-updater',
             'hue-updater',
             'vesync-updater',
@@ -3230,7 +3251,8 @@ $app->get('/service-logs', function (Request $request, Response $response) use (
             'kasa-processor',
             'kasa-updater',
             'govee-thermometer',
-            'govee-remote'
+            'govee-remote',
+            'ble-presence'
         ];
 
         // Validate service name
@@ -3267,6 +3289,8 @@ $app->post('/control-service', function (Request $request, Response $response) u
             'vesync-processor',
             'ble-remote-monitor',
             'hue-remote-monitor',
+            'zigbee-monitor',
+            'zigbee-processor',
             'govee-updater',
             'hue-updater',
             'vesync-updater',
@@ -3276,7 +3300,8 @@ $app->post('/control-service', function (Request $request, Response $response) u
             'kasa-processor',
             'kasa-updater',
             'govee-thermometer',
-            'govee-remote'
+            'govee-remote',
+            'ble-presence'
         ];
 
         // Validate service name

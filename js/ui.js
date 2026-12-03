@@ -233,6 +233,7 @@ async function showServicesManagement() {
                         </div>
                         <div class="govee-usage" id="govee-usage"></div>
                     </div>
+                    <div id="admin-links" style="display: contents"></div>
                     <div class="room-cards-container" id="services-list">
                         <div class="loading-state">
                             <i class="fas fa-spinner fa-spin"></i> Loading services...
@@ -248,6 +249,7 @@ async function showServicesManagement() {
     openServiceCard = null;
     systemStats = null;
     loadSystemStats();
+    loadAdminLinks();
     const statsTimer = setInterval(() => {
         if (!document.getElementById('server-stats')) {
             clearInterval(statsTimer);
@@ -273,6 +275,33 @@ async function showServicesManagement() {
                 <i class="fas fa-exclamation-circle"></i> ${error.message}
             </div>
         `;
+    }
+}
+
+// Links to other management pages on this server (admins only: the API refuses everyone else, as they can carry a login)
+async function loadAdminLinks() {
+    const box = document.getElementById('admin-links');
+    if (!box || !(window.homeioUser && window.homeioUser.is_admin)) return;
+    try {
+        const response = await apiFetch('admin-links');
+        if (!response.success || !response.links || !response.links.length) return;
+        box.innerHTML = response.links.map(link => `
+            <div class="room-card">
+                <div class="room-card-header">
+                    <div class="room-card-header-content">
+                        <i class="fas ${escapeHtml(link.icon)}"></i>
+                        <span>${escapeHtml(link.title)}</span>
+                    </div>
+                    <div class="service-header-right">
+                        <a class="popup-add-btn popup-secondary-btn" href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration: none">
+                            <i class="fas fa-up-right-from-square"></i> <span>Open</span>
+                        </a>
+                    </div>
+                </div>
+                <div class="room-card-content"><small class="server-summary">${escapeHtml(link.note || '')}</small></div>
+            </div>`).join('');
+    } catch (error) {
+        console.error('Error loading admin links:', error);
     }
 }
 

@@ -525,6 +525,9 @@ class HueRoutes {
         $stmt = $this->pdo->prepare("SELECT * FROM devices WHERE device = ?");
         $stmt->execute([$device['id']]);
         $current = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($current && $current['brand'] !== 'hue') {
+            return $current;  // moved off the bridge (e.g. to Zigbee2MQTT): its new brand keeps it up to date
+        }
         
         // Online means the bridge can reach the light over Zigbee (what the Hue app shows as reachable);
         // when connectivity couldn't be read, keep the light online rather than greying everything out
