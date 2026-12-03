@@ -1,6 +1,7 @@
 // js/comfort-zones.js
 // Temperature comfort zones (°F), shared by the sensor history chart, the Sensor Data chart and
-// the House Map badges, so a temperature has the same color everywhere.
+// the House Map badges and the temperature on thermostat and thermostat-mode plug cards, so a temperature has
+// the same color everywhere.
 
 const COMFORT_ZONES = [
     { key: 'cold', name: 'Cold', max: 65, rgb: '59, 130, 246' },
@@ -15,6 +16,12 @@ function comfortZoneFor(temp) {
     if (temp === null || temp === undefined || temp === '' || isNaN(Number(temp))) return null;
     const t = Number(temp);
     return COMFORT_ZONES.find(zone => (zone.min === undefined || t >= zone.min) && (zone.max === undefined || t < zone.max));
+}
+
+// An inline color style for a temperature shown as whole degrees (the cards' readings), or '' without a reading
+function comfortColorStyle(temp) {
+    const zone = comfortZoneFor(temp === null || temp === undefined || temp === '' ? temp : Math.round(Number(temp)));
+    return zone ? ` style="color: rgb(${zone.rgb})"` : '';
 }
 
 // Shade each zone as a horizontal band across a chart's plot area, with its name at the right edge where
