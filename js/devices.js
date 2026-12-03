@@ -327,6 +327,15 @@ function energyBadge(device) {
     return `<span class="energy-badge" data-power-badge="${escapeHtml(device.device)}">${powerBadgeHtml(powerBadgeWatts.get(device.device))}</span>`;
 }
 
+// A device card's icon color. A plug in thermostat Heat mode that's on and drawing over HEATING_WATTS (its heater actually
+// heating) is red, like the thermostat card while it heats. CSS variables so the dark theme can use brighter colors.
+const HEATING_WATTS = 100;
+function deviceIconColor(id, online, powerState) {
+    if (!online) return 'var(--icon-offline)';
+    if (powerState !== 'on') return 'var(--icon-off)';
+    return plugClimates[id]?.mode === 'heat' && powerBadgeWatts.get(id) > HEATING_WATTS ? '#dc2626' : 'var(--icon-on)';
+}
+
 function powerBadgeHtml(watts) {
     if (watts > 1) return `${watts < 10 ? watts.toFixed(1) : Math.round(watts)} W`;
     return '';
@@ -344,6 +353,13 @@ function powerBadgeHtml(watts) {
                 const html = powerBadgeHtml(powerBadgeWatts.get(badge.dataset.powerBadge));
                 if (badge.innerHTML !== html) badge.innerHTML = html;
                 badge.classList.toggle('energy-badge-watts', powerBadgeWatts.get(badge.dataset.powerBadge) > 1);
+                // A heater plug's icon turns red while it draws heating power (deviceIconColor)
+                const id = badge.dataset.powerBadge;
+                const state = deviceStates.get(id);
+                const icon = badge.closest('.device-card')?.querySelector('.device-icon i');
+                if (icon && state && plugClimates[id]?.mode === 'heat') {
+                    icon.style.color = deviceIconColor(id, !!state.online, state.preferredPowerState);
+                }
             });
         } catch (error) {
             console.error('Power badge check error:', error);
@@ -532,11 +548,9 @@ function createDeviceCard(device, roomName = null) {
         statusText = 'On';
     }
 
-    // CSS variables so the dark theme can use brighter icon colors
-    let iconColor = 'var(--icon-offline)';
-    if (isOnline) {
-        iconColor = preferredPowerState === 'on' ? 'var(--icon-on)' : 'var(--icon-off)';
-    }
+    const iconColor = device.isGroup
+        ? (isOnline ? (preferredPowerState === 'on' ? 'var(--icon-on)' : 'var(--icon-off)') : 'var(--icon-offline)')
+        : deviceIconColor(device.device, isOnline, preferredPowerState);
 
     const deviceId = device.device;
     return `
@@ -578,9 +592,7 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
     
     const iconElement = deviceElement.querySelector('.device-icon i');
     if (iconElement) {
-        const iconColor = device.online ? 
-            (device.preferredPowerState === 'on' ? 'var(--icon-on)' : 'var(--icon-off)') : 
-            'var(--icon-offline)';
+        const iconColor = deviceIconColor(deviceId, !!device.online, device.preferredPowerState);
         iconElement.style.color = iconColor;
         // Icons set to spin (fans by default) spin only while online and on
         iconElement.classList.toggle('fa-spin',
