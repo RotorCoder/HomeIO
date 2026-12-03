@@ -4878,6 +4878,14 @@ html[data-theme="dark"] .button-bridge-note {
 	font-size: .6rem;
 }
 
+/* Humidity by how near ideal it is (js/comfort-zones.js humidityLevel): green, yellow, orange, red, deep enough to
+   read on the light badge (dark.css has brighter ones) */
+.hm-humidity.hm-hum-ok { color: #15803d; }
+.hm-humidity.hm-hum-fair { color: #a16207; }
+.hm-humidity.hm-hum-poor { color: #c2410c; }
+.hm-humidity.hm-hum-bad { color: #b91c1c; }
+.hm-humidity[class*="hm-hum-"] { font-weight: 600; }
+
 .hm-remove,
 .hm-add {
 	border: none;

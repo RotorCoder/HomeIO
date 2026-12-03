@@ -848,6 +848,12 @@ html[data-theme="dark"] .house-map-badge {
 	background: rgba(36, 36, 36, .94);
 }
 
+/* Humidity by how near ideal it is, brighter on the dark badge */
+html[data-theme="dark"] .hm-humidity.hm-hum-ok { color: #22c55e; }
+html[data-theme="dark"] .hm-humidity.hm-hum-fair { color: #eab308; }
+html[data-theme="dark"] .hm-humidity.hm-hum-poor { color: #f97316; }
+html[data-theme="dark"] .hm-humidity.hm-hum-bad { color: #ef4444; }
+
 html[data-theme="dark"] .hm-name {
 	color: var(--d-text);
 }

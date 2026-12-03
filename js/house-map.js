@@ -191,7 +191,7 @@ function houseMapBadgeHtml(sensor) {
              title="${escapeHtml(title)}${houseMapEditing ? '' : ' (click for history)'}">
             <span class="hm-name">${sensor.kind === 'thermostat' ? '<i class="fas fa-temperature-arrow-up"></i> ' : ''}${escapeHtml(sensor.name)}</span>
             <span class="hm-temp">${temp}</span>
-            ${hasHumidity ? `<span class="hm-humidity"><i class="fas fa-droplet"></i>${Math.round(sensor.humidity)}%</span>` : ''}
+            ${hasHumidity ? `<span class="hm-humidity${stale ? '' : ` hm-hum-${humidityLevel(sensor.humidity)}`}"><i class="fas fa-droplet"></i>${Math.round(sensor.humidity)}%</span>` : ''}
             ${houseMapRemoveButton()}
         </div>`;
 }

@@ -24,14 +24,22 @@ function comfortColorStyle(temp) {
     return zone ? ` style="color: rgb(${zone.rgb}); opacity: 1"` : '';
 }
 
-// Indoor humidity by how near ideal it is: green 45-60%; below it yellow 38-44, orange 31-37, red 30 and under;
-// above it yellow 61-65, orange 66-70, red over 70. An inline color style for a whole-percent reading, or '' without one.
-function humidityColorStyle(humidity) {
-    if (humidity === null || humidity === undefined || humidity === '' || isNaN(Number(humidity))) return '';
+// Indoor humidity by how near ideal it is: 'ok' 45-60%; below it 'fair' 38-44, 'poor' 31-37, 'bad' 30 and under;
+// above it 'fair' 61-65, 'poor' 66-70, 'bad' over 70. Null without a reading. (Cards color it with humidityColorStyle;
+// the House Map with its hm-hum-<level> classes, shaded for each theme.)
+function humidityLevel(humidity) {
+    if (humidity === null || humidity === undefined || humidity === '' || isNaN(Number(humidity))) return null;
     const h = Math.round(Number(humidity));
-    const level = h >= 45 && h <= 60 ? 0 : h > 60 ? (h <= 65 ? 1 : h <= 70 ? 2 : 3) : (h >= 38 ? 1 : h >= 31 ? 2 : 3);
-    const rgb = ['34, 197, 94', '234, 179, 8', '249, 115, 22', '239, 68, 68'][level];
-    return ` style="color: rgb(${rgb}); opacity: 1"`;
+    if (h >= 45 && h <= 60) return 'ok';
+    if (h > 60) return h <= 65 ? 'fair' : h <= 70 ? 'poor' : 'bad';
+    return h >= 38 ? 'fair' : h >= 31 ? 'poor' : 'bad';
+}
+
+// An inline color style for a whole-percent humidity reading (green, yellow, orange, red), or '' without one
+const HUMIDITY_LEVEL_RGB = { ok: '34, 197, 94', fair: '234, 179, 8', poor: '249, 115, 22', bad: '239, 68, 68' };
+function humidityColorStyle(humidity) {
+    const level = humidityLevel(humidity);
+    return level ? ` style="color: rgb(${HUMIDITY_LEVEL_RGB[level]}); opacity: 1"` : '';
 }
 
 // Shade each zone as a horizontal band across a chart's plot area, with its name at the right edge where
