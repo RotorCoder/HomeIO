@@ -40,6 +40,27 @@ const CUSTOM_ICONS = {
                 ${tableLampSvg(8, 2.5, .85)}${tableLampSvg(40, 2.5, .85)}
             </svg>`
     },
+    // A shelf floor lamp: a tall, narrow frame with a glowing box shade at the top and open shelves below it
+    'fa-lamp-shelf': {
+        label: 'shelf lamp',
+        fallback: 'fa-lightbulb',
+        terms: 'shelf floor lamp etagere tower column standing light',
+        svg: () => `
+            <svg class="custom-icon shelf-lamps" viewBox="0 0 16 34" role="img" aria-label="Shelf lamp">
+                ${shelfLampSvg(4, 1, 8, 32)}
+            </svg>`
+    },
+    // Two of them either side of a TV on a low, long TV stand
+    'fa-lamps-tv': {
+        label: 'TV lamps',
+        fallback: 'fa-tv',
+        terms: 'tv television lamps shelf floor living room pair two lights stand',
+        svg: () => `
+            <svg class="custom-icon shelf-lamps tv" viewBox="0 0 48 32" role="img" aria-label="Lamps either side of the TV">
+                <path class="lamp-furniture" d="M13.5 9 H34.5 V22 H13.5 Z M22 22 V25 H26 V22 M10.5 25 H37.5 V29.5 H10.5 Z M12 29.5 V31 M36 29.5 V31" />
+                ${shelfLampSvg(2, 1, 7, 30)}${shelfLampSvg(39, 1, 7, 30)}
+            </svg>`
+    },
     // The house (a low ranch with a porch gable and chimney) with a string of coloured bulbs along its roofline,
     // twinkling while they're on
     'fa-lights-holiday': {
@@ -65,6 +86,17 @@ function tableLampSvg(x, y, scale = 1) {
         <path class="lamp-shade" d="M${x - k(5)} ${top} H${x + k(5)} L${x + k(9)} ${bottom} H${x - k(9)} Z" />
         <path class="lamp-stand" d="M${x} ${bottom} V${neck}" />
         <path class="lamp-base" d="M${x - k(4.5)} ${neck + k(2.5)} H${x + k(4.5)} Q${x + k(4)} ${neck} ${x} ${neck} Q${x - k(4)} ${neck} ${x - k(4.5)} ${neck + k(2.5)} Z" />`;
+}
+
+// One shelf lamp, its frame w wide and h tall with its top left at x, y: a glow around the box shade, the shade
+// (the top third), and the frame with its shelves
+function shelfLampSvg(x, y, w, h) {
+    const shade = y + h * .34, r = x + w, b = y + h;
+    const shelves = [.58, .8].map(f => +(y + h * f).toFixed(2));
+    return `
+        <rect class="lamp-glow" x="${x - 2}" y="${y - 2}" width="${w + 4}" height="${+(shade - y + 4).toFixed(2)}" rx="2" />
+        <rect class="lamp-shade" x="${x}" y="${y}" width="${w}" height="${+(shade - y).toFixed(2)}" />
+        <path class="lamp-frame" d="M${x} ${y} H${r} V${b} H${x} Z M${x} ${shade} H${r} ${shelves.map(s => `M${x} ${s} H${r}`).join(' ')}" />`;
 }
 
 function isCustomIcon(name) {
