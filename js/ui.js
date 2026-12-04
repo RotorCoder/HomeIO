@@ -77,9 +77,13 @@ async function createTabs() {
         const active = selectedTab && selectedTab === room.id.toString() ? 'active' : '';
         const guests = shown.filter(other => hostOf(other) && Number(hostOf(other).id) === Number(room.id));
 
+        // A tab holding two rooms shows both rooms' icons, stacked and a little smaller
+        const tabIcon = guests.length
+            ? `<span class="tab-icon-stack">${[room, ...guests].map(r => `<i class="fa-solid ${r.icon || 'fa-house'}"></i>`).join('')}</span>`
+            : `<i class="fa-solid fa-xl ${room.icon || 'fa-house'}"></i>`;
         tabsHtml += `
-                <button class="tab ${active}" data-room="${room.id}">
-                    <i class="fa-solid fa-xl ${room.icon || 'fa-house'}"></i>
+                <button class="tab ${active}" data-room="${room.id}" title="${escapeHtml([room, ...guests].map(r => r.room_name).join(' & '))}">
+                    ${tabIcon}
                 </button>`;
 
         contentsHtml += `
