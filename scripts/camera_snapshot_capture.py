@@ -6,7 +6,9 @@ For every camera in config.php with 'capture' => N, a snapshot is saved every N 
 Cameras page's Snapshots viewer (camera-snapshots.php) shows them. 'capture' => 'continuous' takes the next snapshot
 as soon as the last one arrives (as fast as the camera answers), named <HHMMSS>_<milliseconds>.jpg, where the
 Cameras page's Snapshots viewer (camera-snapshots.php) shows them. Port-9000 Reolink cameras are read through
-homeio-reolink (127.0.0.1:1985), others through go2rtc (127.0.0.1:1984). The nightly camera-footage-cleanup keeps
+homeio-reolink (127.0.0.1:1985); other Reolinks with a login through their own HTTPS API (Snap, at 'capture_size':
+'card' 640x480 or 'small' 1280x720 requested, which a wide camera returns in its own shape; default card); anything
+else through go2rtc (127.0.0.1:1984). The nightly camera-footage-cleanup keeps
 30 days (and frees space oldest-first above 90% full), as for the FTP footage.
 
 Runs as camera-snapshot-capture.service (www-data). The camera list is re-read from config.php every few minutes,
@@ -14,6 +16,9 @@ so cameras can be added, removed or retimed there without a restart. Python stan
 """
 import json
 import os
+import secrets
+import ssl
+import urllib.parse
 import subprocess
 import sys
 import threading
@@ -41,7 +46,58 @@ def read_config():
     return data['root'].rstrip('/'), {cam['id']: cam for cam in data['cameras']}
 
 
-def fetch(camera, fresh=False):
+SNAP_SIZES = {'card': (640, 480), 'small': (1280, 720), 'full': None}
+
+
+class ReolinkHttp:
+    """A Reolink camera's HTTPS API: one login (a token, kept for its lease) reused for every Snap. A refused token
+    means a new login, at most once a minute; a refused login waits an hour (the camera locks after 10 failures)."""
+
+    def __init__(self, camera):
+        self.camera = camera
+        self.token, self.expires, self.last_login, self.blocked_until = None, 0, 0, 0
+        self.context = ssl._create_unverified_context()  # cameras use a self-signed certificate; LAN only
+
+    def request(self, query, body=None):
+        url = f"https://{self.camera['host']}/cgi-bin/api.cgi?" + urllib.parse.urlencode(query)
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(url, data=data, headers={'Content-Type': 'application/json'})
+        with urllib.request.urlopen(request, timeout=10, context=self.context) as response:
+            return response.read()
+
+    def login(self):
+        now = time.time()
+        if now < self.blocked_until:
+            raise RuntimeError('the camera refused the login; trying again later (check config.php)')
+        if now - self.last_login < 60:
+            raise RuntimeError('waiting a minute before logging in again')
+        self.last_login = now
+        reply = json.loads(self.request({'cmd': 'Login'}, [{'cmd': 'Login', 'param': {'User': {
+            'Version': '0', 'userName': self.camera.get('user', ''), 'password': self.camera.get('password', '')}}}]))[0]
+        token = (reply.get('value') or {}).get('Token') or {}
+        if reply.get('code') != 0 or not token.get('name'):
+            self.blocked_until = now + 3600
+            raise RuntimeError('camera login failed; check the login in config.php')
+        self.token = token['name']
+        self.expires = now + max(60, int(token.get('leaseTime', 3600)) - 120)
+
+    def snap(self):
+        if not self.token or time.time() > self.expires:
+            self.login()
+        query = {'cmd': 'Snap', 'channel': int(self.camera.get('channel', 0)), 'rs': secrets.token_hex(6), 'token': self.token}
+        size = SNAP_SIZES.get(self.camera.get('capture_size', 'card'), SNAP_SIZES['card'])
+        if size:
+            query['width'], query['height'] = size
+        data = self.request(query)
+        if not data.startswith(b'\xff\xd8'):
+            self.token = None  # it refused the token (dropped early, restarted): log in again next time
+            raise ValueError('the camera refused the snapshot')
+        return data
+
+
+def fetch(camera, fresh=False, http=None):
+    if http is not None:
+        return http.snap()
     if camera.get('type') == 'port9000':
         body = json.dumps({'host': camera['host'], 'user': camera.get('user', ''), 'fresh': fresh,
                            'password': camera.get('password', ''), 'channel': camera.get('channel', 0)}).encode()
@@ -74,6 +130,8 @@ class Capture(threading.Thread):
         self.root, self.camera = root, camera
         self.stopping = threading.Event()
         self.failing = False
+        # A Reolink with its own HTTPS API (not port-9000-only) is asked directly
+        self.http = ReolinkHttp(camera) if camera.get('type') != 'port9000' and camera.get('user') else None
 
     def run(self):
         setting = str(self.camera['capture']).strip().lower()
@@ -87,7 +145,7 @@ class Capture(threading.Thread):
             try:
                 # Continuous asks for a new picture each time (not one shared with viewers this second), and a
                 # picture identical to the last one isn't saved again
-                jpeg = fetch(self.camera, fresh=continuous)
+                jpeg = fetch(self.camera, fresh=continuous, http=self.http)
                 if jpeg != previous:
                     save(self.root, self.camera['id'], when, jpeg, millis=continuous)
                     previous = jpeg

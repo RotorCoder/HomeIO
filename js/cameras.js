@@ -150,8 +150,16 @@ function startCameraLive(card, quality) {
     video.autoplay = true;
     video.playsInline = true;
     video.setAttribute('playsinline', '');
-    video.poster = `camera-snapshot.php?id=${encodeURIComponent(cameraSource(id))}&size=small&t=${Date.now()}`;
+    video.poster = cameraPictureUrl(id, 'small');
     setCameraStatus(card, 'Connecting…');
+    // Until the video plays, the picture behind it is the newest saved snapshot, kept current (cameras that
+    // capture snapshots; others show one snapshot from the camera)
+    if (cameraHasSaved(id)) {
+        const poster = setInterval(() => {
+            if (card.dataset.session !== session || !video.isConnected || video.readyState >= 2) return clearInterval(poster);
+            video.poster = cameraPictureUrl(id, 'small');
+        }, CAMERA_SAVED_MS);
+    }
 
     const fallBack = () => {
         if (card.dataset.session !== session) return;  // already stopped or switched
