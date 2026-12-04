@@ -7499,8 +7499,9 @@ html[data-theme="dark"] .timer-active {
    grey when off (the card's icon color); lit, glowing and twinkling while on */
 .roof-lights {
 	display: block;
-	width: 2.75rem;
-	height: 1.9rem;
+	width: 3.3rem;
+	height: 2.3rem;
+	margin: 0 -.275rem;  /* wider than the icon column: spills a little to each side so names still line up */
 	overflow: visible;
 }
 
