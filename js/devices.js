@@ -376,8 +376,9 @@ const ROOF_LIGHTS_ICON = 'fa-lights-holiday';
 const FESTIVE_TREE_HTML = `<span class="festive-tree" title="On">
     <i class="fa-solid fa-2x fa-tree"></i><i class="fa-solid fa-star festive-star"></i>${'<span class="festive-light"></span>'.repeat(6)}</span>`;
 // The house as a low ranch: a long roof with a front gable over the porch in the middle and the chimney beside it.
-// Bulbs hang along both long eaves and up and over the gable: [x, y] in the 44 x 30 drawing.
-const ROOF_BULBS = [[4, 19], [8, 19], [12, 19], [16.3, 15.3], [19.2, 12.2], [22, 10], [24.8, 12.2], [27.7, 15.3], [32, 19], [36, 19], [40, 19]];
+// The bulbs hang in a straight run along the main roof's eave, from one end of the house to the other: [x, y] in
+// the 44 x 30 drawing.
+const ROOF_BULBS = Array.from({ length: 11 }, (_, i) => [4 + i * 3.6, 19]);
 function roofLightsHtml(on, color) {
     return `<svg class="roof-lights${on ? ' on' : ''}" viewBox="0 0 44 30" style="color: ${on ? 'var(--d-text, #6b7280)' : color}"
                  role="img" aria-label="Lights along the roof">
