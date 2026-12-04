@@ -7968,6 +7968,46 @@ html[data-theme="dark"] .timer-active {
 	color: #9ca3af;
 }
 
+/* Phones: everything a little more compact, so a room (or two on one tab) fits without scrolling */
+@media (max-width: 1023px) {
+	.device-card:not(.camera-room-card) {
+		height: 84px;
+	}
+
+	.device-card .device-info {
+		margin: 5px 10px;
+		padding: .3rem .5rem;
+	}
+
+	.room-header {
+		margin: .35rem 0 .4rem;
+	}
+
+	.room-section {
+		margin-top: .6rem;
+		padding-top: .35rem;
+	}
+
+	/* A room's camera a little shorter: the picture fills it, losing a sliver at top and bottom */
+	.device-card.camera-room-card:not(.wide) {
+		aspect-ratio: 2 / 1 !important;  /* over the picture's own shape, set on the card (js/cameras.js) */
+	}
+
+	.device-card.camera-room-card:not(.wide) > :is(img, video) {
+		object-fit: cover;
+	}
+
+	/* Drawn icons scaled to the shorter cards, so they sit inside them */
+	.device-card .lamp-floor { height: 2.2rem; margin: -.1rem 0; }
+	.device-card .roof-lights { width: 3rem; height: 2rem; margin: 0 -.125rem; }
+	.device-card .table-lamps { height: 1.8rem; }
+	.device-card .table-lamps.bedside { width: 3rem; height: 2rem; margin: 0 -.125rem; }
+	.device-card .shelf-lamps { height: 2.1rem; margin: -.05rem 0; }
+	.device-card .shelf-lamps.tv { width: 3rem; height: 2rem; margin: 0 -.125rem; }
+	.device-card .circulator-fan { width: 1.95rem; height: 1.95rem; margin: 0; }
+	.device-card .laundry-machine { width: 1.9rem; height: 1.9rem; }
+}
+
 /* Drawn icons fit inside the icon picker tiles and the settings icon button, whatever their own size */
 .icon-picker-item svg.custom-icon,
 .custom-icon-preview svg.custom-icon {
