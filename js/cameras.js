@@ -891,7 +891,7 @@ function closeCameraSettings() {
 // Snapshots, for cameras that can't upload footage: the server saves one every few seconds (camera-snapshots.php).
 // Pick a day and an hour, then scrub through it with the slider or play it as a time-lapse (on into the next hour).
 let snapView = null;
-const SNAP_SPEEDS = [5, 10, 20];  // frames a second when playing
+const SNAP_SPEEDS = [5, 10, 20, 30, 60];  // frames a second when playing (an hour at 1 a second: 1 min at 60)
 
 function snapUrl(extra) {
     return `camera-snapshots.php?${new URLSearchParams({ id: snapView.id, ...extra })}`;
@@ -900,7 +900,7 @@ function snapUrl(extra) {
 async function showCameraSnapshots(id) {
     closeCameraSnapshots();
     const camera = cameraList.find(c => c.id === id);
-    snapView = { id, days: [], day: null, hour: null, frames: [], index: 0, playing: false, timer: null, speed: 10 };
+    snapView = { id, days: [], day: null, hour: null, frames: [], index: 0, playing: false, timer: null, speed: 20 };
     const popup = document.createElement('div');
     popup.className = 'popup-overlay';
     popup.id = 'camera-snap-popup';
@@ -924,7 +924,7 @@ async function showCameraSnapshots(id) {
                     <button type="button" id="camera-snap-play" onclick="toggleSnapshots()" title="Play"><i class="fas fa-play"></i></button>
                     <button type="button" onclick="pauseSnapshots(); showSnapshot(snapView.index + 1)" title="Forward"><i class="fas fa-forward-step"></i></button>
                     <select id="camera-snap-speed" aria-label="Speed" onchange="snapView.speed = +this.value">
-                        ${SNAP_SPEEDS.map(s => `<option value="${s}" ${s === 10 ? 'selected' : ''}>${s}×/s</option>`).join('')}
+                        ${SNAP_SPEEDS.map(s => `<option value="${s}" ${s === 20 ? 'selected' : ''}>${s}×/s</option>`).join('')}
                     </select>
                     <button type="button" onclick="snapToLatest()" title="Latest"><i class="fas fa-clock-rotate-left fa-flip-horizontal"></i> Latest</button>
                     <a id="camera-snap-download" class="camera-snap-download" title="Save this snapshot"><i class="fas fa-download"></i></a>
