@@ -371,7 +371,7 @@ function deviceIconColor(id, online, powerState) {
 // Thermostat-mode plugs doing their job show the thermostat card's animations (styles.css): a flickering flame for a
 // heater, tiny falling snowflakes for a fan or AC. ICON_DEMO shows them whatever the state, to see what they look like
 // (the flame on the thermostat card, snowfall on thermostat-mode plugs): set it back to false afterwards.
-const ICON_DEMO = true;
+const ICON_DEMO = false;
 const SNOWFALL_HTML = `<span class="thermostat-snow" title="Cooling">${'<i class="fas fa-snowflake"></i>'.repeat(6)}</span>`;
 const FLAME_HTML = '<i class="fas fa-2x fa-fire-flame-curved thermostat-flame" title="Heating"></i>';
 function climateAnimation(id, online, powerState) {
