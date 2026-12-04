@@ -368,24 +368,44 @@ function deviceIconColor(id, online, powerState) {
     return powerState === 'on' ? 'var(--icon-on)' : 'var(--icon-off)';
 }
 
-// A device with the tree icon looks festive while it's on: a green tree with a glowing star on top and coloured lights
-// twinkling on it (styles.css .festive-tree). Off or offline it's the plain tree in the usual color.
+// Festive icons (styles.css): a device with the tree icon is a green tree with a glowing star and twinkling lights
+// while it's on (the plain tree otherwise); ROOF_LIGHTS_ICON is a house with a string of coloured bulbs along its
+// roofline, lit and twinkling while it's on and grey when it's off. ROOF_LIGHTS_ICON is Font Awesome Pro's name for
+// holiday lights, which the free set lacks, so it's drawn here instead (set as the device's icon).
+const ROOF_LIGHTS_ICON = 'fa-lights-holiday';
 const FESTIVE_TREE_HTML = `<span class="festive-tree" title="On">
     <i class="fa-solid fa-2x fa-tree"></i><i class="fa-solid fa-star festive-star"></i>${'<span class="festive-light"></span>'.repeat(6)}</span>`;
-function festiveTree(baseIcon, online, powerState) {
-    return baseIcon === 'fa-tree' && online && powerState === 'on';
+// Bulbs along both slopes of the roof, hanging just below it: [x, y] in the 40 x 32 drawing
+const ROOF_BULBS = [[6, 20], [10.5, 16.5], [15, 13], [20, 9.5], [25, 13], [29.5, 16.5], [34, 20]];
+function roofLightsHtml(on, color) {
+    return `<svg class="roof-lights${on ? ' on' : ''}" viewBox="0 0 40 32" style="color: ${on ? 'var(--d-text, #6b7280)' : color}"
+                 role="img" aria-label="Lights along the roof">
+        <path class="roof-house" d="M9 17 V29 H31 V17 M18 29 V23 H22 V29" />
+        <path class="roof-line" d="M3 18 L20 5 L37 18" />
+        ${ROOF_BULBS.map(([x, y]) => `<ellipse class="roof-bulb" cx="${x}" cy="${y}" rx="2.3" ry="2.9" />`).join('')}
+    </svg>`;
 }
 
-// Switch a tree card's icon box between festive and plain as it goes on and off (left alone otherwise, so the
-// twinkling doesn't restart). Returns false for cards that don't have the tree icon.
+// The festive markup for a device's icon box, or null when it shows its ordinary icon
+function festiveIconHtml(baseIcon, online, powerState, color) {
+    const on = online && powerState === 'on';
+    if (baseIcon === 'fa-tree' && on) return FESTIVE_TREE_HTML;
+    if (baseIcon === ROOF_LIGHTS_ICON) return roofLightsHtml(on, color);
+    return null;
+}
+
+// Redraw a festive card's icon box as it goes on and off (left alone otherwise, so the twinkling doesn't restart).
+// Returns false for cards without a festive icon.
 function refreshFestiveIcon(card, id, online, powerState) {
     const box = card.querySelector('.device-icon');
-    if (!box || box.dataset.baseIcon !== 'fa-tree') return false;
-    const festive = festiveTree(box.dataset.baseIcon, online, powerState);
-    if (festive !== Boolean(box.querySelector('.festive-tree'))) {
-        box.innerHTML = festive ? FESTIVE_TREE_HTML : `<i class="fa-solid fa-2x fa-tree"></i>`;
+    const base = box?.dataset.baseIcon;
+    if (base !== 'fa-tree' && base !== ROOF_LIGHTS_ICON) return false;
+    const color = deviceIconColor(id, online, powerState);
+    const key = online && powerState === 'on' ? 'on' : `off ${color}`;
+    if (box.dataset.festive !== key) {
+        box.innerHTML = festiveIconHtml(base, online, powerState, color) || `<i class="fa-solid fa-2x ${base}" style="color: ${color}"></i>`;
+        box.dataset.festive = key;
     }
-    if (!festive) box.querySelector('i').style.color = deviceIconColor(id, online, powerState);
     return true;
 }
 
@@ -659,8 +679,8 @@ function createDeviceCard(device, roomName = null) {
                 <div class="device-icon" data-base-icon="${device.isGroup ? '' : escapeHtml(deviceBaseIcon(device))}">
                     ${!device.isGroup && plugClimates[device.device]
                         ? climateIconInner(device.device, deviceBaseIcon(device), isOnline, preferredPowerState, iconSpinsWhenOn(device))
-                        : !device.isGroup && festiveTree(deviceBaseIcon(device), isOnline, preferredPowerState)
-                        ? FESTIVE_TREE_HTML
+                        : !device.isGroup && festiveIconHtml(deviceBaseIcon(device), isOnline, preferredPowerState, iconColor)
+                        ? festiveIconHtml(deviceBaseIcon(device), isOnline, preferredPowerState, iconColor)
                         : `<i class="${icon}" style="color: ${iconColor}"></i>`}
                 </div>
                 <div class="device-details">

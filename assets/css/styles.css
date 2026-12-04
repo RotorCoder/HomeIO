@@ -7494,3 +7494,56 @@ html[data-theme="dark"] .timer-active {
 	font-size: .85rem;
 	color: #9ca3af;
 }
+
+/* Lights along the roof (js/devices.js roofLightsHtml): a house outline with a string of bulbs on its roofline,
+   grey when off (the card's icon color); lit, glowing and twinkling while on */
+.roof-lights {
+	display: block;
+	width: 2.6rem;
+	height: 2.1rem;
+	overflow: visible;
+}
+
+.roof-lights .roof-house,
+.roof-lights .roof-line {
+	fill: none;
+	stroke: currentColor;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.roof-lights .roof-house {
+	stroke-width: 1.6;
+	opacity: .6;
+}
+
+.roof-lights .roof-line {
+	stroke-width: 2.4;
+}
+
+.roof-lights .roof-bulb {
+	fill: currentColor;
+}
+
+.roof-lights.on .roof-bulb {
+	animation: festive-twinkle-svg 1.8s ease-in-out infinite;
+}
+
+.roof-lights.on .roof-bulb:nth-of-type(1) { fill: #ef4444; filter: drop-shadow(0 0 2px #ef4444); animation-delay: 0s; }
+.roof-lights.on .roof-bulb:nth-of-type(2) { fill: #22c55e; filter: drop-shadow(0 0 2px #22c55e); animation-delay: -.5s; }
+.roof-lights.on .roof-bulb:nth-of-type(3) { fill: #3b82f6; filter: drop-shadow(0 0 2px #3b82f6); animation-delay: -1.1s; animation-duration: 2.1s; }
+.roof-lights.on .roof-bulb:nth-of-type(4) { fill: #facc15; filter: drop-shadow(0 0 2px #facc15); animation-delay: -.3s; animation-duration: 1.5s; }
+.roof-lights.on .roof-bulb:nth-of-type(5) { fill: #fb923c; filter: drop-shadow(0 0 2px #fb923c); animation-delay: -1.4s; }
+.roof-lights.on .roof-bulb:nth-of-type(6) { fill: #ef4444; filter: drop-shadow(0 0 2px #ef4444); animation-delay: -.8s; animation-duration: 2.3s; }
+.roof-lights.on .roof-bulb:nth-of-type(7) { fill: #22c55e; filter: drop-shadow(0 0 2px #22c55e); animation-delay: -1.7s; animation-duration: 1.7s; }
+
+@keyframes festive-twinkle-svg {
+	0%, 100% { opacity: 1; }
+	50% { opacity: .3; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.roof-lights.on .roof-bulb {
+		animation: none;
+	}
+}
