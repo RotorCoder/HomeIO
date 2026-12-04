@@ -7971,16 +7971,16 @@ html[data-theme="dark"] .timer-active {
 /* Phones: everything a little more compact, so a room (or two on one tab) fits without scrolling */
 @media (max-width: 1023px) {
 	.device-card:not(.camera-room-card) {
-		height: 84px;
+		height: 90px;
 	}
 
 	.device-card .device-info {
-		margin: 5px 10px;
-		padding: .3rem .5rem;
+		margin: 8px 10px 6px;
+		padding: .4rem .5rem;
 	}
 
 	.room-header {
-		margin: .35rem 0 .4rem;
+		margin: .45rem 0 .5rem;
 	}
 
 	.room-section {
