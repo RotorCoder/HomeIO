@@ -6283,6 +6283,14 @@ html[data-theme="dark"] .button-bridge-note {
 
 
 /* Phones: a Close bar at the bottom of popups without bottom buttons of their own (js/popups.js) */
+/* ... and those popups drop the ✕ at the top: the bar closes them (it presses the hidden ✕, so they clean up the same).
+   Popups with their own bottom buttons get no bar, so they keep the ✕. */
+@media (max-width: 1023px) {
+	.popup-container:has(> .popup-close-bar) > .popup-header .close-popup-btn {
+		display: none;
+	}
+}
+
 .popup-close-bar {
 	display: none;
 }
