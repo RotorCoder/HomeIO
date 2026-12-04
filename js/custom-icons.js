@@ -111,6 +111,26 @@ const CUSTOM_ICONS = {
                 ${LAUNDRY_DONE_BADGE}
             </svg>`
     },
+    // A Vornado-style air circulator: a deep round housing with a ringed grille and centre badge on an arched pedestal
+    // with a knob, and a base. On, the blades spin behind the grille and breeze drifts out of it.
+    'fa-fan-circulator': {
+        label: 'air circulator fan',
+        fallback: 'fa-fan',
+        terms: 'fan circulator vornado desk table air breeze',
+        svg: () => `
+            <svg class="custom-icon circulator-fan" viewBox="0 0 32 32" role="img" aria-label="Fan">
+                <path class="fan-breeze" d="M3.5 9 Q1.5 11 3.5 13 M2 14.5 Q0 17 2 19.5 M4 20 Q2.5 21.5 4 23" />
+                <path class="fan-line" d="M20.5 20 L25 27.5 M23.8 17 L27.5 27.5 M6.5 30.5 H29 Q28.2 27.5 25.5 27.5 H10 Q7.2 27.5 6.5 30.5 Z" />
+                <circle class="fan-fill" cx="25.8" cy="23.8" r="1.1" />
+                <g class="fan-blades">
+                    ${[0, 90, 180, 270].map(a => `<path transform="rotate(${a} 15 13)" d="M15 13 Q15.5 6.5 19.5 5.8 Q18.6 10.2 15 13 Z" />`).join('')}
+                </g>
+                <circle class="fan-line" cx="15" cy="13" r="10.5" />
+                <circle class="fan-line thin" cx="15" cy="13" r="7.8" />
+                <circle class="fan-line thin" cx="15" cy="13" r="5.2" />
+                <circle class="fan-hub" cx="15" cy="13" r="2.4" />
+            </svg>`
+    },
     // The house (a low ranch with a porch gable and chimney) with a string of coloured bulbs along its roofline,
     // twinkling while they're on
     'fa-lights-holiday': {
