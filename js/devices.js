@@ -375,14 +375,16 @@ function deviceIconColor(id, online, powerState) {
 const ROOF_LIGHTS_ICON = 'fa-lights-holiday';
 const FESTIVE_TREE_HTML = `<span class="festive-tree" title="On">
     <i class="fa-solid fa-2x fa-tree"></i><i class="fa-solid fa-star festive-star"></i>${'<span class="festive-light"></span>'.repeat(6)}</span>`;
-// Bulbs along both slopes of the roof, hanging just below it: [x, y] in the 40 x 32 drawing
-const ROOF_BULBS = [[6, 20], [10.5, 16.5], [15, 13], [20, 9.5], [25, 13], [29.5, 16.5], [34, 20]];
+// The house as a low ranch: a long roof with a front gable over the porch in the middle and the chimney beside it.
+// Bulbs hang along both long eaves and up and over the gable: [x, y] in the 44 x 30 drawing.
+const ROOF_BULBS = [[4, 19], [8, 19], [12, 19], [16.3, 15.3], [19.2, 12.2], [22, 10], [24.8, 12.2], [27.7, 15.3], [32, 19], [36, 19], [40, 19]];
 function roofLightsHtml(on, color) {
-    return `<svg class="roof-lights${on ? ' on' : ''}" viewBox="0 0 40 32" style="color: ${on ? 'var(--d-text, #6b7280)' : color}"
+    return `<svg class="roof-lights${on ? ' on' : ''}" viewBox="0 0 44 30" style="color: ${on ? 'var(--d-text, #6b7280)' : color}"
                  role="img" aria-label="Lights along the roof">
-        <path class="roof-house" d="M9 17 V29 H31 V17 M18 29 V23 H22 V29" />
-        <path class="roof-line" d="M3 18 L20 5 L37 18" />
-        ${ROOF_BULBS.map(([x, y]) => `<ellipse class="roof-bulb" cx="${x}" cy="${y}" rx="2.3" ry="2.9" />`).join('')}
+        <path class="roof-house" d="M4 17 V27 H40 V17 M15.5 17 V27 M28.5 17 V27 M21 27 V22.5 H23 V27 M7 20 V24 M10 20 V24 M33 20 H37 V23 H33 Z" />
+        <path class="roof-chimney" d="M16 11.5 V5.5 H19 V9.5" />
+        <path class="roof-line" d="M2 17 L9 12 H35 L42 17 Z M14 17 L22 8 L30 17" />
+        ${ROOF_BULBS.map(([x, y]) => `<ellipse class="roof-bulb" cx="${x}" cy="${y}" rx="1.6" ry="2.1" />`).join('')}
     </svg>`;
 }
 
