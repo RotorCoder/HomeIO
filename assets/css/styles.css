@@ -7557,3 +7557,61 @@ html[data-theme="dark"] .timer-active {
 		animation: none;
 	}
 }
+
+/* Icons HomeIO draws (js/custom-icons.js): lit while on, otherwise in the color they're given */
+.roof-lights.on {
+	color: var(--d-text, #6b7280);
+}
+
+.lamp-floor {
+	display: block;
+	width: 1.75rem;
+	height: 2.8rem;
+	margin: -.4rem 0;
+	overflow: visible;
+}
+
+.lamp-floor .lamp-bowl,
+.lamp-floor .lamp-base {
+	fill: currentColor;
+}
+
+.lamp-floor .lamp-stand {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.6;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.lamp-floor .lamp-glow {
+	display: none;
+}
+
+/* On: the stand in the text color, the bowl lit, and its light thrown upward */
+.lamp-floor.on {
+	color: var(--d-text, #6b7280);
+}
+
+.lamp-floor.on .lamp-bowl {
+	fill: var(--icon-on);
+	filter: drop-shadow(0 0 3px var(--icon-on));
+}
+
+.lamp-floor.on .lamp-glow {
+	display: block;
+	fill: var(--icon-on);
+	opacity: .25;
+}
+
+/* In the icon picker and the settings' icon button */
+.icon-picker-item .custom-icon,
+.custom-icon-preview .custom-icon {
+	width: 1.6rem;
+	height: 1.6rem;
+	margin: 0;
+}
+
+.custom-icon-preview {
+	display: inline-flex;
+}

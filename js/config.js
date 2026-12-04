@@ -1167,7 +1167,7 @@ function normalizeIconName(value) {
 function updateConfigIconPreview() {
     const popup = document.getElementById('config-popup');
     const icon = normalizeIconName(document.getElementById('config-icon').value) || popup.dataset.defaultIcon || 'fa-plug';
-    document.getElementById('config-icon-preview').className = `fa-solid ${icon}`;
+    setIconPreview(document.getElementById('config-icon-preview'), icon);  // a Font Awesome or drawn icon
 }
 
 function resetConfigIcon() {

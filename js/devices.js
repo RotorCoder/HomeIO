@@ -36,7 +36,8 @@ function deviceIconName(id, baseIcon, online, powerState) {
 }
 
 function getDeviceIcon(device, isOn = false) {
-    const icon = deviceIconName(device.device, deviceBaseIcon(device), device.online, device.preferredPowerState);
+    let icon = deviceIconName(device.device, deviceBaseIcon(device), device.online, device.preferredPowerState);
+    if (isCustomIcon(icon)) icon = CUSTOM_ICONS[icon].fallback;  // a drawn icon, where only a font icon fits
     return `fa-solid fa-2x ${icon}${isOn && iconSpinsWhenOn(device) ? ' fa-spin' : ''}`;
 }
 
@@ -369,31 +370,16 @@ function deviceIconColor(id, online, powerState) {
 }
 
 // Festive icons (styles.css): a device with the tree icon is a green tree with a glowing star and twinkling lights
-// while it's on (the plain tree otherwise); ROOF_LIGHTS_ICON is a house with a string of coloured bulbs along its
-// roofline, lit and twinkling while it's on and grey when it's off. ROOF_LIGHTS_ICON is Font Awesome Pro's name for
-// holiday lights, which the free set lacks, so it's drawn here instead (set as the device's icon).
-const ROOF_LIGHTS_ICON = 'fa-lights-holiday';
+// while it's on (the plain tree otherwise). Icons HomeIO draws itself (js/custom-icons.js: the floor lamp, the roof
+// lights) are drawn lit while on and in the card's icon color while off.
 const FESTIVE_TREE_HTML = `<span class="festive-tree" title="On">
     <i class="fa-solid fa-2x fa-tree"></i><i class="fa-solid fa-star festive-star"></i>${'<span class="festive-light"></span>'.repeat(6)}</span>`;
-// The house as a low ranch: a long roof with a front gable over the porch in the middle and the chimney beside it.
-// The bulbs hang in a straight run along the main roof's eave, from one end of the house to the other: [x, y] in
-// the 44 x 30 drawing.
-const ROOF_BULBS = Array.from({ length: 11 }, (_, i) => [4 + i * 3.6, 19]);
-function roofLightsHtml(on, color) {
-    return `<svg class="roof-lights${on ? ' on' : ''}" viewBox="0 0 44 30" style="color: ${on ? 'var(--d-text, #6b7280)' : color}"
-                 role="img" aria-label="Lights along the roof">
-        <path class="roof-house" d="M4 17 V27 H40 V17 M15.5 17 V27 M28.5 17 V27 M21 27 V22.5 H23 V27 M7 20 V24 M10 20 V24 M33 20 H37 V23 H33 Z" />
-        <path class="roof-chimney" d="M16 11.5 V5.5 H19 V9.5" />
-        <path class="roof-line" d="M2 17 L9 12 H35 L42 17 Z M14 17 L22 8 L30 17" />
-        ${ROOF_BULBS.map(([x, y]) => `<ellipse class="roof-bulb" cx="${x}" cy="${y}" rx="1.6" ry="2.1" />`).join('')}
-    </svg>`;
-}
 
 // The festive markup for a device's icon box, or null when it shows its ordinary icon
 function festiveIconHtml(baseIcon, online, powerState, color) {
     const on = online && powerState === 'on';
     if (baseIcon === 'fa-tree' && on) return FESTIVE_TREE_HTML;
-    if (baseIcon === ROOF_LIGHTS_ICON) return roofLightsHtml(on, color);
+    if (isCustomIcon(baseIcon)) return customIconHtml(baseIcon, on, color);
     return null;
 }
 
@@ -402,7 +388,7 @@ function festiveIconHtml(baseIcon, online, powerState, color) {
 function refreshFestiveIcon(card, id, online, powerState) {
     const box = card.querySelector('.device-icon');
     const base = box?.dataset.baseIcon;
-    if (base !== 'fa-tree' && base !== ROOF_LIGHTS_ICON) return false;
+    if (base !== 'fa-tree' && !isCustomIcon(base)) return false;
     const color = deviceIconColor(id, online, powerState);
     const key = online && powerState === 'on' ? 'on' : `off ${color}`;
     if (box.dataset.festive !== key) {

@@ -1,7 +1,8 @@
 // js/icon-picker.js
 
-// Searchable picker over the free solid Font Awesome icons. The icon list (js/fa-icons.js) is
-// only fetched the first time the picker opens.
+// Searchable picker over the free solid Font Awesome icons, with the icons HomeIO draws itself (js/custom-icons.js)
+// first, also under their own HomeIO category. The Font Awesome list (js/fa-icons.js) is only fetched the first time
+// the picker opens.
 let iconPickerTarget = null;
 let iconListLoading = null;
 let iconPickerSearchTimer = null;
@@ -53,7 +54,7 @@ function hideIconPicker() {
 function populateIconCategories() {
     const select = document.getElementById('icon-picker-category');
     if (select.options.length > 1) return;
-    select.insertAdjacentHTML('beforeend', FA_ICON_CATEGORIES
+    select.insertAdjacentHTML('beforeend', '<option value="homeio">HomeIO (drawn)</option>' + FA_ICON_CATEGORIES
         .map(([label], index) => `<option value="${index}">${escapeHtml(label)}</option>`)
         .join(''));
 }
@@ -63,19 +64,28 @@ function renderIconPicker() {
     const category = document.getElementById('icon-picker-category').value;
     const current = (iconPickerTarget?.value || '').trim().replace(/^fa-/, '');
 
-    let icons = FA_ICONS;
-    if (category !== '') {
+    // HomeIO's own icons: listed first, and on their own under the HomeIO category
+    let custom = Object.entries(CUSTOM_ICONS).map(([name, icon]) => [name, `${icon.label} ${icon.terms}`]);
+    let icons = category === 'homeio' ? [] : FA_ICONS;
+    if (category !== '' && category !== 'homeio') {
+        custom = [];
         const names = new Set(FA_ICON_CATEGORIES[category][1]);
         icons = icons.filter(([name]) => names.has(name));
     }
     if (query) {
         const words = query.split(/\s+/);
         icons = icons.filter(([, terms]) => words.every(word => terms.includes(word)));
+        custom = custom.filter(([, terms]) => words.every(word => terms.includes(word)));
     }
+    const total = icons.length + custom.length;
 
     document.getElementById('icon-picker-count').textContent =
-        `${icons.length} icon${icons.length === 1 ? '' : 's'}`;
-    document.getElementById('icon-picker-grid').innerHTML = icons.map(([name]) => `
+        `${total} icon${total === 1 ? '' : 's'}`;
+    document.getElementById('icon-picker-grid').innerHTML = custom.map(([name]) => `
+        <button type="button" class="icon-picker-item${name === `fa-${current}` ? ' selected' : ''}" data-icon="${name}" title="${CUSTOM_ICONS[name].label}">
+            ${customIconHtml(name, true)}
+            <span>${CUSTOM_ICONS[name].label}</span>
+        </button>`).join('') + icons.map(([name]) => `
         <button type="button" class="icon-picker-item${name === current ? ' selected' : ''}" data-icon="fa-${name}" title="${name}">
             <i class="fa-solid fa-${name}"></i>
             <span>${name}</span>
@@ -88,8 +98,7 @@ function chooseIcon(icon) {
         input.value = icon;
         // Existing listeners update the preview on input; update it here too in case none is attached
         input.dispatchEvent(new Event('input', { bubbles: true }));
-        const preview = input.closest('.room-input-group')?.querySelector('.icon-preview i');
-        if (preview) preview.className = `fa-solid ${icon}`;
+        setIconPreview(input.closest('.room-input-group')?.querySelector('.icon-preview i'), icon);
     }
     hideIconPicker();
 }
