@@ -368,24 +368,44 @@ function deviceIconColor(id, online, powerState) {
     return powerState === 'on' ? 'var(--icon-on)' : 'var(--icon-off)';
 }
 
-// Swap a card icon's thermometer for its state (deviceIconName), from the icon the card was drawn with
-function setClimateIconName(icon, id, online, powerState) {
-    const base = icon.dataset.baseIcon;
-    if (!base) return;
-    const name = deviceIconName(id, base, online, powerState);
-    if (icon.classList.contains(name)) return;
-    [...icon.classList].filter(c => c.startsWith('fa-temperature-')).forEach(c => icon.classList.remove(c));
-    icon.classList.add(name);
+// Thermostat-mode plugs doing their job show the thermostat card's animations (styles.css): a flickering flame for a
+// heater, tiny falling snowflakes for a fan or AC. ICON_DEMO shows them whatever the state, to see what they look like
+// (the flame on the thermostat card, snowfall on thermostat-mode plugs): set it back to false afterwards.
+const ICON_DEMO = true;
+const SNOWFALL_HTML = `<span class="thermostat-snow" title="Cooling">${'<i class="fas fa-snowflake"></i>'.repeat(6)}</span>`;
+const FLAME_HTML = '<i class="fas fa-2x fa-fire-flame-curved thermostat-flame" title="Heating"></i>';
+function climateAnimation(id, online, powerState) {
+    const climate = plugClimates[id];
+    if (!climate) return null;
+    if (ICON_DEMO) return 'cool';
+    if (!online || climateIconState(id, powerState) !== 'active') return null;
+    return climate.mode === 'heat' || climate.mode === 'cool' ? climate.mode : null;
 }
 
-// Redraw the icons of thermostat-mode plugs (their color and thermometer depend on Auto and on what they draw)
+// What a thermostat-mode plug's icon box holds: its animation, or its icon (a thermometer following its state) in color
+function climateIconInner(id, baseIcon, online, powerState, spins) {
+    const kind = climateAnimation(id, online, powerState);
+    if (kind) return `<span class="climate-anim" data-anim="${kind}">${kind === 'heat' ? FLAME_HTML : SNOWFALL_HTML}</span>`;
+    const spin = spins && online && powerState === 'on' ? ' fa-spin' : '';
+    return `<i class="fa-solid fa-2x ${deviceIconName(id, baseIcon, online, powerState)}${spin}" style="color: ${deviceIconColor(id, online, powerState)}"></i>`;
+}
+
+// Redraw one card's icon box for its state; a running animation is left alone so it doesn't restart
+function refreshClimateIcon(card, id, online, powerState) {
+    const box = card.querySelector('.device-icon');
+    if (!box || !box.dataset.baseIcon) return;
+    const kind = climateAnimation(id, online, powerState) || '';
+    if (kind && kind === (box.querySelector('.climate-anim')?.dataset.anim || '')) return;
+    box.innerHTML = climateIconInner(id, box.dataset.baseIcon, online, powerState, card.dataset.spin === '1');
+}
+
+// Redraw the icons of thermostat-mode plugs (they depend on Auto and on what the plug draws)
 function refreshClimateIcons() {
     Object.keys(plugClimates).forEach(id => {
         const state = deviceStates.get(id);
         if (!state) return;
-        document.querySelectorAll(`[id="device-${CSS.escape(id)}"] .device-icon i`).forEach(icon => {
-            setClimateIconName(icon, id, !!state.online, state.preferredPowerState);
-            icon.style.color = deviceIconColor(id, !!state.online, state.preferredPowerState);
+        document.querySelectorAll(`[id="device-${CSS.escape(id)}"]:not([data-group-id])`).forEach(card => {
+            refreshClimateIcon(card, id, !!state.online, state.preferredPowerState);
         });
     });
 }
@@ -615,8 +635,10 @@ function createDeviceCard(device, roomName = null) {
             data-full-group-name="${device.isGroup ? device.device_name : ''}">
             ${energyBadge(device)}
             <div class="device-info">
-                <div class="device-icon">
-                    <i class="${icon}" data-base-icon="${device.isGroup ? '' : escapeHtml(deviceBaseIcon(device))}" style="color: ${iconColor}"></i>
+                <div class="device-icon" data-base-icon="${device.isGroup ? '' : escapeHtml(deviceBaseIcon(device))}">
+                    ${!device.isGroup && plugClimates[device.device]
+                        ? climateIconInner(device.device, deviceBaseIcon(device), isOnline, preferredPowerState, iconSpinsWhenOn(device))
+                        : `<i class="${icon}" style="color: ${iconColor}"></i>`}
                 </div>
                 <div class="device-details">
                     <h3>${displayName}</h3>
@@ -642,10 +664,11 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
     const supportedCmds = JSON.parse(deviceElement.dataset.supportedCmds || '[]') || [];  // 'null' when the DB value is NULL
     
     const iconElement = deviceElement.querySelector('.device-icon i');
-    if (iconElement) {
+    if (plugClimates[deviceId] && !deviceElement.dataset.groupId) {
+        refreshClimateIcon(deviceElement, deviceId, !!device.online, device.preferredPowerState);  // icon or animation
+    } else if (iconElement) {
         const iconColor = deviceIconColor(deviceId, !!device.online, device.preferredPowerState);
         iconElement.style.color = iconColor;
-        setClimateIconName(iconElement, deviceId, !!device.online, device.preferredPowerState);  // a thermometer follows its state
         // Icons set to spin (fans by default) spin only while online and on
         iconElement.classList.toggle('fa-spin',
             deviceElement.dataset.spin === '1' && !!device.online && device.preferredPowerState === 'on');

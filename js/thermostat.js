@@ -68,6 +68,19 @@ function thermostatReadingHtml(t) {
                 title="${escapeHtml(t.name)} history" onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span${comfortColorStyle(t.temp)}>${Math.round(t.temp)}°</span>${humidity}</button>`;
 }
 
+// The card's icon: a flickering flame while heating, tiny falling snowflakes while cooling (animated in styles.css,
+// still for people who ask for reduced motion), otherwise a thermometer in the given color
+function thermostatIconHtml(t, usable, color) {
+    if ((usable && t.running === 'heat') || (typeof ICON_DEMO !== 'undefined' && ICON_DEMO)) {  // ICON_DEMO: js/devices.js
+        return '<i class="fas fa-2x fa-fire-flame-curved thermostat-icon thermostat-flame" title="Heating"></i>';
+    }
+    if (usable && t.running === 'cool') {
+        return `<span class="thermostat-icon thermostat-snow" title="Cooling">${
+            '<i class="fas fa-snowflake"></i>'.repeat(6)}</span>`;
+    }
+    return `<i class="fas fa-2x fa-temperature-half thermostat-icon" style="color: ${color}"></i>`;
+}
+
 function thermostatCardHtml(t) {
     const id = escapeHtml(t.id);
     const setpoint = thermostatSetpoint(t);
@@ -78,14 +91,11 @@ function thermostatCardHtml(t) {
     const iconColor = !usable ? 'var(--icon-offline)'
         : t.running === 'heat' ? '#dc2626' : t.running === 'cool' ? '#2563eb'
         : t.mode === 'off' ? 'var(--icon-off)' : 'var(--d-text, #374151)';
-    // A thermometer, with an up arrow while heating and a down arrow while cooling
-    const icon = !usable ? 'fa-temperature-half'
-        : t.running === 'heat' ? 'fa-temperature-arrow-up' : t.running === 'cool' ? 'fa-temperature-arrow-down' : 'fa-temperature-half';
     return `
         <div class="device-card thermostat-card ${usable ? 'device-online' : 'device-offline'}" id="thermostat-${id}"
              data-running="${escapeHtml(t.running || 'idle')}">
             <div class="device-info">
-                <div class="device-icon"><i class="fas fa-2x ${icon} thermostat-icon" style="color: ${iconColor}"></i></div>
+                <div class="device-icon">${thermostatIconHtml(t, usable, iconColor)}</div>
                 <div class="device-details">
                     <h3>${escapeHtml(t.name)}</h3>
                     <p class="device-status">${escapeHtml(thermostatStatus(t))}${thermostatReadingHtml(t)}</p>
