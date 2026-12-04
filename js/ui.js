@@ -66,9 +66,6 @@ async function createTabs() {
                         <span><i class="fa-solid ${room_icon}"></i> ${room.room_name}</span>
                         <span class="room-header-right">
                             <span class="room-temp-info">${tempInfo}</span>
-                            <button type="button" class="house-map-button" onclick="showHouseMap()" title="House Map" aria-label="Open the House Map">
-                                <i class="fas fa-map"></i>
-                            </button>
                         </span>
                     </h2>
                     <div class="device-grid" id="room-${room.id}-devices"></div>
@@ -76,6 +73,12 @@ async function createTabs() {
         }
     }
     
+    // The House Map, opened from the tab bar (phones; the desktop sidebar has it too), then the config tab
+    tabsHtml += `
+        <button type="button" class="tab tab-action" onclick="showHouseMap()" title="House Map" aria-label="Open the House Map">
+            <i class="fas fa-xl fa-map"></i>
+        </button>`;
+
     // Keep the config tab for mobile view only
     tabsHtml += `
         <button class="tab ${!savedTab ? 'active' : ''}" data-room="config">
@@ -96,7 +99,7 @@ async function createTabs() {
     }
     sidebar.innerHTML = generateDesktopSidebar();
     
-    document.querySelectorAll('.tab').forEach(tab => {
+    document.querySelectorAll('.tab[data-room]').forEach(tab => {  // room and config tabs (not the House Map button)
         tab.addEventListener('click', () => switchTab(tab.dataset.room));
     });
 
