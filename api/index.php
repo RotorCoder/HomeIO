@@ -579,6 +579,7 @@ $app->get('/device-config', function (Request $request, Response $response) use 
                     'high' => $groupData['high'] ?? 100,
                     'preferredColorTem' => $groupData['preferredColorTem'],  // no default: saving would write it to every member
                     'preferredName' => $groupData['name'] ?? '',
+                    'icon' => $groupData['icon'] ?? null,  // its own icon (empty: the default for its name)
                 ],
                 ['rooms' => $rooms ?? []]
             ));
@@ -691,6 +692,16 @@ function updateGroupConfig($pdo, $data, $response) {
     $name = trim($data['preferredName'] ?? '');
     if ($name !== '') {
         $pdo->prepare("UPDATE device_groups SET name = ? WHERE id = ?")->execute([$name, $groupId]);
+    }
+
+    // Its own icon, like a device's (a Font Awesome name or one HomeIO draws; empty = the default for its name)
+    if (array_key_exists('icon', $data)) {
+        $icon = trim((string)$data['icon']);
+        if ($icon !== '' && !preg_match('/^fa-[a-z0-9-]{1,60}$/', $icon)) {
+            throw new Exception('Invalid icon name');
+        }
+        $pdo->exec("ALTER TABLE device_groups ADD COLUMN IF NOT EXISTS icon VARCHAR(64) NULL");
+        $pdo->prepare("UPDATE device_groups SET icon = ? WHERE id = ?")->execute([$icon !== '' ? $icon : null, $groupId]);
     }
 
     if (isset($data['rooms']) && is_array($data['rooms'])) {

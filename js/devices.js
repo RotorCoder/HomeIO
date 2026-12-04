@@ -192,6 +192,7 @@ function groupCardDevice(group, deviceMap) {
         medium: primary.medium,
         high: primary.high,
         brand: primary.brand,
+        icon: group.icon || null,  // its own icon, if set in its settings
         isGroup: true
     };
 }
@@ -665,10 +666,10 @@ function createDeviceCard(device, roomName = null) {
             data-full-group-name="${device.isGroup ? device.device_name : ''}">
             ${energyBadge(device)}
             <div class="device-info">
-                <div class="device-icon" data-base-icon="${device.isGroup ? '' : escapeHtml(deviceBaseIcon(device))}">
+                <div class="device-icon" data-base-icon="${escapeHtml(deviceBaseIcon(device))}">
                     ${!device.isGroup && plugClimates[device.device]
                         ? climateIconInner(device.device, deviceBaseIcon(device), isOnline, preferredPowerState, iconSpinsWhenOn(device))
-                        : !device.isGroup && festiveIconHtml(deviceBaseIcon(device), isOnline, preferredPowerState, iconColor)
+                        : festiveIconHtml(deviceBaseIcon(device), isOnline, preferredPowerState, iconColor)
                         ? festiveIconHtml(deviceBaseIcon(device), isOnline, preferredPowerState, iconColor)
                         : `<i class="${icon}" style="color: ${iconColor}"></i>`}
                 </div>
@@ -698,7 +699,7 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
     const iconElement = deviceElement.querySelector('.device-icon i');
     if (plugClimates[deviceId] && !deviceElement.dataset.groupId) {
         refreshClimateIcon(deviceElement, deviceId, !!device.online, device.preferredPowerState);  // icon or animation
-    } else if (!deviceElement.dataset.groupId && refreshFestiveIcon(deviceElement, deviceId, !!device.online, device.preferredPowerState)) {
+    } else if (refreshFestiveIcon(deviceElement, deviceId, !!device.online, device.preferredPowerState)) {
         // a tree: festive while on
     } else if (iconElement) {
         const iconColor = deviceIconColor(deviceId, !!device.online, device.preferredPowerState);

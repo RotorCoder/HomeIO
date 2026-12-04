@@ -47,9 +47,10 @@ async function showConfigMenu(deviceId) {
         // Set preferred name
         setInputValue('config-preferred-name', configData.preferredName);
 
-        // Icon override and spin setting apply to devices only; groups keep their default icon
+        // Icon override for devices and groups; the spin setting is for devices only
         const isGroup = Boolean(deviceElement.dataset.groupId);
-        popup.querySelector('.device-icon-setting').style.display = isGroup ? 'none' : '';
+        popup.querySelector('.device-icon-setting').style.display = '';
+        document.getElementById('config-spin').closest('label').style.display = isGroup ? 'none' : '';
         popup.querySelector('.device-refresh-setting').style.display = isGroup ? 'none' : '';
         popup.querySelector('.device-make-setting').style.display = isGroup ? 'none' : 'flex';  // a group has no brand
         // The Power tab: plugs that measure what they draw; its settings start folded away
@@ -76,14 +77,16 @@ async function showConfigMenu(deviceId) {
         document.getElementById('config-appliance-off').value = configData.appliance_off_watts ?? '';
         document.getElementById('config-door-status').textContent = '';
         document.getElementById('config-refresh-status').textContent = '';
-        if (!isGroup) {
-            const deviceName = deviceElement.dataset.fullDeviceName;
-            popup.dataset.defaultIcon = getDefaultDeviceIcon(deviceName);
+        {
+            const deviceName = isGroup ? deviceElement.dataset.fullGroupName : deviceElement.dataset.fullDeviceName;
+            popup.dataset.defaultIcon = getDefaultDeviceIcon(deviceName || '');
             const iconInput = document.getElementById('config-icon');
             iconInput.value = configData.icon || '';
             iconInput.placeholder = `Default (${popup.dataset.defaultIcon})`;
-            document.getElementById('config-spin').checked =
-                iconSpinsWhenOn({ spin_when_on: configData.spin_when_on, device_name: deviceName });
+            if (!isGroup) {
+                document.getElementById('config-spin').checked =
+                    iconSpinsWhenOn({ spin_when_on: configData.spin_when_on, device_name: deviceName });
+            }
             updateConfigIconPreview();
         }
 
@@ -1114,12 +1117,13 @@ async function saveDeviceConfig() {
             preferredColorTem: document.getElementById('config-color-temp').value,
         };
 
+        // Devices and groups both have an icon
+        const icon = normalizeIconName(document.getElementById('config-icon').value);
+        if (icon && !/^fa-[a-z0-9-]+$/.test(icon)) {
+            throw new Error(`"${icon}" is not a Font Awesome icon name`);
+        }
+        config.icon = icon;
         if (!groupId) {
-            const icon = normalizeIconName(document.getElementById('config-icon').value);
-            if (icon && !/^fa-[a-z0-9-]+$/.test(icon)) {
-                throw new Error(`"${icon}" is not a Font Awesome icon name`);
-            }
-            config.icon = icon;
             config.spin_when_on = document.getElementById('config-spin').checked ? 1 : 0;
             config.power_lock = document.getElementById('config-power-lock').value;
             if (document.querySelector('#config-popup .show-power-setting').style.display !== 'none') {

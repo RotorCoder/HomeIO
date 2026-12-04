@@ -17,6 +17,29 @@ const CUSTOM_ICONS = {
                 <ellipse class="lamp-base" cx="12" cy="36.6" rx="5.2" ry="1.7" />
             </svg>`
     },
+    // A small table lamp: a tapered shade on a short neck and a round base, the shade lit and glowing while it's on
+    'fa-lamp': {
+        label: 'table lamp',
+        fallback: 'fa-lightbulb',
+        terms: 'table lamp desk nightstand bedside light',
+        svg: () => `
+            <svg class="custom-icon table-lamps" viewBox="0 0 24 30" role="img" aria-label="Table lamp">
+                ${tableLampSvg(12, 3)}
+            </svg>`
+    },
+    // Two of them on nightstands either side of a bed (the headboard and a pillow between them)
+    'fa-lamps-bedside': {
+        label: 'bedside lamps',
+        fallback: 'fa-bed',
+        terms: 'bedside lamps nightstand table bed bedroom pair two lights',
+        svg: () => `
+            <svg class="custom-icon table-lamps bedside" viewBox="0 0 48 32" role="img" aria-label="Lamps either side of the bed">
+                <path class="lamp-furniture" d="M2 20 H14 V30 H2 Z M2 25 H14 M34 20 H46 V30 H34 Z M34 25 H46" />
+                <path class="lamp-furniture bed" d="M17 30 V13 Q24 10 31 13 V30 M17 24 H31" />
+                <ellipse class="lamp-furniture bed" cx="24" cy="19.5" rx="4" ry="1.8" />
+                ${tableLampSvg(8, 2.5, .85)}${tableLampSvg(40, 2.5, .85)}
+            </svg>`
+    },
     // The house (a low ranch with a porch gable and chimney) with a string of coloured bulbs along its roofline,
     // twinkling while they're on
     'fa-lights-holiday': {
@@ -32,6 +55,17 @@ const CUSTOM_ICONS = {
             </svg>`
     }
 };
+
+// One table lamp centred on x with its shade's top at y (scale shrinks it): its light, shade, neck and base
+function tableLampSvg(x, y, scale = 1) {
+    const k = n => +(n * scale).toFixed(2);
+    const top = y, bottom = y + k(9), neck = bottom + k(6);
+    return `
+        <path class="lamp-glow" d="M${x - k(9)} ${bottom} L${x - k(11)} ${bottom + k(7)} H${x + k(11)} L${x + k(9)} ${bottom} Z" />
+        <path class="lamp-shade" d="M${x - k(5)} ${top} H${x + k(5)} L${x + k(9)} ${bottom} H${x - k(9)} Z" />
+        <path class="lamp-stand" d="M${x} ${bottom} V${neck}" />
+        <path class="lamp-base" d="M${x - k(4.5)} ${neck + k(2.5)} H${x + k(4.5)} Q${x + k(4)} ${neck} ${x} ${neck} Q${x - k(4)} ${neck} ${x - k(4.5)} ${neck + k(2.5)} Z" />`;
+}
 
 function isCustomIcon(name) {
     return Object.prototype.hasOwnProperty.call(CUSTOM_ICONS, name);

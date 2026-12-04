@@ -7615,3 +7615,65 @@ html[data-theme="dark"] .timer-active {
 .custom-icon-preview {
 	display: inline-flex;
 }
+
+/* Table lamps (js/custom-icons.js tableLampSvg): one lamp, or two on nightstands either side of a bed */
+.table-lamps {
+	display: block;
+	width: 1.6rem;
+	height: 2rem;
+	overflow: visible;
+}
+
+.table-lamps.bedside {
+	width: 3.3rem;
+	height: 2.2rem;
+	margin: 0 -.275rem;  /* wider than the icon column: spills a little to each side so names still line up */
+}
+
+.table-lamps .lamp-shade,
+.table-lamps .lamp-base {
+	fill: currentColor;
+}
+
+.table-lamps .lamp-stand {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+}
+
+.table-lamps .lamp-furniture {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.3;
+	stroke-linejoin: round;
+	opacity: .55;
+}
+
+.table-lamps .lamp-glow {
+	display: none;
+}
+
+/* On: the shades lit with a soft pool of light below them; the stands and furniture in the text color */
+.table-lamps.on {
+	color: var(--d-text, #6b7280);
+}
+
+.table-lamps.on .lamp-shade {
+	fill: var(--icon-on);
+	filter: drop-shadow(0 0 3px var(--icon-on));
+}
+
+.table-lamps.on .lamp-glow {
+	display: block;
+	fill: var(--icon-on);
+	opacity: .22;
+}
+
+/* Drawn icons fit inside the icon picker tiles and the settings icon button, whatever their own size */
+.icon-picker-item svg.custom-icon,
+.custom-icon-preview svg.custom-icon {
+	width: 1.6rem;
+	height: 1.6rem;
+	margin: 0;
+}
