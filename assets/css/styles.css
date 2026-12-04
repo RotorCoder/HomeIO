@@ -7418,3 +7418,60 @@ html[data-theme="dark"] .timer-active {
 		transform: translateY(.6rem);
 	}
 }
+
+/* A tree-icon device while it's on (js/devices.js FESTIVE_TREE_HTML): green tree, glowing star, twinkling lights */
+.festive-tree {
+	position: relative;
+	display: inline-block;
+	width: 1.75rem;
+	height: 2rem;
+	line-height: 1;
+}
+
+.festive-tree .fa-tree {
+	color: #16a34a;
+	filter: drop-shadow(0 0 4px rgba(22, 163, 74, .35));
+}
+
+.festive-star {
+	position: absolute;
+	top: -.38rem;
+	left: 50%;
+	font-size: .62rem;
+	color: #facc15;
+	transform: translateX(-50%);
+	animation: festive-star-glow 2.4s ease-in-out infinite;
+}
+
+.festive-light {
+	position: absolute;
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	transform: translate(-50%, -50%);
+	animation: festive-twinkle 1.8s ease-in-out infinite;
+}
+
+.festive-light:nth-of-type(1) { left: 50%; top: 28%; background: #ef4444; box-shadow: 0 0 5px #ef4444; animation-delay: 0s; }
+.festive-light:nth-of-type(2) { left: 36%; top: 48%; background: #facc15; box-shadow: 0 0 5px #facc15; animation-delay: -.6s; }
+.festive-light:nth-of-type(3) { left: 63%; top: 50%; background: #3b82f6; box-shadow: 0 0 5px #3b82f6; animation-delay: -1.2s; }
+.festive-light:nth-of-type(4) { left: 25%; top: 70%; background: #f472b6; box-shadow: 0 0 5px #f472b6; animation-delay: -.3s; animation-duration: 2.2s; }
+.festive-light:nth-of-type(5) { left: 50%; top: 66%; background: #fb923c; box-shadow: 0 0 5px #fb923c; animation-delay: -.9s; animation-duration: 1.5s; }
+.festive-light:nth-of-type(6) { left: 75%; top: 71%; background: #e0f2fe; box-shadow: 0 0 5px #e0f2fe; animation-delay: -1.5s; animation-duration: 2s; }
+
+@keyframes festive-twinkle {
+	0%, 100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+	50% { opacity: .25; transform: translate(-50%, -50%) scale(.6); }
+}
+
+@keyframes festive-star-glow {
+	0%, 100% { text-shadow: 0 0 4px rgba(250, 204, 21, .6); }
+	50% { text-shadow: 0 0 10px rgba(250, 204, 21, 1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.festive-light,
+	.festive-star {
+		animation: none;
+	}
+}

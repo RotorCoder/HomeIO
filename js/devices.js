@@ -368,6 +368,27 @@ function deviceIconColor(id, online, powerState) {
     return powerState === 'on' ? 'var(--icon-on)' : 'var(--icon-off)';
 }
 
+// A device with the tree icon looks festive while it's on: a green tree with a glowing star on top and coloured lights
+// twinkling on it (styles.css .festive-tree). Off or offline it's the plain tree in the usual color.
+const FESTIVE_TREE_HTML = `<span class="festive-tree" title="On">
+    <i class="fa-solid fa-2x fa-tree"></i><i class="fa-solid fa-star festive-star"></i>${'<span class="festive-light"></span>'.repeat(6)}</span>`;
+function festiveTree(baseIcon, online, powerState) {
+    return baseIcon === 'fa-tree' && online && powerState === 'on';
+}
+
+// Switch a tree card's icon box between festive and plain as it goes on and off (left alone otherwise, so the
+// twinkling doesn't restart). Returns false for cards that don't have the tree icon.
+function refreshFestiveIcon(card, id, online, powerState) {
+    const box = card.querySelector('.device-icon');
+    if (!box || box.dataset.baseIcon !== 'fa-tree') return false;
+    const festive = festiveTree(box.dataset.baseIcon, online, powerState);
+    if (festive !== Boolean(box.querySelector('.festive-tree'))) {
+        box.innerHTML = festive ? FESTIVE_TREE_HTML : `<i class="fa-solid fa-2x fa-tree"></i>`;
+    }
+    if (!festive) box.querySelector('i').style.color = deviceIconColor(id, online, powerState);
+    return true;
+}
+
 // Thermostat-mode plugs doing their job show the thermostat card's animations (styles.css): a flickering flame for a
 // heater, tiny falling snowflakes for a fan or AC. ICON_DEMO shows them whatever the state, to see what they look like
 // (the flame on the thermostat card, snowfall on thermostat-mode plugs): set it back to false afterwards.
@@ -638,6 +659,8 @@ function createDeviceCard(device, roomName = null) {
                 <div class="device-icon" data-base-icon="${device.isGroup ? '' : escapeHtml(deviceBaseIcon(device))}">
                     ${!device.isGroup && plugClimates[device.device]
                         ? climateIconInner(device.device, deviceBaseIcon(device), isOnline, preferredPowerState, iconSpinsWhenOn(device))
+                        : !device.isGroup && festiveTree(deviceBaseIcon(device), isOnline, preferredPowerState)
+                        ? FESTIVE_TREE_HTML
                         : `<i class="${icon}" style="color: ${iconColor}"></i>`}
                 </div>
                 <div class="device-details">
@@ -666,6 +689,8 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
     const iconElement = deviceElement.querySelector('.device-icon i');
     if (plugClimates[deviceId] && !deviceElement.dataset.groupId) {
         refreshClimateIcon(deviceElement, deviceId, !!device.online, device.preferredPowerState);  // icon or animation
+    } else if (!deviceElement.dataset.groupId && refreshFestiveIcon(deviceElement, deviceId, !!device.online, device.preferredPowerState)) {
+        // a tree: festive while on
     } else if (iconElement) {
         const iconColor = deviceIconColor(deviceId, !!device.online, device.preferredPowerState);
         iconElement.style.color = iconColor;
