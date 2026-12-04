@@ -7971,7 +7971,7 @@ html[data-theme="dark"] .timer-active {
 /* Phones: everything a little more compact, so a room (or two on one tab) fits without scrolling */
 @media (max-width: 1023px) {
 	.device-card:not(.camera-room-card) {
-		height: 90px;
+		height: 92px;
 	}
 
 	.device-card .device-info {
