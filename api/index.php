@@ -711,7 +711,11 @@ function cameraList($pdo) {
     $views = json_decode(getSetting($pdo, 'camera_views') ?? '', true) ?: [];
     $list = [];
     $cameras = [];
-    foreach ($config['cameras'] ?? [] as $camera) {
+    // The order set in Camera Settings (camera_order: camera ids); cameras it doesn't list follow in config.php order
+    $order = array_flip(json_decode(getSetting($pdo, 'camera_order') ?? '', true) ?: []);
+    $configured = $config['cameras'] ?? [];
+    usort($configured, fn($a, $b) => ($order[$a['id']] ?? PHP_INT_MAX) <=> ($order[$b['id']] ?? PHP_INT_MAX));
+    foreach ($configured as $camera) {
         $entry = [
             'id' => $camera['id'],
             'source' => $camera['id'],
@@ -865,6 +869,22 @@ $app->post('/camera-rooms', function (Request $request, Response $response) use 
         }
         setSetting($pdo, 'camera_rooms', json_encode((object)$saved));
         return sendSuccessResponse($response, ['rooms' => $saved[$data['id']] ?? []]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+// Camera Settings: the order cameras are listed in (the Cameras page and everywhere cameras are listed)
+$app->post('/camera-order', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true);
+        $ids = array_column($config['cameras'] ?? [], 'id');
+        if (!isset($data['order']) || !is_array($data['order']) || array_diff($data['order'], $ids)) {
+            throw new Exception('order must list camera ids');
+        }
+        $pdo = getDatabaseConnection($config);
+        setSetting($pdo, 'camera_order', json_encode(array_values(array_unique($data['order']))));
+        return sendSuccessResponse($response, ['order' => array_column(array_filter(cameraList($pdo), fn($c) => empty($c['view'])), 'id')]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }

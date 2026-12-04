@@ -7475,3 +7475,14 @@ html[data-theme="dark"] .timer-active {
 		animation: none;
 	}
 }
+
+/* Camera Settings (js/cameras.js showCameraSettings) */
+.camera-settings-section h4 {
+	margin: 0 0 4px;
+}
+
+.camera-settings-note {
+	margin: 0 0 10px;
+	font-size: .85rem;
+	color: #9ca3af;
+}

@@ -814,3 +814,74 @@ function closeCameraRecordings() {
 document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !document.getElementById('camera-viewer')) closeCameraRecordings();
 });
+
+// Camera Settings, from the gear on the Cameras page: the order cameras are listed in (saved with each move, as the
+// rooms' device order is). Sections for more camera settings go in this popup as they come.
+let cameraOrder = [];
+
+function showCameraSettings() {
+    document.getElementById('camera-settings-popup')?.remove();
+    cameraOrder = cameraList.filter(camera => !camera.view).map(camera => ({ id: camera.id, name: camera.name }));
+    const popup = document.createElement('div');
+    popup.className = 'popup-overlay';
+    popup.id = 'camera-settings-popup';
+    popup.innerHTML = `
+        <div class="popup-container">
+            <div class="popup-header">
+                <h3><i class="fas fa-cog"></i> Camera Settings</h3>
+                <button onclick="closeCameraSettings()" class="close-popup-btn">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="popup-content">
+                <div class="camera-settings-section">
+                    <h4>Order</h4>
+                    <p class="camera-settings-note">The order cameras are listed in. Each move is saved straight away.</p>
+                    <div class="room-order-list" id="camera-order-list"></div>
+                </div>
+            </div>
+        </div>`;
+    document.body.appendChild(popup);
+    drawCameraOrder();
+}
+
+function drawCameraOrder() {
+    const list = document.getElementById('camera-order-list');
+    if (!list) return;
+    list.innerHTML = cameraOrder.map((camera, i) => `
+        <div class="room-order-item">
+            <i class="fas fa-video room-order-icon"></i>
+            <span class="room-order-name">${escapeHtml(camera.name)}</span>
+            <button class="order-btn" onclick="moveCamera(${i}, -1)" ${i === 0 ? 'disabled' : ''} title="Move up">
+                <i class="fas fa-arrow-up"></i>
+            </button>
+            <button class="order-btn" onclick="moveCamera(${i}, 1)" ${i === cameraOrder.length - 1 ? 'disabled' : ''} title="Move down">
+                <i class="fas fa-arrow-down"></i>
+            </button>
+        </div>`).join('');
+}
+
+async function moveCamera(index, step) {
+    const target = index + step;
+    if (target < 0 || target >= cameraOrder.length) return;
+    const previous = cameraOrder.slice();
+    [cameraOrder[index], cameraOrder[target]] = [cameraOrder[target], cameraOrder[index]];
+    drawCameraOrder();
+    try {
+        const response = await apiFetch('camera-order', {
+            method: 'POST',
+            body: JSON.stringify({ order: cameraOrder.map(camera => camera.id) })
+        });
+        if (!response.success) throw new Error(response.error || 'Failed to save the order');
+    } catch (error) {
+        cameraOrder = previous;  // put it back as it was saved
+        drawCameraOrder();
+        showError('Camera order: ' + error.message);
+    }
+}
+
+// Closing Camera Settings redraws the Cameras page in the new order
+function closeCameraSettings() {
+    document.getElementById('camera-settings-popup')?.remove();
+    if (document.getElementById('cameras-popup').style.display === 'block') showCameras();
+}
