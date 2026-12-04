@@ -5,6 +5,21 @@
 // snapshots (camera-snapshot.php). Room cards are snapshots, refreshed only while on screen.
 
 const CAMERA_SNAPSHOT_MS = 1500;
+// Cameras the server saves snapshots from continuously show the newest saved one instead of asking the camera
+// (camera-snapshots.php?latest=1), checked this often: as fast as the capture, and viewers add no camera load
+const CAMERA_SAVED_MS = 500;
+
+// The picture URL for a snapshot-only camera: its newest saved snapshot when it has them (direct: ask the camera,
+// e.g. once the saved ones have gone stale)
+function cameraPictureUrl(id, size, direct = false) {
+    const camera = cameraList.find(c => c.id === id);
+    if (camera?.snapshots && !direct) return `camera-snapshots.php?id=${encodeURIComponent(camera.source || id)}&latest=1&t=${Date.now()}`;
+    return `camera-snapshot.php?id=${encodeURIComponent(cameraSource(id))}&size=${size}&t=${Date.now()}`;
+}
+
+function cameraHasSaved(id) {
+    return Boolean(cameraList.find(c => c.id === id)?.snapshots);
+}
 const CAMERA_LIVE_TIMEOUT_MS = 15000;
 
 let cameraList = [];
@@ -174,9 +189,9 @@ function startCameraSnapshots(card, size) {
     view.prepend(img);
 
     const next = () => {
-        card.cameraTimer = setTimeout(load, document.hidden ? 5000 : CAMERA_SNAPSHOT_MS);
+        card.cameraTimer = setTimeout(load, document.hidden ? 5000 : (cameraHasSaved(id) ? CAMERA_SAVED_MS : CAMERA_SNAPSHOT_MS));
     };
-    const load = () => {
+    const load = (direct = false) => {
         if (card.dataset.session !== session) return;
         if (document.hidden) return next();
         const loader = new Image();
@@ -189,10 +204,11 @@ function startCameraSnapshots(card, size) {
         };
         loader.onerror = () => {
             if (card.dataset.session !== session) return;
+            if (!direct && cameraHasSaved(id)) return load(true);  // no recent saved snapshot: ask the camera
             setCameraStatus(card, 'Camera not answering');
             next();
         };
-        loader.src = `camera-snapshot.php?id=${encodeURIComponent(cameraSource(id))}&size=${size}&t=${Date.now()}`;
+        loader.src = cameraPictureUrl(id, size, direct);
     };
     load();
 }
@@ -549,7 +565,7 @@ function refreshCameraRoomCards() {
         // The time of the latest picture, kept when the camera stops answering so its age shows
         const done = ok => {
             card.cameraLoading = false;
-            card.cameraNext = Date.now() + (ok ? CAMERA_CARD_MS : 15000);
+            card.cameraNext = Date.now() + (ok ? (cameraHasSaved(id) ? CAMERA_SAVED_MS : CAMERA_CARD_MS) : 15000);
             if (ok) card.cameraTaken = new Date();
             if (card.classList.contains('live')) return;  // the video started meanwhile
             const taken = card.cameraTaken
@@ -568,8 +584,15 @@ function refreshCameraRoomCards() {
             rememberCameraRatio(id, loader.naturalWidth, loader.naturalHeight);
             done(true);
         };
-        loader.onerror = () => done(false);
-        loader.src = `camera-snapshot.php?id=${encodeURIComponent(cameraSource(id))}&size=card&t=${Date.now()}`;
+        loader.onerror = () => {
+            if (!loader.direct && cameraHasSaved(id)) {  // no recent saved snapshot: ask the camera
+                loader.direct = true;
+                loader.src = cameraPictureUrl(id, 'card', true);
+                return;
+            }
+            done(false);
+        };
+        loader.src = cameraPictureUrl(id, 'card');
     });
 }
 
@@ -579,7 +602,7 @@ const cameraRoomStopAll = () => cameraRoomCards.forEach(card => {
     card.classList.remove('live');
 });
 
-setInterval(refreshCameraRoomCards, 1000);
+setInterval(refreshCameraRoomCards, CAMERA_SAVED_MS);  // each card keeps its own pace (cameraNext)
 
 // A hidden tab (phone asleep, another app or tab) drops every camera stream straight away: a phone can keep a
 // connection open without reading it, which ties up the camera until the server gives up minutes later

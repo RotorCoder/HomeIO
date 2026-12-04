@@ -5,6 +5,9 @@
 //   ?id=<camera>&day=<YYYY-MM-DD>&hour=<HH>      -> JSON: that hour's snapshot times (HHMMSS), in order
 //   ?id=<camera>&day=...&hour=...&frame=<HHMMSS> -> that snapshot (JPEG); &download=1 saves it
 // Continuous capture names snapshots <HHMMSS>_<milliseconds> (several can fall in one second); both forms work.
+//   ?id=<camera>&latest=1                        -> a redirect to the newest snapshot (the camera cards show it, so
+//                                                   viewers never ask the camera itself); 503 when none is newer
+//                                                   than SNAPSHOT_FRESH_SECONDS (capture stopped: ask the camera)
 // Logged-in users only, like camera-recordings.php; files are read from that camera's snapshot folder only.
 require_once __DIR__ . '/auth.php';
 authRequireApi();
@@ -34,6 +37,25 @@ if (!$camera || !preg_match('/^[A-Za-z0-9_-]+$/', $id)) {
 }
 $base = rtrim($config['camera_recordings_path'] ?? '/srv/cameras', '/') . "/snapshots/$id";
 
+$jpgs = fn($dir) => array_values(array_filter(scandir($dir) ?: [], fn($f) => preg_match('/^\d{6}(_\d{3})?\.jpg$/', $f)));
+
+// The newest snapshot: the last file of the newest hour of the newest day
+const SNAPSHOT_FRESH_SECONDS = 20;
+if (!empty($_GET['latest'])) {
+    $last = fn($dir, $pattern) => ($names = array_values(array_filter(is_dir($dir) ? (scandir($dir) ?: []) : [],
+        fn($f) => preg_match($pattern, $f)))) ? end($names) : null;
+    $d = $last($base, '/^\d{4}-\d{2}-\d{2}$/');
+    $h = $d ? $last("$base/$d", '/^\d{2}$/') : null;
+    $files = $h ? $jpgs("$base/$d/$h") : [];
+    $newest = $files ? end($files) : null;
+    if (!$newest || time() - filemtime("$base/$d/$h/$newest") > SNAPSHOT_FRESH_SECONDS) {
+        snapshotsReply(['success' => false, 'error' => 'No recent snapshot'], 503);
+    }
+    header('Cache-Control: no-store');
+    header('Location: camera-snapshots.php?' . http_build_query(['id' => $id, 'day' => $d, 'hour' => $h, 'frame' => substr($newest, 0, -4)]), true, 302);
+    exit;
+}
+
 $day = $_GET['day'] ?? null;
 $hour = $_GET['hour'] ?? null;
 $frame = $_GET['frame'] ?? null;
@@ -54,8 +76,6 @@ if ($frame !== null) {
     readfile($path);
     exit;
 }
-
-$jpgs = fn($dir) => array_values(array_filter(scandir($dir) ?: [], fn($f) => preg_match('/^\d{6}(_\d{3})?\.jpg$/', $f)));
 
 // An hour's snapshot times
 if ($day !== null && $hour !== null) {
