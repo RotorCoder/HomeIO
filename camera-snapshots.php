@@ -4,6 +4,7 @@
 //   ?id=<camera>                                 -> JSON: the days, each with how many snapshots in each hour
 //   ?id=<camera>&day=<YYYY-MM-DD>&hour=<HH>      -> JSON: that hour's snapshot times (HHMMSS), in order
 //   ?id=<camera>&day=...&hour=...&frame=<HHMMSS> -> that snapshot (JPEG); &download=1 saves it
+// Continuous capture names snapshots <HHMMSS>_<milliseconds> (several can fall in one second); both forms work.
 // Logged-in users only, like camera-recordings.php; files are read from that camera's snapshot folder only.
 require_once __DIR__ . '/auth.php';
 authRequireApi();
@@ -38,7 +39,7 @@ $hour = $_GET['hour'] ?? null;
 $frame = $_GET['frame'] ?? null;
 if ($day !== null && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) snapshotsReply(['success' => false, 'error' => 'Bad day'], 400);
 if ($hour !== null && !preg_match('/^\d{2}$/', $hour)) snapshotsReply(['success' => false, 'error' => 'Bad hour'], 400);
-if ($frame !== null && !preg_match('/^\d{6}$/', $frame)) snapshotsReply(['success' => false, 'error' => 'Bad time'], 400);
+if ($frame !== null && !preg_match('/^\d{6}(_\d{3})?$/', $frame)) snapshotsReply(['success' => false, 'error' => 'Bad time'], 400);
 
 // One snapshot
 if ($frame !== null) {
@@ -54,12 +55,12 @@ if ($frame !== null) {
     exit;
 }
 
-$jpgs = fn($dir) => array_values(array_filter(scandir($dir) ?: [], fn($f) => preg_match('/^\d{6}\.jpg$/', $f)));
+$jpgs = fn($dir) => array_values(array_filter(scandir($dir) ?: [], fn($f) => preg_match('/^\d{6}(_\d{3})?\.jpg$/', $f)));
 
 // An hour's snapshot times
 if ($day !== null && $hour !== null) {
     $dir = "$base/$day/$hour";
-    $frames = is_dir($dir) ? array_map(fn($f) => substr($f, 0, 6), $jpgs($dir)) : [];
+    $frames = is_dir($dir) ? array_map(fn($f) => substr($f, 0, -4), $jpgs($dir)) : [];  // sorted: names sort by time
     snapshotsReply(['success' => true, 'frames' => $frames]);
 }
 

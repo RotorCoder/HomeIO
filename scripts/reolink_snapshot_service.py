@@ -1,7 +1,8 @@
 """Snapshots from Reolink cameras that only offer port 9000 (e.g. the E1), for camera-snapshot.php.
 
 Runs as homeio-reolink.service from /opt/homeio-reolink (this file is copied there), on 127.0.0.1:1985.
-POST /snapshot with JSON {host, user, password, channel} returns a JPEG. Logins are never stored: HomeIO sends
+POST /snapshot with JSON {host, user, password, channel} returns a JPEG ("fresh": true skips the second-long shared
+picture, for scripts/camera_snapshot_capture.py's continuous capture). Logins are never stored: HomeIO sends
 the one in config.php each time, and only the open camera connection is kept here.
 """
 import asyncio
@@ -44,7 +45,8 @@ async def snapshot(request):
     async with camera.lock:
         if time.monotonic() - rejected.get(key, -REJECTED_SECONDS) < REJECTED_SECONDS:
             return web.json_response({"error": "Camera login failed; check the login in config.php"}, status=502)
-        if camera.last and camera.last[1] == channel and time.monotonic() - camera.last[0] < 1:
+        fresh = bool(data.get("fresh"))
+        if not fresh and camera.last and camera.last[1] == channel and time.monotonic() - camera.last[0] < 1:
             return web.Response(body=camera.last[2], content_type="image/jpeg")
         try:
             async with asyncio.timeout(9):

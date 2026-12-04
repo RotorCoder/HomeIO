@@ -3,6 +3,8 @@
 
 For every camera in config.php with 'capture' => N, a snapshot is saved every N seconds to
 <camera_recordings_path>/snapshots/<camera id>/<YYYY-MM-DD>/<HH>/<HHMMSS>.jpg (the recordings drive), where the
+Cameras page's Snapshots viewer (camera-snapshots.php) shows them. 'capture' => 'continuous' takes the next snapshot
+as soon as the last one arrives (as fast as the camera answers), named <HHMMSS>_<milliseconds>.jpg, where the
 Cameras page's Snapshots viewer (camera-snapshots.php) shows them. Port-9000 Reolink cameras are read through
 homeio-reolink (127.0.0.1:1985), others through go2rtc (127.0.0.1:1984). The nightly camera-footage-cleanup keeps
 30 days (and frees space oldest-first above 90% full), as for the FTP footage.
@@ -39,9 +41,9 @@ def read_config():
     return data['root'].rstrip('/'), {cam['id']: cam for cam in data['cameras']}
 
 
-def fetch(camera):
+def fetch(camera, fresh=False):
     if camera.get('type') == 'port9000':
-        body = json.dumps({'host': camera['host'], 'user': camera.get('user', ''),
+        body = json.dumps({'host': camera['host'], 'user': camera.get('user', ''), 'fresh': fresh,
                            'password': camera.get('password', ''), 'channel': camera.get('channel', 0)}).encode()
         request = urllib.request.Request(REOLINK_URL, data=body, headers={'Content-Type': 'application/json'})
     else:
@@ -53,10 +55,11 @@ def fetch(camera):
     return data
 
 
-def save(root, camera_id, when, jpeg):
+def save(root, camera_id, when, jpeg, millis=False):
     folder = os.path.join(root, 'snapshots', camera_id, when.strftime('%Y-%m-%d'), when.strftime('%H'))
     os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, when.strftime('%H%M%S') + '.jpg')
+    name = when.strftime('%H%M%S') + (f'_{when.microsecond // 1000:03d}' if millis else '')
+    path = os.path.join(folder, name + '.jpg')
     temp = path + '.part'
     with open(temp, 'wb') as f:
         f.write(jpeg)
@@ -73,13 +76,21 @@ class Capture(threading.Thread):
         self.failing = False
 
     def run(self):
-        every = max(1, int(self.camera['capture']))
-        log(f"{self.camera['id']}: a snapshot every {every}s")
+        setting = str(self.camera['capture']).strip().lower()
+        continuous = setting in ('continuous', 'max', 'fastest')
+        every = 0 if continuous else max(1, int(setting))
+        log(f"{self.camera['id']}: " + ('snapshots as fast as it answers' if continuous else f'a snapshot every {every}s'))
+        previous = None
         while not self.stopping.is_set():
             started = time.time()
             when = datetime.fromtimestamp(started)
             try:
-                save(self.root, self.camera['id'], when, fetch(self.camera))
+                # Continuous asks for a new picture each time (not one shared with viewers this second), and a
+                # picture identical to the last one isn't saved again
+                jpeg = fetch(self.camera, fresh=continuous)
+                if jpeg != previous:
+                    save(self.root, self.camera['id'], when, jpeg, millis=continuous)
+                    previous = jpeg
                 if self.failing:
                     log(f"{self.camera['id']}: snapshots working again")
                     self.failing = False
@@ -87,6 +98,9 @@ class Capture(threading.Thread):
                 if not self.failing:
                     log(f"{self.camera['id']}: snapshot failed: {e}")
                     self.failing = True
+            if continuous:
+                self.stopping.wait(1 if self.failing else 0.02)  # straight on (a moment's pause while it's failing)
+                continue
             # next tick on a multiple of the interval, so files land on round seconds
             delay = every - (time.time() % every)
             self.stopping.wait(delay if delay > 0.2 else delay + every)
