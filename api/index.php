@@ -772,6 +772,8 @@ function cameraList($pdo) {
             // Footage it uploads over FTP (camera-recordings.php): only cameras with a folder on the recordings drive
             'recordings' => is_dir(rtrim($config['camera_recordings_path'] ?? '/srv/cameras', '/') . '/'
                 . basename($camera['ftp_dir'] ?? $camera['id'])),
+            // Snapshots saved every few seconds (scripts/camera_snapshot_capture.py), for cameras with 'capture'
+            'snapshots' => !empty($camera['capture']),
         ];
         $cameras[$camera['id']] = $entry;
         $list[] = $entry + ['rooms' => $rooms[$camera['id']] ?? [], 'zoom' => $zooms[$camera['id']] ?? null];

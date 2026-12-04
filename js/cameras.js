@@ -47,6 +47,8 @@ async function showCameras() {
                     <span class="camera-status"></span>
                     ${camera.recordings ? `<button type="button" class="camera-rec-btn" title="Recordings uploaded by this camera"
                             onclick="showCameraRecordings(this.closest('.camera-card').dataset.id)"><i class="fas fa-folder-open"></i><span>Recordings</span></button>` : ''}
+                    ${camera.snapshots ? `<button type="button" class="camera-rec-btn" title="Snapshots saved every few seconds"
+                            onclick="showCameraSnapshots(this.closest('.camera-card').dataset.id)"><i class="fas fa-images"></i><span>Snapshots</span></button>` : ''}
                 </span>
             </figcaption>
         </figure>`).join('');
@@ -884,4 +886,175 @@ async function moveCamera(index, step) {
 function closeCameraSettings() {
     document.getElementById('camera-settings-popup')?.remove();
     if (document.getElementById('cameras-popup').style.display === 'block') showCameras();
+}
+
+// Snapshots, for cameras that can't upload footage: the server saves one every few seconds (camera-snapshots.php).
+// Pick a day and an hour, then scrub through it with the slider or play it as a time-lapse (on into the next hour).
+let snapView = null;
+const SNAP_SPEEDS = [5, 10, 20];  // frames a second when playing
+
+function snapUrl(extra) {
+    return `camera-snapshots.php?${new URLSearchParams({ id: snapView.id, ...extra })}`;
+}
+
+async function showCameraSnapshots(id) {
+    closeCameraSnapshots();
+    const camera = cameraList.find(c => c.id === id);
+    snapView = { id, days: [], day: null, hour: null, frames: [], index: 0, playing: false, timer: null, speed: 10 };
+    const popup = document.createElement('div');
+    popup.className = 'popup-overlay';
+    popup.id = 'camera-snap-popup';
+    popup.innerHTML = `
+        <div class="popup-container">
+            <div class="popup-header">
+                <h3><i class="fas fa-images"></i> ${escapeHtml(camera?.name || id)} snapshots</h3>
+                <button onclick="closeCameraSnapshots()" class="close-popup-btn"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="popup-content camera-snap">
+                <select id="camera-snap-day" aria-label="Day" onchange="selectSnapDay(this.value)"></select>
+                <div class="camera-snap-hours" id="camera-snap-hours"></div>
+                <div class="camera-snap-view">
+                    <img id="camera-snap-img" alt="">
+                    <div class="camera-snap-time" id="camera-snap-time">Loading…</div>
+                </div>
+                <input type="range" id="camera-snap-slider" min="0" max="0" value="0" aria-label="Time"
+                       oninput="pauseSnapshots(); showSnapshot(+this.value)">
+                <div class="camera-snap-controls">
+                    <button type="button" onclick="pauseSnapshots(); showSnapshot(snapView.index - 1)" title="Back"><i class="fas fa-backward-step"></i></button>
+                    <button type="button" id="camera-snap-play" onclick="toggleSnapshots()" title="Play"><i class="fas fa-play"></i></button>
+                    <button type="button" onclick="pauseSnapshots(); showSnapshot(snapView.index + 1)" title="Forward"><i class="fas fa-forward-step"></i></button>
+                    <select id="camera-snap-speed" aria-label="Speed" onchange="snapView.speed = +this.value">
+                        ${SNAP_SPEEDS.map(s => `<option value="${s}" ${s === 10 ? 'selected' : ''}>${s}×/s</option>`).join('')}
+                    </select>
+                    <button type="button" onclick="snapToLatest()" title="Latest"><i class="fas fa-clock-rotate-left fa-flip-horizontal"></i> Latest</button>
+                    <a id="camera-snap-download" class="camera-snap-download" title="Save this snapshot"><i class="fas fa-download"></i></a>
+                </div>
+            </div>
+        </div>`;
+    document.body.appendChild(popup);
+    popup.addEventListener('keydown', event => {
+        if (event.target.tagName === 'SELECT') return;
+        if (event.key === 'ArrowLeft') { pauseSnapshots(); showSnapshot(snapView.index - 1); event.preventDefault(); }
+        if (event.key === 'ArrowRight') { pauseSnapshots(); showSnapshot(snapView.index + 1); event.preventDefault(); }
+        if (event.key === ' ') { toggleSnapshots(); event.preventDefault(); }
+    });
+    await snapToLatest();
+}
+
+function closeCameraSnapshots() {
+    if (snapView) clearTimeout(snapView.timer);
+    document.getElementById('camera-snap-popup')?.remove();
+    snapView = null;
+}
+
+// The newest snapshot (re-reading the days, so ones saved since opening are included)
+async function snapToLatest() {
+    pauseSnapshots();
+    try {
+        const data = await (await fetch(snapUrl({}), { cache: 'no-store' })).json();
+        if (!data.success) throw new Error(data.error || 'Could not load the snapshots');
+        snapView.days = data.days;
+        const select = document.getElementById('camera-snap-day');
+        select.innerHTML = data.days.map(d => `<option value="${d.day}">${escapeHtml(snapDayLabel(d.day))}</option>`).join('');
+        if (!data.days.length) {
+            document.getElementById('camera-snap-time').textContent = 'No snapshots yet: the first arrive within a few seconds';
+            return;
+        }
+        const latest = data.days[0];
+        const hours = Object.keys(latest.hours).sort();
+        await selectSnapDay(latest.day, hours[hours.length - 1], 'last');
+    } catch (error) {
+        document.getElementById('camera-snap-time').textContent = error.message;
+    }
+}
+
+function snapDayLabel(day) {
+    const date = new Date(`${day}T12:00:00`);
+    const today = new Date().toDateString() === date.toDateString();
+    return today ? 'Today' : date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+function snapHourLabel(hour) {
+    const h = +hour;
+    return `${h % 12 || 12}${h < 12 ? 'a' : 'p'}`;
+}
+
+// A day: its hour buttons, then the given hour (or its first)
+async function selectSnapDay(day, hour = null, at = 'first') {
+    pauseSnapshots();
+    const info = snapView.days.find(d => d.day === day);
+    if (!info) return;
+    snapView.day = day;
+    document.getElementById('camera-snap-day').value = day;
+    const hours = Object.keys(info.hours).sort();
+    document.getElementById('camera-snap-hours').innerHTML = Array.from({ length: 24 }, (_, h) => {
+        const hh = String(h).padStart(2, '0');
+        const count = info.hours[hh];
+        return `<button type="button" data-hour="${hh}" ${count ? '' : 'disabled'} title="${count ? `${count} snapshots` : 'None'}"
+                    onclick="selectSnapHour('${hh}')">${snapHourLabel(hh)}</button>`;
+    }).join('');
+    await selectSnapHour(hour && info.hours[hour] ? hour : hours[0], at);
+}
+
+// An hour: its snapshot times, showing the first (or last)
+async function selectSnapHour(hour, at = 'first') {
+    pauseSnapshots();
+    snapView.hour = hour;
+    document.querySelectorAll('#camera-snap-hours button').forEach(b => b.classList.toggle('active', b.dataset.hour === hour));
+    const data = await (await fetch(snapUrl({ day: snapView.day, hour }), { cache: 'no-store' })).json();
+    snapView.frames = data.frames || [];
+    const slider = document.getElementById('camera-snap-slider');
+    slider.max = Math.max(0, snapView.frames.length - 1);
+    showSnapshot(at === 'last' ? snapView.frames.length - 1 : 0);
+}
+
+function showSnapshot(index) {
+    if (!snapView || !snapView.frames.length) return;
+    snapView.index = Math.max(0, Math.min(snapView.frames.length - 1, index));
+    const frame = snapView.frames[snapView.index];
+    document.getElementById('camera-snap-img').src = snapUrl({ day: snapView.day, hour: snapView.hour, frame });
+    document.getElementById('camera-snap-slider').value = snapView.index;
+    const when = new Date(`${snapView.day}T${frame.slice(0, 2)}:${frame.slice(2, 4)}:${frame.slice(4, 6)}`);
+    document.getElementById('camera-snap-time').textContent =
+        `${snapDayLabel(snapView.day)}, ${when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}`;
+    document.getElementById('camera-snap-download').href = snapUrl({ day: snapView.day, hour: snapView.hour, frame, download: 1 });
+}
+
+// Play: each frame once the last has loaded (no flicker), at the chosen speed; at the end of the hour, on into the
+// day's next hour that has snapshots
+function toggleSnapshots() {
+    if (snapView.playing) return pauseSnapshots();
+    snapView.playing = true;
+    document.getElementById('camera-snap-play').innerHTML = '<i class="fas fa-pause"></i>';
+    if (snapView.index >= snapView.frames.length - 1) showSnapshot(0);
+    stepSnapshots();
+}
+
+function stepSnapshots() {
+    if (!snapView?.playing) return;
+    const img = document.getElementById('camera-snap-img');
+    const next = async () => {
+        if (!snapView?.playing) return;
+        if (snapView.index < snapView.frames.length - 1) {
+            showSnapshot(snapView.index + 1);
+        } else {
+            const hours = Object.keys(snapView.days.find(d => d.day === snapView.day)?.hours || {}).sort();
+            const later = hours.find(h => h > snapView.hour);
+            if (!later) return pauseSnapshots();
+            await selectSnapHour(later);
+            snapView.playing = true;
+            document.getElementById('camera-snap-play').innerHTML = '<i class="fas fa-pause"></i>';
+        }
+        stepSnapshots();
+    };
+    const wait = () => { snapView.timer = setTimeout(next, 1000 / snapView.speed); };
+    if (img.complete) wait(); else img.addEventListener('load', wait, { once: true }), img.addEventListener('error', wait, { once: true });
+}
+
+function pauseSnapshots() {
+    if (!snapView) return;
+    snapView.playing = false;
+    clearTimeout(snapView.timer);
+    const button = document.getElementById('camera-snap-play');
+    if (button) button.innerHTML = '<i class="fas fa-play"></i>';
 }

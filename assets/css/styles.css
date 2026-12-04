@@ -8030,6 +8030,91 @@ html[data-theme="dark"] .timer-active {
 	justify-content: center;
 }
 
+/* Camera snapshots viewer (js/cameras.js showCameraSnapshots) */
+.camera-snap {
+	display: flex;
+	flex-direction: column;
+	gap: .6rem;
+}
+
+.camera-snap-hours {
+	display: grid;
+	grid-template-columns: repeat(12, 1fr);
+	gap: 4px;
+}
+
+.camera-snap-hours button {
+	padding: .35rem 0;
+	border: 1px solid #3a3a3a;
+	border-radius: 6px;
+	background: #262626;
+	color: #e5e7eb;
+	font-size: .75rem;
+	cursor: pointer;
+}
+
+.camera-snap-hours button:disabled {
+	opacity: .3;
+	cursor: default;
+}
+
+.camera-snap-hours button.active {
+	border-color: #2563eb;
+	background: #1d4ed8;
+	color: #fff;
+}
+
+.camera-snap-view {
+	position: relative;
+	overflow: hidden;
+	border-radius: 8px;
+	background: #0b0b0b;
+	aspect-ratio: 16 / 9;
+}
+
+.camera-snap-view img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+
+.camera-snap-time {
+	position: absolute;
+	right: .5rem;
+	bottom: .5rem;
+	padding: .2rem .5rem;
+	border-radius: 6px;
+	background: rgba(0, 0, 0, .6);
+	color: #fff;
+	font-size: .85rem;
+	font-variant-numeric: tabular-nums;
+}
+
+#camera-snap-slider {
+	width: 100%;
+}
+
+.camera-snap-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: .5rem;
+}
+
+.camera-snap-controls button,
+.camera-snap-controls select,
+.camera-snap-download {
+	padding: .45rem .8rem;
+	border: 1px solid #3a3a3a;
+	border-radius: 8px;
+	background: #262626;
+	color: #e5e7eb;
+	font-size: .9rem;
+	cursor: pointer;
+}
+
 /* Drawn icons fit inside the icon picker tiles and the settings icon button, whatever their own size */
 .icon-picker-item svg.custom-icon,
 .custom-icon-preview svg.custom-icon {

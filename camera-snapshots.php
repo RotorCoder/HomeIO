@@ -1,0 +1,79 @@
+<?php
+// camera-snapshots.php: the snapshots scripts/camera_snapshot_capture.py saves every few seconds from cameras with
+// 'capture' in config.php, at <camera_recordings_path>/snapshots/<id>/<YYYY-MM-DD>/<HH>/<HHMMSS>.jpg.
+//   ?id=<camera>                                 -> JSON: the days, each with how many snapshots in each hour
+//   ?id=<camera>&day=<YYYY-MM-DD>&hour=<HH>      -> JSON: that hour's snapshot times (HHMMSS), in order
+//   ?id=<camera>&day=...&hour=...&frame=<HHMMSS> -> that snapshot (JPEG); &download=1 saves it
+// Logged-in users only, like camera-recordings.php; files are read from that camera's snapshot folder only.
+require_once __DIR__ . '/auth.php';
+authRequireApi();
+session_write_close();
+
+$r = include __DIR__ . '/config/config.php';
+$config = is_array($r) ? $r : $config;
+
+function snapshotsReply($data, $code = 200) {
+    http_response_code($code);
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    echo json_encode($data);
+    exit;
+}
+
+$id = $_GET['id'] ?? '';
+$camera = null;
+foreach ($config['cameras'] ?? [] as $candidate) {
+    if (($candidate['id'] ?? null) === $id && !empty($candidate['capture'])) {
+        $camera = $candidate;
+        break;
+    }
+}
+if (!$camera || !preg_match('/^[A-Za-z0-9_-]+$/', $id)) {
+    snapshotsReply(['success' => false, 'error' => 'This camera has no snapshots'], 404);
+}
+$base = rtrim($config['camera_recordings_path'] ?? '/srv/cameras', '/') . "/snapshots/$id";
+
+$day = $_GET['day'] ?? null;
+$hour = $_GET['hour'] ?? null;
+$frame = $_GET['frame'] ?? null;
+if ($day !== null && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) snapshotsReply(['success' => false, 'error' => 'Bad day'], 400);
+if ($hour !== null && !preg_match('/^\d{2}$/', $hour)) snapshotsReply(['success' => false, 'error' => 'Bad hour'], 400);
+if ($frame !== null && !preg_match('/^\d{6}$/', $frame)) snapshotsReply(['success' => false, 'error' => 'Bad time'], 400);
+
+// One snapshot
+if ($frame !== null) {
+    $path = "$base/$day/$hour/$frame.jpg";
+    if ($day === null || $hour === null || !is_file($path)) snapshotsReply(['success' => false, 'error' => 'Snapshot not found'], 404);
+    header('Content-Type: image/jpeg');
+    header('Content-Length: ' . filesize($path));
+    header('Cache-Control: private, max-age=86400, immutable');  // a saved snapshot never changes
+    if (!empty($_GET['download'])) {
+        header("Content-Disposition: attachment; filename=\"$id-$day-$frame.jpg\"");
+    }
+    readfile($path);
+    exit;
+}
+
+$jpgs = fn($dir) => array_values(array_filter(scandir($dir) ?: [], fn($f) => preg_match('/^\d{6}\.jpg$/', $f)));
+
+// An hour's snapshot times
+if ($day !== null && $hour !== null) {
+    $dir = "$base/$day/$hour";
+    $frames = is_dir($dir) ? array_map(fn($f) => substr($f, 0, 6), $jpgs($dir)) : [];
+    snapshotsReply(['success' => true, 'frames' => $frames]);
+}
+
+// The days and how many snapshots each hour has
+$days = [];
+foreach (is_dir($base) ? array_reverse(scandir($base) ?: []) : [] as $d) {
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) || !is_dir("$base/$d")) continue;
+    $hours = [];
+    foreach (scandir("$base/$d") ?: [] as $h) {
+        if (preg_match('/^\d{2}$/', $h) && is_dir("$base/$d/$h")) {
+            $count = count($jpgs("$base/$d/$h"));
+            if ($count) $hours[$h] = $count;
+        }
+    }
+    if ($hours) $days[] = ['day' => $d, 'hours' => $hours];
+}
+snapshotsReply(['success' => true, 'every' => (int)$camera['capture'], 'days' => $days]);
