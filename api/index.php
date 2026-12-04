@@ -394,13 +394,47 @@ $app->get('/rooms', function (Request $request, Response $response) use ($config
 
         // Add query error handling
         try {
-            $stmt = $pdo->query("SELECT id, room_name, tab_order, icon, card_order FROM rooms ORDER BY tab_order");
+            ensureRoomTabWith($pdo);
+            $stmt = $pdo->query("SELECT id, room_name, tab_order, icon, card_order, tab_with FROM rooms ORDER BY tab_order");
             $rooms = $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (Exception $e) {
             throw new Exception('Failed to fetch rooms: ' . $e->getMessage());
         }
         
         return sendSuccessResponse($response, ['rooms' => $rooms]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+// A room shown as the second half of another room's tab (rooms.tab_with: that room's id; null = its own tab)
+function ensureRoomTabWith($pdo) {
+    static $done = false;
+    if ($done) return;
+    $pdo->exec("ALTER TABLE rooms ADD COLUMN IF NOT EXISTS tab_with INT NULL");
+    $done = true;
+}
+
+$app->post('/room-tab', function (Request $request, Response $response) use ($config) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true);
+        validateRequiredParams($data, ['id']);
+        $pdo = getDatabaseConnection($config);
+        ensureRoomTabWith($pdo);
+        $id = (int)$data['id'];
+        $with = isset($data['tab_with']) && $data['tab_with'] !== '' && $data['tab_with'] !== null ? (int)$data['tab_with'] : null;
+        $rooms = [];
+        foreach ($pdo->query("SELECT id, tab_with FROM rooms") as $row) $rooms[(int)$row['id']] = $row['tab_with'];
+        if (!array_key_exists($id, $rooms) || $id === 1) throw new Exception('Unknown room');
+        if ($with !== null) {
+            if ($with === $id || !array_key_exists($with, $rooms) || $with === 1) throw new Exception('Choose another room');
+            if ($rooms[$with] !== null) throw new Exception('That room is already shown on another room\'s tab');
+            if (in_array($id, array_map(fn($v) => $v === null ? null : (int)$v, $rooms), true)) {
+                throw new Exception('Another room is shown on this room\'s tab');
+            }
+        }
+        $pdo->prepare("UPDATE rooms SET tab_with = ? WHERE id = ?")->execute([$with, $id]);
+        return sendSuccessResponse($response, ['tab_with' => $with]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }

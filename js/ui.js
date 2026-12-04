@@ -47,30 +47,46 @@ async function createTabs() {
         console.error('Error fetching temperatures:', error);
     }
     
-    for (const room of rooms) {
-        if (room.id !== 1) {
-            const thermometers = roomTemperatures[room.id];
-            const tempInfo = thermometers ? roomTempHtml(thermometers) : '';
-            
-            // Use icon from database with fallback
-            const room_icon = room.icon || 'fa-house';
-
-            tabsHtml += `
-                <button class="tab ${savedTab && savedTab === room.id.toString() ? 'active' : ''}" data-room="${room.id}">
-                    <i class="fa-solid fa-xl ${room_icon}"></i>
-                </button>`;
-                
-            contentsHtml += `
-                <div class="tab-content ${savedTab && savedTab === room.id.toString() ? 'active' : ''}" data-room="${room.id}">
+    // A room can be shown as the second half of another room's tab (its tab_with, set in Rooms): it gets no tab of
+    // its own, and its section (header and devices) follows that room's on the same tab. Only one level deep.
+    const shown = rooms.filter(room => room.id !== 1);
+    const hostOf = room => {
+        const host = room.tab_with ? shown.find(r => Number(r.id) === Number(room.tab_with) && !r.tab_with) : null;
+        return host && Number(host.id) !== Number(room.id) ? host : null;
+    };
+    const roomSectionHtml = (room, inner) => {
+        const thermometers = roomTemperatures[room.id];
+        const tempInfo = thermometers ? roomTempHtml(thermometers) : '';
+        const room_icon = room.icon || 'fa-house';
+        return `
                     <h2 class="room-header">
                         <span><i class="fa-solid ${room_icon}"></i> ${room.room_name}</span>
                         <span class="room-header-right">
                             <span class="room-temp-info">${tempInfo}</span>
                         </span>
                     </h2>
-                    <div class="device-grid" id="room-${room.id}-devices"></div>
+                    <div class="device-grid" id="room-${room.id}-devices"></div>${inner}`;
+    };
+    // The saved tab may be a room now shown on another's tab: open that one
+    let selectedTab = savedTab;
+    const savedRoom = shown.find(room => room.id.toString() === savedTab);
+    if (savedRoom && hostOf(savedRoom)) selectedTab = hostOf(savedRoom).id.toString();
+
+    for (const room of shown) {
+        if (hostOf(room)) continue;  // drawn inside its host's tab below
+        const active = selectedTab && selectedTab === room.id.toString() ? 'active' : '';
+        const guests = shown.filter(other => hostOf(other) && Number(hostOf(other).id) === Number(room.id));
+
+        tabsHtml += `
+                <button class="tab ${active}" data-room="${room.id}">
+                    <i class="fa-solid fa-xl ${room.icon || 'fa-house'}"></i>
+                </button>`;
+
+        contentsHtml += `
+                <div class="tab-content ${active}" data-room="${room.id}">${roomSectionHtml(room, guests.map(guest => `
+                    <div class="room-section" data-room="${guest.id}">${roomSectionHtml(guest, '')}
+                    </div>`).join(''))}
                 </div>`;
-        }
     }
     
     // The House Map and Cameras, opened from the tab bar (phones; the desktop sidebar has them too), then the config tab
@@ -84,7 +100,7 @@ async function createTabs() {
 
     // Keep the config tab for mobile view only
     tabsHtml += `
-        <button class="tab ${!savedTab ? 'active' : ''}" data-room="config">
+        <button class="tab ${!selectedTab ? 'active' : ''}" data-room="config">
             <i class="fas fa-xl fa-cog"></i>
         </button>`;
 
@@ -106,9 +122,8 @@ async function createTabs() {
         tab.addEventListener('click', () => switchTab(tab.dataset.room));
     });
 
-    if (savedTab) {
-        //console.log(`[${new Date().toLocaleTimeString()}] Loading saved tab: ${savedTab}`);
-        switchTab(savedTab);
+    if (selectedTab) {
+        switchTab(selectedTab);
     }
 }
 

@@ -546,6 +546,7 @@ async function loadRoomList() {
                                    data-saved="${escapeHtml(room.room_name)}" placeholder="Room Name" onkeydown="if (event.key === 'Enter') this.blur()">
                             <span class="room-saved" aria-live="polite"></span>
                         </div>
+                        ${roomTabSettingHtml(room)}
                         <div class="room-buttons">
                             <button data-name="${escapeHtml(room.room_name)}" onclick="showRoomDevicePicker(${room.id}, this.dataset.name)" class="devices-btn">
                                 <i class="fas fa-lightbulb"></i> Devices &amp; Groups
@@ -1038,3 +1039,41 @@ async function openRoomSettings(roomId) {
         openRoomSettings(tab.dataset.room);
     });
 })();
+
+// A room's Tab setting: its own tab, or shown as the second half of another room's tab (rooms.tab_with). Only one
+// level: a room that has another shown on its tab keeps its own, and rooms already on another's tab aren't offered.
+function roomTabSettingHtml(room) {
+    const guests = rooms.filter(other => Number(other.tab_with) === Number(room.id));
+    if (guests.length) {
+        return `<div class="room-tab-setting"><label>Tab</label>
+            <span class="room-tab-note">${escapeHtml(guests.map(g => g.room_name).join(', '))} ${guests.length === 1 ? 'is' : 'are'} shown on this room's tab</span></div>`;
+    }
+    const hosts = rooms.filter(other => other.id !== 1 && Number(other.id) !== Number(room.id) && !other.tab_with);
+    return `<div class="room-tab-setting">
+            <label for="room-tab-${room.id}">Tab</label>
+            <select id="room-tab-${room.id}" onchange="saveRoomTab(${room.id}, this)">
+                <option value="">Its own tab</option>
+                ${hosts.map(host => `<option value="${host.id}" ${Number(room.tab_with) === Number(host.id) ? 'selected' : ''}>
+                    Second half of ${escapeHtml(host.room_name)}</option>`).join('')}
+            </select>
+            <span class="room-saved" aria-live="polite"></span>
+        </div>`;
+}
+
+async function saveRoomTab(roomId, select) {
+    try {
+        const response = await apiFetch('room-tab', {
+            method: 'POST',
+            body: JSON.stringify({ id: roomId, tab_with: select.value || null })
+        });
+        if (!response.success) throw new Error(response.error || 'Failed to save');
+        const saved = select.parentElement.querySelector('.room-saved');
+        saved.textContent = 'Saved';
+        clearTimeout(saved.hideTimer);
+        saved.hideTimer = setTimeout(() => { saved.textContent = ''; }, 1500);
+        await fetchRooms();  // redraws the tabs
+        await loadInitialData();
+    } catch (error) {
+        showError(error.message);
+    }
+}

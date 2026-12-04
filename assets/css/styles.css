@@ -7942,6 +7942,32 @@ html[data-theme="dark"] .timer-active {
 	}
 }
 
+/* A room shown as the second half of another room's tab (js/ui.js createTabs) */
+.room-section {
+	margin-top: 1.25rem;
+	padding-top: .75rem;
+	border-top: 1px solid rgba(127, 127, 127, .25);
+}
+
+/* Its Tab setting in Rooms (js/rooms.js roomTabSettingHtml) */
+.room-tab-setting {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem;
+	margin: .5rem 0;
+}
+
+.room-tab-setting select {
+	flex: 1;
+	min-width: 12rem;
+}
+
+.room-tab-note {
+	font-size: .85rem;
+	color: #9ca3af;
+}
+
 /* Drawn icons fit inside the icon picker tiles and the settings icon button, whatever their own size */
 .icon-picker-item svg.custom-icon,
 .custom-icon-preview svg.custom-icon {
