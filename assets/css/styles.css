@@ -7726,14 +7726,6 @@ html[data-theme="dark"] .timer-active {
 	filter: blur(1.5px);
 }
 
-/* Drawn icons fit inside the icon picker tiles and the settings icon button, whatever their own size */
-.icon-picker-item svg.custom-icon,
-.custom-icon-preview svg.custom-icon {
-	width: 1.6rem;
-	height: 1.6rem;
-	margin: 0;
-}
-
 /* Phones: the House Map and Cameras opened from the tab bar as tabs (js/ui.js openTabPage): their page fills the
    room area, ending at the tab bar (which stays in front), with no Close bar or ✕ */
 @media (max-width: 1023px) {
@@ -7752,4 +7744,128 @@ html[data-theme="dark"] .timer-active {
 	.popup-overlay.as-tab > .popup-container > .popup-header .close-popup-btn {
 		display: none;
 	}
+}
+
+/* Washer and dryer (js/custom-icons.js), on the Washer & Dryer card and their plugs' cards: still and in the icon's
+   color when idle, animated by the machine's state (appliance-running / door / done on the half or icon box) */
+.laundry-machine {
+	display: block;
+	width: 2.1rem;
+	height: 2.1rem;
+	overflow: visible;
+}
+
+.laundry-half .appliance-icon {
+	display: flex;
+	justify-content: center;
+}
+
+.laundry-machine .machine-line {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.6;
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+
+.laundry-machine .machine-line.thin {
+	stroke-width: 1.1;
+}
+
+.laundry-machine .machine-fill {
+	fill: currentColor;
+}
+
+.laundry-machine .wash-motion {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.3;
+	stroke-linecap: round;
+}
+
+.laundry-machine .wash-motion,
+.laundry-machine .dry-glow,
+.laundry-machine .dry-tumble,
+.laundry-machine .laundry-done-badge {
+	display: none;
+}
+
+.laundry-machine .laundry-done-badge circle {
+	fill: #22c55e;
+}
+
+.laundry-machine .laundry-done-badge path {
+	fill: none;
+	stroke: #fff;
+	stroke-width: 1.6;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+/* Running: the washer wobbles like its agitator is going, with motion marks either side */
+.appliance-running .washer-top .machine-body {
+	transform-box: view-box;
+	transform-origin: 16px 30px;  /* rocks on its base */
+	animation: washer-wobble .32s ease-in-out infinite alternate;
+}
+
+.appliance-running .washer-top .wash-motion {
+	display: block;
+	animation: washer-motion .64s ease-in-out infinite alternate;
+}
+
+@keyframes washer-wobble {
+	from { transform: rotate(-2.5deg); }
+	to { transform: rotate(2.5deg); }
+}
+
+@keyframes washer-motion {
+	from { opacity: .2; }
+	to { opacity: .9; }
+}
+
+/* ... the dryer's window glows warm with clothes tumbling behind it */
+.appliance-running .dryer-front .dry-glow {
+	display: block;
+	fill: #f59e0b;
+	opacity: .3;
+}
+
+.appliance-running .dryer-front .dry-tumble {
+	display: block;
+	transform-box: view-box;
+	transform-origin: 16px 19.5px;
+	animation: dryer-tumble 1.4s linear infinite;
+}
+
+@keyframes dryer-tumble {
+	to { transform: rotate(360deg); }
+}
+
+/* Door open (it's being loaded or unloaded): the dryer's door swings out on its hinge */
+.appliance-door .dryer-front .dry-door {
+	transform-box: view-box;
+	transform-origin: 8.5px 19.5px;
+	transform: scaleX(.3);
+}
+
+/* Done (the clothes are still in it): a green check in the corner */
+.appliance-done .laundry-machine .laundry-done-badge {
+	display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.appliance-running .washer-top .machine-body,
+	.appliance-running .washer-top .wash-motion,
+	.appliance-running .dryer-front .dry-tumble {
+		animation: none;
+	}
+}
+
+/* Drawn icons fit inside the icon picker tiles and the settings icon button, whatever their own size */
+.icon-picker-item svg.custom-icon,
+.custom-icon-preview svg.custom-icon {
+	width: 1.6rem;
+	height: 1.6rem;
+	margin: 0;
 }

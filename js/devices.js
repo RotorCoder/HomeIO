@@ -549,6 +549,14 @@ function refreshApplianceCards() {
 }
 setInterval(refreshApplianceCards, 30000);
 
+// A washer's or dryer's plug card animates its icon by the machine's state, like the Washer & Dryer card
+// (styles.css appliance-running / done / door)
+function applianceIconClass(device, online, powerState) {
+    const appliance = device.appliance;
+    if (device.isGroup || !appliance || !['washer', 'dryer'].includes(appliance.type)) return '';
+    return ` appliance-${applianceCardStatus(appliance, online, powerState === 'on').state}`;
+}
+
 function createDeviceCard(device, roomName = null) {
     const isOnline = device.online ?? false;
     const deviceClass = isOnline ? 'device-online' : 'device-offline';
@@ -666,7 +674,7 @@ function createDeviceCard(device, roomName = null) {
             data-full-group-name="${device.isGroup ? device.device_name : ''}">
             ${energyBadge(device)}
             <div class="device-info">
-                <div class="device-icon" data-base-icon="${escapeHtml(deviceBaseIcon(device))}">
+                <div class="device-icon${applianceIconClass(device, isOnline, preferredPowerState)}" data-base-icon="${escapeHtml(deviceBaseIcon(device))}">
                     ${!device.isGroup && plugClimates[device.device]
                         ? climateIconInner(device.device, deviceBaseIcon(device), isOnline, preferredPowerState, iconSpinsWhenOn(device))
                         : festiveIconHtml(deviceBaseIcon(device), isOnline, preferredPowerState, iconColor)

@@ -3,6 +3,10 @@
 // the icon picker lists them first (its HomeIO category), and device cards draw them, lit while the device is on and
 // in the card's icon color while it's off (styles.css .custom-icon).
 
+// The check in a washer's or dryer's corner while its load is done (styles.css shows it in the appliance-done state)
+const LAUNDRY_DONE_BADGE = `<g class="laundry-done-badge"><circle cx="26" cy="26" r="5.2" />
+    <path d="M23.6 26.1 L25.4 27.9 L28.6 24.4" /></g>`;
+
 const CUSTOM_ICONS = {
     // A torchiere floor lamp: a bowl shade on a thin pole, its light thrown up from the bowl while it's on
     'fa-lamp-floor': {
@@ -59,6 +63,52 @@ const CUSTOM_ICONS = {
             <svg class="custom-icon shelf-lamps tv" viewBox="0 0 48 32" role="img" aria-label="Lamps either side of the TV">
                 <path class="lamp-furniture" d="M13.5 9 H34.5 V22 H13.5 Z M22 22 V25 H26 V22 M10.5 25 H37.5 V29.5 H10.5 Z M12 29.5 V31 M36 29.5 V31" />
                 ${shelfLampSvg(2, 1, 7, 30)}${shelfLampSvg(39, 1, 7, 30)}
+            </svg>`
+    },
+    // A classic top-load washer, seen from a little above: the cabinet, the lid on top, and the control panel standing
+    // up along the back with its dials.
+    // Running (the card's appliance-running state) it wobbles like an agitator mid-cycle; Done shows a check.
+    'fa-washer-top': {
+        label: 'top-load washer',
+        fallback: 'fa-shirt',
+        terms: 'washer washing machine laundry top load agitator',
+        svg: () => `
+            <svg class="custom-icon laundry-machine washer-top" viewBox="0 0 34 32" role="img" aria-label="Washer">
+                <path class="wash-motion" d="M1.2 16 Q-0.2 20 1.2 24 M32.8 14 Q34.2 18 32.8 22" />
+                <g class="machine-body">
+                    <path class="machine-line" d="M3 13 H25 V30 H3 Z M25 13 L30 9 V26 L25 30 M3 13 L8 9 H30 M8 9 V4 H30 V9" />
+                    <path class="machine-line thin" d="M8.5 12 L11.5 10 H25.5 L22.5 12 Z" />
+                    <circle class="machine-fill" cx="13" cy="6.5" r="1.1" /><circle class="machine-fill" cx="25" cy="6.5" r="1.1" />
+                    <path class="machine-line thin" d="M17 6.5 H21" />
+                </g>
+                ${LAUNDRY_DONE_BADGE}
+            </svg>`
+    },
+    // A front-load dryer: the cabinet with its control strip and a big round door. Running, clothes tumble behind the
+    // warm-lit window; with its door open (being loaded or unloaded) the door swings out; Done shows a check.
+    'fa-dryer-front': {
+        label: 'front-load dryer',
+        fallback: 'fa-wind',
+        terms: 'dryer clothes dryer laundry front load tumble',
+        svg: () => `
+            <svg class="custom-icon laundry-machine dryer-front" viewBox="0 0 32 32" role="img" aria-label="Dryer">
+                <g class="machine-body">
+                    <path class="machine-line" d="M5 3 H27 V29.5 H5 Z M5 9 H27" />
+                    <circle class="machine-fill" cx="9" cy="6" r="1.2" /><circle class="machine-fill" cx="23" cy="6" r="1.2" />
+                    <rect class="machine-line thin" x="13" y="5" width="6" height="2" rx=".6" />
+                    <circle class="dry-glow" cx="16" cy="19.5" r="5" />
+                    <g class="dry-tumble">
+                        <rect x="13.2" y="16.6" width="3.2" height="2.2" rx=".8" fill="#60a5fa" />
+                        <rect x="16.6" y="20.4" width="3" height="2.2" rx=".8" fill="#f472b6" />
+                        <circle cx="17.6" cy="17.4" r="1.2" fill="#facc15" />
+                        <circle cx="14.2" cy="21.6" r="1" fill="#4ade80" />
+                    </g>
+                    <g class="dry-door">
+                        <circle class="machine-line" cx="16" cy="19.5" r="7.5" />
+                        <circle class="machine-line thin" cx="16" cy="19.5" r="5" />
+                    </g>
+                </g>
+                ${LAUNDRY_DONE_BADGE}
             </svg>`
     },
     // The house (a low ranch with a porch gable and chimney) with a string of coloured bulbs along its roofline,

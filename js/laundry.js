@@ -5,8 +5,8 @@ let laundryCardData = { washer: null, dryer: null, rooms: [] };
 let laundryDevices = [];   // the latest device list, for the rows and the editor
 
 const LAUNDRY_ROLES = [
-    { role: 'washer', label: 'Washer', icon: 'fa-shirt' },
-    { role: 'dryer', label: 'Dryer', icon: 'fa-wind' }
+    { role: 'washer', label: 'Washer', icon: 'fa-washer-top' },  // drawn icons (js/custom-icons.js), animated by state
+    { role: 'dryer', label: 'Dryer', icon: 'fa-dryer-front' }
 ];
 
 function setLaundry(data) {
@@ -39,7 +39,7 @@ function laundryHalfHtml({ role, label, icon }) {
         <div class="laundry-half appliance-${status.state}" role="button" tabindex="0" data-role="${role}" ${data}
              onclick="${action}" onkeydown="laundryHalfKey(event, this)" title="${label}">
             ${plug ? energyBadge(plug, true) : ''}
-            <i class="fa-solid ${icon} appliance-icon"></i>
+            <span class="appliance-icon">${customIconHtml(icon, false)}</span>
             <span class="laundry-text">
                 <strong>${label}</strong>
                 <span class="laundry-state">${escapeHtml(status.text)}</span>
