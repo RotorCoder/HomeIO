@@ -8008,14 +8008,26 @@ html[data-theme="dark"] .timer-active {
 	.device-card .laundry-machine { width: 1.9rem; height: 1.9rem; }
 }
 
-/* A tab holding two rooms (js/ui.js createTabs): both rooms' icons stacked, a little smaller than a single tab's */
+/* A tab holding two rooms (js/ui.js createTabs): the button split into a top and a bottom half, each room's icon
+   centred in its half. The halves sit over the button, so it stays the height of the single room tabs beside it. */
+.tab:has(.tab-icon-stack) {
+	position: relative;
+}
+
 .tab-icon-stack {
-	display: inline-flex;
+	position: absolute;
+	inset: 0;
+	display: flex;
 	flex-direction: column;
-	align-items: center;
-	gap: 3px;
 	font-size: 1.25rem;
 	line-height: 1;
+}
+
+.tab-icon-stack i {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
 }
 
 /* Drawn icons fit inside the icon picker tiles and the settings icon button, whatever their own size */
