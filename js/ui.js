@@ -75,10 +75,10 @@ async function createTabs() {
     
     // The House Map and Cameras, opened from the tab bar (phones; the desktop sidebar has them too), then the config tab
     tabsHtml += `
-        <button type="button" class="tab tab-action" onclick="showHouseMap()" title="House Map" aria-label="Open the House Map">
+        <button type="button" class="tab tab-action" data-page="map" onclick="openTabPage('map')" title="House Map" aria-label="House Map">
             <i class="fas fa-xl fa-map"></i>
         </button>
-        <button type="button" class="tab tab-action" onclick="showCameras()" title="Cameras" aria-label="Open the cameras">
+        <button type="button" class="tab tab-action" data-page="cameras" onclick="openTabPage('cameras')" title="Cameras" aria-label="Cameras">
             <i class="fas fa-xl fa-video"></i>
         </button>`;
 
@@ -112,7 +112,54 @@ async function createTabs() {
     }
 }
 
+// Phones: the House Map and Cameras open from the tab bar as tabs, their page filling the room area above the bar
+// (styles.css .as-tab: no Close bar or ✕) with their button highlighted. A room tab, or Back, leaves them.
+const TAB_PAGES = {
+    map: { popup: 'house-map-popup', open: () => showHouseMap(), close: () => hideHouseMap() },
+    cameras: { popup: 'cameras-popup', open: () => showCameras(), close: () => hideCameras() }
+};
+let tabPage = null;
+
+function openTabPage(kind) {
+    if (tabPage === kind) return;
+    closeTabPage(false);
+    const page = TAB_PAGES[kind];
+    const popup = document.getElementById(page.popup);
+    tabPage = kind;
+    popup.classList.add('as-tab');
+    popup.style.setProperty('--tab-bar-height', `${document.getElementById('tabs')?.offsetHeight || 0}px`);  // ends at the bar
+    page.open();
+    document.querySelectorAll('.tab').forEach(tab => tab.classList.toggle('active', tab.dataset.page === kind));
+}
+
+// Leave the tab page (restore: highlight the room tab again, when it closed on its own, e.g. by Back)
+function closeTabPage(restore = true) {
+    if (!tabPage) return;
+    const page = TAB_PAGES[tabPage];
+    const popup = document.getElementById(page.popup);
+    tabPage = null;
+    popup.classList.remove('as-tab');
+    popup.style.removeProperty('--tab-bar-height');
+    if (popup.style.display === 'block') page.close();
+    if (restore) {
+        const room = document.querySelector('.tab-content.active')?.dataset.room;
+        document.querySelectorAll('.tab').forEach(tab => tab.classList.toggle('active', !!room && tab.dataset.room === room));
+    }
+}
+
+// A tab page closed some other way (Back presses its hidden ✕): leave tab mode too
+document.addEventListener('DOMContentLoaded', () => {
+    Object.values(TAB_PAGES).forEach(page => {
+        const popup = document.getElementById(page.popup);
+        if (!popup) return;
+        new MutationObserver(() => {
+            if (popup.classList.contains('as-tab') && popup.style.display !== 'block') closeTabPage();
+        }).observe(popup, { attributes: true, attributeFilter: ['style'] });
+    });
+});
+
 function switchTab(roomId) {
+    closeTabPage(false);  // a room or config tab replaces the House Map / Cameras tab page
     //console.log(`[${new Date().toLocaleTimeString()}] Saving selected tab: ${roomId}`);
     if (roomId !== 'config') {
         //console.log(`[${new Date().toLocaleTimeString()}] Saving selected tab: ${roomId}`);

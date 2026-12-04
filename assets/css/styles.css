@@ -7733,3 +7733,23 @@ html[data-theme="dark"] .timer-active {
 	height: 1.6rem;
 	margin: 0;
 }
+
+/* Phones: the House Map and Cameras opened from the tab bar as tabs (js/ui.js openTabPage): their page fills the
+   room area, ending at the tab bar (which stays in front), with no Close bar or ✕ */
+@media (max-width: 1023px) {
+	.popup-overlay.as-tab {
+		z-index: 999;
+		bottom: var(--tab-bar-height, 0);
+		background: none;
+	}
+
+	.popup-overlay.as-tab > .popup-container {
+		z-index: 999;
+		bottom: var(--tab-bar-height, 0);
+	}
+
+	.popup-overlay.as-tab > .popup-container > .popup-close-bar,
+	.popup-overlay.as-tab > .popup-container > .popup-header .close-popup-btn {
+		display: none;
+	}
+}
