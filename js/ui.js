@@ -73,10 +73,13 @@ async function createTabs() {
         }
     }
     
-    // The House Map, opened from the tab bar (phones; the desktop sidebar has it too), then the config tab
+    // The House Map and Cameras, opened from the tab bar (phones; the desktop sidebar has them too), then the config tab
     tabsHtml += `
         <button type="button" class="tab tab-action" onclick="showHouseMap()" title="House Map" aria-label="Open the House Map">
             <i class="fas fa-xl fa-map"></i>
+        </button>
+        <button type="button" class="tab tab-action" onclick="showCameras()" title="Cameras" aria-label="Open the cameras">
+            <i class="fas fa-xl fa-video"></i>
         </button>`;
 
     // Keep the config tab for mobile view only
@@ -718,19 +721,20 @@ async function rebootHost() {
 
 // Settings shown as the phone's settings tab and as the desktop sidebar
 // Menu items in groups (a heading on the phone Configuration tab and the expanded sidebar, a divider
-// when the sidebar is collapsed). admin: left out for users who aren't administrators.
+// when the sidebar is collapsed). admin: left out for users who aren't administrators. tabBar: opened from a button in
+// the phone tab bar instead, so left off the phone Configuration tab (the desktop sidebar keeps it).
 const SETTINGS_GROUPS = { home: 'Home', climate: 'Climate', system: 'System', account: '' };
 const SETTINGS_ITEMS = [
     { group: 'home', icon: 'fa-list', label: 'Devices', action: 'showDefaultRoomDevices()' },
     { group: 'home', icon: 'fa-home', label: 'Rooms', action: 'showRoomManagement()' },
     { group: 'home', icon: 'fa-layer-group', label: 'Groups', action: 'showGroupManagement()' },
     { group: 'home', icon: 'fa-gamepad', label: 'Remotes', action: 'showRemoteManagement()' },
-    { group: 'home', icon: 'fa-video', label: 'Cameras', action: 'showCameras()' },
+    { group: 'home', icon: 'fa-video', label: 'Cameras', action: 'showCameras()', tabBar: true },
     { group: 'home', icon: 'fa-mobile-screen', label: 'Phones', action: 'showPhones()' },
     { group: 'home', icon: 'fa-clock', label: 'Automations', action: 'showScheduleManager()' },
     { group: 'home', icon: 'fa-bolt', label: 'Electricity', action: 'showElectricitySettings()' },
     { group: 'climate', icon: 'fa-temperature-half', label: 'Sensor Data', action: 'showAllTempHistory()' },
-    { group: 'climate', icon: 'fa-map', label: 'House Map', action: 'showHouseMap()' },
+    { group: 'climate', icon: 'fa-map', label: 'House Map', action: 'showHouseMap()', tabBar: true },
     { group: 'climate', icon: 'fa-cloud-sun', label: 'Weather', action: 'showWeather()' },
     { group: 'climate', icon: 'fa-tower-broadcast', label: 'Sensors', action: 'showThermometerManagement()', alert: 'sensors' },
     { group: 'system', icon: 'fa-clock-rotate-left', label: 'Activity', action: 'showActivity()' },
@@ -781,7 +785,7 @@ function generateConfigContent() {
         <div class="config-content">
             ${settingsByGroup((items, key, title) => `
             ${title ? `<div class="config-group-title">${title}</div>` : '<div class="config-group-title config-group-gap"></div>'}
-            ${items.map(item => `
+            ${items.filter(item => !item.tabBar).map(item => `
             <button class="config-button" onclick="${item.action}">
                 <i class="fas fa-xl ${item.icon}"></i>
                 <span>${item.label}${menuAlertHtml(item)}</span>
