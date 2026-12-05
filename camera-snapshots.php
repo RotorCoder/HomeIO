@@ -5,7 +5,9 @@
 //   ?id=<camera>&day=<YYYY-MM-DD>&hour=<HH>      -> JSON: that hour's snapshot times (HHMMSS), in order
 //   ?id=<camera>&day=...&hour=...&frame=<HHMMSS> -> that snapshot (JPEG); &download=1 saves it
 // Continuous capture names snapshots <HHMMSS>_<milliseconds> (several can fall in one second); both forms work.
-//   ?id=<camera>&latest=1                        -> a redirect to the newest snapshot (the camera cards show it, so
+//   ?id=<camera>&latest=1                        -> the newest picture: the full-size latest.jpg a camera captured
+//                                                   from its RTSP stream keeps (when fresh), else a redirect to the
+//                                                   newest saved snapshot (the camera cards show it, so
 //                                                   viewers never ask the camera itself); 503 when none is newer
 //                                                   than SNAPSHOT_FRESH_SECONDS (capture stopped: ask the camera)
 // Logged-in users only, like camera-recordings.php; files are read from that camera's snapshot folder only.
@@ -42,6 +44,16 @@ $jpgs = fn($dir) => array_values(array_filter(scandir($dir) ?: [], fn($f) => pre
 // The newest snapshot: the last file of the newest hour of the newest day
 const SNAPSHOT_FRESH_SECONDS = 20;
 if (!empty($_GET['latest'])) {
+    // Full size first: cameras captured from their RTSP stream keep their newest frame at full size
+    $full = "$base/latest.jpg";
+    clearstatcache(true, $full);
+    if (is_file($full) && time() - filemtime($full) <= SNAPSHOT_FRESH_SECONDS) {
+        header('Content-Type: image/jpeg');
+        header('Content-Length: ' . filesize($full));
+        header('Cache-Control: no-store');
+        readfile($full);
+        exit;
+    }
     $last = fn($dir, $pattern) => ($names = array_values(array_filter(is_dir($dir) ? (scandir($dir) ?: []) : [],
         fn($f) => preg_match($pattern, $f)))) ? end($names) : null;
     $d = $last($base, '/^\d{4}-\d{2}-\d{2}$/');

@@ -10,7 +10,9 @@ homeio-reolink (127.0.0.1:1985); other Reolinks with a login through their own H
 'card' 640x480 or 'small' 1280x720 requested, which a wide camera returns in its own shape; default card); anything
 else through go2rtc (127.0.0.1:1984). A camera with 'capture_rtsp' (an RTSP address, e.g. its Neolink bridge stream)
 is read by one ffmpeg kept running, which saves frames scaled to 'capture_width' (default 1280): sharper pictures than
-a port-9000 camera's own 640x360 snapshot. 'continuous' there means 2 a second. The nightly camera-footage-cleanup keeps
+a port-9000 camera's own 640x360 snapshot. 'continuous' there means 2 a second. It also keeps the newest frame at
+full size in snapshots/<id>/latest.jpg (overwritten each time, so no storage), which the cards show while live video
+starts (camera-snapshots.php?latest=1). The nightly camera-footage-cleanup keeps
 30 days (and frees space oldest-first above 90% full), as for the FTP footage.
 
 Runs as camera-snapshot-capture.service (www-data). The camera list is re-read from config.php every few minutes,
@@ -193,9 +195,14 @@ class Capture(threading.Thread):
         fps = 2 if setting in ('continuous', 'max', 'fastest') else 1 / max(1, int(setting))
         width = int(self.camera.get('capture_width', 1280))
         log(f"{self.camera['id']}: {fps:g} a second from its RTSP stream at {width}px wide")
+        latest = os.path.join(self.root, 'snapshots', self.camera['id'], 'latest.jpg')
+        os.makedirs(os.path.dirname(latest), exist_ok=True)
         while not self.stopping.is_set():
-            command = ['ffmpeg', '-nostdin', '-v', 'error', '-rtsp_transport', 'tcp', '-i', self.camera['capture_rtsp'],
-                       '-an', '-vf', f'fps={fps},scale={width}:-2', '-q:v', '4', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-']
+            # one decode, two pictures: the scaled frame for the history (piped here) and the full-size newest one
+            command = ['ffmpeg', '-nostdin', '-v', 'error', '-rtsp_transport', 'tcp', '-i', self.camera['capture_rtsp'], '-an',
+                       '-filter_complex', f'[0:v]fps={fps},split=2[s][f];[s]scale={width}:-2[h]',
+                       '-map', '[h]', '-q:v', '4', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-',
+                       '-map', '[f]', '-q:v', '3', '-f', 'image2', '-update', '1', '-atomic_writing', '1', latest]
             process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             try:
                 for jpeg in jpeg_frames(process.stdout):
