@@ -42,6 +42,14 @@ function getDatabaseConnection($config) {
 $pdo = null;
 $byName = [];       // Zigbee2MQTT name => ['ieee', 'device', 'power' => bool]
 $lastPower = [];    // device id => [unix time saved, watts, volts, kWh today]
+$offline = [];      // Zigbee2MQTT name => true while it isn't answering
+$lastHeard = [];    // Zigbee2MQTT name => unix time of its last message
+$asked = [];        // Zigbee2MQTT name => unix time it was asked for its state and hasn't answered since
+const CHECK_SECONDS = 5;      // every plug is asked for its on/off state this often (a tiny read)
+const ANSWER_SECONDS = 12;    // no answer within this long: it's offline (Zigbee2MQTT gives up on a read after 10 s)
+const OFFLINE_ASK_SECONDS = 15;  // an offline plug is asked this often: each unanswered read takes Zigbee2MQTT 10 s,
+                                 // so asking faster would only queue them up
+$offlineAsked = [];  // Zigbee2MQTT name => unix time an offline plug was last asked
 $holdQueued = [];   // remote => true once its current hold has been queued (Zigbee2MQTT repeats *_hold)
 
 function db() {
@@ -136,8 +144,17 @@ function savePower($id, $watts, $volts, $energy) {
     $lastPower[$id] = [time(), $watts, $volts, $energy];
 }
 
-function handleState($dev, $data) {
-    global $lastPower;
+function handleState($dev, $data, $name = null) {
+    global $lastPower, $offline, $lastHeard;
+    global $asked;
+    if ($name !== null) {
+        $lastHeard[$name] = time();
+        unset($asked[$name]);
+        if (isset($offline[$name])) {
+            unset($offline[$name]);  // it answered: online again (set below)
+            $GLOBALS['log']->logInfoMsg("Zigbee: $name is answering again; online");
+        }
+    }
     $pdo = db();
     $id = $dev['device'];
     $sets = ['online = 1'];
@@ -164,27 +181,47 @@ function handleState($dev, $data) {
     }
 }
 
-function handleAvailability($dev, $payload) {
-    global $lastPower;
+function handleAvailability($dev, $payload, $name = null) {
+    global $lastPower, $offline;
     $data = json_decode($payload, true);
     $state = is_array($data) ? ($data['state'] ?? '') : trim($payload);
     $online = $state === 'online';
+    if ($name !== null) {
+        if ($online) unset($offline[$name]); else $offline[$name] = true;
+    }
     db()->prepare("UPDATE devices SET online = ? WHERE device = ?")->execute([$online ? 1 : 0, $dev['device']]);
     if (!$online) unset($lastPower[$dev['device']]);
 }
 
-// Ask every power plug for a fresh reading (its answer comes back as a state message), so the history and appliances
-// see real readings even from a plug that has stopped reporting on its own
+// Every CHECK_SECONDS each plug is asked for its on/off state, and every POWER_POLL_SECONDS a plug that measures power
+// for its readings too (answers come back as state messages), so on/off, online and the power history stay current
+// even for a plug that has stopped reporting on its own. A plug that hasn't answered ANSWER_SECONDS after being asked
+// is offline at once; its next answer brings it back.
+$lastCheck = 0;
 $lastPoll = 0;
 function pollPower() {
-    global $byName, $lastPoll;
-    if (time() - $lastPoll < POWER_POLL_SECONDS) return;
-    $lastPoll = time();
+    global $byName, $lastCheck, $lastPoll, $offline, $asked, $offlineAsked, $log;
+    $now = time();
+    foreach ($asked as $name => $at) {
+        if ($now - $at >= ANSWER_SECONDS && !isset($offline[$name]) && isset($byName[$name])) {
+            $log->logInfoMsg("Zigbee: $name isn't answering; offline");
+            handleAvailability($byName[$name], '{"state":"offline"}', $name);
+        }
+    }
+    if ($now - $lastCheck < CHECK_SECONDS) return;
+    $lastCheck = $now;
+    $withPower = $now - $lastPoll >= POWER_POLL_SECONDS;
+    if ($withPower) $lastPoll = $now;
     foreach ($byName as $name => $dev) {
-        if (!$dev['power']) continue;
+        if (isset($offline[$name])) {
+            if ($now - ($offlineAsked[$name] ?? 0) < OFFLINE_ASK_SECONDS) continue;
+            $offlineAsked[$name] = $now;
+        }
+        $request = $withPower && $dev['power'] && !isset($offline[$name])
+            ? ['state' => '', 'power' => '', 'voltage' => '', 'energy' => ''] : ['state' => ''];
         exec(sprintf('mosquitto_pub -h %s -t %s -m %s 2>/dev/null', escapeshellarg(MQTT_HOST),
-            escapeshellarg(BASE_TOPIC . '/' . $name . '/get'),
-            escapeshellarg(json_encode(['state' => '', 'power' => '', 'voltage' => '', 'energy' => '']))));
+            escapeshellarg(BASE_TOPIC . '/' . $name . '/get'), escapeshellarg(json_encode($request))));
+        if (!isset($asked[$name])) $asked[$name] = $now;  // the time of the first unanswered ask
     }
 }
 
@@ -251,7 +288,7 @@ function handleMessage($topic, $payload) {
 
     if (substr($name, -13) === '/availability') {
         $device = substr($name, 0, -13);
-        if (isset($byName[$device])) handleAvailability($byName[$device], $payload);
+        if (isset($byName[$device])) handleAvailability($byName[$device], $payload, $device);
         return;
     }
     if (preg_match('#/(set|get)(/|$)#', $name)) return;
@@ -259,7 +296,7 @@ function handleMessage($topic, $payload) {
     $data = json_decode($payload, true);
     if (!is_array($data)) return;
     if (isset($byName[$name])) {
-        handleState($byName[$name], $data);
+        handleState($byName[$name], $data, $name);
     }
     $action = $data['action'] ?? '';
     if (is_string($action) && $action !== '') {
@@ -286,7 +323,7 @@ while (true) {
     while (true) {
         $read = [$pipes[1]];
         $write = $except = null;
-        $ready = @stream_select($read, $write, $except, 5);
+        $ready = @stream_select($read, $write, $except, 1);
         if ($ready === false) break;
         if ($ready > 0) {
             $chunk = fread($pipes[1], 65536);
