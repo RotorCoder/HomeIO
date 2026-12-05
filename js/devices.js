@@ -482,6 +482,17 @@ function formatApplianceMinutes(minutes) {
     return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
 }
 
+// How long ago, in the unit that fits: "just now", "12 min ago", "5 h ago", "3 days ago"
+function formatAgo(minutes) {
+    minutes = Math.max(0, minutes);
+    if (minutes < 1) return 'just now';
+    if (Math.round(minutes) < 60) return `${Math.round(minutes)} min ago`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `${hours} h ago`;
+    const days = Math.round(minutes / 1440);
+    return `${days} day${days === 1 ? '' : 's'} ago`;
+}
+
 // "45 s", "2 min 5 s": a sump pump run's length
 function formatRunSeconds(seconds) {
     seconds = Math.max(0, Math.round(seconds));
@@ -501,7 +512,7 @@ function pumpStatus(appliance, online) {
     if (!last) return { state: 'idle', text: 'Idle', detail: 'no runs yet' };
     const ago = sinceSeconds(last.ended_at) / 60;
     return { state: 'idle', text: 'Idle',
-        detail: `last ran ${ago < 1 ? 'just now' : `${formatApplianceMinutes(ago)} ago`} for ${formatRunSeconds(last.seconds ?? last.minutes * 60)}` };
+        detail: `last ran ${formatAgo(ago)} for ${formatRunSeconds(last.seconds ?? last.minutes * 60)}` };
 }
 
 // { state: 'running' | 'door' | 'done' | 'idle' | 'plug-off' | 'offline', text, detail }: a word and a short second line,
@@ -528,13 +539,9 @@ function applianceCardStatus(appliance, online, plugOn) {
         const ago = minutesSinceTime(last.ended_at);
         // "Done" while the clothes are presumably still in it; once unloaded (the dryer started, the door opened), idle
         if (ago < APPLIANCE_DONE_HOURS * 60 && !appliance.unloaded) {
-            return { state: 'done', text: 'Done', detail: ago < 1 ? 'Just now' : `${formatApplianceMinutes(ago)} ago` };
+            return { state: 'done', text: 'Done', detail: ago < 1 ? 'Just now' : formatAgo(ago) };
         }
-        const ended = parseLocalTimestamp(last.ended_at);
-        const when = ago < 24 * 60 && ended.getDate() === new Date().getDate()
-            ? ended.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-            : ended.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
-        return { state: 'idle', text: 'Idle', detail: `Last ran ${when}` };
+        return { state: 'idle', text: 'Idle', detail: `Last ran ${formatAgo(ago)}` };
     }
     return { state: 'idle', text: 'Idle', detail: '' };
 }

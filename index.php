@@ -62,7 +62,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/api-secure.js?v=20261204t"></script>
         <script src="js/ui.js?v=20261205b"></script>
         <script src="js/custom-icons.js?v=20261205c"></script>
-        <script src="js/devices.js?v=20261204t"></script>
+        <script src="js/devices.js?v=20261205a"></script>
         <script src="js/groups.js?v=20261101j"></script>
         <script src="js/config.js?v=20261204t"></script>
         <script src="js/timer-popup.js?v=20261204t"></script>
@@ -81,7 +81,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/users.js?v=20261101j"></script>
         <script src="js/activity.js?v=20261204t"></script>
         <script src="js/phones.js?v=20261204t"></script>
-        <script src="js/power.js?v=20261128a"></script>
+        <script src="js/power.js?v=20261205a"></script>
         <script src="js/laundry.js?v=20261203b"></script>
         <script src="js/popups.js?v=20261127a"></script>
     </body>

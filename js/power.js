@@ -274,7 +274,7 @@ function renderPumpRuns(data, hours) {
             <div class="history-stat"><span class="history-stat-label">Longest</span>
                 <span>${formatRunSeconds(longest.seconds)} <small>${escapeHtml(when(longest.started_at))}</small></span></div>
             <div class="history-stat"><span class="history-stat-label">Last run</span>
-                <span>${last.ended_at ? `${formatApplianceMinutes(sinceLast)} ago` : 'running now'}
+                <span>${last.ended_at ? formatAgo(sinceLast) : 'running now'}
                 <small>${formatRunSeconds(last.seconds)}</small></span></div>
         </div>
         <div class="tstat-history-chart pump-runs-chart"><canvas class="pv-pump-canvas"></canvas></div>
