@@ -112,8 +112,8 @@ const CUSTOM_ICONS = {
             </svg>`
     },
     // A Vornado-style air circulator in a three-quarter view, facing front left: the round face (drawn squashed, as
-    // seen at an angle) with its swirl grille and centre badge, the deep shell behind it, held on its pivot by an angled
-    // arm with a knob, on a low base. On, the blades spin behind the grille and breeze drifts out of the front.
+    // seen at an angle) with its swirl grille and centre badge, the deep shell behind it, held at its pivots by the
+    // stand's two arms (one each side, the far one with the knob), on a low base. On, the blades spin behind the grille and breeze drifts out of the front.
     'fa-fan-circulator': {
         label: 'air circulator fan',
         fallback: 'fa-fan',
@@ -127,8 +127,10 @@ const CUSTOM_ICONS = {
             }).join(' ');
             return `
             <svg class="custom-icon circulator-fan angled" viewBox="0 0 32 32" role="img" aria-label="Fan">
-                <path class="fan-breeze" d="M2.2 8.5 Q.4 10.5 2.2 12.5 M1.2 14 Q-.6 16.5 1.2 19 M2.4 19.5 Q1.2 21 2.4 22.5" />
-                <path class="fan-line" d="M5 27.6 H25.6 L27.4 29.6 Q27.8 30.5 26.8 30.5 H4.6 Q3.2 30.5 3.6 29.2 Q4 27.6 5 27.6 Z" />
+                <path class="fan-breeze" d="M1.8 5.5 Q0 7.5 1.8 9.5 M.6 10 Q-1.2 12 .6 14" />
+                <path class="fan-line" d="M2.6 27.6 H25.6 L27.4 29.6 Q27.8 30.5 26.8 30.5 H2.2 Q1 30.5 1.3 29.2 Q1.7 27.6 2.6 27.6 Z" />
+                <path class="fan-line" d="M3.1 15.4 L2 27.6 M5.2 19 L5.6 27.6" />
+                <circle class="fan-fill" cx="3.9" cy="14.8" r="1.2" />
                 <path class="fan-line" d="M20.6 15.2 L22.4 27.6 M23.4 14.6 L26 27.6" />
                 <path class="fan-line" d="M12 2.6 Q19.4 1.7 22.4 7.2 Q24.8 13 22.2 19.4 Q19.6 24.6 12 23.4" />
                 <path class="fan-line thin" d="M15.4 3.1 Q21.2 4.8 21.6 13 Q21.2 21.4 15.6 22.9" />
