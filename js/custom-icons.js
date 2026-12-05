@@ -84,7 +84,7 @@ const CUSTOM_ICONS = {
                 ${LAUNDRY_DONE_BADGE}
             </svg>`
     },
-    // A front-load dryer, drawn at the washer's angle (front, side and top): the cabinet with its control strip and a big round door. Running, clothes tumble behind the
+    // A front-load dryer, drawn like the washer (same angle, controls on a panel at the back of the top): the cabinet and a big round door. Running, clothes tumble behind the
     // warm-lit window; with its door open (being loaded or unloaded) the door swings out; Done shows a check.
     'fa-dryer-front': {
         label: 'front-load dryer',
@@ -93,9 +93,9 @@ const CUSTOM_ICONS = {
         svg: () => `
             <svg class="custom-icon laundry-machine dryer-front" viewBox="0 0 34 32" role="img" aria-label="Dryer">
                 <g class="machine-body">
-                    <path class="machine-line" d="M3 8 H25 V30 H3 Z M25 8 L30 4 V26 L25 30 M3 8 L8 4 H30 M3 13 H25" />
-                    <circle class="machine-fill" cx="6.8" cy="10.5" r="1.1" /><circle class="machine-fill" cx="21.2" cy="10.5" r="1.1" />
-                    <rect class="machine-line thin" x="11.5" y="9.7" width="5" height="1.6" rx=".6" />
+                    <path class="machine-line" d="M3 13 H25 V30 H3 Z M25 13 L30 9 V26 L25 30 M3 13 L8 9 H30 M8 9 V4 H30 V9" />
+                    <circle class="machine-fill" cx="13" cy="6.5" r="1.1" /><circle class="machine-fill" cx="25" cy="6.5" r="1.1" />
+                    <path class="machine-line thin" d="M17 6.5 H21" />
                     <circle class="dry-glow" cx="14" cy="21.5" r="4.4" />
                     <g class="dry-tumble">
                         <rect x="11.4" y="18.9" width="2.9" height="2" rx=".8" fill="#60a5fa" />
