@@ -815,7 +815,6 @@ const SETTINGS_ITEMS = [
     { group: 'home', icon: 'fa-layer-group', label: 'Groups', action: 'showGroupManagement()' },
     { group: 'home', icon: 'fa-gamepad', label: 'Remotes', action: 'showRemoteManagement()' },
     { group: 'home', icon: 'fa-video', label: 'Cameras', action: 'showCameras()', tabBar: true },
-    { group: 'home', icon: 'fa-mobile-screen', label: 'Phones', action: 'showPhones()' },
     { group: 'home', icon: 'fa-clock', label: 'Automations', action: 'showScheduleManager()' },
     { group: 'home', icon: 'fa-bolt', label: 'Electricity', action: 'showElectricitySettings()' },
     { group: 'climate', icon: 'fa-temperature-half', label: 'Sensor Data', action: 'showAllTempHistory()' },

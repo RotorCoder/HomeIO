@@ -3235,8 +3235,7 @@ function homeioServices() {
         'kasa-updater' => 'Kasa Device Updater',
         'sensi-monitor' => 'Sensi Thermostat Monitor',
         'govee-thermometer' => 'Govee Thermometer Receiver',
-        'govee-remote' => 'Govee Remote Receiver',
-        'ble-presence' => 'Phone Presence Scanner'
+        'govee-remote' => 'Govee Remote Receiver'
     ];
 }
 
@@ -3278,28 +3277,6 @@ $app->get('/admin-links', function (Request $request, Response $response) use ($
                     'note' => 'Pair and manage Zigbee devices (home network only)'];
     }
     return sendSuccessResponse($response, ['links' => $links]);
-});
-
-// Phones paired for presence: who's home and how close to the Bluetooth receiver, plus the last week's arrivals and
-// departures (js/phones.js). /opt/homeio-ble/ble_presence.py keeps these tables; empty until it has run.
-$app->get('/phones', function (Request $request, Response $response) use ($config) {
-    try {
-        $pdo = getDatabaseConnection($config);
-        try {
-            $phones = $pdo->query("SELECT id, COALESCE(display_name, name) AS name, present, rssi, distance_m, last_seen, seen_by
-                                   FROM ble_phones WHERE enabled = 1 ORDER BY name")->fetchAll(PDO::FETCH_ASSOC);
-            $events = $pdo->query("SELECT h.phone_id, COALESCE(p.display_name, p.name) AS name, h.event, h.distance_m, h.timestamp
-                                   FROM ble_phone_history h JOIN ble_phones p ON p.id = h.phone_id
-                                   WHERE h.event IN ('arrived', 'left') AND h.timestamp > NOW() - INTERVAL 7 DAY
-                                   ORDER BY h.timestamp DESC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
-        } catch (PDOException $e) {
-            $phones = [];  // no ble_phones table yet
-            $events = [];
-        }
-        return sendSuccessResponse($response, ['phones' => $phones, 'events' => $events]);
-    } catch (Exception $e) {
-        return sendErrorResponse($response, $e);
-    }
 });
 
 // CPU, memory, disk and uptime for the server, plus memory and CPU time per HomeIO service.
@@ -3402,8 +3379,7 @@ $app->get('/service-logs', function (Request $request, Response $response) use (
             'kasa-processor',
             'kasa-updater',
             'govee-thermometer',
-            'govee-remote',
-            'ble-presence'
+            'govee-remote'
         ];
 
         // Validate service name
@@ -3451,8 +3427,7 @@ $app->post('/control-service', function (Request $request, Response $response) u
             'kasa-processor',
             'kasa-updater',
             'govee-thermometer',
-            'govee-remote',
-            'ble-presence'
+            'govee-remote'
         ];
 
         // Validate service name
