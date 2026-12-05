@@ -26,26 +26,46 @@ function hideHistoryPopup() {
     if (batteryEl) batteryEl.remove();
 }
 
-function toggleDataset(checkbox) {
+// Signal: the Bluetooth signal strength (dBm) the server received from the sensor, as a line on its own scale on the
+// right, and a column in the table. Remembered on this browser.
+let historyShowSignal = false;
+try { historyShowSignal = localStorage.getItem('historyShowSignal') === '1'; } catch (e) { /* not remembered */ }
+let historyTableData = null;
+
+function setHistorySignalButton() {
+    const button = document.getElementById('history-signal-btn');
+    if (!button) return;
+    button.classList.toggle('active', historyShowSignal);
+    button.setAttribute('aria-pressed', String(historyShowSignal));
+}
+
+function toggleHistorySignal() {
+    historyShowSignal = !historyShowSignal;
+    try { localStorage.setItem('historyShowSignal', historyShowSignal ? '1' : '0'); } catch (e) { /* not remembered */ }
+    setHistorySignalButton();
     const chart = window.tempHistoryChart;
-    const seriesName = checkbox.dataset.series;
-    
-    let datasetIndex;
-    switch(seriesName) {
-        case 'temp': datasetIndex = 0; break;
-        case 'humidity': datasetIndex = 1; break;
-        case 'battery': datasetIndex = 2; break;
-        case 'rssi': datasetIndex = 3; break;
+    if (chart) {
+        const signal = chart.data.datasets.find(set => set.yAxisID === 'rssi');
+        if (signal) signal.hidden = !historyShowSignal;
+        chart.options.scales.rssi.display = historyShowSignal;
+        chart.update();
     }
-    
-    chart.data.datasets[datasetIndex].hidden = !checkbox.checked;
-    
-    const scale = chart.options.scales[seriesName];
-    if (scale) {
-        scale.display = checkbox.checked;
-    }
-    
-    chart.update();
+    if (historyTableData) updateHistoryTable(historyTableData);
+}
+
+function updateHistoryTable(historyData) {
+    historyTableData = historyData;
+    const tbody = document.querySelector('#history-table tbody');
+    const thead = document.querySelector('#history-table thead tr');
+    const signal = historyShowSignal && historyData.some(record => record.rssi !== null);
+    thead.innerHTML = `<th>Time</th><th>Temperature</th><th>Humidity</th>${signal ? '<th>Signal</th>' : ''}`;
+    tbody.innerHTML = [...historyData].reverse().map(record => {
+        const when = record.timestamp.toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        const temp = record.temperature !== null && !isNaN(record.temperature) ? `${record.temperature.toFixed(1)}°F` : '-';
+        const humidity = record.humidity !== null && !isNaN(record.humidity) ? `${record.humidity.toFixed(1)}%` : '-';
+        const rssi = record.rssi !== null && !isNaN(record.rssi) ? `${Math.round(record.rssi)} dBm` : '-';
+        return `<tr><td>${when}</td><td>${temp}</td><td>${humidity}</td>${signal ? `<td>${rssi}</td>` : ''}</tr>`;
+    }).join('');
 }
 
 function calculateHourlyAverages(data, hours = 24) {
@@ -71,18 +91,23 @@ function calculateHourlyAverages(data, hours = 24) {
             timeGroups[timeKey] = {
                 temps: [],
                 humidities: [],
+                rssis: [],
                 timestamp: date
             };
         }
         
         timeGroups[timeKey].temps.push(parseFloat(record.temperature));
         timeGroups[timeKey].humidities.push(parseFloat(record.humidity));
+        // signal strength: 0 or missing means none was recorded (e.g. a Hue sensor)
+        const rssi = parseFloat(record.rssi);
+        if (!isNaN(rssi) && rssi < 0) timeGroups[timeKey].rssis.push(rssi);
     });
     
     const averagedData = Object.entries(timeGroups).map(([timestamp, data]) => ({
         timestamp: new Date(parseInt(timestamp)),
         temperature: data.temps.reduce((a, b) => a + b, 0) / data.temps.length,
-        humidity: data.humidities.reduce((a, b) => a + b, 0) / data.humidities.length
+        humidity: data.humidities.reduce((a, b) => a + b, 0) / data.humidities.length,
+        rssi: data.rssis.length ? data.rssis.reduce((a, b) => a + b, 0) / data.rssis.length : null
     }));
 
     averagedData.sort((a, b) => a.timestamp - b.timestamp);
@@ -100,7 +125,8 @@ function calculateHourlyAverages(data, hours = 24) {
                 filledData.push({
                     timestamp: new Date(time),
                     temperature: null,
-                    humidity: null
+                    humidity: null,
+                    rssi: null
                 });
             }
             
@@ -148,40 +174,13 @@ async function loadTempHistory() {
             }
         }
 
-        function updateTable(chartInstance, historyData) {
-            const tbody = document.querySelector('#history-table tbody');
-            const thead = document.querySelector('#history-table thead tr');
-            
-            thead.innerHTML = '<th>Time</th><th>Temperature</th><th>Humidity</th>';
-            
-            tbody.innerHTML = [...historyData].reverse().map(record => {
-                const date = record.timestamp;
-                let formattedDate = date.toLocaleString([], {
-                    month: 'numeric',
-                    day: 'numeric',
-                    hour: 'numeric',
-                    minute: '2-digit'
-                });
-                
-                const temp = record.temperature !== null && !isNaN(record.temperature) 
-                    ? `${record.temperature.toFixed(1)}°F` 
-                    : '-';
-                const humidity = record.humidity !== null && !isNaN(record.humidity)
-                    ? `${record.humidity.toFixed(1)}%` 
-                    : '-';
-                
-                return `
-                    <tr>
-                        <td>${formattedDate}</td>
-                        <td>${temp}</td>
-                        <td>${humidity}</td>
-                    </tr>
-                `;
-            }).join('');
-        }
-
         renderHistoryStats(data.history, hours);
         const hourlyData = calculateHourlyAverages(data.history, hours);
+        // The Signal button only for sensors that report their signal (Bluetooth ones)
+        const hasSignal = hourlyData.some(record => record.rssi !== null);
+        const signalButton = document.getElementById('history-signal-btn');
+        if (signalButton) signalButton.hidden = !hasSignal;
+        setHistorySignalButton();
 
         if (hourlyData.length === 0) {
             document.getElementById('temp-history-chart').innerHTML = 
@@ -227,6 +226,18 @@ async function loadTempHistory() {
                         tension: 0.3,
                         pointRadius: 2,
                         spanGaps: true
+                    },
+                    {
+                        label: 'Signal',
+                        yAxisID: 'rssi',
+                        data: hourlyData.map(record => ({ x: record.timestamp, y: record.rssi })),
+                        borderColor: '#94a3b8',
+                        backgroundColor: 'rgba(148, 163, 184, .15)',
+                        borderDash: [2, 3],
+                        tension: 0.3,
+                        pointRadius: 1.5,
+                        spanGaps: true,
+                        hidden: !historyShowSignal || !hasSignal
                     }
                 ]
             },
@@ -251,6 +262,15 @@ async function loadTempHistory() {
                             display: true,
                             text: 'Temperature (°F) / Humidity (%)'
                         }
+                    },
+                    // Signal strength in dBm: about -60 is strong, -90 weak, near -100 at the edge of reception
+                    rssi: {
+                        position: 'right',
+                        display: historyShowSignal && hasSignal,
+                        suggestedMin: -105,
+                        suggestedMax: -55,
+                        grid: { drawOnChartArea: false },
+                        title: { display: true, text: 'Signal (dBm)' }
                     }
                 },
                 plugins: {
@@ -262,7 +282,8 @@ async function loadTempHistory() {
                                 let label = context.dataset.label || '';
                                 if (label) label += ': ';
                                 if (context.parsed.y !== null) {
-                                    label += context.parsed.y.toFixed(1) + (context.dataset.label === 'Temperature' ? '°F' : '%');
+                                    label += context.dataset.label === 'Signal' ? `${Math.round(context.parsed.y)} dBm`
+                                        : context.parsed.y.toFixed(1) + (context.dataset.label === 'Temperature' ? '°F' : '%');
                                 }
                                 return label;
                             }
@@ -270,13 +291,18 @@ async function loadTempHistory() {
                     },
                     legend: {
                         position: 'bottom',
-                        labels: { boxWidth: 12 }
+                        // Signal is switched with its button, so it's only in the legend while shown
+                        labels: { boxWidth: 12, filter: item => item.text !== 'Signal' || historyShowSignal },
+                        onClick: (event, item, legend) => {
+                            if (item.text === 'Signal') return toggleHistorySignal();
+                            Chart.defaults.plugins.legend.onClick.call(legend, event, item, legend);
+                        }
                     }
                 }
             }
         });
 
-        updateTable(window.tempHistoryChart, hourlyData);
+        updateHistoryTable(hourlyData);
         
     } catch (error) {
         console.error('Error loading temperature history:', error);

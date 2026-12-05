@@ -16,6 +16,13 @@
                         <button type="button" class="login-range-btn" data-hours="168" onclick="setTempHistoryRange(168)">7 days</button>
                         <button type="button" class="login-range-btn" data-hours="720" onclick="setTempHistoryRange(720)">30 days</button>
                     </div>
+                    <!-- The Bluetooth signal strength as a line on its own scale (js/temperature.js toggleHistorySignal) -->
+                    <div class="at-range" role="group" aria-label="Show">
+                        <button type="button" class="login-range-btn" id="history-signal-btn" onclick="toggleHistorySignal()"
+                                aria-pressed="false" title="Show the Bluetooth signal strength the server received" hidden>
+                            <i class="fas fa-signal"></i> Signal
+                        </button>
+                    </div>
                 </div>
                 <div id="history-stats" class="history-stats"></div>
                 <div class="tstat-history-chart">

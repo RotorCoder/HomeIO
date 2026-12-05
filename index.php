@@ -67,7 +67,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/config.js?v=20261205b"></script>
         <script src="js/timer-popup.js?v=20261204t"></script>
         <script src="js/comfort-zones.js?v=20261203d"></script>
-        <script src="js/temperature.js?v=20261204t"></script>
+        <script src="js/temperature.js?v=20261205a"></script>
         <script src="js/all-temps.js?v=20261130a"></script>
         <script src="js/house-map.js?v=20261204t"></script>
         <script src="js/cameras.js?v=20261205d"></script>
