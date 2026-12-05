@@ -61,7 +61,7 @@ header("X-Frame-Options: SAMEORIGIN");
         </script>
         <script src="js/api-secure.js?v=20261204t"></script>
         <script src="js/ui.js?v=20261205c"></script>
-        <script src="js/custom-icons.js?v=20261205g"></script>
+        <script src="js/custom-icons.js?v=20261205h"></script>
         <script src="js/devices.js?v=20261205c"></script>
         <script src="js/groups.js?v=20261101j"></script>
         <script src="js/config.js?v=20261205b"></script>

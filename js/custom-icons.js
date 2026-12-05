@@ -111,9 +111,9 @@ const CUSTOM_ICONS = {
                 ${LAUNDRY_DONE_BADGE}
             </svg>`
     },
-    // A Vornado-style air circulator: a deep round head (its shell bulging out behind the front ring) with a swirl
-    // grille and centre badge, cradled in a low U-shaped stand. On, the blades spin behind the grille and breeze drifts
-    // out of it.
+    // A Vornado-style air circulator, face on and symmetrical: a round head (a deep shell rim around the front ring)
+    // with a swirl grille and centre badge, cradled in a low U-shaped stand. On, the blades spin behind the grille and
+    // breeze drifts out to both sides. (The view box is centred on the head, at x 15.)
     'fa-fan-circulator': {
         label: 'air circulator fan',
         fallback: 'fa-fan',
@@ -126,10 +126,10 @@ const CUSTOM_ICONS = {
                 return `M${p(2.6, a)} Q${p(6.8, a + .55)} ${p(9.4, a + 1.25)}`;
             }).join(' ');
             return `
-            <svg class="custom-icon circulator-fan" viewBox="0 0 32 32" role="img" aria-label="Fan">
-                <path class="fan-breeze" d="M3 8.5 Q1 10.5 3 12.5 M1.6 14 Q-.4 16.5 1.6 19 M3.2 19.5 Q1.8 21 3.2 22.5" />
-                <path class="fan-line" d="M5.5 23.2 V29.4 Q5.5 30.4 6.5 30.4 H27.2 Q28.2 30.4 28.2 29.4 V18.6 M5.5 23.2 Q15 33.5 28.2 18.6" />
-                <path class="fan-line" d="M15 2.7 Q24.5 1.6 26.9 11.5 Q28 20.8 19.6 23.8" />
+            <svg class="custom-icon circulator-fan" viewBox="-1 0 32 32" role="img" aria-label="Fan">
+                <path class="fan-breeze" d="M1.6 8.5 Q-.4 10.5 1.6 12.5 M.4 14 Q-1.6 16.5 .4 19 M28.4 8.5 Q30.4 10.5 28.4 12.5 M29.6 14 Q31.6 16.5 29.6 19" />
+                <path class="fan-line" d="M4.2 17.5 L3.4 29.4 Q3.4 30.4 4.4 30.4 H25.6 Q26.6 30.4 26.6 29.4 L25.8 17.5 Q15 38 4.2 17.5 Z" />
+                <circle class="fan-line" cx="15" cy="13" r="11.6" />
                 <g class="fan-blades">
                     ${[0, 90, 180, 270].map(a => `<path transform="rotate(${a} 15 13)" d="M15 13 Q15.5 6.5 19.5 5.8 Q18.6 10.2 15 13 Z" />`).join('')}
                 </g>
