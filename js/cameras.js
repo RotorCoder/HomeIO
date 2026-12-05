@@ -125,9 +125,8 @@ function startCamera(card) {
     if (!camera?.live) {
         startCameraSnapshots(card, 'small');
     } else {
-        // The full-quality stream where it plays: everywhere when it's H.264 (main_h264), else full screen only, in
-        // browsers that can play H.265
-        startCameraLive(card, camera.main_h264 || (card.classList.contains('full') && cameraCanPlayH265()) ? 'main' : 'sub');
+        // The full-quality stream wherever this browser can play it: H.264 anywhere (main_h264), H.265 where supported
+        startCameraLive(card, camera.main_h264 || cameraCanPlayH265() ? 'main' : 'sub');
     }
 }
 
@@ -547,8 +546,8 @@ function startCameraRoomVideo(card, id) {
     video.addEventListener('error', failed);
     video.addEventListener('ended', failed);
     setTimeout(() => { if (video.isConnected && video.readyState < 2) failed(); }, CAMERA_LIVE_TIMEOUT_MS);
-    // room cards: the small stream, or the full one when it's H.264 (plays anywhere, and stays sharp when zoomed)
-    const quality = cameraList.find(c => c.id === id)?.main_h264 ? 'main' : 'sub';
+    // room cards: the full-quality stream wherever this browser can play it (H.264 anywhere, H.265 where supported)
+    const quality = cameraList.find(c => c.id === id)?.main_h264 || cameraCanPlayH265() ? 'main' : 'sub';
     video.src = `camera-live.php?id=${encodeURIComponent(cameraSource(id))}&quality=${quality}`;
     card.querySelector('img').after(video);
     video.play().catch(() => { /* muted autoplay is allowed; real failures are handled above */ });

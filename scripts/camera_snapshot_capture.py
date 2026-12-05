@@ -4,15 +4,18 @@
 For every camera in config.php with 'capture' => N, a snapshot is saved every N seconds to
 <camera_recordings_path>/snapshots/<camera id>/<YYYY-MM-DD>/<HH>/<HHMMSS>.jpg (the recordings drive), where the
 Cameras page's Snapshots viewer (camera-snapshots.php) shows them. 'capture' => 'continuous' takes the next snapshot
-as soon as the last one arrives (as fast as the camera answers), named <HHMMSS>_<milliseconds>.jpg, where the
-Cameras page's Snapshots viewer (camera-snapshots.php) shows them. Port-9000 Reolink cameras are read through
+as soon as the last one arrives (as fast as the camera answers), named <HHMMSS>_<milliseconds>.jpg. Port-9000 Reolink cameras are read through
 homeio-reolink (127.0.0.1:1985); other Reolinks with a login through their own HTTPS API (Snap, at 'capture_size':
 'card' 640x480 or 'small' 1280x720 requested, which a wide camera returns in its own shape; default card); anything
 else through go2rtc (127.0.0.1:1984). A camera with 'capture_rtsp' (an RTSP address, e.g. its Neolink bridge stream)
-is read by one ffmpeg kept running, which saves frames scaled to 'capture_width' (default 1280): sharper pictures than
-a port-9000 camera's own 640x360 snapshot. 'continuous' there means 2 a second. It also keeps the newest frame at
-full size in snapshots/<id>/latest.jpg (overwritten each time, so no storage), which the cards show while live video
-starts (camera-snapshots.php?latest=1). The nightly camera-footage-cleanup keeps
+is read by one ffmpeg kept running, which saves full-size frames at top JPEG quality ('capture_width' scales them
+down; 'continuous' means 2 a second): far sharper than a port-9000 camera's own 640x360 snapshot. Each frame is also
+copied to snapshots/<id>/latest.jpg (overwritten, so no storage), which the cards show while live video starts
+(camera-snapshots.php?latest=1). One ffmpeg output only: a second output (a separate full-size latest.jpg) could
+stall the whole pipeline, and with it the camera's bridged stream. Point 'capture_rtsp' at go2rtc's local restream
+(rtsp://127.0.0.1:8555/<name>, set up in /etc/go2rtc/go2rtc.yaml), not at Neolink itself: Neolink pauses a camera
+for every client when one joins or leaves, so go2rtc is its only client. Frames from the stream are named with
+milliseconds (they can arrive two in one clock second), and a stream silent for 15s is reopened. The nightly camera-footage-cleanup keeps
 30 days (and frees space oldest-first above 90% full), as for the FTP footage.
 
 Runs as camera-snapshot-capture.service (www-data). The camera list is re-read from config.php every few minutes,
@@ -193,22 +196,42 @@ class Capture(threading.Thread):
         """Frames from the camera's RTSP stream: one ffmpeg, restarted if it stops."""
         setting = str(self.camera['capture']).strip().lower()
         fps = 2 if setting in ('continuous', 'max', 'fastest') else 1 / max(1, int(setting))
-        width = int(self.camera.get('capture_width', 1280))
-        log(f"{self.camera['id']}: {fps:g} a second from its RTSP stream at {width}px wide")
+        width = int(self.camera.get('capture_width', 0))  # 0: full size
+        log(f"{self.camera['id']}: {fps:g} a second from its RTSP stream, " + (f'{width}px wide' if width else 'full size'))
         latest = os.path.join(self.root, 'snapshots', self.camera['id'], 'latest.jpg')
         os.makedirs(os.path.dirname(latest), exist_ok=True)
         while not self.stopping.is_set():
-            # one decode, two pictures: the scaled frame for the history (piped here) and the full-size newest one
             command = ['ffmpeg', '-nostdin', '-v', 'error', '-rtsp_transport', 'tcp', '-i', self.camera['capture_rtsp'], '-an',
-                       '-filter_complex', f'[0:v]fps={fps},split=2[s][f];[s]scale={width}:-2[h]',
-                       '-map', '[h]', '-q:v', '4', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-',
-                       '-map', '[f]', '-q:v', '3', '-f', 'image2', '-update', '1', '-atomic_writing', '1', latest]
-            process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                       '-vf', f'fps={fps:g}' + (f',scale={width}:-2' if width else ''),
+                       '-q:v', '2', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-']
+            process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            # ffmpeg's messages (decode errors from a lossy Wi-Fi stream, say) are read as they come: left in a full
+            # pipe, they block ffmpeg, which stops reading the stream, which stalls the camera's bridge
+            last_error = []
+            def drain(pipe=process.stderr):
+                for line in iter(pipe.readline, b''):
+                    last_error[:] = [line.decode(errors='replace').strip()]
+            threading.Thread(target=drain, daemon=True).start()
+            # a stream that goes quiet without closing (the bridge pausing it) is dropped after 15s and reopened
+            last_frame = [time.time()]
+            def watchdog(proc=process):
+                while proc.poll() is None:
+                    if time.time() - last_frame[0] > 15:
+                        last_error[:] = ['no picture for 15s']
+                        proc.kill()
+                        return
+                    time.sleep(1)
+            threading.Thread(target=watchdog, daemon=True).start()
             try:
                 for jpeg in jpeg_frames(process.stdout):
                     if self.stopping.is_set():
                         break
-                    save(self.root, self.camera['id'], datetime.now(), jpeg, millis=fps > 1)
+                    last_frame[0] = time.time()
+                    # milliseconds in the name: frames can arrive bunched, two in one clock second
+                    save(self.root, self.camera['id'], datetime.now(), jpeg, millis=True)
+                    with open(latest + '.part', 'wb') as f:  # the newest frame for the cards (swapped in whole)
+                        f.write(jpeg)
+                    os.replace(latest + '.part', latest)
                     if self.failing:
                         log(f"{self.camera['id']}: snapshots working again")
                         self.failing = False
@@ -217,9 +240,10 @@ class Capture(threading.Thread):
             finally:
                 process.kill()
                 process.wait()
+                error = last_error[:]
             if not self.stopping.is_set():
                 if not self.failing:
-                    log(f"{self.camera['id']}: its stream stopped; reconnecting")
+                    log(f"{self.camera['id']}: its stream stopped ({error[-1] if error else 'no error'}); reconnecting")
                     self.failing = True
                 self.stopping.wait(5)
 
