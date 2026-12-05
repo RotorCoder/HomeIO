@@ -26,11 +26,14 @@ function deviceBaseIcon(device) {
     return device.icon || getDefaultDeviceIcon(device.device_name);
 }
 
-// A thermometer icon on a heater or fan/AC plug in thermostat mode follows the thermostat card: an up arrow while
-// heating, a down arrow while cooling, a plain thermometer otherwise. Any other icon stays as it is.
+// A device in thermostat mode shows the thermostat card's icons, whatever its own icon: a heater or fan/AC a
+// thermometer (with an up or down arrow while working, where its flame or snowfall animation can't be drawn), a
+// humidifier or dehumidifier a water drop. Colored by deviceIconColor: its mode's color while working, white when
+// ready (in Auto, waiting for its sensor), grey when off.
 function deviceIconName(id, baseIcon, online, powerState) {
     const climate = typeof plugClimates !== 'undefined' ? plugClimates[id] : null;
-    if (!climate || !/^fa-temperature-/.test(baseIcon) || (climate.mode !== 'heat' && climate.mode !== 'cool')) return baseIcon;
+    if (!climate) return baseIcon;
+    if (climate.mode !== 'heat' && climate.mode !== 'cool') return 'fa-droplet';
     return online && climateIconState(id, powerState) === 'active'
         ? (climate.mode === 'heat' ? 'fa-temperature-arrow-up' : 'fa-temperature-arrow-down') : 'fa-temperature-half';
 }
@@ -417,8 +420,8 @@ function climateAnimation(id, online, powerState) {
 function climateIconInner(id, baseIcon, online, powerState, spins) {
     const kind = climateAnimation(id, online, powerState);
     if (kind) return `<span class="climate-anim" data-anim="${kind}">${kind === 'heat' ? FLAME_HTML : SNOWFALL_HTML}</span>`;
-    const spin = spins && online && powerState === 'on' ? ' fa-spin' : '';
-    return `<i class="fa-solid fa-2x ${deviceIconName(id, baseIcon, online, powerState)}${spin}" style="color: ${deviceIconColor(id, online, powerState)}"></i>`;
+    // the thermostat's icons don't spin (a fan's own spin setting is for its own icon)
+    return `<i class="fa-solid fa-2x ${deviceIconName(id, baseIcon, online, powerState)}" style="color: ${deviceIconColor(id, online, powerState)}"></i>`;
 }
 
 // Redraw one card's icon box for its state; a running animation is left alone so it doesn't restart
