@@ -131,26 +131,25 @@ const CUSTOM_ICONS = {
                 <circle class="fan-hub" cx="15" cy="13" r="2.4" />
             </svg>`
     },
-    // A sump pump: the pit sunk in the floor with water in it, the pump at the bottom with its float switch bobbing on
-    // the water, and the discharge pipe (with its check valve) rising out of the pit and off through the wall. Pumping
-    // (styles.css .appliance-pumping), water rushes up the pipe and the pit's water level drops.
+    // A sump pump: the pump standing in water, its float switch bobbing on the surface, and the discharge pipe (with
+    // its check valve) going straight up. Pumping (styles.css .appliance-pumping), water rushes up the pipe and the
+    // water level drops.
     'fa-sump-pump': {
         label: 'sump pump',
         fallback: 'fa-water',
         terms: 'sump pump basement pit water drain flood',
         svg: () => `
             <svg class="custom-icon sump-pump" viewBox="0 0 32 32" role="img" aria-label="Sump pump">
-                <rect class="sp-water" x="9.8" y="18.5" width="12.4" height="9.7" />
-                <path class="sp-wave" d="M9.8 18.5 q1.55 -.9 3.1 0 t3.1 0 t3.1 0 t3.1 0" />
-                <path class="sp-line" d="M1.5 9 H9 V29 H23 V9 H30.5" />
-                <path class="sp-line thin" d="M1.5 11 L3.5 9 M5 11 L7 9 M25 11 L27 9 M28.5 11 L30.5 9" />
-                <path class="sp-pipe" d="M15 20.5 V5 Q15 3.5 16.5 3.5 H30.5" />
-                <path class="sp-flow" d="M15 20.5 V5 Q15 3.5 16.5 3.5 H30.5" />
-                <rect class="sp-fill" x="13.5" y="11" width="3" height="3" rx=".6" />
-                <path class="sp-line thin" d="M19 23 L20.8 19.6" />
-                <circle class="sp-fill sp-float" cx="21" cy="18.9" r="1.15" />
-                <rect class="sp-fill" x="11.8" y="20.5" width="6.4" height="7.5" rx="1.6" />
-                <path class="sp-line thin sp-grate" d="M12.6 26.2 H17.4" />
+                <rect class="sp-water" x="2.5" y="18" width="27" height="11.2" rx="1.5" />
+                <path class="sp-wave" d="M2.5 18 q1.7 -1 3.4 0 t3.4 0 t3.4 0 t3.4 0 t3.4 0 t3.4 0 t3.4 0 t3.4 0" />
+                <path class="sp-line" d="M1.5 29.5 H30.5" />
+                <path class="sp-pipe" d="M16 20.5 V1.5" />
+                <path class="sp-flow" d="M16 20.5 V1.5" />
+                <rect class="sp-fill" x="14.4" y="8.5" width="3.2" height="3.2" rx=".6" />
+                <path class="sp-line thin" d="M19.4 23 L22 18.6" />
+                <circle class="sp-fill sp-float" cx="22.3" cy="17.9" r="1.2" />
+                <rect class="sp-fill" x="12.6" y="20.5" width="6.8" height="8" rx="1.7" />
+                <path class="sp-line thin sp-grate" d="M13.5 26.8 H18.5" />
             </svg>`
     },
     // A Pelonis-style dehumidifier seen from the front left: a tall cabinet rounded over the top front, a honeycomb

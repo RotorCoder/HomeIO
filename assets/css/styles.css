@@ -7964,8 +7964,8 @@ html[data-theme="dark"] .timer-active {
 	}
 }
 
-/* The sump pump (js/custom-icons.js): pit, pump and pipe in the icon color, the water in the pit always shown; pumping
-   (js/devices.js applianceIconClass .appliance-pumping), water rushes up the pipe and the level in the pit drops */
+/* The sump pump (js/custom-icons.js): pump and pipe in the icon color, standing in water (always shown); pumping
+   (js/devices.js applianceIconClass .appliance-pumping), water rushes up the pipe and the water level drops */
 .sump-pump {
 	display: block;
 	width: 2.1rem;
@@ -8028,7 +8028,7 @@ html[data-theme="dark"] .timer-active {
 }
 
 .appliance-pumping .sump-pump .sp-water {
-	transform-origin: 16px 28.2px;
+	transform-origin: 16px 29.2px;
 	animation-name: sp-drain-water;
 }
 
@@ -8038,13 +8038,13 @@ html[data-theme="dark"] .timer-active {
 
 @keyframes sp-drain {
 	0% { transform: translateY(0); }
-	80% { transform: translateY(4.5px); }
+	80% { transform: translateY(5px); }
 	100% { transform: translateY(0); }
 }
 
 @keyframes sp-drain-water {
 	0% { transform: scaleY(1); }
-	80% { transform: scaleY(.54); }
+	80% { transform: scaleY(.55); }
 	100% { transform: scaleY(1); }
 }
 
