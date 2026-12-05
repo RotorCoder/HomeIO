@@ -75,6 +75,12 @@ async function showConfigMenu(deviceId) {
         document.getElementById('config-appliance-idle').placeholder = applianceDefaults.idle_minutes ?? '';
         document.getElementById('config-appliance-door').value = configData.appliance_door_watts ?? '';
         document.getElementById('config-appliance-off').value = configData.appliance_off_watts ?? '';
+        // A dehumidifier has a second level (drying) and no door or pause to sense
+        const dehumidifier = applianceType === 'dehumidifier';
+        popup.querySelectorAll('.appliance-drying-field').forEach(el => { el.hidden = !dehumidifier; });
+        popup.querySelectorAll('.appliance-door-field, .appliance-off-field').forEach(el => { el.hidden = dehumidifier; });
+        document.getElementById('config-appliance-drying').value = configData.appliance_drying_watts ?? '';
+        document.getElementById('config-appliance-drying').placeholder = applianceDefaults.drying_watts ?? '';
         document.getElementById('config-door-status').textContent = '';
         document.getElementById('config-refresh-status').textContent = '';
         {
@@ -1134,6 +1140,9 @@ async function saveDeviceConfig() {
                 config.appliance_idle_minutes = document.getElementById('config-appliance-idle').value.trim();
                 config.appliance_door_watts = document.getElementById('config-appliance-door').value.trim();
                 config.appliance_off_watts = document.getElementById('config-appliance-off').value.trim();
+                if (document.getElementById('config-popup').dataset.applianceType === 'dehumidifier') {
+                    config.appliance_drying_watts = document.getElementById('config-appliance-drying').value.trim();
+                }
             }
         }
 

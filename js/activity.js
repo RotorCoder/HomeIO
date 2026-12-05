@@ -245,7 +245,9 @@ async function loadActivityState(days) {
 function drawActivityState(box, data, days) {
     const dimmable = data.dimmable;
     const running = data.mode === 'running';  // an appliance's loads: Running / Idle
-    const level = point => point.on ? (dimmable && point.brightness !== null ? Math.max(1, point.brightness) : 100) : 0;
+    const dehumidifier = data.mode === 'dehumidifier';  // Off / Fan (50) / Drying (100)
+    const level = point => point.on ? ((dimmable || dehumidifier) && point.brightness !== null ? Math.max(1, point.brightness) : 100) : 0;
+    const dehumidifierWord = value => value >= 100 ? 'Drying' : value >= 50 ? 'Fan' : 'Off';
     const start = Date.now() - days * 86400000;
     const end = Date.now();
     const line = [];
@@ -315,6 +317,7 @@ function drawActivityState(box, data, days) {
                     max: 100,
                     ticks: dimmable
                         ? { font: { size: 10 }, stepSize: 50, callback: value => `${value}%` }
+                        : dehumidifier ? { font: { size: 10 }, stepSize: 50, callback: dehumidifierWord }
                         : { font: { size: 10 }, stepSize: 100, callback: value => value === 100 ? (running ? 'Running' : 'On')
                             : value === 0 ? (running ? 'Idle' : 'Off') : '' }
                 }
@@ -325,6 +328,7 @@ function drawActivityState(box, data, days) {
                     filter: item => item.parsed.y !== null && (item.datasetIndex === 0 || item.parsed.y > 0),
                     callbacks: {
                         label: context => context.datasetIndex === 1 ? 'Offline'
+                            : dehumidifier ? dehumidifierWord(context.parsed.y)
                             : running ? (context.parsed.y ? 'Running' : 'Idle')
                             : context.parsed.y === 0 ? 'Off' : dimmable ? `On · ${context.parsed.y}%` : 'On'
                     }

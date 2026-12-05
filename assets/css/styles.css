@@ -5625,6 +5625,10 @@ html[data-theme="dark"] .button-bridge-note {
 	margin-top: .6rem;
 }
 
+.form-group .appliance-fields [hidden] {
+	display: none !important;  /* fields that don't apply to this kind of appliance (js/config.js) */
+}
+
 .form-group .appliance-field {
 	display: inline-flex;
 	align-items: center;
@@ -7942,6 +7946,94 @@ html[data-theme="dark"] .timer-active {
 	}
 }
 
+/* The dehumidifier (js/custom-icons.js): in the icon color when off; on, lit; its fan running (js/devices.js
+   applianceIconClass .appliance-fan), air rises from the top; drying (.appliance-drying), water drips into the tank */
+.dehumidifier {
+	display: block;
+	width: 2rem;
+	height: 2.25rem;
+	margin: -.12rem 0;
+	overflow: visible;
+}
+
+.dehumidifier .dh-line {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.5;
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+
+.dehumidifier .dh-line.thin {
+	stroke-width: .8;
+	opacity: .75;
+}
+
+.dehumidifier .dh-grille {
+	fill: currentColor;
+	opacity: .8;
+}
+
+.dehumidifier .dh-air,
+.dehumidifier .dh-water,
+.dehumidifier .dh-drops {
+	display: none;
+}
+
+.dehumidifier .dh-air {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.1;
+	stroke-linecap: round;
+}
+
+.dehumidifier.on {
+	color: var(--icon-on);
+}
+
+.appliance-fan .dehumidifier .dh-air,
+.appliance-drying .dehumidifier .dh-air {
+	display: block;
+	animation: dh-air 1.8s ease-out infinite;
+}
+
+.appliance-drying .dehumidifier .dh-water {
+	display: block;
+	fill: #3b82f6;
+	opacity: .45;
+}
+
+.appliance-drying .dehumidifier .dh-drops {
+	display: block;
+	fill: #60a5fa;
+	animation: dh-drip 1.3s ease-in infinite;
+}
+
+.appliance-drying .dehumidifier .dh-drops path:last-child {
+	animation: dh-drip 1.3s ease-in .65s infinite;
+}
+
+@keyframes dh-air {
+	0% { transform: translateY(1.5px); opacity: 0; }
+	35% { opacity: .9; }
+	100% { transform: translateY(-2px); opacity: 0; }
+}
+
+@keyframes dh-drip {
+	0% { transform: translateY(-1.5px); opacity: 0; }
+	25% { opacity: 1; }
+	100% { transform: translateY(3px); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.appliance-fan .dehumidifier .dh-air,
+	.appliance-drying .dehumidifier .dh-air,
+	.appliance-drying .dehumidifier .dh-drops,
+	.appliance-drying .dehumidifier .dh-drops path:last-child {
+		animation: none;
+	}
+}
+
 /* A room shown as the second half of another room's tab (js/ui.js createTabs) */
 .room-section {
 	margin-top: 1.25rem;
@@ -8005,6 +8097,7 @@ html[data-theme="dark"] .timer-active {
 	.device-card .shelf-lamps { height: 2.1rem; margin: -.05rem 0; }
 	.device-card .shelf-lamps.tv { width: 3rem; height: 2rem; margin: 0 -.125rem; }
 	.device-card .circulator-fan { width: 1.95rem; height: 1.95rem; margin: 0; }
+	.device-card .dehumidifier { width: 1.75rem; height: 2rem; margin: 0; }
 	.device-card .laundry-machine { width: 1.9rem; height: 1.9rem; }
 }
 

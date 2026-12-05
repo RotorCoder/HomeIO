@@ -131,6 +131,30 @@ const CUSTOM_ICONS = {
                 <circle class="fan-hub" cx="15" cy="13" r="2.4" />
             </svg>`
     },
+    // A Pelonis-style dehumidifier seen from the front left: a tall cabinet rounded over the top front, a honeycomb
+    // grille down its side, the water tank across the bottom with a level window. Its fan running, air rises from the
+    // top; drying (the compressor on), water drips into the tank too (styles.css .appliance-fan / .appliance-drying).
+    'fa-dehumidifier': {
+        label: 'dehumidifier',
+        fallback: 'fa-droplet-slash',
+        terms: 'dehumidifier humidity damp basement water tank dry',
+        svg: () => `
+            <svg class="custom-icon dehumidifier" viewBox="0 0 30 34" role="img" aria-label="Dehumidifier">
+                <path class="dh-air" d="M12 4 Q10.5 2.5 12 1 M17 4 Q15.5 2.5 17 1 M22 4 Q20.5 2.5 22 1" />
+                <path class="dh-water" d="M10.2 28.6 V25.8 Q14.5 25 18 25.8 T25.8 25.8 V28.6 Z" />
+                <g class="dh-drops">
+                    <path d="M14 20.8 q-.9 1.2 0 1.7 q.9 -.5 0 -1.7 Z" />
+                    <path d="M19.5 21.6 q-.9 1.2 0 1.7 q.9 -.5 0 -1.7 Z" />
+                </g>
+                <path class="dh-line" d="M9.5 7.5 H23 Q26.5 7.5 26.5 11 V29.5 H9.5 Z M9.5 7.5 L4 5.5 H18.5 Q22.5 5.5 23 7.5 M4 5.5 V27.5 L9.5 29.5" />
+                <path class="dh-line thin" d="M9.5 20 H26.5 M4 18.5 L9.5 20 M12.5 6.5 H17.5" />
+                <path class="dh-line thin" d="M22.8 22 V27.5" />
+                <g class="dh-grille">
+                    ${[0, 1, 2, 3, 4].map(row => [0, 1].map(col =>
+                        `<circle cx="${5.6 + col * 2.1 + (row % 2) * 1}" cy="${8.6 + row * 1.9 + col * .4}" r=".55" />`).join('')).join('')}
+                </g>
+            </svg>`
+    },
     // A plant shelf: a wooden frame with three shelves of potted plants, a grow light bar above each shelf. On, the
     // bars glow and light the plants below; off, it's all in the icon color.
     'fa-plant-shelf': {

@@ -37,8 +37,14 @@ const APPLIANCE_TYPES = [
     'other' => ['label' => 'Appliance', 'watts' => 10, 'idle_minutes' => 3],
     // A sump pump runs for seconds at a time, often: a run ends a few seconds after it stops drawing power, and runs
     // send no alerts ('quiet'); its runs go in Activity like a load, with how many seconds it ran
-    'pump' => ['label' => 'Sump pump', 'watts' => 50, 'idle_minutes' => 1, 'off_watts' => 50, 'off_grace' => 6, 'quiet' => true]
+    'pump' => ['label' => 'Sump pump', 'watts' => 50, 'idle_minutes' => 1, 'off_watts' => 50, 'off_grace' => 6, 'quiet' => true],
+    // A dehumidifier: on (its fan, about 80 W) above 'watts', a run lasting while the fan goes; drying (the compressor,
+    // 350-400 W) above 'drying_watts', each stretch kept in appliance_drying. No alerts.
+    'dehumidifier' => ['label' => 'Dehumidifier', 'watts' => 40, 'idle_minutes' => 1, 'off_watts' => 40, 'off_grace' => 30,
+                       'drying_watts' => 200, 'quiet' => true]
 ];
+// The compressor stops for good once below drying_watts this long (not a dip in one reading)
+const DRYING_OFF_GRACE_SECONDS = 30;
 
 function ensurePowerTables($pdo) {
     static $done = false;
@@ -59,7 +65,18 @@ function ensurePowerTables($pdo) {
         ADD COLUMN IF NOT EXISTS appliance_unloaded_at DATETIME NULL,
         ADD COLUMN IF NOT EXISTS appliance_door_seen_at DATETIME NULL,
         ADD COLUMN IF NOT EXISTS appliance_recent TEXT NULL,
-        ADD COLUMN IF NOT EXISTS appliance_door_logged TINYINT(1) NOT NULL DEFAULT 0");
+        ADD COLUMN IF NOT EXISTS appliance_door_logged TINYINT(1) NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS appliance_drying_watts FLOAT NULL,
+        ADD COLUMN IF NOT EXISTS appliance_drying_since DATETIME NULL,
+        ADD COLUMN IF NOT EXISTS appliance_drying_last DATETIME NULL");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS appliance_drying (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        device VARCHAR(64) NOT NULL,
+        started_at DATETIME NOT NULL,
+        ended_at DATETIME NULL,
+        energy_kwh FLOAT NOT NULL DEFAULT 0,
+        KEY idx_device_start (device, started_at)
+    )");
     $pdo->exec("CREATE TABLE IF NOT EXISTS device_power_log (
         id BIGINT AUTO_INCREMENT PRIMARY KEY,
         device VARCHAR(64) NOT NULL,
@@ -114,6 +131,10 @@ function applianceSettings($device) {
         'off_watts' => isset($device['appliance_off_watts']) && $device['appliance_off_watts'] !== null && $device['appliance_off_watts'] !== ''
             ? (float)$device['appliance_off_watts'] : ($defaults['off_watts'] ?? null),
         'off_grace' => $defaults['off_grace'] ?? APPLIANCE_OFF_GRACE_SECONDS,
+        'drying_watts' => isset($defaults['drying_watts'])
+            ? (isset($device['appliance_drying_watts']) && $device['appliance_drying_watts'] !== null && $device['appliance_drying_watts'] !== ''
+                ? (float)$device['appliance_drying_watts'] : $defaults['drying_watts'])
+            : null,
         'quiet' => !empty($defaults['quiet'])
     ];
 }
@@ -130,7 +151,7 @@ function recordPowerReading($pdo, $deviceId, $power, $voltage = null, $energy = 
                                       appliance_idle_minutes, appliance_state, appliance_since, appliance_last_active,
                                       appliance_door_watts, appliance_door_since, appliance_off_watts, appliance_last_on,
                                       appliance_unloaded_at, appliance_door_seen_at, appliance_recent,
-                                      appliance_door_logged
+                                      appliance_door_logged, appliance_drying_watts, appliance_drying_since, appliance_drying_last
                                FROM devices WHERE device = ?");
         $stmt->execute([$deviceId]);
         $device = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -164,6 +185,7 @@ function recordPowerReading($pdo, $deviceId, $power, $voltage = null, $energy = 
         if (mt_rand(1, 1000) === 1) {  // now and then, drop old history
             $pdo->exec("DELETE FROM device_power_log WHERE recorded_at < NOW() - INTERVAL " . POWER_KEEP_DAYS . " DAY");
             $pdo->exec("DELETE FROM appliance_cycles WHERE started_at < NOW() - INTERVAL " . APPLIANCE_CYCLE_KEEP_DAYS . " DAY");
+            $pdo->exec("DELETE FROM appliance_drying WHERE started_at < NOW() - INTERVAL " . APPLIANCE_CYCLE_KEEP_DAYS . " DAY");
         }
     } catch (Exception $e) {
         error_log('HomeIO power reading error: ' . $e->getMessage());
@@ -179,6 +201,9 @@ function updateApplianceState($pdo, $device, $power, $now, $previousAt, $previou
     $label = APPLIANCE_TYPES[$settings['type']]['label'];
     $active = $power >= $settings['watts'];
     $running = $device['appliance_state'] === 'running';
+    if ($settings['drying_watts'] !== null) {
+        updateDryingState($pdo, $device, $settings, $power, $now, $previousAt, $previousPower, $estimated);
+    }
 
     // Door open: the drum light alone, a steady small draw near the wattage measured for it (the motor is far above)
     $doorWatts = (float)($device['appliance_door_watts'] ?? 0);
@@ -294,6 +319,43 @@ function updateApplianceState($pdo, $device, $power, $now, $previousAt, $previou
     finishApplianceCycle($pdo, $device, $settings, $cycleId, $lastActive, (bool)$doorSeenAt);
 }
 
+// A dehumidifier's compressor: drying from the first reading at or above drying_watts until it has stayed below for
+// DRYING_OFF_GRACE_SECONDS (ended at its last reading above). Each stretch is a row in appliance_drying, with its energy,
+// and its start and end go in Activity.
+function updateDryingState($pdo, $device, $settings, $power, $now, $previousAt, $previousPower, $estimated) {
+    $id = $device['device'];
+    $name = $device['preferredName'] ?: $device['device_name'];
+    $label = APPLIANCE_TYPES[$settings['type']]['label'];
+    $drying = $power >= $settings['drying_watts'];
+    $since = $device['appliance_drying_since'];
+    if ($drying && !$since) {
+        $pdo->prepare("UPDATE devices SET appliance_drying_since = ?, appliance_drying_last = ? WHERE device = ?")->execute([$now, $now, $id]);
+        $pdo->prepare("INSERT INTO appliance_drying (device, started_at) VALUES (?, ?)")->execute([$id, $now]);
+        logActivity($pdo, 'auto', $label, 'device', $id, $name, ['name' => 'drying', 'value' => 'started'], $now);
+        return;
+    }
+    if (!$since) return;
+    $stmt = $pdo->prepare("SELECT id FROM appliance_drying WHERE device = ? AND ended_at IS NULL ORDER BY id DESC LIMIT 1");
+    $stmt->execute([$id]);
+    $runId = $stmt->fetchColumn();
+    if ($runId && !$estimated) {
+        $seconds = $previousAt ? strtotime($now) - strtotime($previousAt) : 0;
+        $average = $previousPower !== null ? ($power + (float)$previousPower) / 2 : $power;
+        $kwh = $seconds > 0 && $seconds <= POWER_GAP_SECONDS ? $average * $seconds / 3600 / 1000 : 0;
+        $pdo->prepare("UPDATE appliance_drying SET energy_kwh = energy_kwh + ? WHERE id = ?")->execute([$kwh, $runId]);
+    }
+    if ($drying) {
+        $pdo->prepare("UPDATE devices SET appliance_drying_last = ? WHERE device = ?")->execute([$now, $id]);
+        return;
+    }
+    $last = $device['appliance_drying_last'] ?: $since;
+    if (strtotime($now) - strtotime($last) < DRYING_OFF_GRACE_SECONDS) return;
+    $pdo->prepare("UPDATE devices SET appliance_drying_since = NULL WHERE device = ?")->execute([$id]);
+    if ($runId) $pdo->prepare("UPDATE appliance_drying SET ended_at = ? WHERE id = ?")->execute([$last, $runId]);
+    $minutes = intdiv(max(0, strtotime($last) - strtotime($since)), 60);
+    logActivity($pdo, 'auto', $label, 'device', $id, $name, ['name' => 'drying', 'value' => 'stopped', 'minutes' => $minutes], $last);
+}
+
 // A load is over: it ended when it last drew power. byDoor: its door was opened (being unloaded, so no Done alert).
 function finishApplianceCycle($pdo, $device, $settings, $cycleId, $lastActive, $byDoor) {
     $id = $device['device'];
@@ -348,6 +410,14 @@ function applianceUnloaded($pdo, $device, $settings, $last) {
     return (bool)$stmt->fetchColumn();
 }
 
+function lastDrying($pdo, $deviceId) {
+    $stmt = $pdo->prepare("SELECT started_at, ended_at, TIMESTAMPDIFF(SECOND, started_at, ended_at) AS seconds FROM appliance_drying
+                           WHERE device = ? AND ended_at IS NOT NULL ORDER BY id DESC LIMIT 1");
+    $stmt->execute([$deviceId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    return $row ? ['started_at' => $row['started_at'], 'ended_at' => $row['ended_at'], 'seconds' => (int)$row['seconds']] : null;
+}
+
 // A device's appliance status for its card: null when it isn't an appliance
 function applianceStatus($pdo, $device) {
     $settings = applianceSettings($device);
@@ -375,6 +445,9 @@ function applianceStatus($pdo, $device) {
         'state' => $device['appliance_state'] ?: 'idle',
         'since' => $device['appliance_since'],
         'door_since' => $device['appliance_door_since'] ?? null,  // door open (its light is on) since, or null
+        // A dehumidifier: drying (compressor on) since, or null, and its last finished drying stretch
+        'drying_since' => $settings['drying_watts'] !== null ? ($device['appliance_drying_since'] ?? null) : null,
+        'last_drying' => $settings['drying_watts'] !== null ? lastDrying($pdo, $device['device']) : null,
         // Emptied since its last load ended (the washer when the dryer started; the dryer when its door opened): idle,
         // not "Done"
         'unloaded' => applianceUnloaded($pdo, $device, $settings, $last),

@@ -515,6 +515,18 @@ function pumpStatus(appliance, online) {
         detail: `last ran ${formatAgo(ago)} for ${formatRunSeconds(last.seconds ?? last.minutes * 60)}` };
 }
 
+// A dehumidifier's status: drying (the compressor on), its fan only, or standing by (nothing drawing: the room is dry
+// enough, or its tank is full), with how long, or since it last dried
+function dehumidifierStatus(appliance, online, plugOn) {
+    if (!online) return { state: 'offline', text: 'Offline', detail: '' };
+    if (!plugOn) return { state: 'off', text: 'Off', detail: '' };
+    const minutesSince = value => (Date.now() - parseLocalTimestamp(value).getTime()) / 60000;
+    if (appliance.drying_since) return { state: 'drying', text: 'Drying', detail: formatApplianceMinutes(minutesSince(appliance.drying_since)) };
+    if (appliance.state === 'running' && appliance.since) return { state: 'fan', text: 'Fan', detail: formatApplianceMinutes(minutesSince(appliance.since)) };
+    const last = appliance.last_drying;
+    return { state: 'standby', text: 'Standby', detail: last ? `dried ${formatAgo(minutesSince(last.ended_at))}` : '' };
+}
+
 // { state: 'running' | 'door' | 'done' | 'idle' | 'plug-off' | 'offline', text, detail }: a word and a short second line,
 // to fit half a card
 function applianceCardStatus(appliance, online, plugOn) {
@@ -563,6 +575,10 @@ setInterval(refreshApplianceCards, 1000);
 // (styles.css appliance-running / done / door)
 function applianceIconClass(device, online, powerState) {
     const appliance = device.appliance;
+    if (!device.isGroup && appliance?.type === 'dehumidifier') {
+        const state = dehumidifierStatus(appliance, online, powerState === 'on').state;
+        return state === 'drying' || state === 'fan' ? ` appliance-${state}` : '';
+    }
     if (device.isGroup || !appliance || !['washer', 'dryer'].includes(appliance.type)) return '';
     return ` appliance-${applianceCardStatus(appliance, online, powerState === 'on').state}`;
 }
@@ -657,6 +673,10 @@ function createDeviceCard(device, roomName = null) {
     if (device.appliance?.type === 'pump' && !device.isGroup) {
         // A sump pump plug says what the pump is doing, not just that the plug is on
         const status = pumpStatus(device.appliance, isOnline);
+        statusText = status.detail ? `${status.text} · ${status.detail}` : status.text;
+    } else if (device.appliance?.type === 'dehumidifier' && !device.isGroup) {
+        // What the dehumidifier is doing: drying, fan only, or standing by
+        const status = dehumidifierStatus(device.appliance, isOnline, preferredPowerState === 'on');
         statusText = status.detail ? `${status.text} · ${status.detail}` : status.text;
     } else if (!isOnline) {
         statusText = 'Offline';

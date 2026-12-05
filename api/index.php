@@ -623,7 +623,7 @@ $app->get('/device-config', function (Request $request, Response $response) use 
             ensurePowerLock($pdo);
             $stmt = $pdo->prepare("SELECT low, medium, high, preferredColorTem, show_in_room, preferredName, icon, spin_when_on,
                                           brand, model, supportCmds, appliance_type, appliance_watts, appliance_idle_minutes,
-                                          appliance_door_watts, appliance_off_watts, power_lock, show_power
+                                          appliance_door_watts, appliance_off_watts, appliance_drying_watts, power_lock, show_power
                                    FROM devices WHERE device = ?");
             $stmt->execute([$deviceId]);
             $deviceConfig = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -1424,6 +1424,7 @@ $app->post('/update-device-config', function (Request $request, Response $respon
             'appliance_idle_minutes' => 'appliance_idle_minutes',
             'appliance_door_watts' => 'appliance_door_watts',
             'appliance_off_watts' => 'appliance_off_watts',
+            'appliance_drying_watts' => 'appliance_drying_watts',
             'power_lock' => 'power_lock'
         ];
 
@@ -1471,6 +1472,13 @@ $app->post('/update-device-config', function (Request $request, Response $respon
             $data['appliance_door_watts'] = round((float)$data['appliance_door_watts'], 1);
             if ($data['appliance_door_watts'] < 0.5 || $data['appliance_door_watts'] > 200) {
                 throw new Exception('Door light must be 0.5 to 200 W');
+            }
+            ensurePowerTables($pdo);
+        }
+        if (isset($data['appliance_drying_watts']) && $data['appliance_drying_watts'] !== '') {
+            $data['appliance_drying_watts'] = (float)$data['appliance_drying_watts'];  // a dehumidifier's compressor
+            if ($data['appliance_drying_watts'] < 1 || $data['appliance_drying_watts'] > 3000) {
+                throw new Exception('Drying above must be 1 to 3000 W');
             }
             ensurePowerTables($pdo);
         }
@@ -2208,7 +2216,8 @@ function queryAllDevices($pdo) {
         $device['appliance'] = applianceStatus($pdo, $device);
         $device['measures_power'] = deviceMeasuresPower($device);
         unset($device['power'], $device['voltage'], $device['energy_today'], $device['power_updated'],
-              $device['appliance_last_active'], $device['appliance_last_on'], $device['updated'], $device['power_lock_retry']);
+              $device['appliance_last_active'], $device['appliance_last_on'], $device['updated'], $device['power_lock_retry'],
+              $device['appliance_drying_last']);
     }
     return $devices;
 }
@@ -2757,6 +2766,23 @@ $app->get('/power-history', function (Request $request, Response $response) use 
                              'energy_kwh' => (float)$cycle['energy_kwh'], 'peak_power' => (float)$cycle['peak_power']];
             }
         }
+        // A dehumidifier: its drying (compressor) stretches in the period too, newest first
+        $drying = [];
+        if ($appliance && $appliance['type'] === 'dehumidifier') {
+            $appliance['drying_watts'] = applianceSettings($now)['drying_watts'];
+            $stmt = $pdo->prepare("
+                SELECT started_at, ended_at, TIMESTAMPDIFF(SECOND, started_at, COALESCE(ended_at, NOW())) AS seconds,
+                       ROUND(energy_kwh, 4) AS energy_kwh
+                FROM appliance_drying
+                WHERE device = ? AND COALESCE(ended_at, NOW()) > NOW() - INTERVAL ? HOUR
+                ORDER BY started_at DESC LIMIT 2000
+            ");
+            $stmt->execute([$params['device'], $hours]);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $run) {
+                $drying[] = ['started_at' => $run['started_at'], 'ended_at' => $run['ended_at'], 'seconds' => (int)$run['seconds'],
+                             'energy_kwh' => (float)$run['energy_kwh']];
+            }
+        }
 
         $points = [];
         $energy = 0.0;
@@ -2816,6 +2842,7 @@ $app->get('/power-history', function (Request $request, Response $response) use 
             'rate' => electricityRate($pdo),  // $ per kWh, for the costs shown
             'appliance' => $appliance,
             'cycles' => $cycles,
+            'drying' => $drying,
             'current' => [
                 'power' => $now['power'] !== null ? (float)$now['power'] : null,
                 'voltage' => $now['voltage'] !== null ? (float)$now['voltage'] : null,
@@ -2866,7 +2893,35 @@ $app->get('/device-state-history', function (Request $request, Response $respons
         if (!isset($params['group'])) {
             $stmt = $pdo->prepare("SELECT appliance_type FROM devices WHERE device = ?");
             $stmt->execute([$devices[0]]);
-            if (in_array($stmt->fetchColumn(), ['washer', 'dryer', 'other', 'pump'], true)) {
+            $applianceType = $stmt->fetchColumn();
+            if ($applianceType === 'dehumidifier') {
+                // Off / Fan / Drying: its runs (the fan going) and its drying stretches (the compressor), as a level
+                // (brightness 50 = fan, 100 = drying)
+                ensurePowerTables($pdo);
+                $changes = [];  // [time, which, on]
+                foreach (['appliance_cycles' => 'fan', 'appliance_drying' => 'dry'] as $table => $which) {
+                    $stmt = $pdo->prepare("SELECT started_at, ended_at FROM $table WHERE device = ? AND (ended_at IS NULL OR ended_at >= ?)");
+                    $stmt->execute([$devices[0], $since]);
+                    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $run) {
+                        $changes[] = [max(strtotime($run['started_at']), strtotime($since)), $which, true];
+                        if ($run['ended_at'] !== null) $changes[] = [strtotime($run['ended_at']), $which, false];
+                    }
+                }
+                usort($changes, fn($x, $y) => [$x[0], $x[2]] <=> [$y[0], $y[2]]);  // an end before a start at the same second
+                $points = [['t' => strtotime($since), 'on' => false, 'brightness' => null, 'online' => true]];
+                $on = ['fan' => false, 'dry' => false];
+                foreach ($changes as [$t, $which, $state]) {
+                    $on[$which] = $state;
+                    $level = $on['dry'] ? 100 : ($on['fan'] ? 50 : 0);
+                    $point = ['t' => $t, 'on' => $level > 0, 'brightness' => $level ?: null, 'online' => true];
+                    if (end($points)['t'] === $t) array_pop($points);
+                    if (end($points) && end($points)['brightness'] === $point['brightness']) continue;
+                    $points[] = $point;
+                }
+                return sendSuccessResponse($response, ['points' => $points, 'dimmable' => false, 'mode' => 'dehumidifier',
+                    'since' => strtotime($since), 'recorded_since' => null]);
+            }
+            if (in_array($applianceType, ['washer', 'dryer', 'other', 'pump'], true)) {
                 ensurePowerTables($pdo);
                 $stmt = $pdo->prepare("SELECT started_at, ended_at FROM appliance_cycles
                                        WHERE device = ? AND (ended_at IS NULL OR ended_at >= ?) ORDER BY started_at");

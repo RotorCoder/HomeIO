@@ -66,6 +66,10 @@ function describeActivityCommand($command) {
             if ($minutes <= 0) return 'timer cancelled';
             $length = $minutes < 60 ? "$minutes min" : intdiv($minutes, 60) . ' h' . ($minutes % 60 ? ' ' . ($minutes % 60) . ' min' : '');
             return ($command['as'] ?? '') === 'auto' ? "Auto for $length (timer)" : "turned on for $length (timer)";
+        case 'drying':  // a dehumidifier's compressor (shared/power.php)
+            if ($value === 'started') return 'started drying';
+            $minutes = (int)($command['minutes'] ?? 0);
+            return 'stopped drying' . ($minutes > 0 ? ' (' . ($minutes >= 60 ? intdiv($minutes, 60) . ' h ' . ($minutes % 60) . ' min' : "$minutes min") . ')' : '');
         case 'cycle':  // an appliance watched through its plug (shared/power.php)
             if ($value === 'started') return 'started';
             // a short run (a sump pump's): its seconds

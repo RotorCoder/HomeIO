@@ -256,21 +256,26 @@
                                 <input type="number" id="config-appliance-idle" min="1" max="60" step="1" inputmode="numeric">
                                 <span>min below</span>
                             </label>
-                            <label class="appliance-field" title="For a machine that draws a few watts while paused and drops to almost nothing when it's finished: below this it counts as done straight away">
+                            <label class="appliance-field appliance-drying-field" title="A dehumidifier: drying (its compressor on) above this; its fan alone draws less">
+                                <span>Drying above</span>
+                                <input type="number" id="config-appliance-drying" min="1" max="3000" step="1" inputmode="numeric">
+                                <span>W</span>
+                            </label>
+                            <label class="appliance-field appliance-off-field" title="For a machine that draws a few watts while paused and drops to almost nothing when it's finished: below this it counts as done straight away">
                                 <span>Done right away below</span>
                                 <input type="number" id="config-appliance-off" min="0.1" max="100" step="0.1" inputmode="decimal" placeholder="off">
                                 <span>W</span>
                             </label>
-                            <label class="appliance-field">
+                            <label class="appliance-field appliance-door-field">
                                 <span>Door light</span>
                                 <input type="number" id="config-appliance-door" min="0.5" max="200" step="0.1" inputmode="decimal" placeholder="none">
                                 <span>W</span>
                             </label>
-                            <button type="button" class="config-icon-reset" id="config-door-measure" onclick="measureDoorLight()">
+                            <button type="button" class="config-icon-reset appliance-door-field" id="config-door-measure" onclick="measureDoorLight()">
                                 <i class="fas fa-door-open"></i> Measure now
                             </button>
                             <span class="room-saved" id="config-door-status" aria-live="polite"></span>
-                            <small class="schedule-hint">For the Washer &amp; Dryer card. Leave a number blank for the usual setting.
+                            <small class="schedule-hint appliance-door-field">For the Washer &amp; Dryer card. Leave a number blank for the usual setting.
                                 To sense the door, open it with the machine stopped and tap Measure now: its light's draw is saved.</small>
                         </div>
                     </div>
