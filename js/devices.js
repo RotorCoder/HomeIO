@@ -575,6 +575,9 @@ setInterval(refreshApplianceCards, 1000);
 // (styles.css appliance-running / done / door)
 function applianceIconClass(device, online, powerState) {
     const appliance = device.appliance;
+    if (!device.isGroup && appliance?.type === 'pump') {
+        return online && appliance.state === 'running' ? ' appliance-pumping' : '';
+    }
     if (!device.isGroup && appliance?.type === 'dehumidifier') {
         const state = dehumidifierStatus(appliance, online, powerState === 'on').state;
         return state === 'drying' || state === 'fan' ? ` appliance-${state}` : '';

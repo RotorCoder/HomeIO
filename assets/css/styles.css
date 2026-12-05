@@ -7964,6 +7964,99 @@ html[data-theme="dark"] .timer-active {
 	}
 }
 
+/* The sump pump (js/custom-icons.js): pit, pump and pipe in the icon color, the water in the pit always shown; pumping
+   (js/devices.js applianceIconClass .appliance-pumping), water rushes up the pipe and the level in the pit drops */
+.sump-pump {
+	display: block;
+	width: 2.1rem;
+	height: 2.1rem;
+	margin: -.05rem 0;
+	overflow: visible;
+}
+
+.sump-pump .sp-line,
+.sump-pump .sp-pipe,
+.sump-pump .sp-wave,
+.sump-pump .sp-flow {
+	fill: none;
+	stroke: currentColor;
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+
+.sump-pump .sp-line { stroke-width: 1.5; }
+.sump-pump .sp-line.thin { stroke-width: .8; opacity: .75; }
+.sump-pump .sp-pipe { stroke-width: 2.2; }
+.sump-pump .sp-fill { fill: currentColor; }
+
+.sump-pump .sp-water {
+	fill: #3b82f6;
+	opacity: .35;
+}
+
+.sump-pump .sp-wave {
+	stroke: #60a5fa;
+	stroke-width: .9;
+}
+
+.sump-pump .sp-grate {
+	stroke: rgba(0, 0, 0, .35);
+	opacity: 1;
+}
+
+.sump-pump .sp-flow {
+	display: none;
+	stroke: #93c5fd;
+	stroke-width: 1.1;
+	stroke-dasharray: 2 3;
+}
+
+.sump-pump.on {
+	color: var(--icon-on);
+}
+
+.appliance-pumping .sump-pump .sp-flow {
+	display: block;
+	animation: sp-flow .5s linear infinite;
+}
+
+.appliance-pumping .sump-pump .sp-water,
+.appliance-pumping .sump-pump .sp-wave,
+.appliance-pumping .sump-pump .sp-float {
+	transform-box: view-box;
+	animation: sp-drain 2.4s ease-in-out infinite;
+}
+
+.appliance-pumping .sump-pump .sp-water {
+	transform-origin: 16px 28.2px;
+	animation-name: sp-drain-water;
+}
+
+@keyframes sp-flow {
+	to { stroke-dashoffset: -5; }
+}
+
+@keyframes sp-drain {
+	0% { transform: translateY(0); }
+	80% { transform: translateY(4.5px); }
+	100% { transform: translateY(0); }
+}
+
+@keyframes sp-drain-water {
+	0% { transform: scaleY(1); }
+	80% { transform: scaleY(.54); }
+	100% { transform: scaleY(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.appliance-pumping .sump-pump .sp-flow,
+	.appliance-pumping .sump-pump .sp-water,
+	.appliance-pumping .sump-pump .sp-wave,
+	.appliance-pumping .sump-pump .sp-float {
+		animation: none;
+	}
+}
+
 /* The dehumidifier (js/custom-icons.js): in the icon color when off; on, lit; its fan running (js/devices.js
    applianceIconClass .appliance-fan), air rises from the top; drying (.appliance-drying), water drips into the tank */
 .dehumidifier {
@@ -8116,6 +8209,7 @@ html[data-theme="dark"] .timer-active {
 	.device-card .shelf-lamps.tv { width: 3rem; height: 2rem; margin: 0 -.125rem; }
 	.device-card .circulator-fan { width: 1.95rem; height: 1.95rem; margin: 0; }
 	.device-card .dehumidifier { width: 1.75rem; height: 2rem; margin: 0; }
+	.device-card .sump-pump { width: 1.95rem; height: 1.95rem; margin: 0; }
 	.device-card .laundry-machine { width: 1.9rem; height: 1.9rem; }
 }
 
