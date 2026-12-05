@@ -111,25 +111,33 @@ const CUSTOM_ICONS = {
                 ${LAUNDRY_DONE_BADGE}
             </svg>`
     },
-    // A Vornado-style air circulator: a deep round housing with a ringed grille and centre badge on an arched pedestal
-    // with a knob, and a base. On, the blades spin behind the grille and breeze drifts out of it.
+    // A Vornado-style air circulator: a deep round head (its shell bulging out behind the front ring) with a swirl
+    // grille and centre badge, cradled in a low U-shaped stand. On, the blades spin behind the grille and breeze drifts
+    // out of it.
     'fa-fan-circulator': {
         label: 'air circulator fan',
         fallback: 'fa-fan',
         terms: 'fan circulator vornado desk table air breeze',
-        svg: () => `
+        svg: () => {
+            // the grille's swirl: curved vanes from the badge out to the ring
+            const vanes = Array.from({ length: 12 }, (_, i) => {
+                const a = i * Math.PI / 6;
+                const p = (r, t) => `${(15 + r * Math.cos(t)).toFixed(2)} ${(13 + r * Math.sin(t)).toFixed(2)}`;
+                return `M${p(2.6, a)} Q${p(6.8, a + .55)} ${p(9.4, a + 1.25)}`;
+            }).join(' ');
+            return `
             <svg class="custom-icon circulator-fan" viewBox="0 0 32 32" role="img" aria-label="Fan">
-                <path class="fan-breeze" d="M3.5 9 Q1.5 11 3.5 13 M2 14.5 Q0 17 2 19.5 M4 20 Q2.5 21.5 4 23" />
-                <path class="fan-line" d="M20.5 20 L25 27.5 M23.8 17 L27.5 27.5 M6.5 30.5 H29 Q28.2 27.5 25.5 27.5 H10 Q7.2 27.5 6.5 30.5 Z" />
-                <circle class="fan-fill" cx="25.8" cy="23.8" r="1.1" />
+                <path class="fan-breeze" d="M3 8.5 Q1 10.5 3 12.5 M1.6 14 Q-.4 16.5 1.6 19 M3.2 19.5 Q1.8 21 3.2 22.5" />
+                <path class="fan-line" d="M5.5 23.2 V29.4 Q5.5 30.4 6.5 30.4 H27.2 Q28.2 30.4 28.2 29.4 V18.6 M5.5 23.2 Q15 33.5 28.2 18.6" />
+                <path class="fan-line" d="M15 2.7 Q24.5 1.6 26.9 11.5 Q28 20.8 19.6 23.8" />
                 <g class="fan-blades">
                     ${[0, 90, 180, 270].map(a => `<path transform="rotate(${a} 15 13)" d="M15 13 Q15.5 6.5 19.5 5.8 Q18.6 10.2 15 13 Z" />`).join('')}
                 </g>
-                <circle class="fan-line" cx="15" cy="13" r="10.5" />
-                <circle class="fan-line thin" cx="15" cy="13" r="7.8" />
-                <circle class="fan-line thin" cx="15" cy="13" r="5.2" />
-                <circle class="fan-hub" cx="15" cy="13" r="2.4" />
-            </svg>`
+                <circle class="fan-line" cx="15" cy="13" r="10.3" />
+                <path class="fan-line thin" d="${vanes}" />
+                <circle class="fan-hub" cx="15" cy="13" r="2.5" />
+            </svg>`;
+        }
     },
     // A sump pump: the pump standing in water, its float switch bobbing on the surface, and the discharge pipe (with
     // its check valve) going straight up. Pumping (styles.css .appliance-pumping), water rushes up the pipe and the
