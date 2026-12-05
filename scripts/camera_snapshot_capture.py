@@ -8,7 +8,9 @@ as soon as the last one arrives (as fast as the camera answers), named <HHMMSS>_
 Cameras page's Snapshots viewer (camera-snapshots.php) shows them. Port-9000 Reolink cameras are read through
 homeio-reolink (127.0.0.1:1985); other Reolinks with a login through their own HTTPS API (Snap, at 'capture_size':
 'card' 640x480 or 'small' 1280x720 requested, which a wide camera returns in its own shape; default card); anything
-else through go2rtc (127.0.0.1:1984). The nightly camera-footage-cleanup keeps
+else through go2rtc (127.0.0.1:1984). A camera with 'capture_rtsp' (an RTSP address, e.g. its Neolink bridge stream)
+is read by one ffmpeg kept running, which saves frames scaled to 'capture_width' (default 1280): sharper pictures than
+a port-9000 camera's own 640x360 snapshot. 'continuous' there means 2 a second. The nightly camera-footage-cleanup keeps
 30 days (and frees space oldest-first above 90% full), as for the FTP footage.
 
 Runs as camera-snapshot-capture.service (www-data). The camera list is re-read from config.php every few minutes,
@@ -122,6 +124,25 @@ def save(root, camera_id, when, jpeg, millis=False):
     os.replace(temp, path)  # a viewer never sees half a picture
 
 
+def jpeg_frames(stream):
+    """Split ffmpeg's MJPEG output into JPEG pictures (each starts FFD8 and ends FFD9)."""
+    buffer = b''
+    while True:
+        chunk = stream.read(65536)
+        if not chunk:
+            return
+        buffer += chunk
+        while True:
+            start = buffer.find(b'\xff\xd8')
+            end = buffer.find(b'\xff\xd9', start + 2) if start >= 0 else -1
+            if start < 0 or end < 0:
+                if start > 0:
+                    buffer = buffer[start:]
+                break
+            yield buffer[start:end + 2]
+            buffer = buffer[end + 2:]
+
+
 class Capture(threading.Thread):
     """One camera: a snapshot every 'capture' seconds, on the second boundary, until told to stop."""
 
@@ -134,6 +155,8 @@ class Capture(threading.Thread):
         self.http = ReolinkHttp(camera) if camera.get('type') != 'port9000' and camera.get('user') else None
 
     def run(self):
+        if self.camera.get('capture_rtsp'):
+            return self.run_ffmpeg()
         setting = str(self.camera['capture']).strip().lower()
         continuous = setting in ('continuous', 'max', 'fastest')
         every = 0 if continuous else max(1, int(setting))
@@ -163,6 +186,35 @@ class Capture(threading.Thread):
             delay = every - (time.time() % every)
             self.stopping.wait(delay if delay > 0.2 else delay + every)
 
+
+    def run_ffmpeg(self):
+        """Frames from the camera's RTSP stream: one ffmpeg, restarted if it stops."""
+        setting = str(self.camera['capture']).strip().lower()
+        fps = 2 if setting in ('continuous', 'max', 'fastest') else 1 / max(1, int(setting))
+        width = int(self.camera.get('capture_width', 1280))
+        log(f"{self.camera['id']}: {fps:g} a second from its RTSP stream at {width}px wide")
+        while not self.stopping.is_set():
+            command = ['ffmpeg', '-nostdin', '-v', 'error', '-rtsp_transport', 'tcp', '-i', self.camera['capture_rtsp'],
+                       '-an', '-vf', f'fps={fps},scale={width}:-2', '-q:v', '4', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-']
+            process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            try:
+                for jpeg in jpeg_frames(process.stdout):
+                    if self.stopping.is_set():
+                        break
+                    save(self.root, self.camera['id'], datetime.now(), jpeg, millis=fps > 1)
+                    if self.failing:
+                        log(f"{self.camera['id']}: snapshots working again")
+                        self.failing = False
+            except Exception as e:
+                log(f"{self.camera['id']}: {e}")
+            finally:
+                process.kill()
+                process.wait()
+            if not self.stopping.is_set():
+                if not self.failing:
+                    log(f"{self.camera['id']}: its stream stopped; reconnecting")
+                    self.failing = True
+                self.stopping.wait(5)
 
 def main():
     threads = {}

@@ -35,7 +35,9 @@ if (($camera['user'] ?? '') === '' || ($camera['password'] ?? '') === '') {
     liveError(503, 'Camera login not set up in config.php');
 }
 
-if (($camera['type'] ?? '') === 'port9000') {
+// A port-9000-only camera has no RTSP of its own; 'rtsp_url' / 'rtsp_sub_url' in config.php can give full RTSP
+// addresses instead, e.g. the Neolink bridge on this server (/opt/neolink) that turns its stream into RTSP
+if (($camera['type'] ?? '') === 'port9000' && empty($camera['rtsp_url'])) {
     liveError(404, 'This camera has no RTSP, so only snapshots');
 }
 
@@ -50,6 +52,9 @@ $path = $quality === 'main'
     : ($camera['rtsp_sub_path'] ?? sprintf('h264Preview_%02d_sub', $channel));
 $rtsp = sprintf('rtsp://%s:%s@%s:554/%s', rawurlencode($camera['user']), rawurlencode($camera['password']),
     $camera['host'], ltrim($path, '/'));
+if (!empty($camera['rtsp_url'])) {  // full addresses given in config.php (main, and optionally sub)
+    $rtsp = $quality === 'main' ? $camera['rtsp_url'] : ($camera['rtsp_sub_url'] ?? $camera['rtsp_url']);
+}
 // The name carries a fingerprint of the address (login included): go2rtc hides the login when it lists streams,
 // so the name is what says whether the stream it has is this one. A new password makes a new stream.
 $stream = "$id-$quality-" . substr(hash('sha256', $rtsp), 0, 10);

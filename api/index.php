@@ -766,7 +766,10 @@ function cameraList($pdo) {
             'source' => $camera['id'],
             'name' => $camera['name'] ?? $camera['id'],
             'configured' => ($camera['user'] ?? '') !== '' && ($camera['password'] ?? '') !== '',
-            'live' => ($camera['type'] ?? '') !== 'port9000',  // those have no RTSP: snapshots only
+            // port-9000-only cameras have no RTSP: snapshots only, unless config.php gives an RTSP address (a bridge)
+            'live' => ($camera['type'] ?? '') !== 'port9000' || !empty($camera['rtsp_url']),
+            // its full-quality stream is H.264, so the full-screen view can use it in any browser
+            'main_h264' => !empty($camera['main_h264']),
             // Picture shape ("32/9") from config.php, so cards start at the right size before a picture arrives
             'aspect' => preg_match('#^\d+(\.\d+)?\s*/\s*\d+(\.\d+)?$#', $camera['aspect'] ?? '') ? $camera['aspect'] : null,
             // Footage it uploads over FTP (camera-recordings.php): only cameras with a folder on the recordings drive
