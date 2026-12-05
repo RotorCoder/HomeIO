@@ -2018,8 +2018,8 @@ body {
     border-radius: 8px;
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
     overflow: hidden;
-    height: 56px; /* Match the header height */
-    transition: height 0.2s ease-out;
+    /* Closed it's just its header, however tall that is (the contents are display: none until it's expanded): a
+       fixed height left a strip of the hidden contents under short headers and cut off taller ones */
 }
 
 .room-card.expanded {
@@ -6711,6 +6711,22 @@ html[data-theme="dark"] .timer-active {
 .remote-model-icon {
 	width: 1.1rem;
 	height: 1.65rem;
+}
+
+/* A motion sensor's card: its readings (with motion and light, a long row) wrap onto a second line instead of running
+   off the card. Other sensors keep their readings in columns on one line. */
+#thermometer-list .current-readings:has(.sensor-motion) {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	align-items: center;
+	column-gap: .5rem;
+	row-gap: .1rem;
+	min-width: 0;
+}
+
+#thermometer-list .room-card-header:has(.sensor-motion) {
+	gap: .5rem;
 }
 
 /* A Hue motion sensor's motion and light on its Sensors card */
