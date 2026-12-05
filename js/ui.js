@@ -123,12 +123,27 @@ async function createTabs() {
     sidebar.innerHTML = generateDesktopSidebar();
     
     document.querySelectorAll('.tab[data-room]').forEach(tab => {  // room and config tabs (not the House Map button)
-        tab.addEventListener('click', () => switchTab(tab.dataset.room));
+        tab.addEventListener('click', () => {
+            rememberTabPage(null);  // a room or config chosen: a reload opens that, not the House Map / Cameras
+            switchTab(tab.dataset.room);
+        });
     });
 
     if (selectedTab) {
         switchTab(selectedTab);
     }
+    // Reloaded on the House Map or Cameras tab (phones, where the tab bar shows): open it again
+    let savedPage = null;
+    try { savedPage = localStorage.getItem('selectedPage'); } catch (e) { /* storage blocked */ }
+    if (savedPage && TAB_PAGES[savedPage] && tabsContainer.offsetParent !== null) openTabPage(savedPage);
+}
+
+// The House Map / Cameras tab page open now (null: none), kept so a reload returns to it
+function rememberTabPage(kind) {
+    try {
+        if (kind) localStorage.setItem('selectedPage', kind);
+        else localStorage.removeItem('selectedPage');
+    } catch (e) { /* not remembered */ }
 }
 
 // Phones: the House Map and Cameras open from the tab bar as tabs, their page filling the room area above the bar
@@ -148,6 +163,7 @@ function openTabPage(kind) {
     popup.classList.add('as-tab');
     popup.style.setProperty('--tab-bar-height', `${document.getElementById('tabs')?.offsetHeight || 0}px`);  // ends at the bar
     page.open();
+    rememberTabPage(kind);
     document.querySelectorAll('.tab').forEach(tab => tab.classList.toggle('active', tab.dataset.page === kind));
 }
 
@@ -160,7 +176,8 @@ function closeTabPage(restore = true) {
     popup.classList.remove('as-tab');
     popup.style.removeProperty('--tab-bar-height');
     if (popup.style.display === 'block') page.close();
-    if (restore) {
+    if (restore) {  // closed on its own (Back): a reload opens the room again
+        rememberTabPage(null);
         const room = document.querySelector('.tab-content.active')?.dataset.room;
         document.querySelectorAll('.tab').forEach(tab => tab.classList.toggle('active', !!room && tab.dataset.room === room));
     }
