@@ -226,7 +226,7 @@ function applianceLoadStatsHtml(cycles, rate) {
 
 function renderPowerCycles(data, hours) {
     const container = pv('.pv-cycles');
-    if (!data.appliance) {
+    if (!data.appliance || data.appliance.type === 'dehumidifier') {  // a dehumidifier runs for hours: no loads list
         container.innerHTML = '';
         return;
     }
