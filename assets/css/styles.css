@@ -7834,7 +7834,7 @@ html[data-theme="dark"] .timer-active {
 .appliance-running .dryer-front .dry-tumble {
 	display: block;
 	transform-box: view-box;
-	transform-origin: 16px 19.5px;
+	transform-origin: 14px 21.5px;
 	animation: dryer-tumble 1.4s linear infinite;
 }
 
@@ -7845,7 +7845,7 @@ html[data-theme="dark"] .timer-active {
 /* Door open (it's being loaded or unloaded): the dryer's door swings out on its hinge */
 .appliance-door .dryer-front .dry-door {
 	transform-box: view-box;
-	transform-origin: 8.5px 19.5px;
+	transform-origin: 7.4px 21.5px;
 	transform: scaleX(.3);
 }
 

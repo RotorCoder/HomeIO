@@ -84,28 +84,28 @@ const CUSTOM_ICONS = {
                 ${LAUNDRY_DONE_BADGE}
             </svg>`
     },
-    // A front-load dryer: the cabinet with its control strip and a big round door. Running, clothes tumble behind the
+    // A front-load dryer, drawn at the washer's angle (front, side and top): the cabinet with its control strip and a big round door. Running, clothes tumble behind the
     // warm-lit window; with its door open (being loaded or unloaded) the door swings out; Done shows a check.
     'fa-dryer-front': {
         label: 'front-load dryer',
         fallback: 'fa-wind',
         terms: 'dryer clothes dryer laundry front load tumble',
         svg: () => `
-            <svg class="custom-icon laundry-machine dryer-front" viewBox="0 0 32 32" role="img" aria-label="Dryer">
+            <svg class="custom-icon laundry-machine dryer-front" viewBox="0 0 34 32" role="img" aria-label="Dryer">
                 <g class="machine-body">
-                    <path class="machine-line" d="M5 3 H27 V29.5 H5 Z M5 9 H27" />
-                    <circle class="machine-fill" cx="9" cy="6" r="1.2" /><circle class="machine-fill" cx="23" cy="6" r="1.2" />
-                    <rect class="machine-line thin" x="13" y="5" width="6" height="2" rx=".6" />
-                    <circle class="dry-glow" cx="16" cy="19.5" r="5" />
+                    <path class="machine-line" d="M3 8 H25 V30 H3 Z M25 8 L30 4 V26 L25 30 M3 8 L8 4 H30 M3 13 H25" />
+                    <circle class="machine-fill" cx="6.8" cy="10.5" r="1.1" /><circle class="machine-fill" cx="21.2" cy="10.5" r="1.1" />
+                    <rect class="machine-line thin" x="11.5" y="9.7" width="5" height="1.6" rx=".6" />
+                    <circle class="dry-glow" cx="14" cy="21.5" r="4.4" />
                     <g class="dry-tumble">
-                        <rect x="13.2" y="16.6" width="3.2" height="2.2" rx=".8" fill="#60a5fa" />
-                        <rect x="16.6" y="20.4" width="3" height="2.2" rx=".8" fill="#f472b6" />
-                        <circle cx="17.6" cy="17.4" r="1.2" fill="#facc15" />
-                        <circle cx="14.2" cy="21.6" r="1" fill="#4ade80" />
+                        <rect x="11.4" y="18.9" width="2.9" height="2" rx=".8" fill="#60a5fa" />
+                        <rect x="14.4" y="22.3" width="2.7" height="2" rx=".8" fill="#f472b6" />
+                        <circle cx="15.4" cy="19.6" r="1.1" fill="#facc15" />
+                        <circle cx="12.3" cy="23.4" r=".9" fill="#4ade80" />
                     </g>
                     <g class="dry-door">
-                        <circle class="machine-line" cx="16" cy="19.5" r="7.5" />
-                        <circle class="machine-line thin" cx="16" cy="19.5" r="5" />
+                        <circle class="machine-line" cx="14" cy="21.5" r="6.6" />
+                        <circle class="machine-line thin" cx="14" cy="21.5" r="4.4" />
                     </g>
                 </g>
                 ${LAUNDRY_DONE_BADGE}
