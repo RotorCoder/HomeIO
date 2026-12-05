@@ -30,7 +30,8 @@ async function showConfigMenu(deviceId) {
         const configData = configResponse;
 
         // Set form title and basic info
-        document.getElementById('config-device-title').textContent = deviceElement.dataset.fullGroupName || deviceElement.dataset.fullDeviceName;
+        // The name it goes by in HomeIO (its preferred name), else its own
+        document.getElementById('config-device-title').textContent = configData.preferredName || deviceElement.dataset.fullGroupName || deviceElement.dataset.fullDeviceName;
         document.getElementById('config-device-id').value = deviceId;
         document.getElementById('config-device-name').value = deviceElement.dataset.fullGroupName || deviceElement.dataset.fullDeviceName;
         document.getElementById('config-brand').value = deviceStates.get(deviceId)?.brand || 'Unknown';
