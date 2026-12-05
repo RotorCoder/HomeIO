@@ -221,6 +221,10 @@ function renderPowerCycles(data, hours) {
         return;
     }
     const total = data.cycles.reduce((sum, cycle) => sum + cycle.energy_kwh, 0);
+    // Averages over finished loads only (one still running would pull them down)
+    const done = data.cycles.filter(cycle => cycle.ended_at);
+    const averageMinutes = done.length ? done.reduce((sum, cycle) => sum + cycle.minutes, 0) / done.length : null;
+    const averageKwh = done.length ? done.reduce((sum, cycle) => sum + cycle.energy_kwh, 0) / done.length : null;
     const rows = data.cycles.map(cycle => {
         const start = parseLocalTimestamp(cycle.started_at);
         const when = start.toLocaleString([], hours <= 24
@@ -235,8 +239,17 @@ function renderPowerCycles(data, hours) {
             </tr>`;
     }).join('');
     container.innerHTML = `
-        <h4 class="power-cycles-title">${data.cycles.length} cycle${data.cycles.length === 1 ? '' : 's'} in ${period}
-            <small>${total.toFixed(2)} kWh · ${formatEnergyCost(total, data.rate)}</small></h4>
+        <h4 class="power-cycles-title">Loads in ${period}</h4>
+        <div class="history-stats pump-stats">
+            <div class="history-stat"><span class="history-stat-label">Loads</span><span>${data.cycles.length}</span></div>
+            <div class="history-stat"><span class="history-stat-label">Average load</span>
+                <span>${averageMinutes === null ? '–' : formatApplianceMinutes(averageMinutes)}</span></div>
+            <div class="history-stat"><span class="history-stat-label">Cost per load</span>
+                <span>${averageKwh === null ? '–' : formatEnergyCost(averageKwh, data.rate)}
+                ${averageKwh === null ? '' : `<small>${averageKwh.toFixed(2)} kWh</small>`}</span></div>
+            <div class="history-stat"><span class="history-stat-label">Total cost</span>
+                <span>${formatEnergyCost(total, data.rate)} <small>${total.toFixed(2)} kWh</small></span></div>
+        </div>
         <div class="history-table-container">
             <table class="history-table power-cycles-table">
                 <thead><tr><th>Started</th><th>Length</th><th>Energy</th><th>Peak</th></tr></thead>
