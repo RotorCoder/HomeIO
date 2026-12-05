@@ -176,7 +176,7 @@ function startCameraLive(card, quality) {
             if (card.dataset.session === session) setCameraShape(card, video.videoWidth, video.videoHeight);
         }));
     video.addEventListener('playing', () => {
-        if (card.dataset.session === session) setCameraStatus(card, quality === 'main' ? 'Live · full quality' : 'Live', true);
+        if (card.dataset.session === session) setCameraStatus(card, quality === 'main' ? 'Live' : 'Live · lower quality', true);  // only a drop is worth a note
     });
     video.addEventListener('error', fallBack);
     video.addEventListener('ended', fallBack);
@@ -540,7 +540,7 @@ function startCameraRoomVideo(card, id) {
     };
     video.addEventListener('playing', () => {
         card.classList.add('live');
-        status.textContent = 'Live';
+        status.textContent = quality === 'main' ? 'Live' : 'Live · lower quality';
         status.classList.remove('camera-status-error');
     });
     video.addEventListener('error', failed);
