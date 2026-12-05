@@ -111,31 +111,37 @@ const CUSTOM_ICONS = {
                 ${LAUNDRY_DONE_BADGE}
             </svg>`
     },
-    // A Vornado-style air circulator, face on and symmetrical: a round head (a deep shell rim around the front ring)
-    // with a swirl grille and centre badge, cradled in a low U-shaped stand. On, the blades spin behind the grille and
-    // breeze drifts out to both sides. (The view box is centred on the head, at x 15.)
+    // A Vornado-style air circulator in a three-quarter view, facing front left: the round face (drawn squashed, as
+    // seen at an angle) with its swirl grille and centre badge, the deep shell behind it, held on its pivot by an angled
+    // arm with a knob, on a low base. On, the blades spin behind the grille and breeze drifts out of the front.
     'fa-fan-circulator': {
         label: 'air circulator fan',
         fallback: 'fa-fan',
         terms: 'fan circulator vornado desk table air breeze',
         svg: () => {
-            // the grille's swirl: curved vanes from the badge out to the ring
+            // the grille's swirl: curved vanes from the badge out to the ring (in the face's own, unsquashed drawing)
             const vanes = Array.from({ length: 12 }, (_, i) => {
                 const a = i * Math.PI / 6;
                 const p = (r, t) => `${(15 + r * Math.cos(t)).toFixed(2)} ${(13 + r * Math.sin(t)).toFixed(2)}`;
                 return `M${p(2.6, a)} Q${p(6.8, a + .55)} ${p(9.4, a + 1.25)}`;
             }).join(' ');
             return `
-            <svg class="custom-icon circulator-fan" viewBox="-1 0 32 32" role="img" aria-label="Fan">
-                <path class="fan-breeze" d="M1.6 8.5 Q-.4 10.5 1.6 12.5 M.4 14 Q-1.6 16.5 .4 19 M28.4 8.5 Q30.4 10.5 28.4 12.5 M29.6 14 Q31.6 16.5 29.6 19" />
-                <path class="fan-line" d="M4.2 17.5 L3.4 29.4 Q3.4 30.4 4.4 30.4 H25.6 Q26.6 30.4 26.6 29.4 L25.8 17.5 Q15 38 4.2 17.5 Z" />
-                <circle class="fan-line" cx="15" cy="13" r="11.6" />
-                <g class="fan-blades">
-                    ${[0, 90, 180, 270].map(a => `<path transform="rotate(${a} 15 13)" d="M15 13 Q15.5 6.5 19.5 5.8 Q18.6 10.2 15 13 Z" />`).join('')}
+            <svg class="custom-icon circulator-fan angled" viewBox="0 0 32 32" role="img" aria-label="Fan">
+                <path class="fan-breeze" d="M2.2 8.5 Q.4 10.5 2.2 12.5 M1.2 14 Q-.6 16.5 1.2 19 M2.4 19.5 Q1.2 21 2.4 22.5" />
+                <path class="fan-line" d="M5 27.6 H25.6 L27.4 29.6 Q27.8 30.5 26.8 30.5 H4.6 Q3.2 30.5 3.6 29.2 Q4 27.6 5 27.6 Z" />
+                <path class="fan-line" d="M20.6 15.2 L22.4 27.6 M23.4 14.6 L26 27.6" />
+                <path class="fan-line" d="M12 2.6 Q19.4 1.7 22.4 7.2 Q24.8 13 22.2 19.4 Q19.6 24.6 12 23.4" />
+                <path class="fan-line thin" d="M15.4 3.1 Q21.2 4.8 21.6 13 Q21.2 21.4 15.6 22.9" />
+                <circle class="fan-fill" cx="22.2" cy="14.6" r="1.3" />
+                <circle class="fan-fill" cx="24" cy="22.6" r="1" />
+                <g transform="scale(.8 1)">
+                    <g class="fan-blades">
+                        ${[0, 90, 180, 270].map(a => `<path transform="rotate(${a} 15 13)" d="M15 13 Q15.5 6.5 19.5 5.8 Q18.6 10.2 15 13 Z" />`).join('')}
+                    </g>
+                    <circle class="fan-line" cx="15" cy="13" r="10.4" />
+                    <path class="fan-line thin" d="${vanes}" />
+                    <circle class="fan-hub" cx="15" cy="13" r="2.6" />
                 </g>
-                <circle class="fan-line" cx="15" cy="13" r="10.3" />
-                <path class="fan-line thin" d="${vanes}" />
-                <circle class="fan-hub" cx="15" cy="13" r="2.5" />
             </svg>`;
         }
     },

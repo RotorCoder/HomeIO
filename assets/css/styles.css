@@ -7947,6 +7947,12 @@ html[data-theme="dark"] .timer-active {
 	animation: fan-breeze 1.6s ease-in-out infinite;
 }
 
+/* the angled fan's blades sit in its squashed face: spin them about their own centre */
+.circulator-fan.angled.on .fan-blades {
+	transform-box: fill-box;
+	transform-origin: center;
+}
+
 @keyframes fan-spin {
 	to { transform: rotate(360deg); }
 }
