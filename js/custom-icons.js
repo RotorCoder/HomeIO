@@ -131,6 +131,21 @@ const CUSTOM_ICONS = {
                 <circle class="fan-hub" cx="15" cy="13" r="2.4" />
             </svg>`
     },
+    // A plant shelf: a wooden frame with three shelves of potted plants, a grow light bar above each shelf. On, the
+    // bars glow and light the plants below; off, it's all in the icon color.
+    'fa-plant-shelf': {
+        label: 'plant shelf lights',
+        fallback: 'fa-seedling',
+        terms: 'plant shelf grow lights plants shelves rack garden',
+        svg: () => `
+            <svg class="custom-icon plant-shelf" viewBox="0 0 32 32" role="img" aria-label="Plant shelf">
+                ${[[3.6, 10.6], [12.6, 19.6], [21.6, 28.6]].map(([bar, shelf]) =>
+                    `<path class="shelf-glow" d="M7 ${bar + 1.2} H25 L27 ${shelf} H5 Z" />`).join('')}
+                <path class="shelf-frame" d="M4 2 V30.5 M28 2 V30.5 M4 2.5 H28 M4 11 H28 M4 20 H28 M4 29 H28" />
+                ${[3.6, 12.6, 21.6].map(y => `<rect class="shelf-bar" x="7" y="${y}" width="18" height="1.3" rx=".6" />`).join('')}
+                ${[[10, 11], [21, 11], [15.5, 20], [9, 29], [22.5, 29]].map(([x, y]) => plantSvg(x, y)).join('')}
+            </svg>`
+    },
     // The house (a low ranch with a porch gable and chimney) with a string of coloured bulbs along its roofline,
     // twinkling while they're on
     'fa-lights-holiday': {
@@ -167,6 +182,15 @@ function shelfLampSvg(x, y, w, h) {
         <rect class="lamp-glow" x="${x - 2}" y="${y - 2}" width="${w + 4}" height="${+(shade - y + 4).toFixed(2)}" rx="2" />
         <rect class="lamp-shade" x="${x}" y="${y}" width="${w}" height="${+(shade - y).toFixed(2)}" />
         <path class="lamp-frame" d="M${x} ${y} H${r} V${b} H${x} Z M${x} ${shade} H${r} ${shelves.map(s => `M${x} ${s} H${r}`).join(' ')}" />`;
+}
+
+// A small potted plant standing on a shelf at y (centred on x): a pot and three leaves
+function plantSvg(x, y) {
+    return `
+        <path class="plant-pot" d="M${x - 1.7} ${y - 2.6} H${x + 1.7} L${x + 1.2} ${y} H${x - 1.2} Z" />
+        <path class="plant-leaf" d="M${x} ${y - 2.6} Q${x - 3.2} ${y - 4.2} ${x - 2.6} ${y - 6} Q${x - 0.6} ${y - 4.8} ${x} ${y - 2.6} Z
+            M${x} ${y - 2.6} Q${x + 3.2} ${y - 4.2} ${x + 2.6} ${y - 6} Q${x + 0.6} ${y - 4.8} ${x} ${y - 2.6} Z
+            M${x} ${y - 2.6} Q${x - 1} ${y - 5.2} ${x} ${y - 6.6} Q${x + 1} ${y - 5.2} ${x} ${y - 2.6} Z" />`;
 }
 
 function isCustomIcon(name) {

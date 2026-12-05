@@ -8115,6 +8115,63 @@ html[data-theme="dark"] .timer-active {
 	cursor: pointer;
 }
 
+/* Plant shelf lights (js/custom-icons.js): grey when off; on, the grow light bars glow onto the plants below */
+.plant-shelf {
+	display: block;
+	width: 2.1rem;
+	height: 2.1rem;
+	overflow: visible;
+}
+
+.plant-shelf .shelf-frame {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.4;
+	stroke-linecap: round;
+}
+
+.plant-shelf .shelf-bar,
+.plant-shelf .plant-pot,
+.plant-shelf .plant-leaf {
+	fill: currentColor;
+}
+
+.plant-shelf .plant-leaf {
+	opacity: .8;
+}
+
+.plant-shelf .shelf-glow {
+	display: none;
+}
+
+.plant-shelf.on .shelf-frame {
+	stroke: #b07a4a;  /* the wooden frame */
+}
+
+.plant-shelf.on .shelf-bar {
+	fill: #fff7d6;
+	filter: drop-shadow(0 0 2px #fde68a);
+}
+
+.plant-shelf.on .shelf-glow {
+	display: block;
+	fill: #fde68a;
+	opacity: .22;
+}
+
+.plant-shelf.on .plant-pot {
+	fill: #c2703d;
+}
+
+.plant-shelf.on .plant-leaf {
+	fill: #22c55e;
+	opacity: 1;
+}
+
+@media (max-width: 1023px) {
+	.device-card .plant-shelf { width: 1.95rem; height: 1.95rem; }
+}
+
 /* Drawn icons fit inside the icon picker tiles and the settings icon button, whatever their own size */
 .icon-picker-item svg.custom-icon,
 .custom-icon-preview svg.custom-icon {
