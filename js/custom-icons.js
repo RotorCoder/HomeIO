@@ -84,7 +84,7 @@ const CUSTOM_ICONS = {
                 ${LAUNDRY_DONE_BADGE}
             </svg>`
     },
-    // A front-load dryer, drawn like the washer (same angle, controls on a panel at the back of the top): the cabinet and a big round door. Running, clothes tumble behind the
+    // A front-load dryer, drawn like the washer (same angle, controls on a panel at the back of the top): the cabinet and its square, round-cornered door. Running, clothes tumble behind the
     // warm-lit window; with its door open (being loaded or unloaded) the door swings out; Done shows a check.
     'fa-dryer-front': {
         label: 'front-load dryer',
@@ -96,7 +96,7 @@ const CUSTOM_ICONS = {
                     <path class="machine-line" d="M3 13 H25 V30 H3 Z M25 13 L30 9 V26 L25 30 M3 13 L8 9 H30 M8 9 V4 H30 V9" />
                     <circle class="machine-fill" cx="13" cy="6.5" r="1.1" /><circle class="machine-fill" cx="25" cy="6.5" r="1.1" />
                     <path class="machine-line thin" d="M17 6.5 H21" />
-                    <circle class="dry-glow" cx="14" cy="21.5" r="4.4" />
+                    <rect class="dry-glow" x="10" y="17.3" width="8" height="8.4" rx="1.3" />
                     <g class="dry-tumble">
                         <rect x="11.4" y="18.9" width="2.9" height="2" rx=".8" fill="#60a5fa" />
                         <rect x="14.4" y="22.3" width="2.7" height="2" rx=".8" fill="#f472b6" />
@@ -104,8 +104,8 @@ const CUSTOM_ICONS = {
                         <circle cx="12.3" cy="23.4" r=".9" fill="#4ade80" />
                     </g>
                     <g class="dry-door">
-                        <circle class="machine-line" cx="14" cy="21.5" r="6.6" />
-                        <circle class="machine-line thin" cx="14" cy="21.5" r="4.4" />
+                        <rect class="machine-line" x="7.8" y="15.3" width="12.4" height="12.4" rx="2.2" />
+                        <rect class="machine-line thin" x="10" y="17.5" width="8" height="8" rx="1.3" />
                     </g>
                 </g>
                 ${LAUNDRY_DONE_BADGE}
