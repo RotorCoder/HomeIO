@@ -135,7 +135,7 @@ async function createTabs() {
     // Reloaded on the House Map or Cameras tab (phones, where the tab bar shows): open it again
     let savedPage = null;
     try { savedPage = localStorage.getItem('selectedPage'); } catch (e) { /* storage blocked */ }
-    if (savedPage && TAB_PAGES[savedPage] && tabsContainer.offsetParent !== null) openTabPage(savedPage);
+    if (savedPage && TAB_PAGES[savedPage] && getComputedStyle(tabsContainer).display !== 'none') openTabPage(savedPage);  // (fixed: offsetParent is always null)
 }
 
 // The House Map / Cameras tab page open now (null: none), kept so a reload returns to it
