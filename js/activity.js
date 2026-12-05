@@ -57,6 +57,7 @@ function activityViewHtml() {
                         <button type="button" data-filter="${key}" onclick="setActivityFilter('${key}')">${label}</button>`).join('')}
                 </div>
             </div>
+            ${activityTarget?.loads ? '<div id="activity-loads"></div>' : ''}
             ${['device', 'group'].includes(activityTarget?.type) ? `
                 <div class="activity-state" id="activity-state">
                     <div class="tstat-history-chart activity-state-chart"><canvas></canvas></div>
@@ -132,9 +133,27 @@ async function loadActivity(days, quiet = false) {
         list.dataset.limited = response.limited ? '1' : '';
         renderActivity();
         if (['device', 'group'].includes(activityTarget?.type)) loadActivityState(days);
+        if (activityTarget?.loads) loadActivityLoads(days, quiet);
     } catch (error) {
         console.error('Activity error:', error);
         list.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
+    }
+}
+
+// A washer or dryer (target.loads): its loads in the range summed up above the chart (power.js applianceLoadStatsHtml)
+async function loadActivityLoads(days, quiet) {
+    const box = document.getElementById('activity-loads');
+    if (!box) return;
+    if (!quiet) box.innerHTML = '';
+    try {
+        const target = activityTarget;
+        const response = await apiFetch(`power-history?device=${encodeURIComponent(target.id)}&hours=${days * 24}`);
+        if (activityTarget !== target || days !== activityDays) return;  // moved on meanwhile
+        if (!response.success) throw new Error(response.error || 'Failed to load the loads');
+        box.innerHTML = applianceLoadStatsHtml(response.cycles || [], response.rate);
+    } catch (error) {
+        console.error('Activity loads error:', error);
+        box.innerHTML = '';
     }
 }
 

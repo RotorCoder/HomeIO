@@ -204,6 +204,26 @@ function renderPowerStats(data, hours) {
 }
 
 // Appliances: each run in the period (start, length, energy, peak), newest first
+// A washer's or dryer's loads in a period, summed up: how many, the average length and cost, and the total cost.
+// Averages count finished loads only (one still running would pull them down). Shared with the Activity view.
+function applianceLoadStatsHtml(cycles, rate) {
+    const total = cycles.reduce((sum, cycle) => sum + cycle.energy_kwh, 0);
+    const done = cycles.filter(cycle => cycle.ended_at);
+    const averageMinutes = done.length ? done.reduce((sum, cycle) => sum + cycle.minutes, 0) / done.length : null;
+    const averageKwh = done.length ? done.reduce((sum, cycle) => sum + cycle.energy_kwh, 0) / done.length : null;
+    return `
+        <div class="history-stats pump-stats">
+            <div class="history-stat"><span class="history-stat-label">Loads</span><span>${cycles.length}</span></div>
+            <div class="history-stat"><span class="history-stat-label">Average load</span>
+                <span>${averageMinutes === null ? '–' : formatApplianceMinutes(averageMinutes)}</span></div>
+            <div class="history-stat"><span class="history-stat-label">Cost per load</span>
+                <span>${averageKwh === null ? '–' : formatEnergyCost(averageKwh, rate)}
+                ${averageKwh === null ? '' : `<small>${averageKwh.toFixed(2)} kWh</small>`}</span></div>
+            <div class="history-stat"><span class="history-stat-label">Total cost</span>
+                <span>${formatEnergyCost(total, rate)} <small>${total.toFixed(2)} kWh</small></span></div>
+        </div>`;
+}
+
 function renderPowerCycles(data, hours) {
     const container = pv('.pv-cycles');
     if (!data.appliance) {
@@ -220,11 +240,6 @@ function renderPowerCycles(data, hours) {
             It counts as running above ${data.appliance.watts} W.</p>`;
         return;
     }
-    const total = data.cycles.reduce((sum, cycle) => sum + cycle.energy_kwh, 0);
-    // Averages over finished loads only (one still running would pull them down)
-    const done = data.cycles.filter(cycle => cycle.ended_at);
-    const averageMinutes = done.length ? done.reduce((sum, cycle) => sum + cycle.minutes, 0) / done.length : null;
-    const averageKwh = done.length ? done.reduce((sum, cycle) => sum + cycle.energy_kwh, 0) / done.length : null;
     const rows = data.cycles.map(cycle => {
         const start = parseLocalTimestamp(cycle.started_at);
         const when = start.toLocaleString([], hours <= 24
@@ -240,16 +255,7 @@ function renderPowerCycles(data, hours) {
     }).join('');
     container.innerHTML = `
         <h4 class="power-cycles-title">Loads in ${period}</h4>
-        <div class="history-stats pump-stats">
-            <div class="history-stat"><span class="history-stat-label">Loads</span><span>${data.cycles.length}</span></div>
-            <div class="history-stat"><span class="history-stat-label">Average load</span>
-                <span>${averageMinutes === null ? '–' : formatApplianceMinutes(averageMinutes)}</span></div>
-            <div class="history-stat"><span class="history-stat-label">Cost per load</span>
-                <span>${averageKwh === null ? '–' : formatEnergyCost(averageKwh, data.rate)}
-                ${averageKwh === null ? '' : `<small>${averageKwh.toFixed(2)} kWh</small>`}</span></div>
-            <div class="history-stat"><span class="history-stat-label">Total cost</span>
-                <span>${formatEnergyCost(total, data.rate)} <small>${total.toFixed(2)} kWh</small></span></div>
-        </div>
+        ${applianceLoadStatsHtml(data.cycles, data.rate)}
         <div class="history-table-container">
             <table class="history-table power-cycles-table">
                 <thead><tr><th>Started</th><th>Length</th><th>Energy</th><th>Peak</th></tr></thead>
