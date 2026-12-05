@@ -1527,7 +1527,7 @@ function showConfigTimer() {
             `${configTimer.runAsActive === 'auto' ? 'Auto until' : 'Off at'} ${configTimer.offAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${formatTimerMinutes(minutes)} left`;
     };
     update();
-    if (configTimer.offAt) configTimer.ticker = setInterval(update, 10000);
+    if (configTimer.offAt) configTimer.ticker = setInterval(update, 1000);
 }
 
 function startCustomTimer() {

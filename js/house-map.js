@@ -7,7 +7,7 @@
 // press on a plan; settings house_map_layout / house_map_cameras / house_map_devices). In Arrange, things not on
 // the map are listed under it with a button per floor.
 
-const HOUSE_MAP_REFRESH_MS = 60000;
+const HOUSE_MAP_REFRESH_MS = 3000;  // live sensor readings refresh every few seconds
 const HOUSE_MAP_STALE_MINUTES = 30;   // same as the Sensors screen
 const HOUSE_MAP_FLOORS = { main: 'Main', basement: 'Basement' };
 const HOUSE_MAP_LAYERS = {

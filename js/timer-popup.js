@@ -83,7 +83,7 @@ function showPopupTimer() {
             + ` · ${formatTimerMinutes(Math.ceil(left / 60000))} left`;
     };
     update();
-    if (timerPopup.offAt) timerPopup.ticker = setInterval(update, 10000);
+    if (timerPopup.offAt) timerPopup.ticker = setInterval(update, 1000);
 }
 
 function startPopupCustomTimer() {

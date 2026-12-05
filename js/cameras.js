@@ -4,7 +4,7 @@
 // (quality=main, H.265 on the Driveway camera) where the browser can play it, then the small stream, then
 // snapshots (camera-snapshot.php). Room cards are snapshots, refreshed only while on screen.
 
-const CAMERA_SNAPSHOT_MS = 1500;
+const CAMERA_SNAPSHOT_MS = 300;   // a camera asked directly: the next picture right after the last loads
 // Cameras the server saves snapshots from continuously show the newest saved one instead of asking the camera
 // (camera-snapshots.php?latest=1), checked this often: as fast as the capture, and viewers add no camera load
 const CAMERA_SAVED_MS = 500;
@@ -438,7 +438,7 @@ document.addEventListener('keydown', event => {
 
 // Room cards. The dashboard redraws every room whenever anything changes, so the same elements are put
 // back each time rather than rebuilt, which would blank the pictures.
-const CAMERA_CARD_MS = 5000;
+const CAMERA_CARD_MS = 500;
 const cameraRoomCards = new Map();   // "camera|room" -> card
 
 function setCameras(list) {
@@ -513,7 +513,7 @@ function renderCameraRoomCards() {
 // Cards for cameras with RTSP play the small live stream while on screen; the rest (and these until the video
 // plays, or for a minute after it fails) show a snapshot every few seconds. Nothing loads for cards in other
 // rooms, hidden tabs, or behind the Cameras page or a full-screen camera.
-const CAMERA_LIVE_RETRY_MS = 60000;
+const CAMERA_LIVE_RETRY_MS = 15000;
 
 function stopCameraRoomVideo(card) {
     const video = card.querySelector('video');

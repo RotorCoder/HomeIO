@@ -5,7 +5,7 @@ require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
-const KASA_UPDATE_SECONDS = 2;  // the service reads the plugs every 2 seconds too
+const KASA_UPDATE_SECONDS = 1;  // the service reads the plugs every second too
 
 $log->logInfoMsg("Starting Kasa device updater");
 $curl = curl_init();

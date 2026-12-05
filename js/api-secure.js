@@ -231,7 +231,7 @@ function startAutoUpdate() {
     if (updateTimer) {
         clearInterval(updateTimer);
     }
-    updateTimer = setInterval(checkForUpdates, 1000);
+    updateTimer = setInterval(checkForUpdates, 500);  // a cheap version check: changes show within half a second
 }
 
 async function checkForUpdates() {

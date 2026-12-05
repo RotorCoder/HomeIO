@@ -60,7 +60,7 @@ try {
             }
             
             // Sleep for 1 seconds before next check
-            sleep(1);
+            usleep(250000);  // a device that drifted from its set state is put back within a quarter second (after its grace)
             
         } catch (Exception $e) {
             $log->logErrorMsg("Error synchronizing states: " . $e->getMessage());

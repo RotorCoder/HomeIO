@@ -13,6 +13,7 @@ require_once __DIR__ . '/../shared/hue_sync.php';
 require_once __DIR__ . '/../shared/hue_sensors.php';
 require_once __DIR__ . '/../shared/notify.php';
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
+const FAST_CHECK_SECONDS = 5;  // thermostat mode, reading automations and Keep on, between the once-a-minute runs
 
 // Never let two runs overlap (a slow database could make one run past the next minute)
 $lock = fopen(sys_get_temp_dir() . '/homeio-schedule-runner.lock', 'c');
@@ -46,7 +47,22 @@ try {
         $pdo->exec("DELETE FROM settings WHERE name = 'hue_sync_pending'");
         syncHueRemotesQuietly($pdo, $log);
     }
-    runDueTimers($pdo, $log);      // device timers ending; last, as it waits out the minute for them (shared/timers.php)
+    // The rest of the minute: device timers ending and automation steps carrying on, to the second (shared/timers.php),
+    // and every FAST_CHECK_SECONDS the things that follow live readings: thermostat-mode plugs (still never switched
+    // more than CLIMATE_MIN_SWITCH_SECONDS apart), sensor-reading automations and Keep on
+    $stopAt = time() + 50;
+    $lastFast = time();
+    while (true) {
+        runDueTimers($pdo, $log, 0);  // whatever is due now
+        if (time() >= $stopAt) break;
+        sleep(1);
+        if (time() - $lastFast >= FAST_CHECK_SECONDS) {
+            $lastFast = time();
+            runPlugClimate($pdo, $log);
+            runReadingAutomations($pdo, $log);
+            runKeepOnDevices($pdo, $log);
+        }
+    }
 } catch (Exception $e) {
     $log->logErrorMsg("Schedule runner error: " . $e->getMessage());
     exit(1);

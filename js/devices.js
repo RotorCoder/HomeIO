@@ -335,12 +335,12 @@ setInterval(() => {
         if (span.textContent !== text) span.textContent = text;
     });
     refreshTimerButtons();
-}, 15000);
+}, 1000);
 
 // The card's corner for plugs that track the energy they use and have "Show power draw on card" ticked (General
 // settings; always on the Washer & Dryer card): what it draws now when over 1 W, else nothing.
 // The watts come from their own check every few seconds (the device list leaves them out so cards don't redraw).
-const POWER_BADGE_MS = 5000;
+const POWER_BADGE_MS = 1000;  // plugs report every 1-5 s
 const powerBadgeWatts = new Map();  // device -> watts at the last check
 
 function energyBadge(device, always = false) {
@@ -550,7 +550,7 @@ function refreshApplianceCards() {
         half.className = half.className.replace(/\bappliance-(running|door|done|idle|plug-off|offline)\b/, `appliance-${status.state}`);
     });
 }
-setInterval(refreshApplianceCards, 30000);
+setInterval(refreshApplianceCards, 1000);
 
 // A washer's or dryer's plug card animates its icon by the machine's state, like the Washer & Dryer card
 // (styles.css appliance-running / done / door)

@@ -25,7 +25,7 @@ $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 const HOLD_OFFSET = 10;
 const MQTT_HOST = '127.0.0.1';
 const BASE_TOPIC = 'zigbee2mqtt';
-const POWER_POLL_SECONDS = 5;   // power, voltage and energy read with every 5-second check
+const POWER_POLL_SECONDS = 3;   // power, voltage and energy read with every 3-second check
 
 // Zigbee2MQTT action prefix => button number (Hue dimmer switch: 1 on, 2 up, 3 down, 4 off / Hue button)
 const BUTTONS = ['on' => 1, 'up' => 2, 'down' => 3, 'off' => 4];
@@ -45,7 +45,7 @@ $lastPower = [];    // device id => [unix time saved, watts, volts, kWh today]
 $offline = [];      // Zigbee2MQTT name => true while it isn't answering
 $lastHeard = [];    // Zigbee2MQTT name => unix time of its last message
 $asked = [];        // Zigbee2MQTT name => unix time it was asked for its state and hasn't answered since
-const CHECK_SECONDS = 5;      // every plug is asked for its on/off state this often (a tiny read)
+const CHECK_SECONDS = 3;      // every plug is asked for its on/off state this often (a tiny read)
 const ANSWER_SECONDS = 12;    // no answer within this long: it's offline (Zigbee2MQTT gives up on a read after 10 s)
 const OFFLINE_ASK_SECONDS = 15;  // an offline plug is asked this often: each unanswered read takes Zigbee2MQTT 10 s,
                                  // so asking faster would only queue them up
@@ -193,7 +193,7 @@ function handleAvailability($dev, $payload, $name = null) {
     if (!$online) unset($lastPower[$dev['device']]);
 }
 
-// Every CHECK_SECONDS each plug is asked for its on/off state, and every POWER_POLL_SECONDS (the same 5 s) a plug that
+// Every CHECK_SECONDS each plug is asked for its on/off state, and every POWER_POLL_SECONDS (the same 3 s) a plug that
 // measures power for its readings too (answers come back as state messages), so on/off, online and the power history stay current
 // even for a plug that has stopped reporting on its own. A plug that hasn't answered ANSWER_SECONDS after being asked
 // is offline at once; its next answer brings it back.

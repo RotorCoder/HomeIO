@@ -331,7 +331,7 @@ async function showServicesManagement() {
             return;
         }
         loadSystemStats();
-    }, 5000);
+    }, 2000);
 
     // Fetch service statuses using the API
     try {
@@ -632,7 +632,7 @@ async function checkServicesHealth() {
 
 document.addEventListener('DOMContentLoaded', () => {
     checkServicesHealth();
-    setInterval(checkServicesHealth, 60 * 1000);
+    setInterval(checkServicesHealth, 10 * 1000);
 });
 
 // The server card is drawn once; each stats refresh only fills in its summary and meters

@@ -34,7 +34,7 @@ function showPhones() {
             return;
         }
         loadPhones();
-    }, 5000);
+    }, 2000);
 }
 
 // Distance from signal strength is rough (walls, pockets, bodies): shown as a band, with the metres as a hint

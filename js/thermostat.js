@@ -35,7 +35,7 @@ setInterval(() => {
     document.querySelectorAll('.thermostat-fan-timer[data-fan-until]').forEach(timer => {
         timer.textContent = thermostatFanTimeLeft(Number(timer.dataset.fanUntil));
     });
-}, 15000);
+}, 1000);
 
 function thermostatModeLabel(t) {
     return { heat: 'Heat', cool: 'Cool', off: 'Off', auto: 'Auto', aux: 'Aux heat' }[t.mode] || '—';

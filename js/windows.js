@@ -318,5 +318,5 @@ async function saveWindowSensor(mac) {
 
 document.addEventListener('DOMContentLoaded', () => {
     loadWindowAdvice();
-    setInterval(loadWindowAdvice, 5 * 60 * 1000);
+    setInterval(loadWindowAdvice, 60 * 1000);
 });

@@ -16,7 +16,7 @@ let activityTarget = null;  // { type, id, name }: only that device or group (fr
 let activityStateChart = null;  // a device's state over time, above its actions
 let activityStateKey = null;    // what that chart shows now, so live updates only redraw when it changed
 
-const ACTIVITY_CHECK_MS = 2000;
+const ACTIVITY_CHECK_MS = 1000;
 
 function activityKey(entry) {
     return [entry.at, entry.source_type, entry.source_name, entry.button, entry.target_name, entry.action].join('|');

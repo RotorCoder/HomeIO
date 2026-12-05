@@ -757,7 +757,7 @@ async function checkSensorHealth() {
 
 document.addEventListener('DOMContentLoaded', () => {
     checkSensorHealth();
-    setInterval(checkSensorHealth, 60 * 1000);
+    setInterval(checkSensorHealth, 10 * 1000);
 });
 
 // Mute or unmute one sensor's part in the Sensors menu warning
