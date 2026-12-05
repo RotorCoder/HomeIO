@@ -988,57 +988,16 @@ async function removeFromRoom(roomId, index) {
     renderRoomContents(roomId);  // from what the room actually shows now
 }
 
-// Open Room Management with one room's card already expanded
+// Open Room Management with one room's card already expanded (tapping a room's name at the top of its tab)
 let roomSettingsOpenedAt = 0;
 async function openRoomSettings(roomId) {
-    if (Date.now() - roomSettingsOpenedAt < 1000) return;  // a long press can also fire contextmenu
+    if (Date.now() - roomSettingsOpenedAt < 1000) return;  // a double tap opens it once
     roomSettingsOpenedAt = Date.now();
     showRoomManagement();
     await loadRoomList();
     toggleRoomCard(Number(roomId));
     document.querySelector(`div[data-room-id="${roomId}"]`)?.scrollIntoView({ block: 'nearest' });
 }
-
-// Tap and hold a room tab (right-click on a computer) to edit that room
-(function setupRoomTabLongPress() {
-    const HOLD_MS = 500;
-    const MOVE_TOLERANCE = 10;
-    let timer = null;
-    let startX = 0;
-    let startY = 0;
-    const roomTab = target => {
-        const tab = target.closest?.('.tab[data-room]');
-        return tab && /^\d+$/.test(tab.dataset.room) ? tab : null;
-    };
-    const cancel = () => {
-        clearTimeout(timer);
-        timer = null;
-    };
-
-    document.addEventListener('pointerdown', event => {
-        const tab = roomTab(event.target);
-        if (!tab || event.button !== 0) return;
-        startX = event.clientX;
-        startY = event.clientY;
-        cancel();
-        timer = setTimeout(() => {
-            timer = null;
-            if (navigator.vibrate) navigator.vibrate(30);
-            openRoomSettings(tab.dataset.room);
-        }, HOLD_MS);
-    });
-    document.addEventListener('pointermove', event => {
-        if (timer && Math.hypot(event.clientX - startX, event.clientY - startY) > MOVE_TOLERANCE) cancel();
-    });
-    ['pointerup', 'pointercancel', 'scroll'].forEach(type => document.addEventListener(type, cancel, true));
-    document.addEventListener('contextmenu', event => {
-        const tab = roomTab(event.target);
-        if (!tab) return;
-        event.preventDefault();
-        cancel();
-        openRoomSettings(tab.dataset.room);
-    });
-})();
 
 // A room's Tab setting: its own tab, or shown as the second half of another room's tab (rooms.tab_with). Only one
 // level: a room that has another shown on its tab keeps its own, and rooms already on another's tab aren't offered.

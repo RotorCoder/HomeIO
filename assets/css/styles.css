@@ -328,6 +328,24 @@ body {
 	align-items: center;
 }
 
+.room-header .room-title {
+	/* the room's name and icon: tap to edit the room (js/rooms.js openRoomSettings) */
+	display: inline-flex;
+	align-items: center;
+	gap: .35em;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.room-header .room-title:hover {
+	opacity: .8;
+}
+
 /* Temperature and window indicator, together on the right of the room header */
 .room-header-right {
 	display: flex;

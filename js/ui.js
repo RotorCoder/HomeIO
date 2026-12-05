@@ -60,7 +60,9 @@ async function createTabs() {
         const room_icon = room.icon || 'fa-house';
         return `
                     <h2 class="room-header">
-                        <span><i class="fa-solid ${room_icon}"></i> ${room.room_name}</span>
+                        <button type="button" class="room-title" onclick="openRoomSettings(${Number(room.id)})" title="Edit ${escapeHtml(room.room_name)}">
+                            <i class="fa-solid ${room_icon}"></i> ${room.room_name}
+                        </button>
                         <span class="room-header-right">
                             <span class="room-temp-info">${tempInfo}</span>
                         </span>
