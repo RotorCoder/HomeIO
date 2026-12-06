@@ -853,7 +853,11 @@ $app->get('/laundry-alerts', function (Request $request, Response $response) use
         $pdo = getDatabaseConnection($config);
         return sendSuccessResponse($response, [
             'settings' => laundryAlertSettings($pdo),
-            'ntfy' => notifyConfigured() ? ['server' => $config['ntfy']['server'], 'topic' => $config['ntfy']['topic']] : null
+            // Who gets washer / dryer alerts (names only: topics are in Notifications, for admins)
+            'recipients' => array_values(array_map(fn($r) => ['name' => $r['name'],
+                    'washer' => in_array('washer', $r['categories'] ?? [], true), 'dryer' => in_array('dryer', $r['categories'] ?? [], true)],
+                array_filter(notifyRecipients(), fn($r) => !empty($r['enabled'])
+                    && array_intersect(['washer', 'dryer'], $r['categories'] ?? []))))
         ]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
@@ -886,13 +890,65 @@ $app->post('/laundry-alerts', function (Request $request, Response $response) us
     }
 });
 
+// A test alert: to one recipient (id), or to everyone who gets washer or dryer alerts (the Washer & Dryer Alerts tab)
 $app->post('/test-notification', function (Request $request, Response $response) use ($config, $log) {
     try {
-        if (!notifyConfigured()) throw new Exception('ntfy is not set up in config.php');
-        if (!sendNotification('HomeIO test', 'Alerts from HomeIO will arrive like this.', 3, ['bell'])) {
-            throw new Exception('ntfy did not accept the alert');
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        $id = isset($data['id']) ? (string)$data['id'] : null;
+        $title = 'HomeIO test';
+        $message = 'Alerts from HomeIO will arrive like this.';
+        if ($id !== null) {
+            $ok = sendNotification($title, $message, 3, ['bell'], null, $id);
+        } else {
+            if (!notifyConfigured('washer') && !notifyConfigured('dryer')) throw new Exception('Nobody gets washer or dryer alerts (Configuration > Notifications)');
+            $ok = false;  // once to each of them, even one getting both
+            foreach (notifyRecipients() as $r) {
+                if (!empty($r['enabled']) && array_intersect(['washer', 'dryer'], $r['categories'] ?? [])) {
+                    $ok = sendNotification($title, $message, 3, ['bell'], null, $r['id']) || $ok;
+                }
+            }
         }
+        if (!$ok) throw new Exception('ntfy did not accept the alert');
         return sendSuccessResponse($response, ['message' => 'Sent']);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+// Configuration > Notifications (js/notifications.js, admins only): who gets which alerts, as ntfy topics
+$app->get('/notify-recipients', function (Request $request, Response $response) use ($config) {
+    try {
+        return sendSuccessResponse($response, ['recipients' => notifyRecipients(), 'categories' => NOTIFY_CATEGORIES,
+                                               'default_server' => NOTIFY_DEFAULT_SERVER]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+$app->post('/notify-recipients', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        if (!isset($data['recipients']) || !is_array($data['recipients']) || count($data['recipients']) > 20) {
+            throw new Exception('Invalid recipients');
+        }
+        $clean = [];
+        $ids = [];
+        foreach ($data['recipients'] as $r) {
+            $name = trim((string)($r['name'] ?? ''));
+            $topic = trim((string)($r['topic'] ?? ''));
+            $server = trim((string)($r['server'] ?? '')) ?: NOTIFY_DEFAULT_SERVER;
+            $id = preg_match('/^[a-z0-9]{1,24}$/', (string)($r['id'] ?? '')) ? $r['id'] : bin2hex(random_bytes(6));
+            if ($name === '' || mb_strlen($name) > 40) throw new Exception('Each recipient needs a name (up to 40 characters)');
+            if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/', $topic)) throw new Exception("$name: the topic can only use letters, numbers, - and _");
+            if (!preg_match('#^https?://[A-Za-z0-9.-]+(:\d+)?/?$#', $server)) throw new Exception("$name: the server must look like https://ntfy.sh");
+            if (isset($ids[$id])) $id = bin2hex(random_bytes(6));
+            $ids[$id] = true;
+            $clean[] = ['id' => $id, 'name' => $name, 'server' => rtrim($server, '/'), 'topic' => $topic,
+                        'categories' => array_values(array_intersect(array_keys(NOTIFY_CATEGORIES), (array)($r['categories'] ?? []))),
+                        'enabled' => !empty($r['enabled'])];
+        }
+        notifySaveSetting(getDatabaseConnection($config), 'ntfy_recipients', $clean);
+        return sendSuccessResponse($response, ['recipients' => $clean]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }

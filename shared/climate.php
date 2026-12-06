@@ -193,9 +193,9 @@ function runPlugClimate($pdo, $log, $only = null) {
                 $pdo->prepare("UPDATE plug_climate SET stale_since = NOW() WHERE device = ?")->execute([$row['device']]);
                 $sensorName = $sensor['name'] ?? 'its sensor';
                 $log->logInfoMsg("Thermostat mode: {$row['name']} - $sensorName not updating, switching off");
-                if (function_exists('notifyConfigured') && notifyConfigured()) {
+                if (function_exists('notifyConfigured') && notifyConfigured('climate')) {
                     sendNotification("{$row['name']} switched off", "$sensorName hasn't updated for " . CLIMATE_STALE_MINUTES
-                        . " minutes, so Auto switched it off to be safe. It carries on once the sensor reads again.", 4, ['warning']);
+                        . " minutes, so Auto switched it off to be safe. It carries on once the sensor reads again.", 4, ['warning'], 'climate');
                 }
             }
             if ($isOn) {

@@ -262,7 +262,7 @@ async function loadLaundryAlerts() {
         const response = await apiFetch('laundry-alerts');
         if (!response.success) throw new Error(response.error || 'Failed to load alerts');
         if (!document.getElementById('laundry-alerts')) return;
-        container.innerHTML = laundryAlertsHtml(response.settings, response.ntfy);
+        container.innerHTML = laundryAlertsHtml(response.settings, response.recipients || []);
         container.dataset.loaded = '1';
     } catch (error) {
         container.innerHTML = `<label><i class="fas fa-bell"></i> Phone alerts</label>
@@ -270,7 +270,7 @@ async function loadLaundryAlerts() {
     }
 }
 
-function laundryAlertsHtml(settings, ntfy) {
+function laundryAlertsHtml(settings, recipients) {
     const minutes = (id, value, choices) => `
         <select id="${id}">
             ${choices.map(m => `<option value="${m}" ${Number(value) === m ? 'selected' : ''}>${m ? formatApplianceMinutes(m) : 'Off'}</option>`).join('')}
@@ -301,14 +301,15 @@ function laundryAlertsHtml(settings, ntfy) {
         <div class="laundry-alert-row"><span>Quiet hours</span>
             <span class="laundry-quiet">${hours('alert-quiet-start', settings.quiet_start)} to ${hours('alert-quiet-end', settings.quiet_end)}</span></div>
         <small class="schedule-hint">Nothing is sent in quiet hours except a machine running too long.</small>
-        ${ntfy ? `
         <div class="laundry-ntfy">
-            <small class="schedule-hint">In the <strong>ntfy</strong> app, subscribe to this topic (server ${escapeHtml(ntfy.server.replace(/^https?:\/\//, ''))}).
-                Keep it private: anyone with it can read the alerts.</small>
-            <code class="laundry-topic">${escapeHtml(ntfy.topic)}</code>
-            <button type="button" class="config-icon-reset" onclick="sendTestNotification(this)"><i class="fas fa-paper-plane"></i> Send a test</button>
+            <small class="schedule-hint">${recipients.length
+                ? 'Sent to ' + recipients.map(r => `<strong>${escapeHtml(r.name)}</strong>${r.washer && r.dryer ? '' : r.washer ? ' (washer only)' : ' (dryer only)'}`).join(', ') + '.'
+                : 'Nobody gets washer or dryer alerts yet.'}
+                Who gets which alerts is set in Configuration &gt; Notifications.</small>
+            ${window.homeioUser?.is_admin ? `<button type="button" class="config-icon-reset" onclick="showNotificationSettings()"><i class="fas fa-bell"></i> Notifications</button>` : ''}
+            ${recipients.length ? `<button type="button" class="config-icon-reset" onclick="sendTestNotification(this)"><i class="fas fa-paper-plane"></i> Send a test</button>` : ''}
             <span class="room-saved" id="laundry-test-status" aria-live="polite"></span>
-        </div>` : '<p class="tstat-note">Alerts need ntfy set up in config.php.</p>'}`;
+        </div>`;
 }
 
 async function sendTestNotification(button) {

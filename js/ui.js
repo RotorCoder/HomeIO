@@ -823,6 +823,7 @@ const SETTINGS_ITEMS = [
     { group: 'climate', icon: 'fa-tower-broadcast', label: 'Sensors', action: 'showThermometerManagement()', alert: 'sensors' },
     { group: 'system', icon: 'fa-clock-rotate-left', label: 'Activity', action: 'showActivity()' },
     { group: 'system', icon: 'fa-gears', label: 'Services', action: 'showServicesManagement()', alert: 'services' },
+    { group: 'system', icon: 'fa-bell', label: 'Notifications', action: 'showNotificationSettings()', admin: true },
     { group: 'system', icon: 'fa-shield-halved', label: 'Login History', action: 'showLoginHistory()', admin: true },
     { group: 'system', icon: 'fa-users', label: 'Users', action: 'showUserManagement()', admin: true },
     { group: 'account', icon: 'fa-right-from-bracket', label: 'Logout', action: "window.location.href='logout.php'" }

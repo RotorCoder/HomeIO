@@ -8365,3 +8365,96 @@ html[data-theme="dark"] .timer-active {
 	height: 1.6rem;
 	margin: 0;
 }
+
+/* Configuration > Notifications (js/notifications.js): a card per person who gets alerts */
+.notify-container {
+	max-width: 640px;
+}
+
+.notify-intro {
+	display: block;
+	margin-bottom: .75rem;
+}
+
+.notify-card {
+	display: flex;
+	flex-direction: column;
+	gap: .6rem;
+	padding: .85rem;
+	margin-bottom: .75rem;
+	border-radius: 10px;
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+}
+
+html[data-theme="dark"] .notify-card {
+	background: #262626;
+	border-color: #333;
+}
+
+.notify-card.notify-off > :not(.notify-card-head) {
+	opacity: .5;
+}
+
+.notify-card-head {
+	display: flex;
+	align-items: center;
+	gap: .75rem;
+}
+
+.notify-card-head .notify-name {
+	flex: 1;
+	font-weight: 600;
+}
+
+.notify-field {
+	display: flex;
+	flex-direction: column;
+	gap: .2rem;
+	font-size: .85rem;
+}
+
+.notify-field > span:first-child,
+.notify-categories > span:first-child {
+	font-weight: 600;
+	font-size: .85rem;
+}
+
+.notify-topic-row {
+	display: flex;
+	gap: .4rem;
+}
+
+.notify-topic-row input {
+	flex: 1;
+	min-width: 0;
+	font-family: ui-monospace, monospace;
+	font-size: .85rem;
+}
+
+.notify-categories {
+	display: flex;
+	flex-direction: column;
+	gap: .25rem;
+}
+
+.notify-categories .config-checkbox {
+	align-items: flex-start;
+}
+
+.notify-categories .config-checkbox input {
+	flex-shrink: 0;
+	margin-top: .2rem;
+}
+
+.notify-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem;
+}
+
+.notify-actions .notify-delete {
+	color: #dc2626;
+}
+

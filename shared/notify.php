@@ -1,6 +1,9 @@
 <?php
-// Phone alerts through ntfy ($config['ntfy']: server and a private topic the ntfy app subscribes to), and the
-// Washer & Dryer alerts that use them.
+// Phone alerts through ntfy, and the Washer & Dryer, sump pump and other alerts that use them.
+//
+// Recipients (Configuration > Notifications, js/notifications.js): each an ntfy topic (on ntfy.sh unless it names
+// another server) that someone's ntfy app subscribes to, with the kinds of alert it gets (NOTIFY_CATEGORIES). Kept in
+// settings.ntfy_recipients; the first time, the topic in config.php ($config['ntfy']) becomes one getting everything.
 //
 // Alerts as they happen (shared/power.php calls applianceAlert): a machine started / finished.
 // Alerts checked every minute (scripts/schedule_runner.php calls runLaundryAlerts):
@@ -24,32 +27,86 @@ const LAUNDRY_ALERT_DEFAULTS = [
 const LAUNDRY_PLUG_PROBLEM_MINUTES = 5;   // offline this long (a plug drops off briefly now and then)
 const LAUNDRY_PLUG_OFF_MINUTES = 1;       // switched off this long: the machine has no power
 
-function notifyConfigured() {
+// The kinds of alert, each sent only to the recipients that have it ticked
+const NOTIFY_CATEGORIES = [
+    'washer' => 'Washer (done, started, clothes left in it, running long, door, plug)',
+    'dryer' => 'Dryer (done, started, running long, door, plug)',
+    'pump' => 'Sump pump (switched off, offline, hasn\'t run, running long)',
+    'climate' => 'Heaters and fans in Auto (switched off when their sensor stops)',
+    'system' => 'System (Govee requests running low)'
+];
+const NOTIFY_DEFAULT_SERVER = 'https://ntfy.sh';
+
+function notifyPdo() {
     global $config;
-    return !empty($config['ntfy']['server']) && !empty($config['ntfy']['topic']);
+    static $pdo = null;
+    if (!$pdo) {
+        $db = $config['db_config'];
+        $pdo = new PDO("mysql:host={$db['host']};dbname={$db['dbname']};charset=utf8mb4", $db['user'], $db['password'],
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    }
+    return $pdo;
 }
 
-// Send one alert; returns whether ntfy took it. priority: 1 (min) to 5 (urgent), 3 is normal. tags: ntfy emoji
-// names (e.g. 'white_check_mark'). Never throws: an alert failing must not stop what triggered it.
-function sendNotification($title, $message, $priority = 3, array $tags = []) {
+// [{id, name, server, topic, categories: [...], enabled}]
+function notifyRecipients() {
     global $config;
-    if (!notifyConfigured()) return false;
+    try {
+        $pdo = notifyPdo();
+        $stmt = $pdo->prepare("SELECT value FROM settings WHERE name = 'ntfy_recipients'");
+        $stmt->execute();
+        $stored = $stmt->fetchColumn();
+        if ($stored !== false) return json_decode($stored, true) ?: [];
+        // First use: the topic in config.php, getting everything
+        $recipients = [];
+        if (!empty($config['ntfy']['topic'])) {
+            $recipients[] = ['id' => 'main', 'name' => 'Me', 'server' => $config['ntfy']['server'] ?? NOTIFY_DEFAULT_SERVER,
+                             'topic' => $config['ntfy']['topic'], 'categories' => array_keys(NOTIFY_CATEGORIES), 'enabled' => true];
+        }
+        notifySaveSetting($pdo, 'ntfy_recipients', $recipients);
+        return $recipients;
+    } catch (Exception $e) {
+        error_log('HomeIO ntfy recipients error: ' . $e->getMessage());
+        return [];
+    }
+}
+
+// Whether anyone gets alerts (of this kind)
+function notifyConfigured($category = null) {
+    foreach (notifyRecipients() as $r) {
+        if (!empty($r['enabled']) && ($category === null || in_array($category, $r['categories'] ?? [], true))) return true;
+    }
+    return false;
+}
+
+// Send one alert to each recipient that gets this kind (category, a NOTIFY_CATEGORIES key; null: everyone), or to
+// one recipient (only: its id, e.g. a test). Returns whether at least one ntfy topic took it. priority: 1 (min) to 5
+// (urgent), 3 is normal. tags: ntfy emoji names (e.g. 'white_check_mark'). Never throws: an alert failing must not
+// stop what triggered it.
+function sendNotification($title, $message, $priority = 3, array $tags = [], $category = null, $only = null) {
     $headers = ['Title: ' . str_replace(["\r", "\n"], ' ', $title), 'Priority: ' . max(1, min(5, (int)$priority))];
     if ($tags) $headers[] = 'Tags: ' . implode(',', $tags);
-    $curl = curl_init(rtrim($config['ntfy']['server'], '/') . '/' . rawurlencode($config['ntfy']['topic']));
-    curl_setopt_array($curl, [
-        CURLOPT_POST => true,
-        CURLOPT_POSTFIELDS => $message,
-        CURLOPT_HTTPHEADER => $headers,
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CONNECTTIMEOUT => 4,
-        CURLOPT_TIMEOUT => 8
-    ]);
-    curl_exec($curl);
-    $ok = curl_getinfo($curl, CURLINFO_HTTP_CODE) === 200;
-    if (!$ok) error_log('HomeIO ntfy alert failed: ' . curl_error($curl) . ' HTTP ' . curl_getinfo($curl, CURLINFO_HTTP_CODE));
-    curl_close($curl);
-    return $ok;
+    $any = false;
+    foreach (notifyRecipients() as $r) {
+        if ($only !== null ? ($r['id'] ?? null) !== $only
+            : (empty($r['enabled']) || ($category !== null && !in_array($category, $r['categories'] ?? [], true)))) continue;
+        if (empty($r['topic'])) continue;
+        $curl = curl_init(rtrim($r['server'] ?: NOTIFY_DEFAULT_SERVER, '/') . '/' . rawurlencode($r['topic']));
+        curl_setopt_array($curl, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $message,
+            CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 4,
+            CURLOPT_TIMEOUT => 8
+        ]);
+        curl_exec($curl);
+        $ok = curl_getinfo($curl, CURLINFO_HTTP_CODE) === 200;
+        if (!$ok) error_log("HomeIO ntfy alert to {$r['name']} failed: " . curl_error($curl) . ' HTTP ' . curl_getinfo($curl, CURLINFO_HTTP_CODE));
+        curl_close($curl);
+        $any = $any || $ok;
+    }
+    return $any;
 }
 
 function notifySetting($pdo, $name) {
@@ -100,9 +157,9 @@ function applianceAlert($pdo, $deviceId, $event, $minutes = 0) {
         $label = $role === 'washer' ? 'Washer' : 'Dryer';
         if ($event === 'finished' && $settings['done']) {
             sendNotification("$label is done", "Ran " . laundryMinutesText($minutes) . '.', 4,
-                [$role === 'washer' ? 'shirt' : 'dash', 'white_check_mark']);
+                [$role === 'washer' ? 'shirt' : 'dash', 'white_check_mark'], $role);
         } elseif ($event === 'started' && $settings['started']) {
-            sendNotification("$label started", 'A new load is running.', 2, [$role === 'washer' ? 'shirt' : 'dash']);
+            sendNotification("$label started", 'A new load is running.', 2, [$role === 'washer' ? 'shirt' : 'dash'], $role);
         }
     } catch (Exception $e) {
         error_log('HomeIO laundry alert error: ' . $e->getMessage());
@@ -111,7 +168,7 @@ function applianceAlert($pdo, $deviceId, $event, $minutes = 0) {
 
 // Every minute: wet clothes, running too long, plug problems. Returns the alerts sent.
 function runLaundryAlerts($pdo, $log) {
-    if (!notifyConfigured()) return 0;
+    if (!notifyConfigured('washer') && !notifyConfigured('dryer')) return 0;
     $card = notifySetting($pdo, 'laundry_card');
     if (empty($card['washer']) && empty($card['dryer'])) return 0;
     $settings = laundryAlertSettings($pdo);
@@ -119,8 +176,8 @@ function runLaundryAlerts($pdo, $log) {
     $state = notifySetting($pdo, 'laundry_alert_state');
     $before = $state;
     $sent = 0;
-    $send = function ($title, $message, $priority, $tags) use (&$sent, $log) {
-        if (sendNotification($title, $message, $priority, $tags)) {
+    $send = function ($title, $message, $priority, $tags, $category) use (&$sent, $log) {
+        if (sendNotification($title, $message, $priority, $tags, $category)) {
             $sent++;
             $log->logInfoMsg("Alert sent: $title");
         }
@@ -147,7 +204,7 @@ function runLaundryAlerts($pdo, $log) {
         if ($dryerSince || $waited > $settings['wet_minutes'] + 180) {
             $state['wet_sent'] = $washer['id'];  // dried, or too long ago to remind about now
         } elseif ($waited >= $settings['wet_minutes'] && !$quiet) {
-            $send('Clothes are still in the washer', 'The washer finished ' . laundryMinutesText($waited) . ' ago and the dryer hasn\'t started.', 4, ['shirt', 'droplet']);
+            $send('Clothes are still in the washer', 'The washer finished ' . laundryMinutesText($waited) . ' ago and the dryer hasn\'t started.', 4, ['shirt', 'droplet'], 'washer');
             $state['wet_sent'] = $washer['id'];
         }
     }
@@ -160,7 +217,7 @@ function runLaundryAlerts($pdo, $log) {
         $limit = (int)$settings["long_{$role}_minutes"];
         $cycle = $cycles[$role];
         if ($limit > 0 && $cycle && !$cycle['ended_at'] && $cycle['minutes'] >= $limit && ($state["long_$role"] ?? null) != $cycle['id']) {
-            $send("$label still running", "It has been running for " . laundryMinutesText($cycle['minutes']) . '. Worth a look.', 5, ['warning']);
+            $send("$label still running", "It has been running for " . laundryMinutesText($cycle['minutes']) . '. Worth a look.', 5, ['warning'], $role);
             $state["long_$role"] = $cycle['id'];
         }
 
@@ -172,7 +229,7 @@ function runLaundryAlerts($pdo, $log) {
             if ($doorSince && time() - strtotime($doorSince) >= $settings['door_minutes'] * 60
                 && ($state["door_$role"] ?? null) !== $doorSince && !$quiet) {
                 $send("$label door is open", 'It has been open ' . laundryMinutesText((time() - strtotime($doorSince)) / 60)
-                    . ' and its light is on.', 3, ['door']);
+                    . ' and its light is on.', 3, ['door'], $role);
                 $state["door_$role"] = $doorSince;
             }
         }
@@ -187,7 +244,7 @@ function runLaundryAlerts($pdo, $log) {
             if (!$problem) {
                 if (!empty($state["plug_$role"]['sent']) && !$quiet) {
                     $send("$label plug is back", $state["plug_$role"]['problem'] === 'is switched off'
-                        ? "It's switched on again." : 'HomeIO can see it again.', 2, ['white_check_mark']);
+                        ? "It's switched on again." : 'HomeIO can see it again.', 2, ['white_check_mark'], $role);
                 }
                 unset($state["plug_$role"]);
             } else {
@@ -198,7 +255,7 @@ function runLaundryAlerts($pdo, $log) {
                 if (!$state["plug_$role"]['sent'] && time() - $since >= $wait && !$quiet) {
                     $send("$label plug $problem", $problem === 'is switched off'
                         ? "The " . strtolower($label) . " has no power until it's switched back on (its card's power, or the plug's button)."
-                        : "HomeIO can't tell when the " . strtolower($label) . " runs until it's back.", 4, ['electric_plug']);
+                        : "HomeIO can't tell when the " . strtolower($label) . " runs until it's back.", 4, ['electric_plug'], $role);
                     $state["plug_$role"]['sent'] = true;
                 }
             }
@@ -249,12 +306,12 @@ function pumpLongRunCheck($pdo, $device, $name, $since, $now) {
     $state[$device]['long_sent'] = $since;
     notifySaveSetting($pdo, 'pump_alert_state', $state);
     sendNotification("$name running long", "It has been running for over $limit seconds. Worth a look: a stuck float or a lot of water coming in.",
-        5, ['warning', 'droplet']);
+        5, ['warning', 'droplet'], 'pump');
 }
 
 // Every minute (scripts/schedule_runner.php): offline and hasn't-run alerts for each pump plug. Returns alerts sent.
 function runPumpAlerts($pdo, $log) {
-    if (!notifyConfigured()) return 0;
+    if (!notifyConfigured('pump')) return 0;
     $pumps = $pdo->query("SELECT device, COALESCE(NULLIF(preferredName, ''), device_name) AS name, online, power_updated,
                                  powerState, power_lock
                           FROM devices WHERE appliance_type = 'pump'")->fetchAll(PDO::FETCH_ASSOC);
@@ -263,7 +320,7 @@ function runPumpAlerts($pdo, $log) {
     $before = $state;
     $sent = 0;
     $send = function ($title, $message, $priority, $tags) use (&$sent, $log) {
-        if (sendNotification($title, $message, $priority, $tags)) {
+        if (sendNotification($title, $message, $priority, $tags, 'pump')) {
             $sent++;
             $log->logInfoMsg("Alert sent: $title");
         }
@@ -339,14 +396,14 @@ function goveeUsage($pdo) {
 
 // Every minute (scripts/schedule_runner.php): one alert per day when Govee requests are running low
 function runGoveeLimitAlert($pdo, $log) {
-    if (!notifyConfigured()) return 0;
+    if (!notifyConfigured('system')) return 0;
     $usage = goveeUsage($pdo);
     if (!$usage || !$usage['low'] || !$usage['reset']) return 0;
     $sentFor = notifySetting($pdo, 'govee_limit_alert')['reset'] ?? null;
     if ($sentFor == $usage['reset']) return 0;  // already said so for this day
     notifySaveSetting($pdo, 'govee_limit_alert', ['reset' => $usage['reset']]);
     $ok = sendNotification('Govee requests running low', number_format($usage['remaining']) . ' of ' . number_format($usage['limit'])
-        . " left for today (resets " . date('g:i A', $usage['reset']) . "). If they run out, Govee lights wait until then.", 4, ['warning']);
+        . " left for today (resets " . date('g:i A', $usage['reset']) . "). If they run out, Govee lights wait until then.", 4, ['warning'], 'system');
     if ($ok) $log->logInfoMsg('Alert sent: Govee requests running low');
     return $ok ? 1 : 0;
 }
