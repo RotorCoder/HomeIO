@@ -2273,7 +2273,7 @@ function queryAllDevices($pdo) {
         $device['measures_power'] = deviceMeasuresPower($device);
         unset($device['power'], $device['voltage'], $device['energy_today'], $device['power_updated'],
               $device['appliance_last_active'], $device['appliance_last_on'], $device['updated'], $device['power_lock_retry'],
-              $device['appliance_drying_last']);
+              $device['appliance_drying_last'], $device['appliance_recent']);  // change with every reading while running
     }
     return $devices;
 }

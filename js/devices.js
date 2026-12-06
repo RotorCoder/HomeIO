@@ -345,7 +345,9 @@ const powerBadgeWatts = new Map();  // device -> watts at the last check
 
 function energyBadge(device, always = false) {
     if (!device.measures_power || device.isGroup || (!always && Number(device.show_power) !== 1)) return '';
-    return `<span class="energy-badge" data-power-badge="${escapeHtml(device.device)}">${powerBadgeHtml(powerBadgeWatts.get(device.device))}</span>`;
+    // drawn in its final style straight away, so a card redrawn while it draws power doesn't flicker
+    const watts = powerBadgeWatts.get(device.device);
+    return `<span class="energy-badge${watts > 1 ? ' energy-badge-watts' : ''}" data-power-badge="${escapeHtml(device.device)}">${powerBadgeHtml(watts)}</span>`;
 }
 
 // Plugs in thermostat mode (heater, fan or AC, humidifier, dehumidifier) color their icon like the thermostat card:
