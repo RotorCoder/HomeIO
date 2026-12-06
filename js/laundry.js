@@ -38,7 +38,7 @@ function laundryHalfHtml({ role, label, icon }) {
     return `
         <div class="laundry-half appliance-${status.state}" role="button" tabindex="0" data-role="${role}" ${data}
              onclick="${action}" onkeydown="laundryHalfKey(event, this)" title="${label}">
-            ${plug ? energyBadge(plug, true) : ''}
+            ${plug ? energyBadge(plug) : ''}
             <span class="appliance-icon">${customIconHtml(icon, false)}</span>
             <span class="laundry-text">
                 <strong>${label}</strong>
@@ -101,6 +101,15 @@ function showLaundryEditor(tab = null) {
                 ${escapeHtml(plug.name)}${plug.online ? '' : ' (offline)'}${plug.type && laundryCardData[role] !== plug.id ? ` · now a ${escapeHtml(plug.type)}` : ''}
             </option>`).join('')}
         </select>`;
+    // The plug's own "Show power draw on card" setting: its watts on this card and on the plug's own card
+    const showPower = role => {
+        const plug = laundryPlug(role);
+        return `
+        <label class="config-checkbox laundry-show-power-label">
+            <input type="checkbox" class="laundry-show-power" data-role="${role}" ${plug && Number(plug.show_power) === 1 ? 'checked' : ''} ${plug ? '' : 'disabled'}>
+            Show its power reading on cards
+        </label>`;
+    };
     const roomChoices = (rooms || []).filter(room => room.id !== 1).map(room => `
         <label class="config-checkbox">
             <input type="checkbox" value="${room.id}" ${(laundryCardData.rooms || []).map(Number).includes(Number(room.id)) ? 'checked' : ''}>
@@ -140,10 +149,12 @@ function showLaundryEditor(tab = null) {
                     <div class="form-group">
                         <label for="laundry-washer"><i class="fas fa-shirt"></i> Washer plug <span class="room-saved" id="laundry-setup-saved" aria-live="polite"></span></label>
                         ${select('washer')}
+                        ${showPower('washer')}
                     </div>
                     <div class="form-group">
                         <label for="laundry-dryer"><i class="fas fa-wind"></i> Dryer plug</label>
                         ${select('dryer')}
+                        ${showPower('dryer')}
                     </div>
                     ${plugs.length ? '' : '<p class="tstat-note">No plugs that measure power yet. Once your Kasa plugs are set up they appear here.</p>'}
                     <small class="schedule-hint">The chosen plugs watch the machines: Running while they draw power, Done once they stop.
@@ -159,7 +170,8 @@ function showLaundryEditor(tab = null) {
         if (event.target === popup) hideLaundryEditor();
     });
     // Changes save straight away: plugs and rooms on Setup, everything on Alerts
-    popup.querySelector('#laundry-setup').addEventListener('change', saveLaundrySetup);
+    popup.querySelector('#laundry-setup').addEventListener('change', event =>
+        event.target.matches('.laundry-show-power') ? saveLaundryShowPower(event.target) : saveLaundrySetup());
     popup.querySelector('#laundry-alerts').addEventListener('change', autoSaveLaundryAlerts);
     document.body.appendChild(popup);
     popup.style.display = 'block';
@@ -233,12 +245,41 @@ async function saveLaundrySetup() {
         return;
     }
     const saved = await saveLaundryCard(body);
+    // the power reading switches follow the plugs now chosen
+    document.querySelectorAll('#laundry-setup .laundry-show-power').forEach(box => {
+        const plug = laundryPlug(box.dataset.role);
+        box.disabled = !plug;
+        box.checked = !!plug && Number(plug.show_power) === 1;
+    });
     if (saved.success) {
         const note = document.getElementById('laundry-setup-saved');
         if (note) {
             note.textContent = 'Saved';
             setTimeout(() => { note.textContent = ''; }, 1500);
         }
+    }
+}
+
+// Show or hide a machine's watts: the plug's show_power, so its own card follows too
+async function saveLaundryShowPower(box) {
+    const plug = laundryPlug(box.dataset.role);
+    if (!plug) return;
+    try {
+        const response = await apiFetch('update-device-config', {
+            method: 'POST',
+            body: JSON.stringify({ device: plug.device, show_power: box.checked ? 1 : 0 })
+        });
+        if (!response.success) throw new Error(response.error || 'Not saved');
+        plug.show_power = box.checked ? 1 : 0;
+        const note = document.getElementById('laundry-setup-saved');
+        if (note) {
+            note.textContent = 'Saved';
+            setTimeout(() => { note.textContent = ''; }, 1500);
+        }
+        if (typeof autoUpdate === 'function') autoUpdate();  // redraw the cards now
+    } catch (error) {
+        box.checked = !box.checked;
+        showError('Failed to save: ' + error.message);
     }
 }
 

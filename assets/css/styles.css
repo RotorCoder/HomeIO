@@ -8458,3 +8458,7 @@ html[data-theme="dark"] .notify-card {
 	color: #dc2626;
 }
 
+/* Washer & Dryer Setup: each machine's power reading switch, under its plug */
+.laundry-show-power-label {
+	margin: .45rem 0 .6rem;
+}
