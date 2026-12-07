@@ -331,8 +331,14 @@ function laundryAlertsHtml(settings, recipients) {
         ${check('alert-done', settings.done, 'When a load finishes')}
         ${check('alert-started', settings.started, 'When a load starts')}
         ${check('alert-plug', settings.plug_problem, 'If a plug is switched off (1 min) or offline (5 min)')}
-        <div class="laundry-alert-row"><span>Clothes left in the washer</span>
-            ${minutes('alert-wet', settings.wet_minutes, [0, 15, 30, 45, 60, 90, 120])}</div>
+        <div class="laundry-remind">
+            <span>Clothes left in the washer or dryer: remind me after</span>
+            <div class="laundry-remind-choices" id="alert-remind">
+                ${[5, 10, 15, 20, 30, 45, 60, 90, 120, 180].map(m => `
+                    <label class="laundry-remind-choice"><input type="checkbox" value="${m}" ${(settings.remind_minutes || []).includes(m) ? 'checked' : ''}>
+                        ${formatApplianceMinutes(m)}</label>`).join('')}
+            </div>
+        </div>
         <div class="laundry-alert-row"><span>Washer running longer than</span>
             ${minutes('alert-long-washer', settings.long_washer_minutes, [0, 90, 120, 150, 180])}</div>
         <div class="laundry-alert-row"><span>Dryer running longer than</span>
@@ -374,7 +380,7 @@ async function saveLaundryAlerts() {
         done: document.getElementById('alert-done').checked,
         started: document.getElementById('alert-started').checked,
         plug_problem: document.getElementById('alert-plug').checked,
-        wet_minutes: Number(value('alert-wet')),
+        remind_minutes: [...document.querySelectorAll('#alert-remind input:checked')].map(box => Number(box.value)),
         long_washer_minutes: Number(value('alert-long-washer')),
         long_dryer_minutes: Number(value('alert-long-dryer')),
         door_minutes: Number(value('alert-door')),

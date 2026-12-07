@@ -7,7 +7,9 @@
 //
 // Alerts as they happen (shared/power.php calls applianceAlert): a machine started / finished.
 // Alerts checked every minute (scripts/schedule_runner.php calls runLaundryAlerts):
-//   wet clothes   - the washer finished a while ago and the dryer hasn't run since
+//   reminders     - a load finished and the clothes are still in the machine: once at each of remind_minutes (e.g.
+//                   10, 30 and 60 minutes after). The washer's are over once the dryer starts (or it's unloaded), the
+//                   dryer's once its door opens.
 //   running long  - a machine has run longer than its limit (sent even in quiet hours)
 //   plug problem  - a washer or dryer plug switched off for a minute, or offline for a few (and when it's back)
 //   door open     - a door has been open (its light on) for a while
@@ -16,7 +18,7 @@
 const LAUNDRY_ALERT_DEFAULTS = [
     'done' => true,
     'started' => false,
-    'wet_minutes' => 30,           // 0 = off
+    'remind_minutes' => [10, 30, 60],  // after a load finishes, while the clothes are still in it; [] = off
     'long_washer_minutes' => 120,  // 0 = off
     'long_dryer_minutes' => 90,
     'plug_problem' => true,
@@ -120,8 +122,18 @@ function notifySaveSetting($pdo, $name, $value) {
         ->execute([$name, json_encode($value)]);
 }
 
+const LAUNDRY_REMIND_CHOICES = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180];
+
 function laundryAlertSettings($pdo) {
-    return array_merge(LAUNDRY_ALERT_DEFAULTS, array_intersect_key(notifySetting($pdo, 'laundry_alerts'), LAUNDRY_ALERT_DEFAULTS));
+    $stored = notifySetting($pdo, 'laundry_alerts');
+    $settings = array_merge(LAUNDRY_ALERT_DEFAULTS, array_intersect_key($stored, LAUNDRY_ALERT_DEFAULTS));
+    // Saved before reminders could be several: its one washer reminder, or none
+    if (!array_key_exists('remind_minutes', $stored) && array_key_exists('wet_minutes', $stored)) {
+        $settings['remind_minutes'] = (int)$stored['wet_minutes'] > 0 ? [(int)$stored['wet_minutes']] : [];
+    }
+    $settings['remind_minutes'] = array_values(array_unique(array_map('intval', (array)$settings['remind_minutes'])));
+    sort($settings['remind_minutes']);
+    return $settings;
 }
 
 // Whether now is in the quiet hours (a window may cross midnight)
@@ -194,19 +206,35 @@ function runLaundryAlerts($pdo, $log) {
         }
     }
 
-    // Wet clothes: the washer's last load ended a while ago and the dryer hasn't started since
-    $washer = $cycles['washer'];
-    if ($settings['wet_minutes'] > 0 && $washer && $washer['ended_at'] && !empty($card['dryer'])
-        && ($state['wet_sent'] ?? null) != $washer['id']) {
-        $waited = (time() - strtotime($washer['ended_at'])) / 60;
-        $dryer = $cycles['dryer'];
-        $dryerSince = $dryer && strtotime($dryer['started_at']) >= strtotime($washer['ended_at']);
-        if ($dryerSince || $waited > $settings['wet_minutes'] + 180) {
-            $state['wet_sent'] = $washer['id'];  // dried, or too long ago to remind about now
-        } elseif ($waited >= $settings['wet_minutes'] && !$quiet) {
-            $send('Clothes are still in the washer', 'The washer finished ' . laundryMinutesText($waited) . ' ago and the dryer hasn\'t started.', 4, ['shirt', 'droplet'], 'washer');
-            $state['wet_sent'] = $washer['id'];
+    // Reminders: a load finished and its clothes are still in the machine, at each of remind_minutes after it ended.
+    // One that came due in quiet hours (or while this wasn't running) isn't sent late: only the latest one due is.
+    $remind = $settings['remind_minutes'];
+    foreach (['washer', 'dryer'] as $role) {
+        $cycle = $cycles[$role];
+        if (!$remind || !$cycle || !$cycle['ended_at']) continue;
+        $sentFor = $state["remind_$role"] ?? [];
+        if (($sentFor['cycle'] ?? null) != $cycle['id']) $sentFor = ['cycle' => $cycle['id'], 'sent' => []];
+        $waited = (time() - strtotime($cycle['ended_at'])) / 60;
+        $stmt = $pdo->prepare("SELECT appliance_unloaded_at FROM devices WHERE device = ?");
+        $stmt->execute([$card[$role]]);
+        $unloadedAt = $stmt->fetchColumn();
+        $emptied = $unloadedAt && strtotime($unloadedAt) >= strtotime($cycle['ended_at']);
+        if ($role === 'washer' && !$emptied && $cycles['dryer']) {
+            $emptied = strtotime($cycles['dryer']['started_at']) >= strtotime($cycle['ended_at']);  // moved to the dryer
         }
+        $due = array_values(array_filter($remind, fn($m) => $waited >= $m && !in_array($m, $sentFor['sent'], true)));
+        if ($emptied || $waited > max($remind) + 180) {
+            $sentFor['sent'] = $remind;  // emptied, or too long ago to remind about now
+        } elseif ($due && !$quiet && $waited < end($due) + 15) {
+            $label = $role === 'washer' ? 'washer' : 'dryer';
+            $send("Clothes are still in the $label", "The $label finished " . laundryMinutesText($waited) . ' ago'
+                . ($role === 'washer' && !empty($card['dryer']) ? ' and the dryer hasn\'t started.' : '.'), 4,
+                [$role === 'washer' ? 'shirt' : 'dash', 'hourglass'], $role);
+            $sentFor['sent'] = array_values(array_unique(array_merge($sentFor['sent'], $due)));
+        } elseif ($due && $waited >= end($due) + 15) {
+            $sentFor['sent'] = array_values(array_unique(array_merge($sentFor['sent'], $due)));  // missed (quiet hours): skip
+        }
+        $state["remind_$role"] = $sentFor;
     }
 
     foreach (['washer', 'dryer'] as $role) {

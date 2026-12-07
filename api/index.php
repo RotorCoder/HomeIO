@@ -872,7 +872,13 @@ $app->post('/laundry-alerts', function (Request $request, Response $response) us
         foreach (['done', 'started', 'plug_problem'] as $key) {
             if (array_key_exists($key, $data)) $settings[$key] = (bool)$data[$key];
         }
-        foreach (['wet_minutes' => 240, 'long_washer_minutes' => 600, 'long_dryer_minutes' => 600, 'door_minutes' => 240] as $key => $max) {
+        if (array_key_exists('remind_minutes', $data)) {
+            $remind = array_values(array_unique(array_map('intval', (array)$data['remind_minutes'])));
+            if (array_diff($remind, LAUNDRY_REMIND_CHOICES)) throw new Exception('Invalid reminder times');
+            sort($remind);
+            $settings['remind_minutes'] = $remind;
+        }
+        foreach (['long_washer_minutes' => 600, 'long_dryer_minutes' => 600, 'door_minutes' => 240] as $key => $max) {
             if (!array_key_exists($key, $data)) continue;
             $minutes = (int)$data[$key];
             if ($minutes < 0 || $minutes > $max) throw new Exception("Minutes must be 0 (off) to $max");

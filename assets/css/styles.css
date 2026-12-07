@@ -8462,3 +8462,50 @@ html[data-theme="dark"] .notify-card {
 .laundry-show-power-label {
 	margin: .45rem 0 .6rem;
 }
+
+/* Washer & Dryer Alerts: reminder times after a load finishes, as toggle chips */
+.laundry-remind {
+	display: flex;
+	flex-direction: column;
+	gap: .4rem;
+	margin: .35rem 0 .5rem;
+}
+
+.laundry-remind-choices {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .35rem;
+}
+
+.laundry-remind-choice {
+	display: inline-flex;
+	align-items: center;
+	padding: .3rem .65rem;
+	border: 1px solid #cbd5e1;
+	border-radius: 999px;
+	font-size: .85rem;
+	cursor: pointer;
+	user-select: none;
+}
+
+.laundry-remind-choice input {
+	position: absolute;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.laundry-remind-choice:has(input:checked) {
+	background: #2563eb;
+	border-color: #2563eb;
+	color: #fff;
+}
+
+.laundry-remind-choice:has(input:focus-visible) {
+	outline: 2px solid #93c5fd;
+	outline-offset: 2px;
+}
+
+html[data-theme="dark"] .laundry-remind-choice {
+	border-color: #444;
+}
+
