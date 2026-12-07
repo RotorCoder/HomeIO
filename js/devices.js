@@ -549,15 +549,16 @@ function applianceDayStatsHtml(appliance) {
     const stats = appliance?.day_stats;
     if (!stats) return '';
     const item = (value, label) => `<span class="day-stat"><strong>${value}</strong> ${label}</span>`;
-    const span = `<span class="day-stats-span">${stats.hours < 24 ? stats.hours : 24} h</span>`;
     if (appliance.type === 'dehumidifier') {
+        const span = `<span class="day-stats-span">${stats.hours < 24 ? stats.hours : 24} h</span>`;
         return span + item(formatApplianceMinutes(stats.drying_minutes), 'drying')
             + item(Math.round(stats.drying_minutes / stats.hours), 'min/h');
     }
-    const perHour = stats.runs / stats.hours;
-    return span + item(stats.runs, stats.runs === 1 ? 'run' : 'runs')
-        + item(perHour >= 10 ? Math.round(perHour) : perHour.toFixed(1), '/h')
-        + (stats.average_seconds !== null ? item(formatRunSeconds(stats.average_seconds), 'avg') : '');
+    // A sump pump: average runs per hour over the last hour, 24 hours, 7 days and 30 days
+    const rate = value => Number(value) >= 10 ? Math.round(value) : Number(value).toFixed(1);
+    return `<span class="day-stats-span">runs/h</span>`
+        + [['1', '1 h'], ['24', '24 h'], ['168', '7 d'], ['720', '30 d']]
+            .map(([key, label]) => item(rate(stats.per_hour?.[key] ?? 0), `<small>${label}</small>`)).join('');
 }
 
 // { state: 'running' | 'door' | 'done' | 'idle' | 'plug-off' | 'offline', text, detail }: a word and a short second line,
