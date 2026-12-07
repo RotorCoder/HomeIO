@@ -201,8 +201,13 @@ class Capture(threading.Thread):
         latest = os.path.join(self.root, 'snapshots', self.camera['id'], 'latest.jpg')
         os.makedirs(os.path.dirname(latest), exist_ok=True)
         while not self.stopping.is_set():
+            # One frame every 1/fps seconds of the stream, picked out (never made up): the fps filter fills a jump in the
+            # stream's timestamps (the bridge restarting) with copies of one frame, thousands of them in a few minutes.
+            # A jump backwards picks the next frame too, rather than waiting for the clock to catch up.
+            gap = 1 / fps
+            pick = f"select='isnan(prev_selected_t)+gte(t-prev_selected_t\\,{gap:g})+lt(t-prev_selected_t\\,0)'"
             command = ['ffmpeg', '-nostdin', '-v', 'error', '-rtsp_transport', 'tcp', '-i', self.camera['capture_rtsp'], '-an',
-                       '-vf', f'fps={fps:g}' + (f',scale={width}:-2' if width else ''),
+                       '-vf', pick + (f',scale={width}:-2' if width else ''), '-fps_mode', 'vfr',
                        '-q:v', '2', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-']
             process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             # ffmpeg's messages (decode errors from a lossy Wi-Fi stream, say) are read as they come: left in a full
@@ -222,11 +227,16 @@ class Capture(threading.Thread):
                         return
                     time.sleep(1)
             threading.Thread(target=watchdog, daemon=True).start()
+            previous, saved_at = None, 0.0
             try:
                 for jpeg in jpeg_frames(process.stdout):
                     if self.stopping.is_set():
                         break
                     last_frame[0] = time.time()
+                    # never the same picture twice, nor a burst faster than half the interval (by the clock)
+                    if jpeg == previous or time.time() - saved_at < gap / 2:
+                        continue
+                    previous, saved_at = jpeg, time.time()
                     # milliseconds in the name: frames can arrive bunched, two in one clock second
                     save(self.root, self.camera['id'], datetime.now(), jpeg, millis=True)
                     with open(latest + '.part', 'wb') as f:  # the newest frame for the cards (swapped in whole)
