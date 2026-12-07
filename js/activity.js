@@ -17,7 +17,7 @@ let activityStateChart = null;  // a device's state over time, above its actions
 let activityStateKey = null;    // what that chart shows now, so live updates only redraw when it changed
 
 const ACTIVITY_CHECK_MS = 1000;
-const ACTIVITY_HOUR = 1 / 24;  // the 60-minute range, in days (the dehumidifier's Activity offers it)
+const ACTIVITY_HOUR = 1 / 24;  // the 60-minute range, in days (a sump pump's or dehumidifier's Activity offers it)
 
 // The range for the API: days=1/7/30, or hours=1 for the last 60 minutes
 function activityRangeQuery(days) {
@@ -55,7 +55,7 @@ function activityViewHtml() {
         <div class="activity-wrap">
             <div class="history-controls">
                 <div class="at-range" id="activity-range" role="group" aria-label="Time range">
-                    ${[...(activityTarget?.runs === 'dehumidifier' ? [[ACTIVITY_HOUR, '60 min']] : []),
+                    ${[...(activityTarget?.runs ? [[ACTIVITY_HOUR, '60 min']] : []),
                        [1, '24 hours'], [7, '7 days'], [30, '30 days']].map(([days, label]) => `
                         <button type="button" data-days="${days}" onclick="loadActivity(${days})">${label}</button>`).join('')}
                 </div>

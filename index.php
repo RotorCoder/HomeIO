@@ -79,7 +79,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/icon-picker.js?v=20261203a"></script>
         <script src="js/remote.js?v=20261130d"></script>
         <script src="js/users.js?v=20261101j"></script>
-        <script src="js/activity.js?v=20261206c"></script>
+        <script src="js/activity.js?v=20261206d"></script>
         <script src="js/power.js?v=20261206c"></script>
         <script src="js/laundry.js?v=20261206c"></script>
         <script src="js/notifications.js?v=20261206a"></script>
