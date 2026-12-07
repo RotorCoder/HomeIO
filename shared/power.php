@@ -414,6 +414,27 @@ function applianceUnloaded($pdo, $device, $settings, $last) {
     return (bool)$stmt->fetchColumn();
 }
 
+// The last 24 hours of a sump pump (runs, average run) or dehumidifier (drying minutes), over the hours it was watched
+// (24, or since its first record if newer). Whole minutes and finished runs only, so the card data stays steady.
+function applianceDayStats($pdo, $deviceId, $type) {
+    $table = $type === 'dehumidifier' ? 'appliance_drying' : 'appliance_cycles';
+    $stmt = $pdo->prepare("SELECT MIN(started_at) FROM $table WHERE device = ?");
+    $stmt->execute([$deviceId]);
+    $first = $stmt->fetchColumn();
+    $hours = $first ? max(1, min(24, (int)floor((time() - strtotime($first)) / 3600))) : 24;
+    if ($type === 'dehumidifier') {
+        $stmt = $pdo->prepare("SELECT COALESCE(SUM(TIMESTAMPDIFF(SECOND, GREATEST(started_at, NOW() - INTERVAL 24 HOUR), ended_at)), 0)
+                               FROM appliance_drying WHERE device = ? AND ended_at IS NOT NULL AND ended_at > NOW() - INTERVAL 24 HOUR");
+        $stmt->execute([$deviceId]);
+        return ['hours' => $hours, 'drying_minutes' => (int)round($stmt->fetchColumn() / 60)];
+    }
+    $stmt = $pdo->prepare("SELECT COUNT(*) AS runs, AVG(TIMESTAMPDIFF(SECOND, started_at, ended_at)) AS average
+                           FROM appliance_cycles WHERE device = ? AND ended_at IS NOT NULL AND started_at > NOW() - INTERVAL 24 HOUR");
+    $stmt->execute([$deviceId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    return ['hours' => $hours, 'runs' => (int)$row['runs'], 'average_seconds' => $row['average'] !== null ? (int)round($row['average']) : null];
+}
+
 function lastDrying($pdo, $deviceId) {
     $stmt = $pdo->prepare("SELECT started_at, ended_at, TIMESTAMPDIFF(SECOND, started_at, ended_at) AS seconds FROM appliance_drying
                            WHERE device = ? AND ended_at IS NOT NULL ORDER BY id DESC LIMIT 1");
@@ -451,6 +472,8 @@ function applianceStatus($pdo, $device) {
         'door_since' => $device['appliance_door_since'] ?? null,  // door open (its light is on) since, or null
         // A dehumidifier: drying (compressor on) since, or null, and its last finished drying stretch
         'drying_since' => $settings['drying_watts'] !== null ? ($device['appliance_drying_since'] ?? null) : null,
+        // The last 24 hours summed up for the card (finished runs only, so it only changes as a run ends)
+        'day_stats' => in_array($settings['type'], ['pump', 'dehumidifier'], true) ? applianceDayStats($pdo, $device['device'], $settings['type']) : null,
         'last_drying' => $settings['drying_watts'] !== null ? lastDrying($pdo, $device['device']) : null,
         // Emptied since its last load ended (the washer when the dryer started; the dryer when its door opened): idle,
         // not "Done"

@@ -201,11 +201,12 @@ class Capture(threading.Thread):
         latest = os.path.join(self.root, 'snapshots', self.camera['id'], 'latest.jpg')
         os.makedirs(os.path.dirname(latest), exist_ok=True)
         while not self.stopping.is_set():
-            # One frame every 1/fps seconds of the stream, picked out (never made up): the fps filter fills a jump in the
-            # stream's timestamps (the bridge restarting) with copies of one frame, thousands of them in a few minutes.
+            # The first frame of each 1/fps-second slot of the stream, picked out (never made up): the fps filter fills a
+            # jump in the stream's timestamps (the bridge restarting) with copies of one frame, thousands in a few minutes.
             # A jump backwards picks the next frame too, rather than waiting for the clock to catch up.
             gap = 1 / fps
-            pick = f"select='isnan(prev_selected_t)+gte(t-prev_selected_t\\,{gap:g})+lt(t-prev_selected_t\\,0)'"
+            pick = (f"select='isnan(prev_selected_t)+gt(floor(t/{gap:g})\\,floor(prev_selected_t/{gap:g}))"
+                    f"+lt(t\\,prev_selected_t)'")
             command = ['ffmpeg', '-nostdin', '-v', 'error', '-rtsp_transport', 'tcp', '-i', self.camera['capture_rtsp'], '-an',
                        '-vf', pick + (f',scale={width}:-2' if width else ''), '-fps_mode', 'vfr',
                        '-q:v', '2', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-']
@@ -233,8 +234,9 @@ class Capture(threading.Thread):
                     if self.stopping.is_set():
                         break
                     last_frame[0] = time.time()
-                    # never the same picture twice, nor a burst faster than half the interval (by the clock)
-                    if jpeg == previous or time.time() - saved_at < gap / 2:
+                    # never the same picture twice, nor a burst far faster than the interval (by the clock; frames can
+                    # arrive a little bunched, so only a flood is dropped)
+                    if jpeg == previous or time.time() - saved_at < gap / 4:
                         continue
                     previous, saved_at = jpeg, time.time()
                     # milliseconds in the name: frames can arrive bunched, two in one clock second

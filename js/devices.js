@@ -543,6 +543,20 @@ function dehumidifierStatus(appliance, online, plugOn) {
     return { state: 'standby', text: 'Standby', detail: last ? `dried ${formatAgo(minutesSince(last.ended_at))}` : '' };
 }
 
+// The last 24 hours on a sump pump's or dehumidifier's card (shared/power.php applianceDayStats), or '' for others
+function applianceDayStatsHtml(appliance) {
+    const stats = appliance?.day_stats;
+    if (!stats) return '';
+    const span = stats.hours < 24 ? `${stats.hours} h` : '24 h';
+    if (appliance.type === 'dehumidifier') {
+        const perHour = Math.round(stats.drying_minutes / stats.hours);
+        return `<span class="day-stats-span">${span}</span> Drying ${formatApplianceMinutes(stats.drying_minutes)} · ${perHour} min/h`;
+    }
+    const perHour = stats.runs / stats.hours;
+    return `<span class="day-stats-span">${span}</span> ${stats.runs} run${stats.runs === 1 ? '' : 's'} · ${perHour >= 10 ? Math.round(perHour) : perHour.toFixed(1)}/h`
+        + (stats.average_seconds !== null ? ` · avg ${formatRunSeconds(stats.average_seconds)}` : '');
+}
+
 // { state: 'running' | 'door' | 'done' | 'idle' | 'plug-off' | 'offline', text, detail }: a word and a short second line,
 // to fit half a card
 function applianceCardStatus(appliance, online, plugOn) {
@@ -633,6 +647,12 @@ function createDeviceCard(device, roomName = null) {
                     <button onclick="sendCommand('device', '${device.device}', 'brightness', ${device[level]})"
                             class="btn ${activePreset === Number(device[level]) ? 'active' : ''}"
                             data-brightness="${device[level]}" data-level="${level}">${label}</button>`).join('')}
+                </div>`;
+        } else if (isOnline && applianceDayStatsHtml(device.appliance)) {
+            // A sump pump or dehumidifier kept on: its last 24 hours instead of "Kept on"
+            controlButtons = `
+                <div class="device-controls device-controls-locked">
+                    <span class="locked-note appliance-day-stats" title="${note}: the last 24 hours">${applianceDayStatsHtml(device.appliance)}</span>
                 </div>`;
         } else {
             controlButtons = `

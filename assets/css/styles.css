@@ -8509,3 +8509,17 @@ html[data-theme="dark"] .laundry-remind-choice {
 	border-color: #444;
 }
 
+/* A sump pump's or dehumidifier's card (kept on): its last 24 hours in place of "Kept on" (js/devices.js) */
+.locked-note.appliance-day-stats {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.appliance-day-stats .day-stats-span {
+	font-size: .75em;
+	font-weight: 600;
+	opacity: .7;
+	margin-right: .25em;
+}
+
