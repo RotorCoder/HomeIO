@@ -1005,10 +1005,14 @@ function setConfigTab(tab) {
     }
     if (tab === 'activity') {
         // A sump pump's runs are seconds long: they show best over a day
-        const pump = document.getElementById('config-popup').dataset.applianceType === 'pump';
+        const applianceType = document.getElementById('config-popup').dataset.applianceType;
+        const pump = applianceType === 'pump';
         mountActivityView(document.getElementById('config-activity-view'), {
             type: scheduleState.type, id: scheduleState.id,
-            name: document.getElementById('config-device-title').textContent.trim() || 'Device'
+            name: document.getElementById('config-device-title').textContent.trim() || 'Device',
+            // a sump pump's runs / a dehumidifier's drying summed up above its chart; a washer's or dryer's loads
+            runs: pump || applianceType === 'dehumidifier' ? applianceType : null,
+            loads: ['washer', 'dryer'].includes(applianceType)
         }, pump ? 1 : 7);
     } else if (activityBox === document.getElementById('config-activity-view')) {
         unmountActivityView();

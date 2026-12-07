@@ -64,7 +64,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/custom-icons.js?v=20261205j"></script>
         <script src="js/devices.js?v=20261206a"></script>
         <script src="js/groups.js?v=20261101j"></script>
-        <script src="js/config.js?v=20261205b"></script>
+        <script src="js/config.js?v=20261206a"></script>
         <script src="js/timer-popup.js?v=20261204t"></script>
         <script src="js/comfort-zones.js?v=20261203d"></script>
         <script src="js/temperature.js?v=20261205a"></script>
@@ -79,8 +79,8 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/icon-picker.js?v=20261203a"></script>
         <script src="js/remote.js?v=20261130d"></script>
         <script src="js/users.js?v=20261101j"></script>
-        <script src="js/activity.js?v=20261205b"></script>
-        <script src="js/power.js?v=20261205d"></script>
+        <script src="js/activity.js?v=20261206b"></script>
+        <script src="js/power.js?v=20261206b"></script>
         <script src="js/laundry.js?v=20261206b"></script>
         <script src="js/notifications.js?v=20261206a"></script>
         <script src="js/popups.js?v=20261127a"></script>

@@ -204,6 +204,55 @@ function renderPowerStats(data, hours) {
 }
 
 // Appliances: each run in the period (start, length, energy, peak), newest first
+// How many hours of the period (hours long) the stats cover: from its start, or from the first run if that was later
+// (a device added during the period: the hours before it was watched don't count)
+function statsHours(runs, hours) {
+    const starts = runs.map(run => parseLocalTimestamp(run.started_at).getTime()).filter(t => !isNaN(t));
+    if (!starts.length) return hours;
+    const covered = (Date.now() - Math.max(Math.min(...starts), Date.now() - hours * 3600000)) / 3600000;
+    return Math.max(covered, 1 / 60);
+}
+
+// A long time as "15 h 5 min", a short one as "45 s" / "3 min 16 s"
+function formatLongSeconds(seconds) {
+    return seconds >= 3600 ? formatApplianceMinutes(seconds / 60) : formatRunSeconds(seconds);
+}
+
+// A sump pump's runs in a period (hours long), summed up: how many, how many an hour, the average length (finished
+// runs) and the total time. Shared with Activity.
+function runStatsHtml(runs, hours) {
+    const span = statsHours(runs, hours);
+    const done = runs.filter(run => run.ended_at);
+    const average = done.length ? done.reduce((sum, run) => sum + run.seconds, 0) / done.length : null;
+    const total = runs.reduce((sum, run) => sum + run.seconds, 0);
+    const perHour = runs.length / span;
+    return `
+        <div class="history-stats pump-stats">
+            <div class="history-stat"><span class="history-stat-label">Runs</span><span>${runs.length}</span></div>
+            <div class="history-stat"><span class="history-stat-label">Runs per hour</span>
+                <span>${perHour >= 10 ? Math.round(perHour) : perHour.toFixed(1)}</span></div>
+            <div class="history-stat"><span class="history-stat-label">Average run</span>
+                <span>${average === null ? '–' : formatRunSeconds(average)}</span></div>
+            <div class="history-stat"><span class="history-stat-label">Total run time</span><span>${formatLongSeconds(total)}</span></div>
+        </div>`;
+}
+
+// A dehumidifier's drying (its compressor on) in a period (hours long): how long it dries per hour on average, the
+// share of the time, and the total. Shared with Activity.
+function dryingStatsHtml(drying, hours) {
+    const span = statsHours(drying, hours);
+    const total = drying.reduce((sum, run) => sum + run.seconds, 0);
+    const perHour = total / span / 60;  // minutes
+    const share = total / (span * 3600) * 100;
+    return `
+        <div class="history-stats pump-stats">
+            <div class="history-stat"><span class="history-stat-label">Drying per hour</span>
+                <span>${perHour < 1 ? Math.round(perHour * 60) + ' s' : Math.round(perHour) + ' min'}
+                <small>${share >= 10 ? Math.round(share) : share.toFixed(1)}% of the time</small></span></div>
+            <div class="history-stat"><span class="history-stat-label">Total drying</span><span>${formatLongSeconds(total)}</span></div>
+        </div>`;
+}
+
 // A washer's or dryer's loads in a period, summed up: how many, the average length and cost, and the total cost.
 // Averages count finished loads only (one still running would pull them down). Shared with the Activity view.
 function applianceLoadStatsHtml(cycles, rate) {
@@ -226,8 +275,13 @@ function applianceLoadStatsHtml(cycles, rate) {
 
 function renderPowerCycles(data, hours) {
     const container = pv('.pv-cycles');
-    if (!data.appliance || data.appliance.type === 'dehumidifier') {  // a dehumidifier runs for hours: no loads list
+    if (!data.appliance) {
         container.innerHTML = '';
+        return;
+    }
+    if (data.appliance.type === 'dehumidifier') {  // no loads list: how much it dried
+        const period = hours === 1 ? 'the last 60 minutes' : hours === 24 ? 'the last 24 hours' : hours === 168 ? 'the last 7 days' : 'the last 30 days';
+        container.innerHTML = `<h4 class="power-cycles-title">Drying in ${period}</h4>${dryingStatsHtml(data.drying || [], hours)}`;
         return;
     }
     if (data.appliance.type === 'pump') {
@@ -278,8 +332,6 @@ function renderPumpRuns(data, hours) {
         container.innerHTML = `<p class="tstat-note">The pump hasn't run in ${period}. A run counts above ${data.appliance.watts} W.</p>`;
         return;
     }
-    const lengths = runs.map(run => run.seconds);
-    const average = lengths.reduce((a, b) => a + b, 0) / lengths.length;
     const longest = runs.reduce((a, b) => (b.seconds > a.seconds ? b : a));
     const last = runs[0];
     const when = at => parseLocalTimestamp(at).toLocaleString([], hours <= 24
@@ -287,9 +339,9 @@ function renderPumpRuns(data, hours) {
         : { weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     const sinceLast = (Date.now() - parseLocalTimestamp(last.ended_at || last.started_at).getTime()) / 60000;
     container.innerHTML = `
-        <h4 class="power-cycles-title">${runs.length} run${runs.length === 1 ? '' : 's'} in ${period}</h4>
+        <h4 class="power-cycles-title">Runs in ${period}</h4>
+        ${runStatsHtml(runs, hours)}
         <div class="history-stats pump-stats">
-            <div class="history-stat"><span class="history-stat-label">Average</span><span>${formatRunSeconds(average)}</span></div>
             <div class="history-stat"><span class="history-stat-label">Longest</span>
                 <span>${formatRunSeconds(longest.seconds)} <small>${escapeHtml(when(longest.started_at))}</small></span></div>
             <div class="history-stat"><span class="history-stat-label">Last run</span>

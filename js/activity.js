@@ -57,7 +57,7 @@ function activityViewHtml() {
                         <button type="button" data-filter="${key}" onclick="setActivityFilter('${key}')">${label}</button>`).join('')}
                 </div>
             </div>
-            ${activityTarget?.loads ? '<div id="activity-loads"></div>' : ''}
+            ${activityTarget?.loads || activityTarget?.runs ? '<div id="activity-loads"></div>' : ''}
             ${['device', 'group'].includes(activityTarget?.type) ? `
                 <div class="activity-state" id="activity-state">
                     <div class="tstat-history-chart activity-state-chart"><canvas></canvas></div>
@@ -133,14 +133,15 @@ async function loadActivity(days, quiet = false) {
         list.dataset.limited = response.limited ? '1' : '';
         renderActivity();
         if (['device', 'group'].includes(activityTarget?.type)) loadActivityState(days);
-        if (activityTarget?.loads) loadActivityLoads(days, quiet);
+        if (activityTarget?.loads || activityTarget?.runs) loadActivityLoads(days, quiet);
     } catch (error) {
         console.error('Activity error:', error);
         list.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
     }
 }
 
-// A washer or dryer (target.loads): its loads in the range summed up above the chart (power.js applianceLoadStatsHtml)
+// A washer or dryer (target.loads): its loads in the range summed up above the chart (power.js applianceLoadStatsHtml);
+// a sump pump or dehumidifier (target.runs): its runs or drying stretches (power.js runStatsHtml)
 async function loadActivityLoads(days, quiet) {
     const box = document.getElementById('activity-loads');
     if (!box) return;
@@ -150,7 +151,9 @@ async function loadActivityLoads(days, quiet) {
         const response = await apiFetch(`power-history?device=${encodeURIComponent(target.id)}&hours=${days * 24}`);
         if (activityTarget !== target || days !== activityDays) return;  // moved on meanwhile
         if (!response.success) throw new Error(response.error || 'Failed to load the loads');
-        box.innerHTML = applianceLoadStatsHtml(response.cycles || [], response.rate);
+        box.innerHTML = target.runs === 'dehumidifier' ? dryingStatsHtml(response.drying || [], days * 24)
+            : target.runs ? runStatsHtml(response.cycles || [], days * 24)
+            : applianceLoadStatsHtml(response.cycles || [], response.rate);
     } catch (error) {
         console.error('Activity loads error:', error);
         box.innerHTML = '';
