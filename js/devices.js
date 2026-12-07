@@ -543,18 +543,21 @@ function dehumidifierStatus(appliance, online, plugOn) {
     return { state: 'standby', text: 'Standby', detail: last ? `dried ${formatAgo(minutesSince(last.ended_at))}` : '' };
 }
 
-// The last 24 hours on a sump pump's or dehumidifier's card (shared/power.php applianceDayStats), or '' for others
+// The last 24 hours on a sump pump's or dehumidifier's card (shared/power.php applianceDayStats), or '' for others:
+// each figure its own item, spread across the row
 function applianceDayStatsHtml(appliance) {
     const stats = appliance?.day_stats;
     if (!stats) return '';
-    const span = stats.hours < 24 ? `${stats.hours} h` : '24 h';
+    const item = (value, label) => `<span class="day-stat"><strong>${value}</strong> ${label}</span>`;
+    const span = `<span class="day-stats-span">${stats.hours < 24 ? stats.hours : 24} h</span>`;
     if (appliance.type === 'dehumidifier') {
-        const perHour = Math.round(stats.drying_minutes / stats.hours);
-        return `<span class="day-stats-span">${span}</span> Drying ${formatApplianceMinutes(stats.drying_minutes)} · ${perHour} min/h`;
+        return span + item(formatApplianceMinutes(stats.drying_minutes), 'drying')
+            + item(Math.round(stats.drying_minutes / stats.hours), 'min/h');
     }
     const perHour = stats.runs / stats.hours;
-    return `<span class="day-stats-span">${span}</span> ${stats.runs} run${stats.runs === 1 ? '' : 's'} · ${perHour >= 10 ? Math.round(perHour) : perHour.toFixed(1)}/h`
-        + (stats.average_seconds !== null ? ` · avg ${formatRunSeconds(stats.average_seconds)}` : '');
+    return span + item(stats.runs, stats.runs === 1 ? 'run' : 'runs')
+        + item(perHour >= 10 ? Math.round(perHour) : perHour.toFixed(1), '/h')
+        + (stats.average_seconds !== null ? item(formatRunSeconds(stats.average_seconds), 'avg') : '');
 }
 
 // { state: 'running' | 'door' | 'done' | 'idle' | 'plug-off' | 'offline', text, detail }: a word and a short second line,

@@ -8510,16 +8510,22 @@ html[data-theme="dark"] .laundry-remind-choice {
 }
 
 /* A sump pump's or dehumidifier's card (kept on): its last 24 hours in place of "Kept on" (js/devices.js) */
-.locked-note.appliance-day-stats {
+.device-controls-locked .locked-note.appliance-day-stats {
+	justify-content: space-evenly;
+	gap: .5rem;
+	padding: 0 .5rem;
 	white-space: nowrap;
 	overflow: hidden;
-	text-overflow: ellipsis;
+}
+
+.appliance-day-stats .day-stat strong {
+	font-weight: 600;
+	color: var(--d-text, #374151);
 }
 
 .appliance-day-stats .day-stats-span {
 	font-size: .75em;
 	font-weight: 600;
 	opacity: .7;
-	margin-right: .25em;
 }
 
