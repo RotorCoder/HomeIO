@@ -976,8 +976,8 @@ function prepareConfigTabs(isGroup, supportedCmds) {
     const popup = document.getElementById('config-popup');
     const hasPower = popup.dataset.measuresPower === '1';
     // Devices set to always stay on (Lock on / Keep on) have no schedules (they can't run), and open on Power: what
-    // they draw matters more than on/off actions they don't have. A sump pump opens on Activity instead, like the
-    // washer and dryer: its runs over time, then each start and stop.
+    // they draw matters more than on/off actions they don't have. A sump pump or dehumidifier opens on Activity
+    // instead, like the washer and dryer: its runs (or drying) over time with their stats, then each start and stop.
     const alwaysOn = !isGroup && Boolean(document.getElementById('config-power-lock').value);
     const pump = popup.dataset.applianceType === 'pump';
     const show = { general: true, rooms: true, schedules: !alwaysOn, activity: true, power: hasPower, alerts: pump };
@@ -985,7 +985,8 @@ function prepareConfigTabs(isGroup, supportedCmds) {
     document.querySelectorAll('#config-tabs button').forEach(button => {
         button.hidden = !show[button.dataset.tab];
     });
-    setConfigTab(alwaysOn && hasPower && !pump ? 'power' : 'activity');
+    const activityFirst = pump || popup.dataset.applianceType === 'dehumidifier';
+    setConfigTab(alwaysOn && hasPower && !activityFirst ? 'power' : 'activity');
 }
 
 function setConfigTab(tab) {
