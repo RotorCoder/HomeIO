@@ -165,7 +165,11 @@ function recordPowerReading($pdo, $deviceId, $power, $voltage = null, $energy = 
         $stmt = $pdo->prepare("SELECT MAX(recorded_at) FROM device_power_log WHERE device = ?");
         $stmt->execute([$deviceId]);
         $lastLogged = $stmt->fetchColumn();
-        if (!$estimated && (!$lastLogged || strtotime($now) - strtotime($lastLogged) >= POWER_LOG_SECONDS)) {
+        // A sump pump runs for seconds at a time, between the once-a-minute rows: every reading while it runs (and the
+        // first after it stops) is kept too, so each run shows on the Power graph like it does in its runs
+        $pumpRun = $device['appliance_type'] === 'pump' && ($settings = applianceSettings($device))
+            && ($power >= $settings['watts'] || (float)$device['power'] >= $settings['watts']);
+        if (!$estimated && (!$lastLogged || $pumpRun || strtotime($now) - strtotime($lastLogged) >= POWER_LOG_SECONDS)) {
             // A washer's or dryer's minute row is what it held over the last few seconds, so the one reading kept each
             // minute can't land on a motor's start-up surge (it showed in the history's Peak)
             $logged = $power;
