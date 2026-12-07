@@ -2637,13 +2637,21 @@ $app->post('/rename-remote', function (Request $request, Response $response) use
 // Activity: device actions by people (activity_log), remotes (remote_buttons presses that ran a command)
 // and automations, newest first. days: 1, 7 or 30. Optional type (device, group or thermostat) and id: only actions
 // on that one; for a device that includes actions on the groups it's in.
+// The range asked for: days=1, 7 or 30, or hours=1 (the last 60 minutes), in seconds
+function activityRangeSeconds($params) {
+    if (isset($params['hours'])) {
+        if ((int)$params['hours'] !== 1) throw new Exception('hours must be 1');
+        return 3600;
+    }
+    $days = (int)($params['days'] ?? 1);
+    if (!in_array($days, [1, 7, 30], true)) throw new Exception('days must be 1, 7 or 30');
+    return $days * 86400;
+}
+
 $app->get('/activity', function (Request $request, Response $response) use ($config) {
     try {
         $params = $request->getQueryParams();
-        $days = (int)($params['days'] ?? 1);
-        if (!in_array($days, [1, 7, 30], true)) {
-            throw new Exception('days must be 1, 7 or 30');
-        }
+        $seconds = activityRangeSeconds($params);
         $pdo = getDatabaseConnection($config);
         ensureActivityTable($pdo);
         ensureRemoteActionSchema($pdo);
@@ -2651,8 +2659,8 @@ $app->get('/activity', function (Request $request, Response $response) use ($con
         // The targets to show, as "type:id" keys; null for everything
         $targets = null;
         $logWhere = $remoteWhere = '';
-        $args = [$days];
-        $remoteArgs = [$days];
+        $args = [$seconds];
+        $remoteArgs = [$seconds];
         if (isset($params['type'], $params['id'])) {
             $type = $params['type'];
             $id = (string)$params['id'];
@@ -2682,13 +2690,13 @@ $app->get('/activity', function (Request $request, Response $response) use ($con
             SELECT created_at AS at, source_type, source_name, NULL AS button, target_type, target_id, target_name, command,
                    NULL AS extra_actions
             FROM activity_log
-            WHERE created_at > NOW() - INTERVAL ? DAY$logWhere
+            WHERE created_at > NOW() - INTERVAL ? SECOND$logWhere
             UNION ALL
             SELECT rb.timestamp, 'remote', COALESCE(rn.display_name, rb.remote_name), rb.button_number,
                    rb.target_type, rb.target_id, NULL, rb.command, rb.extra_actions
             FROM remote_buttons rb
             LEFT JOIN remote_names rn ON rn.remote_name = rb.remote_name
-            WHERE rb.timestamp > NOW() - INTERVAL ? DAY AND rb.status = 'executed' AND rb.target_type IN ('device', 'group')$remoteWhere
+            WHERE rb.timestamp > NOW() - INTERVAL ? SECOND AND rb.status = 'executed' AND rb.target_type IN ('device', 'group')$remoteWhere
             ORDER BY at DESC
             LIMIT 1000
         ");
@@ -2926,8 +2934,7 @@ $app->get('/power-history', function (Request $request, Response $response) use 
 $app->get('/device-state-history', function (Request $request, Response $response) use ($config) {
     try {
         $params = $request->getQueryParams();
-        $days = (int)($params['days'] ?? 1);
-        if (!in_array($days, [1, 7, 30], true)) throw new Exception('days must be 1, 7 or 30');
+        $seconds = activityRangeSeconds($params);
         $pdo = getDatabaseConnection($config);
         ensureStateLog($pdo);
         if (isset($params['group'])) {
@@ -2951,7 +2958,7 @@ $app->get('/device-state-history', function (Request $request, Response $respons
                 $dimmable = $dimmable || in_array('brightness', json_decode($cmds ?: '[]', true) ?: [], true);
             }
         }
-        $since = date('Y-m-d H:i:s', time() - $days * 86400);
+        $since = date('Y-m-d H:i:s', time() - $seconds);
         if (!isset($params['group'])) {
             $stmt = $pdo->prepare("SELECT appliance_type FROM devices WHERE device = ?");
             $stmt->execute([$devices[0]]);

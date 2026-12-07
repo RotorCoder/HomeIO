@@ -17,6 +17,12 @@ let activityStateChart = null;  // a device's state over time, above its actions
 let activityStateKey = null;    // what that chart shows now, so live updates only redraw when it changed
 
 const ACTIVITY_CHECK_MS = 1000;
+const ACTIVITY_HOUR = 1 / 24;  // the 60-minute range, in days (the dehumidifier's Activity offers it)
+
+// The range for the API: days=1/7/30, or hours=1 for the last 60 minutes
+function activityRangeQuery(days) {
+    return days < 1 ? 'hours=1' : `days=${days}`;
+}
 
 function activityKey(entry) {
     return [entry.at, entry.source_type, entry.source_name, entry.button, entry.target_name, entry.action].join('|');
@@ -49,7 +55,8 @@ function activityViewHtml() {
         <div class="activity-wrap">
             <div class="history-controls">
                 <div class="at-range" id="activity-range" role="group" aria-label="Time range">
-                    ${[[1, '24 hours'], [7, '7 days'], [30, '30 days']].map(([days, label]) => `
+                    ${[...(activityTarget?.runs === 'dehumidifier' ? [[ACTIVITY_HOUR, '60 min']] : []),
+                       [1, '24 hours'], [7, '7 days'], [30, '30 days']].map(([days, label]) => `
                         <button type="button" data-days="${days}" onclick="loadActivity(${days})">${label}</button>`).join('')}
                 </div>
                 <div class="at-range" id="activity-filter" role="group" aria-label="Who">
@@ -127,7 +134,7 @@ async function loadActivity(days, quiet = false) {
     try {
         const filter = activityTarget
             ? `&type=${encodeURIComponent(activityTarget.type)}&id=${encodeURIComponent(activityTarget.id)}` : '';
-        const response = await apiFetch(`activity?days=${days}${filter}`);
+        const response = await apiFetch(`activity?${activityRangeQuery(days)}${filter}`);
         if (!response.success) throw new Error(response.error || 'Failed to load activity');
         activityEntries = response.entries;
         list.dataset.limited = response.limited ? '1' : '';
@@ -148,7 +155,7 @@ async function loadActivityLoads(days, quiet) {
     if (!quiet) box.innerHTML = '';
     try {
         const target = activityTarget;
-        const response = await apiFetch(`power-history?device=${encodeURIComponent(target.id)}&hours=${days * 24}`);
+        const response = await apiFetch(`power-history?device=${encodeURIComponent(target.id)}&hours=${Math.round(days * 24)}`);
         if (activityTarget !== target || days !== activityDays) return;  // moved on meanwhile
         if (!response.success) throw new Error(response.error || 'Failed to load the loads');
         box.innerHTML = target.runs === 'dehumidifier' ? dryingStatsHtml(response.drying || [], days * 24)
@@ -227,7 +234,7 @@ async function loadActivityState(days) {
     const box = document.getElementById('activity-state');
     if (!box || !activityTarget) return;
     try {
-        const response = await apiFetch(`device-state-history?${activityTarget.type}=${encodeURIComponent(activityTarget.id)}&days=${days}`);
+        const response = await apiFetch(`device-state-history?${activityTarget.type}=${encodeURIComponent(activityTarget.id)}&${activityRangeQuery(days)}`);
         if (!response.success) throw new Error(response.error || 'Failed to load state history');
         const key = JSON.stringify([days, response.points]);
         if (key === activityStateKey && activityStateChart) {
@@ -312,7 +319,7 @@ function drawActivityState(box, data, days) {
                     type: 'time',
                     min: start,
                     max: end,
-                    time: { unit: days === 1 ? 'hour' : 'day' },
+                    time: { unit: days < 1 ? 'minute' : days === 1 ? 'hour' : 'day' },
                     ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 12 }
                 },
                 y: {

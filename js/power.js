@@ -207,10 +207,19 @@ function renderPowerStats(data, hours) {
 // How many hours of the period (hours long) the stats cover: from its start, or from the first run if that was later
 // (a device added during the period: the hours before it was watched don't count)
 function statsHours(runs, hours) {
+    if (hours <= 1) return hours;  // the last hour: it was watched throughout
     const starts = runs.map(run => parseLocalTimestamp(run.started_at).getTime()).filter(t => !isNaN(t));
     if (!starts.length) return hours;
     const covered = (Date.now() - Math.max(Math.min(...starts), Date.now() - hours * 3600000)) / 3600000;
     return Math.max(covered, 1 / 60);
+}
+
+// Seconds of a run inside the period (the last `hours`): one that began before it counts from the period's start
+function secondsInPeriod(run, hours) {
+    const from = Date.now() - hours * 3600000;
+    const start = parseLocalTimestamp(run.started_at).getTime();
+    const end = start + run.seconds * 1000;
+    return isNaN(start) ? run.seconds : Math.max(0, (end - Math.max(start, from)) / 1000);
 }
 
 // A long time as "15 h 5 min", a short one as "45 s" / "3 min 16 s"
@@ -224,7 +233,7 @@ function runStatsHtml(runs, hours) {
     const span = statsHours(runs, hours);
     const done = runs.filter(run => run.ended_at);
     const average = done.length ? done.reduce((sum, run) => sum + run.seconds, 0) / done.length : null;
-    const total = runs.reduce((sum, run) => sum + run.seconds, 0);
+    const total = runs.reduce((sum, run) => sum + secondsInPeriod(run, hours), 0);
     const perHour = runs.length / span;
     return `
         <div class="history-stats pump-stats">
@@ -241,7 +250,7 @@ function runStatsHtml(runs, hours) {
 // share of the time, and the total. Shared with Activity.
 function dryingStatsHtml(drying, hours) {
     const span = statsHours(drying, hours);
-    const total = drying.reduce((sum, run) => sum + run.seconds, 0);
+    const total = drying.reduce((sum, run) => sum + secondsInPeriod(run, hours), 0);
     const perHour = total / span / 60;  // minutes
     const share = total / (span * 3600) * 100;
     return `
