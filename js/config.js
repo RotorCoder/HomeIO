@@ -62,6 +62,11 @@ async function showConfigMenu(deviceId) {
         popup.querySelector('.show-power-setting').style.display = !isGroup && configData.measures_power ? '' : 'none';
         document.getElementById('config-show-power').checked = Number(configData.show_power) === 1;
         document.getElementById('config-power-lock').value = configData.power_lock || '';
+        // A sensor's humidity on the card (display only)
+        popup.querySelector('.card-sensor-setting').style.display = isGroup ? 'none' : '';
+        document.getElementById('config-card-sensor').innerHTML = '<option value="">No sensor</option>'
+            + (configData.sensors || []).map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join('');
+        document.getElementById('config-card-sensor').value = configData.card_sensor || '';
         // A plug on the Washer & Dryer card can fine-tune when its machine counts as running and done
         const applianceType = !isGroup && configData.measures_power ? configData.appliance_type : null;
         const applianceDefaults = (configData.appliance_types || {})[applianceType] || {};
@@ -1138,6 +1143,7 @@ async function saveDeviceConfig() {
         if (!groupId) {
             config.spin_when_on = document.getElementById('config-spin').checked ? 1 : 0;
             config.power_lock = document.getElementById('config-power-lock').value;
+            config.card_sensor = document.getElementById('config-card-sensor').value;
             if (document.querySelector('#config-popup .show-power-setting').style.display !== 'none') {
                 config.show_power = document.getElementById('config-show-power').checked ? 1 : 0;
             }

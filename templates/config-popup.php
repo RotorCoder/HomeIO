@@ -58,6 +58,12 @@
                         </label>
                     </div>
 
+                    <!-- A sensor's humidity shown on the card, just for reading (e.g. a dehumidifier's room); devices only -->
+                    <div class="form-group card-sensor-setting">
+                        <label for="config-card-sensor">Show humidity on card from</label>
+                        <select id="config-card-sensor"><option value="">No sensor</option></select>
+                    </div>
+
                     <!-- Devices that must stay on: no on/off buttons, and HomeIO won't switch them off (not for groups) -->
                     <div class="form-group power-lock-setting">
                         <label for="config-power-lock">On/off</label>

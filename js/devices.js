@@ -252,10 +252,12 @@ const APPLIANCE_DONE_HOURS = 3;  // "Done 12 min ago" this long after a cycle, t
 // on shows "· off in 42 min" after its state, counted down here
 let deviceTimers = {};
 let plugClimates = {};  // plugs in thermostat mode (shared/climate.php): device -> {mode, measure, low, high, value}
+let cardSensors = {};   // devices showing a sensor's humidity just for reading: device -> {sensor, sensor_name, humidity, stale}
 
-function setDeviceTimers(timers, climates) {
+function setDeviceTimers(timers, climates, sensors) {
     deviceTimers = timers || {};
     plugClimates = climates || {};
+    cardSensors = sensors || {};
     refreshClimateReadings();
     refreshClimateIcons();
     refreshTimerButtons();
@@ -276,7 +278,8 @@ function refreshTimerButtons() {
 // (the same popup as a room's reading)
 function climateReadingHtml(id) {
     const climate = plugClimates[id];
-    if (!climate?.sensor || climate.value === null || climate.value === undefined) return '';
+    if (!climate?.sensor) return cardSensorHtml(id);
+    if (climate.value === null || climate.value === undefined) return '';
     const unit = climate.measure === 'humidity' ? '%' : '°';
     const name = climate.sensor_name || 'Sensor';
     const otherValue = climate.measure === 'humidity' ? climate.temp : climate.humidity;
@@ -285,6 +288,17 @@ function climateReadingHtml(id) {
     return `<button type="button" class="card-climate-reading${climate.stale ? ' stale' : ''}" data-mac="${escapeHtml(climate.sensor)}"
                 data-name="${escapeHtml(name)}" title="${escapeHtml(climate.stale ? `${name} isn't updating: Auto keeps it off` : `${name} history`)}"
                 onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span${climate.measure === 'humidity' ? humidityColorStyle(climate.value) : comfortColorStyle(climate.value)}>${climate.stale ? '<i class="fas fa-triangle-exclamation"></i>' : ''}${Math.round(climate.value)}${unit}</span>${other}</button>`;
+}
+
+// A device with a sensor chosen just to show its humidity (its General settings): the humidity, colored by how near
+// ideal it is, in the same spot as a thermostat-mode reading; tapping it opens the sensor's history
+function cardSensorHtml(id) {
+    const reading = cardSensors[id];
+    if (!reading || reading.humidity === null || reading.humidity === undefined) return '';
+    const name = reading.sensor_name || 'Sensor';
+    return `<button type="button" class="card-climate-reading${reading.stale ? ' stale' : ''}" data-mac="${escapeHtml(reading.sensor)}"
+                data-name="${escapeHtml(name)}" title="${escapeHtml(reading.stale ? `${name} isn't updating` : `${name} history`)}"
+                onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span${humidityColorStyle(reading.humidity)}>${reading.stale ? '<i class="fas fa-triangle-exclamation"></i>' : ''}${Math.round(reading.humidity)}%</span></button>`;
 }
 
 // Cards already showing: add, update or remove the reading as the dashboard data changes

@@ -267,7 +267,7 @@ async function autoUpdate() {
         setThermostats(update.thermostats);
         setCameras(update.cameras);
         if (typeof setLaundry === 'function') setLaundry(update.laundry);
-        setDeviceTimers(update.timers, update.climates);
+        setDeviceTimers(update.timers, update.climates, update.card_sensors);
         handleDevicesUpdate(update.devices);
         renderAllDevices(update.devices);
         if (typeof houseMapDevicesChanged === 'function') houseMapDevicesChanged(update.devices);

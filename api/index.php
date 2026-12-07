@@ -635,6 +635,13 @@ $app->get('/device-config', function (Request $request, Response $response) use 
             $deviceConfig['measures_power'] = deviceMeasuresPower($deviceConfig);
             $deviceConfig['appliance_types'] = APPLIANCE_TYPES;
             unset($deviceConfig['brand'], $deviceConfig['model'], $deviceConfig['supportCmds']);
+            // A sensor whose humidity the card shows (display only), and the sensors to choose from
+            ensureCardSensorColumn($pdo);
+            $stmt = $pdo->prepare("SELECT card_sensor FROM devices WHERE device = ?");
+            $stmt->execute([$deviceId]);
+            $deviceConfig['card_sensor'] = $stmt->fetchColumn() ?: '';
+            $deviceConfig['sensors'] = array_values(array_map(fn($s) => ['id' => $s['id'], 'name' => $s['name']],
+                array_filter(climateSensors($pdo), fn($s) => $s['humidity'] !== null)));
 
             // Get rooms this device belongs to
             $roomStmt = $pdo->prepare("SELECT id FROM rooms WHERE JSON_CONTAINS(devices, ?)");
@@ -1487,6 +1494,7 @@ $app->post('/update-device-config', function (Request $request, Response $respon
             'appliance_door_watts' => 'appliance_door_watts',
             'appliance_off_watts' => 'appliance_off_watts',
             'appliance_drying_watts' => 'appliance_drying_watts',
+            'card_sensor' => 'card_sensor',
             'power_lock' => 'power_lock'
         ];
 
@@ -1536,6 +1544,10 @@ $app->post('/update-device-config', function (Request $request, Response $respon
                 throw new Exception('Door light must be 0.5 to 200 W');
             }
             ensurePowerTables($pdo);
+        }
+        if (isset($data['card_sensor'])) {  // a sensor whose humidity the card shows: one HomeIO knows, or none
+            ensureCardSensorColumn($pdo);
+            if ($data['card_sensor'] !== '' && !climateSensor($pdo, (string)$data['card_sensor'])) throw new Exception('Unknown sensor');
         }
         if (isset($data['appliance_drying_watts']) && $data['appliance_drying_watts'] !== '') {
             $data['appliance_drying_watts'] = (float)$data['appliance_drying_watts'];  // a dehumidifier's compressor
@@ -1788,7 +1800,8 @@ function dashboardData($pdo) {
         'room_temperatures' => (object)queryRoomTemperatures($pdo),
         'thermostats' => queryThermostats($pdo),
         'timers' => (object)activeTimers($pdo),
-        'climates' => (object)activePlugClimates($pdo)
+        'climates' => (object)activePlugClimates($pdo),
+        'card_sensors' => (object)cardSensorReadings($pdo)
     ];
 }
 
@@ -2367,7 +2380,8 @@ $app->get('/all-devices', function (Request $request, Response $response) use ($
             'laundry' => laundryCard($pdo),
             'thermostats' => queryThermostats($pdo),
             'timers' => (object)activeTimers($pdo),
-            'climates' => (object)activePlugClimates($pdo)
+            'climates' => (object)activePlugClimates($pdo),
+            'card_sensors' => (object)cardSensorReadings($pdo)
         ]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);

@@ -162,6 +162,32 @@ function activePlugClimates($pdo) {
     return $out;
 }
 
+// A device can show a sensor's humidity on its card just for reading (devices.card_sensor, set in its General
+// settings), e.g. the dehumidifier showing the room's humidity. Display only: nothing is switched for it.
+// device -> {sensor, sensor_name, humidity, temp, stale}
+function ensureCardSensorColumn($pdo) {
+    static $done = false;
+    if ($done) return;
+    $pdo->exec("ALTER TABLE devices ADD COLUMN IF NOT EXISTS card_sensor VARCHAR(64) NULL");
+    $done = true;
+}
+
+function cardSensorReadings($pdo) {
+    ensureCardSensorColumn($pdo);
+    $rows = $pdo->query("SELECT device, card_sensor FROM devices WHERE card_sensor IS NOT NULL AND card_sensor <> ''")->fetchAll(PDO::FETCH_KEY_PAIR);
+    if (!$rows) return [];
+    $sensors = [];
+    foreach (climateSensors($pdo) as $sensor) $sensors[$sensor['id']] = $sensor;
+    $out = [];
+    foreach ($rows as $device => $id) {
+        $sensor = $sensors[$id] ?? null;
+        if (!$sensor) continue;
+        $out[$device] = ['sensor' => $id, 'sensor_name' => $sensor['name'], 'humidity' => $sensor['humidity'], 'temp' => $sensor['temp'],
+                         'stale' => empty($sensor['updated']) || time() - strtotime($sensor['updated']) > CLIMATE_STALE_MINUTES * 60];
+    }
+    return $out;
+}
+
 // Every minute: switch each plug in Auto on or off for its sensor's reading ($only: just that plug, e.g. as it goes
 // to Auto). Returns how many switched.
 function runPlugClimate($pdo, $log, $only = null) {
