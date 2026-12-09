@@ -6,6 +6,10 @@
 
 let serverPageTimer = null;
 let serverSecurity = null;
+// When an update or scan was just asked for: for a few seconds it counts as running even if a status check that was
+// already on its way says otherwise (that briefly re-enabled the buttons, and a second press ran the update again)
+let serverUpgradeAskedAt = 0;
+let serverScanAskedAt = 0;
 
 function showServerPage() {
     document.getElementById('server-popup')?.remove();
@@ -51,7 +55,7 @@ function showServerPage() {
         loadSystemStats();  // every 2 s
         // the report every 2 s while a scan or an update runs, else every 30 s
         tick++;
-        if (serverSecurity?.scanning || serverSecurity?.upgrading || tick % 15 === 0) loadServerSecurity();
+        if (serverSecurity?.scanning || serverSecurity?.upgrading || Date.now() - serverUpgradeAskedAt < 10000 || tick % 15 === 0) loadServerSecurity();
     }, 2000);
 }
 
@@ -100,7 +104,9 @@ function serverSectionHtml(name, icon, title, summary, body, level = '') {
 function renderServerSecurity(justFinished = false) {
     const box = document.getElementById('server-security');
     if (!box || !serverSecurity) return;
-    const { report, scanning, upgrading, upgrade, upgrade_log: log } = serverSecurity;
+    const { report, upgrade, upgrade_log: log } = serverSecurity;
+    const upgrading = serverSecurity.upgrading || Date.now() - serverUpgradeAskedAt < 8000;
+    const scanning = serverSecurity.scanning || Date.now() - serverScanAskedAt < 5000;
     const keepLog = box.querySelector('.server-upgrade-log');
     const logScrolledUp = keepLog && keepLog.scrollTop + keepLog.clientHeight < keepLog.scrollHeight - 20;
 
@@ -236,6 +242,7 @@ async function startServerScan(button) {
     try {
         const response = await apiFetch('server-security-scan', { method: 'POST', body: '{}' });
         if (!response.success) throw new Error(response.error || 'Not started');
+        serverScanAskedAt = Date.now();
         if (serverSecurity) serverSecurity.scanning = true;
         setTimeout(loadServerSecurity, 800);
     } catch (error) {
@@ -255,7 +262,9 @@ async function startServerUpgrade(mode, button) {
         const response = await apiFetch('server-upgrade', { method: 'POST', body: JSON.stringify({ mode }) });
         if (!response.success) throw new Error(response.error || 'Not started');
         serverOpenSections.add('updates');
+        serverUpgradeAskedAt = Date.now();
         if (serverSecurity) serverSecurity.upgrading = true;
+        renderServerSecurity();
         setTimeout(loadServerSecurity, 800);
     } catch (error) {
         showError(error.message);

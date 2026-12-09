@@ -10,7 +10,12 @@ DIR=/var/lib/homeio-security
 LOG=$DIR/upgrade.log
 state() { printf '{"state":"%s","mode":"%s","started":%s,"finished":%s,"result":"%s"}\n' "$1" "$MODE" "$STARTED" "${2:-null}" "${3:-}" > $DIR/upgrade.json.part && chmod 644 $DIR/upgrade.json.part && mv $DIR/upgrade.json.part $DIR/upgrade.json; }
 STARTED=$(date +%s)
-: > $LOG; chmod 644 $LOG
+# one run at a time (a second press waits its turn, then finds little left to do)
+exec 9>/run/homeio-apt-upgrade.lock; flock 9
+# the log keeps earlier runs (trimmed), so a run that follows another doesn't wipe its output
+touch $LOG; chmod 644 $LOG
+tail -n 600 $LOG > $LOG.tmp 2>/dev/null && mv $LOG.tmp $LOG; chmod 644 $LOG
+[ -s $LOG ] && echo >> $LOG
 state running
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a LC_ALL=C
 APT_OPTS=(-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)

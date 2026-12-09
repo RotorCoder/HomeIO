@@ -3406,6 +3406,11 @@ $app->post('/server-upgrade', function (Request $request, Response $response) us
         $data = json_decode($request->getBody()->getContents(), true) ?: [];
         $mode = $data['mode'] ?? '';
         if (!in_array($mode, ['security', 'all'], true)) throw new Exception('mode must be security or all');
+        foreach (['security', 'all'] as $running) {  // one at a time: a second press is refused, not queued
+            if (in_array(trim((string)shell_exec("systemctl is-active homeio-apt-upgrade@$running.service 2>/dev/null")), ['active', 'activating'], true)) {
+                throw new Exception('Updates are already being installed');
+            }
+        }
         exec('sudo -n /bin/systemctl start --no-block ' . escapeshellarg("homeio-apt-upgrade@$mode.service") . ' 2>&1', $out, $code);
         if ($code !== 0) throw new Exception('Could not start the update: ' . implode(' ', $out));
         $log->logInfoMsg("Server updates ($mode) started from the Server page");
