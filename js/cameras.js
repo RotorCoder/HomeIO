@@ -136,6 +136,7 @@ function stopCamera(card) {
     clearTimeout(card.cameraTimer);
     card.dataset.session = String(Number(card.dataset.session || 0) + 1);  // ends older callbacks
     card.querySelectorAll('.camera-view video').forEach(video => {
+        detachLiveVideo(video);
         video.pause();
         video.removeAttribute('src');  // closes the stream, so the server stops reading the camera
         video.load();
@@ -185,7 +186,7 @@ function startCameraLive(card, quality) {
     // No picture in time (e.g. a stream this browser can't play): use snapshots
     setTimeout(() => { if (video.readyState < 2) fallBack(); }, CAMERA_LIVE_TIMEOUT_MS);
 
-    video.src = `camera-live.php?id=${encodeURIComponent(cameraSource(id))}&quality=${quality}`;
+    attachLiveVideo(video, cameraSource(id), quality);  // low-latency WebSocket stream (js/live-video.js)
     view.prepend(video);
     video.play().catch(() => { /* muted autoplay is allowed; real failures fall back above */ });
 }
@@ -521,6 +522,7 @@ const CAMERA_LIVE_RETRY_MS = 15000;
 function stopCameraRoomVideo(card) {
     const video = card.querySelector('video');
     if (!video) return;
+    detachLiveVideo(video);
     video.pause();
     video.removeAttribute('src');  // closes the stream, so the server stops reading the camera
     video.load();
@@ -550,7 +552,7 @@ function startCameraRoomVideo(card, id) {
     setTimeout(() => { if (video.isConnected && video.readyState < 2) failed(); }, CAMERA_LIVE_TIMEOUT_MS);
     // room cards: the full-quality stream wherever this browser can play it (H.264 anywhere, H.265 where supported)
     const quality = cameraList.find(c => c.id === id)?.main_h264 || cameraCanPlayH265() ? 'main' : 'sub';
-    video.src = `camera-live.php?id=${encodeURIComponent(cameraSource(id))}&quality=${quality}`;
+    attachLiveVideo(video, cameraSource(id), quality);  // low-latency WebSocket stream (js/live-video.js)
     card.querySelector('img').after(video);
     video.play().catch(() => { /* muted autoplay is allowed; real failures are handled above */ });
 }

@@ -1,5 +1,5 @@
 <?php
-// camera-live.php?id=<camera id>
+// camera-live.php?id=<camera id>[&quality=main][&register=1]
 // Live video from a camera in $config['cameras'], for logged-in users only: an MP4 stream the page plays in
 // a <video>. go2rtc (a service on this server, listening on 127.0.0.1:1984 only) reads the camera's RTSP
 // stream once and shares it, without re-encoding. The camera's RTSP address, login included, is handed to
@@ -85,6 +85,15 @@ if (!array_key_exists($stream, $streams)) {
     if (!is_array($streams) || !array_key_exists($stream, $streams)) {
         liveError(502, 'The camera stream service (go2rtc) is not running');
     }
+}
+
+// ?register=1: only make sure go2rtc has the stream and say its name, for the low-latency live view
+// (scripts/live_ws_relay.py asks this with the viewer's login cookie, then relays go2rtc's WebSocket stream)
+if (!empty($_GET['register'])) {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    echo json_encode(['success' => true, 'stream' => $stream]);
+    exit;
 }
 
 // Pass the stream through as it arrives, until the viewer leaves
