@@ -1,11 +1,12 @@
 <?php
 // frigate_monitor.php - Camera alerts from Frigate (Docker, /opt/frigate). Runs as frigate-monitor.service.
 //
-// Frigate publishes each object it tracks on MQTT (frigate/events: new, update, end). Once an object is confirmed
-// (false_positive false) on a camera whose alert settings include its kind (Configuration > Notifications > Camera
-// alerts; settings.camera_alerts, shared/notify.php cameraAlertSettings), one alert goes to everyone with Cameras
-// ticked, with the snapshot attached; tapping it opens HomeIO. The same camera and kind then stays quiet for the
-// cooldown, so someone walking about doesn't send a stream of alerts. Each object alerts at most once.
+// One alert per visit: Frigate groups everything seen on a camera in one stretch (a car pulling in, someone getting
+// out, the car leaving) into a review item, published on MQTT (frigate/reviews: new, update, end). When a visit
+// includes a kind of object chosen for that camera (Configuration > Notifications > Camera alerts;
+// settings.camera_alerts, shared/notify.php cameraAlertSettings), one alert goes to everyone with Cameras ticked,
+// e.g. "Car and person on the Driveway", with a picture; tapping it opens HomeIO. It waits VISIT_GRACE_SECONDS after
+// the visit starts so what arrives together is told together, and the camera then stays quiet for the cooldown.
 
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
@@ -14,18 +15,29 @@ require_once __DIR__ . '/../shared/notify.php';
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
 const MQTT_HOST = '127.0.0.1';
-const TOPIC = 'frigate/events';
+const TOPIC = 'frigate/reviews';
 const HOMEIO_URL = 'https://rotorcoder.com/homeio/';
-const LABELS = ['person' => 'Person', 'car' => 'Car', 'dog' => 'Dog', 'cat' => 'Cat'];
+const VISIT_GRACE_SECONDS = 6;
+const LABELS = ['person' => 'person', 'car' => 'car', 'dog' => 'dog', 'cat' => 'cat'];
 const EMOJI = ['person' => 'bust_in_silhouette', 'car' => 'red_car', 'dog' => 'dog', 'cat' => 'cat'];
+const ORDER = ['car', 'person', 'dog', 'cat'];  // how a visit's objects are listed
 
 $frigate = rtrim($config['frigate_url'] ?? 'http://127.0.0.1:5000', '/');
-$alerted = [];   // object id => when, so each object alerts once
-$lastAlert = []; // "camera|label" => when, for the cooldown
+$pending = [];    // review id => ['camera', 'since', 'objects' => [...], 'detections' => [...], 'ended']
+$alerted = [];    // review id => when
+$lastAlert = [];  // camera => when, for the cooldown
 $settings = null;
 $settingsAt = 0;
 
-// HomeIO's name for a Frigate camera (config.php 'frigate' => '<name>'), for the alert's title
+function alertSettings() {
+    global $settings, $settingsAt;
+    if (!$settings || time() - $settingsAt > 30) {  // changes apply within half a minute
+        $settings = cameraAlertSettings(notifyPdo());
+        $settingsAt = time();
+    }
+    return $settings;
+}
+
 function cameraName($config, $frigateName) {
     foreach ($config['cameras'] ?? [] as $camera) {
         if (($camera['frigate'] ?? null) === $frigateName) return $camera['name'] ?? $frigateName;
@@ -33,8 +45,16 @@ function cameraName($config, $frigateName) {
     return ucfirst($frigateName);
 }
 
-function snapshot($frigate, $id) {
-    $curl = curl_init("$frigate/api/events/" . rawurlencode($id) . '/snapshot.jpg?bbox=1&height=720&quality=80');
+// "Car and person", "Person", "Car, person and dog"
+function objectList(array $labels) {
+    usort($labels, fn($a, $b) => array_search($a, ORDER) <=> array_search($b, ORDER));
+    $words = array_map(fn($l) => LABELS[$l] ?? $l, $labels);
+    $text = count($words) > 1 ? implode(', ', array_slice($words, 0, -1)) . ' and ' . end($words) : $words[0];
+    return ucfirst($text);
+}
+
+function fetchJpeg($url) {
+    $curl = curl_init($url);
     curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_TIMEOUT => 10]);
     $jpeg = curl_exec($curl);
     $ok = curl_getinfo($curl, CURLINFO_HTTP_CODE) === 200 && is_string($jpeg) && strncmp($jpeg, "\xFF\xD8", 2) === 0;
@@ -42,34 +62,56 @@ function snapshot($frigate, $id) {
     return $ok ? $jpeg : null;
 }
 
-function handleEvent($payload) {
-    global $config, $log, $frigate, $alerted, $lastAlert, $settings, $settingsAt;
-    $event = json_decode($payload, true);
-    $after = $event['after'] ?? null;
-    if (!is_array($after) || !in_array($event['type'] ?? '', ['new', 'update'], true)) return;
-    $id = (string)($after['id'] ?? '');
-    $camera = (string)($after['camera'] ?? '');
-    $label = (string)($after['label'] ?? '');
-    if ($id === '' || isset($alerted[$id]) || ($after['false_positive'] ?? true) !== false) return;  // not confirmed yet
-
-    if (!$settings || time() - $settingsAt > 30) {  // settings changes apply within half a minute
-        $settings = cameraAlertSettings(notifyPdo());
-        $settingsAt = time();
+// The visit's best picture: the snapshot of its most telling object (a person before a car), with its box
+function visitPicture($frigate, array $detections) {
+    $best = null;
+    foreach ($detections as $id) {
+        $event = json_decode((string)@file_get_contents("$frigate/api/events/" . rawurlencode($id)), true);
+        if (!$event || empty($event['has_snapshot'])) continue;
+        $rank = array_search($event['label'] ?? '', ['person', 'car', 'dog', 'cat']);
+        if ($best === null || ($rank !== false && $rank < $best[0])) $best = [$rank === false ? 9 : $rank, $id];
     }
-    if (!in_array($label, (array)($settings['cameras'][$camera] ?? []), true)) return;
-    $alerted[$id] = time();
-    $key = "$camera|$label";
-    if (isset($lastAlert[$key]) && time() - $lastAlert[$key] < $settings['cooldown_minutes'] * 60) return;
-    if (!notifyConfigured('cameras')) return;
-    $lastAlert[$key] = time();
+    return $best ? fetchJpeg("$frigate/api/events/" . rawurlencode($best[1]) . '/snapshot.jpg?bbox=1&height=720&quality=80') : null;
+}
 
-    $what = LABELS[$label] ?? ucfirst($label);
-    $where = cameraName($config, $camera);
-    $zones = array_filter((array)($after['current_zones'] ?? []));
-    $message = "$what seen on the $where camera" . ($zones ? ' (' . implode(', ', $zones) . ')' : '') . ' at ' . date('g:i A') . '.';
-    $sent = sendNotification("$what on the $where", $message, 4, [EMOJI[$label] ?? 'eyes'], 'cameras', null,
-        snapshot($frigate, $id), HOMEIO_URL);
-    $log->logInfoMsg(($sent ? 'Alert sent' : 'Alert failed') . ": $what on $camera ($id)");
+function handleReview($payload) {
+    global $pending, $alerted;
+    $review = json_decode($payload, true);
+    $after = $review['after'] ?? null;
+    if (!is_array($after)) return;
+    $id = (string)($after['id'] ?? '');
+    if ($id === '' || isset($alerted[$id])) return;
+    $camera = (string)($after['camera'] ?? '');
+    $wanted = (array)(alertSettings()['cameras'][$camera] ?? []);
+    $objects = array_values(array_intersect((array)($after['data']['objects'] ?? []), $wanted));
+    if (!$objects && !isset($pending[$id])) return;
+    $entry = $pending[$id] ?? ['camera' => $camera, 'since' => time(), 'objects' => [], 'detections' => [], 'ended' => false];
+    $entry['objects'] = array_values(array_unique(array_merge($entry['objects'], $objects)));
+    $entry['detections'] = array_values(array_unique(array_merge($entry['detections'], (array)($after['data']['detections'] ?? []))));
+    if (($review['type'] ?? '') === 'end') $entry['ended'] = true;
+    $pending[$id] = $entry;
+}
+
+// Visits past their grace period (or already over) are told, once each
+function sendDue() {
+    global $config, $log, $frigate, $pending, $alerted, $lastAlert;
+    foreach ($pending as $id => $visit) {
+        if (!$visit['ended'] && time() - $visit['since'] < VISIT_GRACE_SECONDS) continue;
+        unset($pending[$id]);
+        $alerted[$id] = time();
+        if (!$visit['objects']) continue;
+        $camera = $visit['camera'];
+        $cooldown = alertSettings()['cooldown_minutes'] * 60;
+        if (isset($lastAlert[$camera]) && time() - $lastAlert[$camera] < $cooldown) continue;
+        if (!notifyConfigured('cameras')) continue;
+        $lastAlert[$camera] = time();
+        $what = objectList($visit['objects']);
+        $where = cameraName($config, $camera);
+        $sent = sendNotification("$what on the $where", "$what seen on the $where camera at " . date('g:i A', $visit['since']) . '.',
+            4, [EMOJI[$visit['objects'][0]] ?? 'eyes'], 'cameras', null, visitPicture($frigate, $visit['detections']), HOMEIO_URL);
+        $log->logInfoMsg(($sent ? 'Alert sent' : 'Alert failed') . ": $what on $camera ($id)");
+    }
+    if (count($alerted) > 500) $alerted = array_filter($alerted, fn($t) => $t > time() - 3600);
 }
 
 $log->logInfoMsg("Starting Frigate monitor");
@@ -83,15 +125,33 @@ while (true) {
         continue;
     }
     $log->logInfoMsg("Subscribed to " . TOPIC);
+    stream_set_blocking($pipes[1], false);
     $startedAt = time();
-    while (($line = fgets($pipes[1])) !== false) {  // one event (single-line JSON) per line
-        try {
-            handleEvent(trim($line));
-        } catch (Throwable $e) {
-            $log->logErrorMsg("Handling event: " . $e->getMessage());
+    $buffer = '';
+    while (true) {
+        $read = [$pipes[1]];
+        $write = $except = null;
+        $ready = @stream_select($read, $write, $except, 1);  // wakes each second to send visits that are due
+        if ($ready === false) break;
+        if ($ready > 0) {
+            $chunk = fread($pipes[1], 65536);
+            if (($chunk === '' || $chunk === false) && feof($pipes[1])) break;
+            $buffer .= (string)$chunk;
+            while (($nl = strpos($buffer, "\n")) !== false) {
+                $line = trim(substr($buffer, 0, $nl));
+                $buffer = substr($buffer, $nl + 1);
+                try {
+                    if ($line !== '') handleReview($line);
+                } catch (Throwable $e) {
+                    $log->logErrorMsg("Handling review: " . $e->getMessage());
+                }
+            }
         }
-        // forget objects and cooldowns from over an hour ago
-        if (count($alerted) > 500) $alerted = array_filter($alerted, fn($t) => $t > time() - 3600);
+        try {
+            sendDue();
+        } catch (Throwable $e) {
+            $log->logErrorMsg("Sending alerts: " . $e->getMessage());
+        }
     }
     $err = trim((string)stream_get_contents($pipes[2]));
     fclose($pipes[1]);
