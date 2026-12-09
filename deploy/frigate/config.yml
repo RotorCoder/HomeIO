@@ -66,6 +66,15 @@ snapshots:
 
 cameras:
   driveway:
+    # the time stamp and the camera's name change or flicker every second: not motion
+    motion:
+      mask:
+        timestamp:
+          friendly_name: Time stamp
+          coordinates: 0,0,0.27,0,0.27,0.12,0,0.12
+        name_label:
+          friendly_name: Camera name
+          coordinates: 0.89,0.87,1,0.87,1,1,0.89,1
     ffmpeg:
       input_args: preset-rtsp-generic
       inputs:
@@ -81,6 +90,15 @@ cameras:
     objects:
       track: [person, car, dog, cat]
   garage:
+    # the time stamp and the camera's name change or flicker every second: not motion
+    motion:
+      mask:
+        timestamp:
+          friendly_name: Time stamp
+          coordinates: 0,0,0.36,0,0.36,0.075,0,0.075
+        name_label:
+          friendly_name: Camera name
+          coordinates: 0.86,0.93,1,0.93,1,1,0.86,1
     ffmpeg:
       inputs:
         - path: rtsp://172.30.0.1:8555/garage_main
@@ -97,6 +115,15 @@ cameras:
         person:
           threshold: 0.8
   nursery:
+    # the time stamp and the camera's name change or flicker every second: not motion
+    motion:
+      mask:
+        timestamp:
+          friendly_name: Time stamp
+          coordinates: 0,0,0.36,0,0.36,0.075,0,0.075
+        name_label:
+          friendly_name: Camera name
+          coordinates: 0.87,0.93,1,0.93,1,1,0.87,1
     ffmpeg:
       inputs:
         - path: rtsp://172.30.0.1:8555/nursery_main
