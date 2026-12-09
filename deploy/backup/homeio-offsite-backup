@@ -1,0 +1,58 @@
+#!/bin/bash
+# Nightly off-site backup of HomeIO to Backblaze B2, encrypted on this server first (rclone crypt remote "b2crypt",
+# /root/.config/rclone/rclone.conf, 600). Runs after homeio-db-backup (cron.d/homeio-offsite-backup).
+# The package: the newest complete database dump, HomeIO's config.php, Zigbee2MQTT's data (with its coordinator
+# backup, so devices don't need re-pairing), Frigate / Neolink / go2rtc / Mosquitto / UniFi backups, and this
+# server's own setup (firewall, Apache, certificates, services, sudo rules, cron jobs, scripts). No camera footage.
+# Kept about 31 days on B2 (its lifecycle rule; the key here cannot delete, so nothing on this server can wipe them). A failure sends a System alert (HomeIO Notifications). OFFSITE_DRY_RUN=1: build only.
+set -uo pipefail
+STAGE=/var/backups/homeio-offsite
+STAMP=$(date +%Y-%m-%d)
+PKG="$STAGE/homeio-$STAMP.tar.gz"
+STATUS=/var/lib/homeio-security/offsite.json
+KEEP_DAYS=30
+
+fail() {
+    echo "offsite backup FAILED: $1"
+    printf '{"state":"failed","at":%s,"error":"%s"}\n' "$(date +%s)" "$1" > "$STATUS.part" && chmod 644 "$STATUS.part" && mv "$STATUS.part" "$STATUS"
+    php -r 'require "/var/www/html/homeio/config/config.php"; require "/var/www/html/homeio/shared/notify.php";
+        sendNotification("HomeIO off-site backup failed", $argv[1], 4, ["warning"], "system");' "$1" || true
+    exit 1
+}
+
+umask 077
+mkdir -p "$STAGE" /var/lib/homeio-security
+DB=$(ls -1t /var/backups/homeio/homeio-*.sql.gz 2>/dev/null | head -1)
+[ -n "$DB" ] || fail "no database dump in /var/backups/homeio"
+zcat "$DB" | tail -n 1 | grep -q "^-- Dump completed" || fail "the newest database dump ($DB) is incomplete"
+
+PATHS=(
+    "$DB"
+    /var/www/html/homeio/config/config.php
+    /opt/zigbee2mqtt/data /opt/zigbee2mqtt/docker-compose.yml
+    /opt/frigate/docker-compose.yml /opt/frigate/.env /opt/frigate/config
+    /opt/neolink /etc/go2rtc /etc/mosquitto
+    /opt/unifi/config/data/backup/autobackup
+    /opt/homeio-ble/govee_config.py
+    /etc/nftables.conf /etc/docker/daemon.json /etc/vsftpd.conf /etc/mysql/mariadb.conf.d
+    /etc/apache2/sites-available /etc/apache2/conf-available /etc/letsencrypt
+    /etc/systemd/system /etc/sudoers.d /etc/cron.d /usr/local/sbin
+    /home/sjones/.config/systemd/user
+)
+EXISTING=()
+for p in "${PATHS[@]}"; do [ -e "$p" ] && EXISTING+=("$p"); done
+tar -czf "$PKG.tmp" --warning=no-file-changed --exclude='*.log' --exclude='/opt/frigate/config/model_cache' "${EXISTING[@]}" 2>/dev/null
+[ $? -le 1 ] || fail "could not build the package"
+mv "$PKG.tmp" "$PKG"
+SIZE=$(du -h "$PKG" | cut -f1)
+echo "package: $PKG ($SIZE)"
+ls -1t "$STAGE"/homeio-*.tar.gz | tail -n +3 | xargs -r rm --   # two kept here; B2 holds the rest
+
+[ "${OFFSITE_DRY_RUN:-0}" = 1 ] && { echo "dry run: not uploaded"; exit 0; }
+rclone copyto "$PKG" "b2crypt:daily/homeio-$STAMP.tar.gz" --retries 5 --low-level-retries 10 --contimeout 30s --timeout 5m \
+    || fail "upload to Backblaze B2 failed"
+# Old copies expire by the bucket's lifecycle rule (hidden after 31 days, deleted a day later): the B2 key can't delete
+COUNT=$(rclone lsf b2crypt:daily 2>/dev/null | wc -l)
+printf '{"state":"ok","at":%s,"package":"homeio-%s.tar.gz","size":"%s","copies":%s}\n' "$(date +%s)" "$STAMP" "$SIZE" "$COUNT" \
+    > "$STATUS.part" && chmod 644 "$STATUS.part" && mv "$STATUS.part" "$STATUS"
+echo "uploaded homeio-$STAMP.tar.gz ($SIZE); $COUNT copies on B2"
