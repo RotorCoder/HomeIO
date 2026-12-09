@@ -118,15 +118,22 @@ def fetch(camera, fresh=False, http=None):
     return data
 
 
-def save(root, camera_id, when, jpeg, millis=False):
-    folder = os.path.join(root, 'snapshots', camera_id, when.strftime('%Y-%m-%d'), when.strftime('%H'))
-    os.makedirs(folder, exist_ok=True)
-    name = when.strftime('%H%M%S') + (f'_{when.microsecond // 1000:03d}' if millis else '')
-    path = os.path.join(folder, name + '.jpg')
-    temp = path + '.part'
-    with open(temp, 'wb') as f:
-        f.write(jpeg)
-    os.replace(temp, path)  # a viewer never sees half a picture
+def save(root, camera_id, when, jpeg, millis=False, history=True):
+    """The picture as snapshots/<id>/latest.jpg (for the cards), and unless history is off (the camera's
+    'capture_history' => false: Frigate records its footage) in the dated history too."""
+    base = os.path.join(root, 'snapshots', camera_id)
+    os.makedirs(base, exist_ok=True)
+    targets = [os.path.join(base, 'latest.jpg')]
+    if history:
+        folder = os.path.join(base, when.strftime('%Y-%m-%d'), when.strftime('%H'))
+        os.makedirs(folder, exist_ok=True)
+        name = when.strftime('%H%M%S') + (f'_{when.microsecond // 1000:03d}' if millis else '')
+        targets.append(os.path.join(folder, name + '.jpg'))
+    for path in targets:
+        temp = path + '.part'
+        with open(temp, 'wb') as f:
+            f.write(jpeg)
+        os.replace(temp, path)  # a viewer never sees half a picture
 
 
 def jpeg_frames(stream):
@@ -175,7 +182,8 @@ class Capture(threading.Thread):
                 # picture identical to the last one isn't saved again
                 jpeg = fetch(self.camera, fresh=continuous, http=self.http)
                 if jpeg != previous:
-                    save(self.root, self.camera['id'], when, jpeg, millis=continuous)
+                    save(self.root, self.camera['id'], when, jpeg, millis=continuous,
+                         history=self.camera.get('capture_history', True) is not False)
                     previous = jpeg
                 if self.failing:
                     log(f"{self.camera['id']}: snapshots working again")
@@ -240,10 +248,8 @@ class Capture(threading.Thread):
                         continue
                     previous, saved_at = jpeg, time.time()
                     # milliseconds in the name: frames can arrive bunched, two in one clock second
-                    save(self.root, self.camera['id'], datetime.now(), jpeg, millis=True)
-                    with open(latest + '.part', 'wb') as f:  # the newest frame for the cards (swapped in whole)
-                        f.write(jpeg)
-                    os.replace(latest + '.part', latest)
+                    save(self.root, self.camera['id'], datetime.now(), jpeg, millis=True,
+                         history=self.camera.get('capture_history', True) is not False)
                     if self.failing:
                         log(f"{self.camera['id']}: snapshots working again")
                         self.failing = False
