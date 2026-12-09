@@ -1,0 +1,8 @@
+[Unit]
+Description=HomeIO server vulnerability scan (CVEs, pending updates)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/homeio-security-scan
+Nice=10

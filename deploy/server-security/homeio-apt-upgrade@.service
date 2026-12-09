@@ -1,0 +1,8 @@
+[Unit]
+Description=HomeIO: install %i apt updates
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/homeio-apt-upgrade %i
+TimeoutStartSec=1h

@@ -1,0 +1,32 @@
+#!/bin/bash
+# homeio-apt-upgrade security|all - install pending apt updates for the HomeIO Server page (js/server.js), as root.
+# security: only packages whose update comes from the security archive; all: every pending update (apt-get upgrade,
+# --with-new-pkgs, so a new kernel installs; it never removes packages). Services running old code are restarted (needrestart), and the scan reruns after.
+# Progress: /var/lib/homeio-security/upgrade.log; state: /var/lib/homeio-security/upgrade.json.
+# Run as homeio-apt-upgrade@security.service / @all.service (the page's buttons, through sudo systemctl start).
+set -u
+MODE="${1:-security}"
+DIR=/var/lib/homeio-security
+LOG=$DIR/upgrade.log
+state() { printf '{"state":"%s","mode":"%s","started":%s,"finished":%s,"result":"%s"}\n' "$1" "$MODE" "$STARTED" "${2:-null}" "${3:-}" > $DIR/upgrade.json.part && chmod 644 $DIR/upgrade.json.part && mv $DIR/upgrade.json.part $DIR/upgrade.json; }
+STARTED=$(date +%s)
+: > $LOG; chmod 644 $LOG
+state running
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a LC_ALL=C
+APT_OPTS=(-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
+{
+  echo "== $(date '+%F %T') installing $MODE updates"
+  apt-get update -q
+  if [ "$MODE" = all ]; then
+    apt-get "${APT_OPTS[@]}" --with-new-pkgs upgrade   # new kernels come as new packages; still never removes any
+  else
+    PKGS=$(apt list --upgradable 2>/dev/null | awk -F/ '/-security/{print $1}')
+    if [ -z "$PKGS" ]; then echo "No security updates pending."; else apt-get "${APT_OPTS[@]}" install --only-upgrade $PKGS; fi
+  fi
+} >> $LOG 2>&1
+RC=$?
+echo "== $(date '+%F %T') apt finished (exit $RC); rescanning" >> $LOG
+/usr/local/sbin/homeio-security-scan >> $LOG 2>&1
+echo "== $(date '+%F %T') done" >> $LOG
+state done "$(date +%s)" "$([ $RC -eq 0 ] && echo ok || echo failed)"
+exit $RC

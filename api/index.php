@@ -3364,6 +3364,57 @@ $app->get('/admin-links', function (Request $request, Response $response) use ($
 
 // CPU, memory, disk and uptime for the server, plus memory and CPU time per HomeIO service.
 // Service CPU is cumulative nanoseconds; the page turns it into a percentage between refreshes.
+// Configuration > Server (js/server.js, admins): the vulnerability report /usr/local/sbin/homeio-security-scan writes as
+// root (CVEs in installed packages, pending updates, PHP library advisories, Docker images), whether a scan or an
+// update is running, and the update's output. The scan and the updates run as systemd jobs (sudoers.d/homeio-security).
+$app->get('/server-security', function (Request $request, Response $response) use ($config) {
+    try {
+        $dir = '/var/lib/homeio-security';
+        $report = is_file("$dir/report.json") ? json_decode(file_get_contents("$dir/report.json"), true) : null;
+        $upgrade = is_file("$dir/upgrade.json") ? json_decode(file_get_contents("$dir/upgrade.json"), true) : null;
+        $active = fn($unit) => trim((string)shell_exec('systemctl is-active ' . escapeshellarg($unit) . ' 2>/dev/null')) === 'active'
+            || trim((string)shell_exec('systemctl is-active ' . escapeshellarg($unit) . ' 2>/dev/null')) === 'activating';
+        $log = null;
+        if ($upgrade && is_file("$dir/upgrade.log")) {
+            $lines = file("$dir/upgrade.log", FILE_IGNORE_NEW_LINES) ?: [];
+            $log = implode("\n", array_slice($lines, -80));
+        }
+        return sendSuccessResponse($response, [
+            'report' => $report,
+            'scanning' => $active('homeio-security-scan.service'),
+            'upgrading' => $active('homeio-apt-upgrade@security.service') || $active('homeio-apt-upgrade@all.service'),
+            'upgrade' => $upgrade,
+            'upgrade_log' => $log
+        ]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+$app->post('/server-security-scan', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        exec('sudo -n /bin/systemctl start --no-block homeio-security-scan.service 2>&1', $out, $code);
+        if ($code !== 0) throw new Exception('Could not start the scan: ' . implode(' ', $out));
+        return sendSuccessResponse($response, ['started' => true]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+$app->post('/server-upgrade', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        $mode = $data['mode'] ?? '';
+        if (!in_array($mode, ['security', 'all'], true)) throw new Exception('mode must be security or all');
+        exec('sudo -n /bin/systemctl start --no-block ' . escapeshellarg("homeio-apt-upgrade@$mode.service") . ' 2>&1', $out, $code);
+        if ($code !== 0) throw new Exception('Could not start the update: ' . implode(' ', $out));
+        $log->logInfoMsg("Server updates ($mode) started from the Server page");
+        return sendSuccessResponse($response, ['started' => true]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
 $app->get('/system-stats', function (Request $request, Response $response) use ($config) {
     try {
         $cpuTimes = function () {

@@ -8529,3 +8529,225 @@ html[data-theme="dark"] .laundry-remind-choice {
 	opacity: .7;
 }
 
+/* Configuration > Server (js/server.js): load and drives, then the security report in sections */
+.server-container {
+	max-width: 900px;
+}
+
+.server-section {
+	margin-bottom: .75rem;
+	padding: .85rem;
+	border-radius: 10px;
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+}
+
+html[data-theme="dark"] .server-section {
+	background: #262626;
+	border-color: #333;
+}
+
+.server-section-head {
+	display: flex;
+	align-items: center;
+	gap: .6rem;
+	width: 100%;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+}
+
+.server-section-head h4 {
+	margin: 0;
+	flex: 1;
+	font-size: 1rem;
+}
+
+.server-section.collapsible .server-section-head {
+	cursor: pointer;
+}
+
+.server-section.collapsible .server-section-body {
+	display: none;
+	margin-top: .75rem;
+}
+
+.server-section.collapsible.open .server-section-body {
+	display: block;
+}
+
+.server-chevron {
+	transition: transform .2s;
+	opacity: .6;
+}
+
+.server-section.open .server-chevron {
+	transform: rotate(180deg);
+}
+
+.server-badge,
+.server-tag {
+	display: inline-block;
+	padding: .1rem .5rem;
+	border-radius: 999px;
+	font-size: .75rem;
+	font-weight: 600;
+	background: rgba(100, 116, 139, .18);
+	white-space: nowrap;
+}
+
+.server-badge.good { background: rgba(22, 163, 74, .18); color: #16a34a; }
+.server-badge.warn { background: rgba(217, 119, 6, .18); color: #d97706; }
+.server-badge.bad,
+.server-tag.bad { background: rgba(220, 38, 38, .16); color: #dc2626; }
+
+.server-overview-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: .75rem;
+}
+
+.server-overview-row small {
+	display: block;
+}
+
+.server-tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+	gap: .5rem;
+	margin-top: .75rem;
+}
+
+.server-tile {
+	display: flex;
+	flex-direction: column;
+	padding: .55rem .7rem;
+	border-radius: 8px;
+	background: rgba(100, 116, 139, .1);
+}
+
+.server-tile strong {
+	font-size: 1.4rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.server-tile small {
+	opacity: .75;
+}
+
+.server-tile.good strong { color: #16a34a; }
+.server-tile.warn strong { color: #d97706; }
+.server-tile.bad strong { color: #dc2626; }
+
+.server-notice {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem;
+	margin-top: .6rem;
+	padding: .5rem .7rem;
+	border-radius: 8px;
+	background: rgba(100, 116, 139, .12);
+	font-size: .9rem;
+}
+
+.server-notice.warn { background: rgba(217, 119, 6, .14); }
+.server-notice.bad { background: rgba(220, 38, 38, .14); }
+
+.server-notice .service-btn {
+	margin-left: auto;
+}
+
+.server-update-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .5rem;
+	margin-bottom: .75rem;
+}
+
+.server-update-actions button {
+	flex: 1 1 200px;
+}
+
+.server-upgrade-status {
+	margin-bottom: .35rem;
+	font-weight: 600;
+}
+
+.server-upgrade-log {
+	max-height: 260px;
+	overflow: auto;
+	margin: 0 0 .75rem;
+	padding: .6rem;
+	border-radius: 8px;
+	background: #0f172a;
+	color: #e2e8f0;
+	font-size: .72rem;
+	line-height: 1.35;
+	white-space: pre-wrap;
+	word-break: break-all;
+}
+
+.server-table .server-version {
+	font-family: ui-monospace, monospace;
+	font-size: .78rem;
+	word-break: break-all;
+}
+
+.server-cve-list {
+	display: flex;
+	flex-direction: column;
+	gap: .3rem;
+}
+
+.server-cve-package summary {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .4rem;
+	padding: .35rem 0;
+	cursor: pointer;
+}
+
+.server-cve-name {
+	font-weight: 600;
+	margin-right: auto;
+}
+
+.server-cve-group {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .3rem .6rem;
+	padding: .2rem 0 .5rem 1rem;
+	font-size: .8rem;
+}
+
+.server-cve-group small {
+	flex-basis: 100%;
+	opacity: .7;
+}
+
+.server-cve {
+	font-family: ui-monospace, monospace;
+}
+
+.server-cve.high {
+	color: #dc2626;
+	font-weight: 600;
+}
+
+.server-advisories {
+	display: flex;
+	flex-direction: column;
+	gap: .6rem;
+	margin-bottom: .5rem;
+}
+
+.server-advisory small {
+	opacity: .7;
+}
+

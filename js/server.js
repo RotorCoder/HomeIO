@@ -1,0 +1,264 @@
+// js/server.js - Configuration > Server (administrators): the Linux server's load and drives, pending updates (with
+// buttons to install them), known CVEs in the installed Debian packages, HomeIO's PHP libraries checked against PHP
+// security advisories, and the Docker images. The data comes from /usr/local/sbin/homeio-security-scan (as root,
+// every 6 hours or on Check now); updates install through /usr/local/sbin/homeio-apt-upgrade (api/index.php
+// /server-security, /server-security-scan, /server-upgrade).
+
+let serverPageTimer = null;
+let serverSecurity = null;
+
+function showServerPage() {
+    document.getElementById('server-popup')?.remove();
+    const popup = document.createElement('div');
+    popup.className = 'popup-overlay';
+    popup.id = 'server-popup';
+    popup.innerHTML = `
+        <div class="popup-container server-container">
+            <div class="popup-header">
+                <h3><i class="fas fa-server"></i> Server</h3>
+                <button onclick="hideServerPage()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="popup-content">
+                <div class="server-section">
+                    <div class="server-section-head">
+                        <h4><i class="fas fa-microchip"></i> Linux server</h4>
+                        <small class="server-summary" id="server-summary"></small>
+                    </div>
+                    <div id="server-stats" class="server-stats"></div>
+                    <div class="service-actions server-actions">
+                        <button onclick="rebootHost()" class="service-btn stop-btn"><i class="fas fa-power-off"></i> Restart Server</button>
+                    </div>
+                </div>
+                <div id="server-security">
+                    <div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading the security report...</div>
+                </div>
+            </div>
+        </div>`;
+    popup.addEventListener('click', event => {
+        if (event.target === popup) hideServerPage();
+    });
+    document.body.appendChild(popup);
+    popup.style.display = 'block';
+
+    systemStats = null;
+    loadSystemStats();
+    loadServerSecurity();
+    let tick = 0;
+    clearInterval(serverPageTimer);
+    serverPageTimer = setInterval(() => {
+        if (!document.getElementById('server-popup')) return clearInterval(serverPageTimer);
+        if (document.hidden) return;
+        loadSystemStats();  // every 2 s
+        // the report every 2 s while a scan or an update runs, else every 30 s
+        tick++;
+        if (serverSecurity?.scanning || serverSecurity?.upgrading || tick % 15 === 0) loadServerSecurity();
+    }, 2000);
+}
+
+function hideServerPage() {
+    clearInterval(serverPageTimer);
+    document.getElementById('server-popup')?.remove();
+}
+
+async function loadServerSecurity() {
+    try {
+        const response = await apiFetch('server-security');
+        if (!response.success) throw new Error(response.error || 'Failed to load the security report');
+        const wasBusy = serverSecurity && (serverSecurity.scanning || serverSecurity.upgrading);
+        serverSecurity = response;
+        renderServerSecurity(wasBusy && !response.scanning && !response.upgrading);
+    } catch (error) {
+        const box = document.getElementById('server-security');
+        if (box) box.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
+    }
+}
+
+function serverAgo(seconds) {
+    return seconds ? formatAgo((Date.now() / 1000 - seconds) / 60) : 'never';
+}
+
+// Opened sections stay open as the report refreshes
+const serverOpenSections = new Set(['updates']);
+
+function toggleServerSection(name) {
+    if (serverOpenSections.has(name)) serverOpenSections.delete(name); else serverOpenSections.add(name);
+    document.querySelector(`.server-section[data-section="${name}"]`)?.classList.toggle('open', serverOpenSections.has(name));
+}
+
+function serverSectionHtml(name, icon, title, summary, body, level = '') {
+    return `
+        <div class="server-section collapsible${serverOpenSections.has(name) ? ' open' : ''}" data-section="${name}">
+            <button type="button" class="server-section-head" onclick="toggleServerSection('${name}')">
+                <h4><i class="fas ${icon}"></i> ${title}</h4>
+                <span class="server-badge ${level}">${summary}</span>
+                <i class="fas fa-chevron-down server-chevron"></i>
+            </button>
+            <div class="server-section-body">${body}</div>
+        </div>`;
+}
+
+function renderServerSecurity(justFinished = false) {
+    const box = document.getElementById('server-security');
+    if (!box || !serverSecurity) return;
+    const { report, scanning, upgrading, upgrade, upgrade_log: log } = serverSecurity;
+    const keepLog = box.querySelector('.server-upgrade-log');
+    const logScrolledUp = keepLog && keepLog.scrollTop + keepLog.clientHeight < keepLog.scrollHeight - 20;
+
+    if (!report) {
+        box.innerHTML = `<div class="server-section"><p class="tstat-note">No scan yet${scanning ? ': one is running now.' : '.'}</p>
+            <button type="button" class="config-icon-reset" onclick="startServerScan(this)" ${scanning ? 'disabled' : ''}>
+                <i class="fas fa-magnifying-glass"></i> Check now</button></div>`;
+        return;
+    }
+    const os = report.os || {};
+    const updates = report.apt?.updates || [];
+    const security = updates.filter(u => u.security);
+    const cves = report.cves || {};
+    const composer = report.composer;
+    const docker = report.docker || [];
+
+    // At a glance: the OS, when it was checked, and anything that needs doing
+    const notices = [];
+    if (os.reboot_needed) notices.push(`<div class="server-notice warn"><i class="fas fa-rotate"></i> A restart is needed to run the updated kernel
+        (${escapeHtml(os.kernel_installed || '')}).<button type="button" class="service-btn stop-btn" onclick="rebootHost()">Restart Server</button></div>`);
+    if ((os.services_to_restart || []).length) notices.push(`<div class="server-notice"><i class="fas fa-arrows-rotate"></i> Still running old code:
+        ${os.services_to_restart.map(escapeHtml).join(', ')}.</div>`);
+    if (upgrade && upgrade.state === 'done' && upgrade.result === 'failed' && !upgrading) notices.push(`<div class="server-notice bad">
+        <i class="fas fa-triangle-exclamation"></i> The last update (${escapeHtml(upgrade.mode)}) didn't finish cleanly: see its output below.</div>`);
+
+    const overview = `
+        <div class="server-section server-overview">
+            <div class="server-overview-row">
+                <div><strong>${escapeHtml(os.pretty_name || 'Linux')}</strong>
+                    <small class="server-summary">Kernel ${escapeHtml(os.kernel || '')} · checked ${serverAgo(report.finished)}${scanning ? ' · checking now…' : ''}</small></div>
+                <button type="button" class="config-icon-reset" onclick="startServerScan(this)" ${scanning || upgrading ? 'disabled' : ''}>
+                    <i class="fas ${scanning ? 'fa-spinner fa-spin' : 'fa-magnifying-glass'}"></i> Check now</button>
+            </div>
+            <div class="server-tiles">
+                ${serverTile(updates.length, 'updates pending', updates.length ? (security.length ? 'bad' : 'warn') : 'good')}
+                ${serverTile(security.length, 'security updates', security.length ? 'bad' : 'good')}
+                ${serverTile(cves.fixable ?? '–', 'CVEs fixed by updates', cves.fixable ? 'bad' : 'good')}
+                ${serverTile(cves.total ?? '–', 'known CVEs in all', '')}
+                ${serverTile(composer?.advisories ? composer.advisories.length : '–', 'PHP library advisories', composer?.advisories?.length ? 'warn' : 'good')}
+            </div>
+            ${notices.join('')}
+        </div>`;
+
+    // Pending updates, with the install buttons and, while installing, the output
+    const updatesBody = `
+        <div class="server-update-actions">
+            <button type="button" class="save-btn" onclick="startServerUpgrade('security', this)" ${upgrading || !security.length ? 'disabled' : ''}>
+                <i class="fas fa-shield-halved"></i> Install security updates${security.length ? ` (${security.length})` : ''}</button>
+            <button type="button" class="cancel-btn" onclick="startServerUpgrade('all', this)" ${upgrading || !updates.length ? 'disabled' : ''}>
+                <i class="fas fa-download"></i> Install all updates${updates.length ? ` (${updates.length})` : ''}</button>
+        </div>
+        ${upgrading || log ? `
+        <div class="server-upgrade-status">${upgrading ? `<i class="fas fa-spinner fa-spin"></i> Installing ${escapeHtml(upgrade?.mode || '')} updates…`
+            : `Last update (${escapeHtml(upgrade?.mode || '')}) ${upgrade?.result === 'ok' ? 'finished' : 'ended with errors'} ${serverAgo(upgrade?.finished)}`}</div>
+        <pre class="server-upgrade-log">${escapeHtml(log || '')}</pre>` : ''}
+        ${updates.length ? `
+        <div class="history-table-container">
+            <table class="history-table server-table">
+                <thead><tr><th>Package</th><th>Installed</th><th>Update</th></tr></thead>
+                <tbody>${updates.map(u => `
+                    <tr><td>${escapeHtml(u.package)}${u.security ? ' <span class="server-tag bad">security</span>' : ''}</td>
+                        <td class="server-version">${escapeHtml(u.current)}</td><td class="server-version">${escapeHtml(u.new)}</td></tr>`).join('')}
+                </tbody>
+            </table>
+        </div>` : '<p class="tstat-note">Everything is up to date.</p>'}
+        <small class="schedule-hint">Security installs only the updates from Debian's security archive; All installs every pending update
+            (never removing packages). Services using updated libraries are restarted, and the page checks again afterwards.</small>`;
+
+    // CVEs by package: those with a fix waiting first
+    const packages = cves.packages || [];
+    const cveLinks = list => list.slice(0, 60).map(c => `<a href="https://security-tracker.debian.org/tracker/${encodeURIComponent(c.id)}"
+        target="_blank" rel="noopener" class="server-cve${c.urgency === 'high' ? ' high' : ''}">${escapeHtml(c.id)}</a>`).join(' ')
+        + (list.length > 60 ? ` <small>and ${list.length - 60} more</small>` : '');
+    const cvesBody = cves.error ? `<div class="error-message">${escapeHtml(cves.error)}</div>` : `
+        <p class="schedule-hint">From Debian's security tracker. <strong>Fixed by an update</strong> means installing the pending updates
+            closes them; open ones have no fix in Debian ${escapeHtml(os.version_codename || '')} yet (most are minor, or disputed).</p>
+        <div class="server-cve-list">${packages.slice(0, 80).map(p => `
+            <details class="server-cve-package">
+                <summary><span class="server-cve-name">${escapeHtml(p.package)}</span>
+                    ${p.fixed.length ? `<span class="server-tag bad">${p.fixed.length} fixed by an update</span>` : ''}
+                    ${p.open.length ? `<span class="server-tag">${p.open.length} open</span>` : ''}</summary>
+                ${p.fixed.length ? `<div class="server-cve-group"><small>Fixed by an update</small>${cveLinks(p.fixed)}</div>` : ''}
+                ${p.open.length ? `<div class="server-cve-group"><small>No fix yet</small>${cveLinks(p.open)}</div>` : ''}
+            </details>`).join('')}</div>
+        ${packages.length > 80 ? `<p class="tstat-note">${packages.length - 80} more packages with only a few open CVEs.</p>` : ''}`;
+
+    // HomeIO's own PHP libraries (composer.lock)
+    const phpBody = !composer ? '<p class="tstat-note">No composer.lock.</p>' : composer.error
+        ? `<div class="error-message">${escapeHtml(composer.error)}</div>`
+        : composer.advisories?.length ? `
+            <div class="server-advisories">${composer.advisories.map(a => `
+                <div class="server-advisory">
+                    <strong>${escapeHtml(a.package)}</strong> <small>${escapeHtml(a.installed || '')} · affected ${escapeHtml(a.affected || '')}</small>
+                    <div>${a.link ? `<a href="${escapeHtml(a.link)}" target="_blank" rel="noopener">${escapeHtml(a.title || 'Advisory')}</a>` : escapeHtml(a.title || '')}
+                        ${a.cve ? `<small>${escapeHtml(a.cve)}</small>` : ''}</div>
+                </div>`).join('')}</div>
+            <small class="schedule-hint">Fixed by updating those libraries in HomeIO (composer update), which needs testing: ask Claude.</small>`
+        : `<p class="tstat-note">No known advisories for HomeIO's ${composer.packages} PHP libraries.</p>`;
+
+    const dockerBody = docker.length ? `
+        <div class="history-table-container">
+            <table class="history-table server-table">
+                <thead><tr><th>Image</th><th>Built</th><th>In use</th></tr></thead>
+                <tbody>${docker.map(i => `
+                    <tr><td>${escapeHtml(i.image)}</td>
+                        <td>${i.created ? escapeHtml(formatAgo((Date.now() - new Date(i.created + 'Z').getTime()) / 60000)) : '–'}</td>
+                        <td>${i.in_use ? 'Yes' : '<small>No</small>'}</td></tr>`).join('')}
+                </tbody>
+            </table>
+        </div>
+        <small class="schedule-hint">Containers update by pulling a newer image; Neolink is held at v0.6.2 on purpose (the latest leaks memory).</small>`
+        : '<p class="tstat-note">No Docker images.</p>';
+
+    box.innerHTML = overview
+        + serverSectionHtml('updates', 'fa-download', 'Pending updates', updates.length ? `${updates.length}${security.length ? ` · ${security.length} security` : ''}` : 'Up to date',
+            updatesBody, security.length ? 'bad' : updates.length ? 'warn' : 'good')
+        + serverSectionHtml('cves', 'fa-bug', 'Vulnerabilities (CVEs)', `${cves.fixable ?? 0} fixable · ${cves.total ?? 0} total`, cvesBody, cves.fixable ? 'bad' : '')
+        + serverSectionHtml('php', 'fa-code', 'HomeIO PHP libraries', composer?.advisories?.length ? `${composer.advisories.length} advisories` : 'No advisories',
+            phpBody, composer?.advisories?.length ? 'warn' : 'good')
+        + serverSectionHtml('docker', 'fa-box', 'Docker images', `${docker.length}`, dockerBody);
+
+    const newLog = box.querySelector('.server-upgrade-log');
+    if (newLog && !logScrolledUp) newLog.scrollTop = newLog.scrollHeight;  // follow the output
+    if (justFinished) loadSystemStats();
+}
+
+function serverTile(value, label, level) {
+    return `<div class="server-tile ${level}"><strong>${value}</strong><small>${label}</small></div>`;
+}
+
+async function startServerScan(button) {
+    button.disabled = true;
+    try {
+        const response = await apiFetch('server-security-scan', { method: 'POST', body: '{}' });
+        if (!response.success) throw new Error(response.error || 'Not started');
+        if (serverSecurity) serverSecurity.scanning = true;
+        setTimeout(loadServerSecurity, 800);
+    } catch (error) {
+        showError(error.message);
+        button.disabled = false;
+    }
+}
+
+async function startServerUpgrade(mode, button) {
+    const count = mode === 'security'
+        ? (serverSecurity?.report?.apt?.updates || []).filter(u => u.security).length
+        : (serverSecurity?.report?.apt?.updates || []).length;
+    if (!confirm(`Install ${count} ${mode === 'security' ? 'security ' : ''}update${count === 1 ? '' : 's'} now? `
+        + 'Services using updated libraries restart (HomeIO may blink for a moment).')) return;
+    button.disabled = true;
+    try {
+        const response = await apiFetch('server-upgrade', { method: 'POST', body: JSON.stringify({ mode }) });
+        if (!response.success) throw new Error(response.error || 'Not started');
+        serverOpenSections.add('updates');
+        if (serverSecurity) serverSecurity.upgrading = true;
+        setTimeout(loadServerSecurity, 800);
+    } catch (error) {
+        showError(error.message);
+        button.disabled = false;
+    }
+}

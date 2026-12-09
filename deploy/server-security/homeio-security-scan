@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""homeio-security-scan - the HomeIO Server page's data (Configuration > Server, js/server.js).
+
+Collects, as root, into /var/lib/homeio-security/report.json (readable by the web server):
+  - the OS, the running and installed kernels, and whether a reboot is needed (needrestart)
+  - pending apt updates (after apt-get update), each marked security or not
+  - known CVEs in the installed Debian packages (debsecan, from Debian's security tracker), by package, with
+    whether this release has a fix
+  - HomeIO's PHP libraries checked against the PHP security advisories (composer audit)
+  - the Docker images and how old they are
+Run by homeio-security-scan.timer every 6 hours and by the page's Check now button
+(systemctl start homeio-security-scan.service). Root-owned on purpose: it isn't in the web-writable HomeIO tree.
+"""
+import json, os, re, subprocess, time
+
+OUT = '/var/lib/homeio-security/report.json'
+HOMEIO = '/var/www/html/homeio'
+ENV = dict(os.environ, DEBIAN_FRONTEND='noninteractive', LC_ALL='C', HOME='/root', COMPOSER_HOME='/root/.composer',
+           COMPOSER_ALLOW_SUPERUSER='1')
+
+
+def run(cmd, timeout=600, **kw):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=ENV, **kw)
+        return r.returncode, r.stdout, r.stderr
+    except Exception as e:  # missing tool, timeout
+        return -1, '', str(e)
+
+
+def os_info():
+    info = {}
+    try:
+        for line in open('/etc/os-release'):
+            k, _, v = line.strip().partition('=')
+            if k in ('PRETTY_NAME', 'VERSION_CODENAME'):
+                info[k.lower()] = v.strip('"')
+    except OSError:
+        pass
+    info['kernel'] = os.uname().release
+    info['uptime_seconds'] = int(float(open('/proc/uptime').read().split()[0]))
+    code, out, _ = run(['needrestart', '-b', '-r', 'l'], 120)
+    services = []
+    for line in out.splitlines():
+        k, _, v = line.partition(': ')
+        if k == 'NEEDRESTART-KCUR': info['kernel_running'] = v
+        elif k == 'NEEDRESTART-KEXP': info['kernel_installed'] = v
+        elif k == 'NEEDRESTART-KSTA': info['kernel_status'] = int(v)  # 1 current, 2 ABI-compatible update, 3 new version
+        elif k == 'NEEDRESTART-SVC': services.append(v.removesuffix('.service'))
+    info['reboot_needed'] = info.get('kernel_status', 1) > 1 or os.path.exists('/run/reboot-required')
+    info['services_to_restart'] = services
+    return info
+
+
+def apt_updates():
+    code, _, err = run(['apt-get', 'update', '-qq'], 600)
+    code2, out, _ = run(['apt', 'list', '--upgradable'], 120)
+    updates = []
+    for line in out.splitlines():
+        m = re.match(r'^([^/]+)/(\S+) (\S+) (\S+) \[upgradable from: ([^\]]+)\]', line)
+        if m:
+            updates.append({'package': m[1], 'origin': m[2], 'new': m[3], 'current': m[5],
+                            'security': 'security' in m[2]})
+    updates.sort(key=lambda u: (not u['security'], u['package']))
+    return {'updates': updates, 'refreshed': code == 0, 'error': err.strip()[-300:] if code else None}
+
+
+def cves():
+    code, out, err = run(['debsecan', '--suite', os.environ.get('SUITE', 'trixie'), '--format', 'summary'], 600)
+    if code != 0 and not out:
+        return {'error': (err or 'debsecan failed').strip()[-300:]}
+    by_pkg = {}
+    for line in out.splitlines():
+        m = re.match(r'^(\S+) (\S+)(?: \((.*)\))?$', line.strip())
+        if not m:
+            continue
+        cve, pkg, notes = m[1], m[2], (m[3] or '')
+        entry = by_pkg.setdefault(pkg, {'package': pkg, 'fixed': [], 'open': [], 'remote': 0, 'high': 0})
+        fixed = 'fixed' in notes
+        urgency = next((u for u in ('high', 'medium', 'low') if f'{u} urgency' in notes), None)
+        (entry['fixed'] if fixed else entry['open']).append({'id': cve, 'urgency': urgency, 'remote': 'remotely' in notes})
+        entry['remote'] += 'remotely' in notes
+        entry['high'] += urgency == 'high'
+    packages = list(by_pkg.values())
+    ids = {c['id'] for p in packages for c in p['fixed'] + p['open']}
+    fixable_ids = {c['id'] for p in packages for c in p['fixed']}
+    return {
+        'total': len(ids), 'fixable': len(fixable_ids),
+        'high': len({c['id'] for p in packages for c in p['fixed'] + p['open'] if c['urgency'] == 'high'}),
+        'remote': len({c['id'] for p in packages for c in p['fixed'] + p['open'] if c['remote']}),
+        # packages with a fix waiting first, then by how many open CVEs
+        'packages': sorted(packages, key=lambda p: (-len(p['fixed']), -p['high'], -len(p['open']))),
+    }
+
+
+def composer():
+    if not os.path.exists(f'{HOMEIO}/composer.lock'):
+        return None
+    code, out, err = run(['/usr/local/bin/composer', 'audit', '--locked', '--format=json', '--no-interaction',
+                          f'--working-dir={HOMEIO}'], 180)
+    try:
+        data = json.loads(out)
+    except ValueError:
+        return {'error': (err or 'composer audit failed').strip()[-300:]}
+    installed = {}
+    try:
+        for p in json.load(open(f'{HOMEIO}/composer.lock')).get('packages', []):
+            installed[p['name']] = p['version']
+    except (OSError, ValueError):
+        pass
+    advisories = [{'package': pkg, 'installed': installed.get(pkg), 'title': a.get('title'), 'cve': a.get('cve'),
+                   'affected': a.get('affectedVersions'), 'link': a.get('link'), 'severity': a.get('severity'),
+                   'reported': a.get('reportedAt')}
+                  for pkg, items in (data.get('advisories') or {}).items() for a in items]
+    return {'packages': len(installed), 'advisories': advisories, 'abandoned': list((data.get('abandoned') or {}).keys())}
+
+
+def docker_images():
+    code, out, _ = run(['docker', 'images', '--format', '{{json .}}'], 60)
+    images = []
+    for line in out.splitlines():
+        try:
+            i = json.loads(line)
+        except ValueError:
+            continue
+        code2, created, _ = run(['docker', 'image', 'inspect', '--format', '{{.Created}}', i['ID']], 30)
+        images.append({'image': f"{i['Repository']}:{i['Tag']}", 'created': created.strip()[:19], 'size': i.get('Size')})
+    code, out, _ = run(['docker', 'ps', '--format', '{{.Image}}'], 60)
+    running = set(out.split())
+    for i in images:
+        i['in_use'] = i['image'] in running
+    return images
+
+
+def main():
+    started = time.time()
+    report = {'started': int(started), 'os': os_info(), 'apt': apt_updates(), 'cves': cves(),
+              'composer': composer(), 'docker': docker_images()}
+    report['os'].update(os_info())  # again, after apt-get update
+    report['finished'] = int(time.time())
+    tmp = OUT + '.part'
+    with open(tmp, 'w') as f:
+        json.dump(report, f)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, OUT)
+
+
+if __name__ == '__main__':
+    main()

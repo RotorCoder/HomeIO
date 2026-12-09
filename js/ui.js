@@ -198,11 +198,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function switchTab(roomId) {
     closeTabPage(false);  // a room or config tab replaces the House Map / Cameras tab page
-    //console.log(`[${new Date().toLocaleTimeString()}] Saving selected tab: ${roomId}`);
-    if (roomId !== 'config') {
-        //console.log(`[${new Date().toLocaleTimeString()}] Saving selected tab: ${roomId}`);
-        localStorage.setItem('selectedTab', roomId);
-    }
+    // Remembered for a reload, the config tab too (phones; desktop shows every room and the sidebar either way)
+    try { localStorage.setItem('selectedTab', roomId); } catch (e) { /* not remembered */ }
     
     document.querySelectorAll('.tab').forEach(tab => {
         tab.classList.toggle('active', tab.dataset.room === roomId);
@@ -314,7 +311,6 @@ async function showServicesManagement() {
             </div>
             <div class="popup-content">
                 <div class="room-cards-container services-cards">
-                    ${serverCardHtml()}
                     <div class="room-card" id="govee-usage-card" hidden>
                         <div class="room-card-header">
                             <div class="room-card-header-content">
@@ -654,30 +650,8 @@ document.addEventListener('DOMContentLoaded', () => {
     setInterval(checkServicesHealth, 10 * 1000);
 });
 
-// The server card is drawn once; each stats refresh only fills in its summary and meters
-function serverCardHtml() {
-    return `
-        <div class="room-card server-room-card" data-service-card="server">
-            <div class="room-card-header" onclick="toggleServiceCard('server')">
-                <div class="room-card-header-content">
-                    <i class="fas fa-server"></i>
-                    <span>Linux Server</span>
-                </div>
-                <div class="service-header-right">
-                    <small class="server-summary" id="server-summary"></small>
-                </div>
-            </div>
-            <div class="room-card-content" style="display: none;">
-                <div id="server-stats" class="server-stats"></div>
-                <div class="service-actions server-actions">
-                    <button onclick="rebootHost()" class="service-btn stop-btn">
-                        <i class="fas fa-power-off"></i> Restart Server
-                    </button>
-                </div>
-            </div>
-        </div>`;
-}
-
+// The server's load and drives are on the Server page (js/server.js); Services uses the same stats for its
+// per-service memory and CPU and the Govee allowance
 // Latest /system-stats response and the one before it, for per-service CPU % between refreshes
 let systemStats = null;
 let systemStatsPrevious = null;
@@ -788,9 +762,9 @@ async function rebootHost() {
         if (!response.success) {
             throw new Error(response.error || 'Failed to restart server');
         }
-        const servicesList = document.getElementById('services-list');
-        if (servicesList) {
-            servicesList.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Server restarting. This page will reload when it is back...</div>';
+        const status = document.getElementById('server-security') || document.getElementById('services-list');
+        if (status) {
+            status.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Server restarting. This page will reload when it is back...</div>';
         }
         // Wait for the host to go down, then poll until the app answers again
         setTimeout(function poll() {
@@ -822,6 +796,7 @@ const SETTINGS_ITEMS = [
     { group: 'climate', icon: 'fa-cloud-sun', label: 'Weather', action: 'showWeather()' },
     { group: 'climate', icon: 'fa-tower-broadcast', label: 'Sensors', action: 'showThermometerManagement()', alert: 'sensors' },
     { group: 'system', icon: 'fa-clock-rotate-left', label: 'Activity', action: 'showActivity()' },
+    { group: 'system', icon: 'fa-server', label: 'Server', action: 'showServerPage()', admin: true },
     { group: 'system', icon: 'fa-gears', label: 'Services', action: 'showServicesManagement()', alert: 'services' },
     { group: 'system', icon: 'fa-bell', label: 'Notifications', action: 'showNotificationSettings()', admin: true },
     { group: 'system', icon: 'fa-shield-halved', label: 'Login History', action: 'showLoginHistory()', admin: true },

@@ -1,0 +1,4 @@
+# The HomeIO Server page (admins): check now, and install pending updates (security only, or all)
+www-data ALL=(root) NOPASSWD: /bin/systemctl start --no-block homeio-security-scan.service
+www-data ALL=(root) NOPASSWD: /bin/systemctl start --no-block homeio-apt-upgrade@security.service
+www-data ALL=(root) NOPASSWD: /bin/systemctl start --no-block homeio-apt-upgrade@all.service
