@@ -49,6 +49,9 @@ const DRYING_OFF_GRACE_SECONDS = 30;
 function ensurePowerTables($pdo) {
     static $done = false;
     if ($done) return;
+    require_once __DIR__ . '/device_commands.php';  // devicesHasColumns()
+    if (!devicesHasColumns($pdo, ['power_updated', 'appliance_type', 'show_power', 'appliance_recent', 'appliance_door_logged',
+                                  'appliance_drying_watts', 'appliance_drying_since', 'appliance_drying_last']))
     $pdo->exec("ALTER TABLE devices
         ADD COLUMN IF NOT EXISTS power_updated DATETIME NULL AFTER voltage,
         ADD COLUMN IF NOT EXISTS appliance_type VARCHAR(12) NULL,

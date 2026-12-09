@@ -168,7 +168,10 @@ function activePlugClimates($pdo) {
 function ensureCardSensorColumn($pdo) {
     static $done = false;
     if ($done) return;
-    $pdo->exec("ALTER TABLE devices ADD COLUMN IF NOT EXISTS card_sensor VARCHAR(64) NULL");
+    require_once __DIR__ . '/device_commands.php';  // devicesHasColumns()
+    if (!devicesHasColumns($pdo, ['card_sensor'])) {
+        $pdo->exec("ALTER TABLE devices ADD COLUMN IF NOT EXISTS card_sensor VARCHAR(64) NULL");
+    }
     $done = true;
 }
 

@@ -11,12 +11,25 @@
 const POWER_LOCKS = ['locked', 'keep_on'];
 const KEEP_ON_RETRY_SECONDS = 120;
 
+// Whether the devices table already has these columns. Asked before any ALTER: even an ALTER that adds nothing
+// ("ADD COLUMN IF NOT EXISTS" for columns that exist) counts as a table change, which broke the nightly backup's
+// consistent snapshot (mariadb-dump: "Table definition has changed") when a request ran one during it.
+function devicesHasColumns($pdo, array $columns) {
+    $marks = implode(',', array_fill(0, count($columns), '?'));
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM information_schema.COLUMNS
+                           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'devices' AND COLUMN_NAME IN ($marks)");
+    $stmt->execute($columns);
+    return (int)$stmt->fetchColumn() === count($columns);
+}
+
 function ensurePowerLock($pdo) {
     static $done = false;
     if ($done) return;
-    $pdo->exec("ALTER TABLE devices
-        ADD COLUMN IF NOT EXISTS power_lock VARCHAR(8) NULL,
-        ADD COLUMN IF NOT EXISTS power_lock_retry DATETIME NULL");
+    if (!devicesHasColumns($pdo, ['power_lock', 'power_lock_retry'])) {
+        $pdo->exec("ALTER TABLE devices
+            ADD COLUMN IF NOT EXISTS power_lock VARCHAR(8) NULL,
+            ADD COLUMN IF NOT EXISTS power_lock_retry DATETIME NULL");
+    }
     $pdo->exec("CREATE TRIGGER IF NOT EXISTS homeio_power_lock BEFORE INSERT ON command_queue FOR EACH ROW
         BEGIN
             IF JSON_VALUE(NEW.command, '$.name') = 'turn' AND JSON_VALUE(NEW.command, '$.value') = 'off'

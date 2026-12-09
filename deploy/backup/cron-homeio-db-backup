@@ -1,0 +1,1 @@
+15 3 * * * root /usr/local/sbin/homeio-db-backup 2>&1 | logger -t homeio-db-backup

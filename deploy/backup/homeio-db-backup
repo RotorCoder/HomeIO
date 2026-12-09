@@ -1,0 +1,29 @@
+#!/bin/bash
+# Nightly HomeIO database backup; keeps the newest $KEEP complete dumps.
+# A dump only counts once mariadb-dump succeeded and the file ends with its "Dump completed" line: before
+# 2026-12-09 a failed dump (Error 1412, a request altering the devices table mid-snapshot) was kept as if complete,
+# so Dec 6-8 held only part of the database. Tries 3 times, then sends a System alert (Notifications).
+set -uo pipefail
+DIR=/var/backups/homeio
+KEEP=14
+STAMP=$(date +%Y-%m-%d_%H%M)
+OUT="$DIR/homeio-$STAMP.sql.gz"
+
+umask 077
+mkdir -p "$DIR"
+for attempt in 1 2 3; do
+    if mariadb-dump --single-transaction --routines --triggers --events homeio | gzip -9 > "$OUT.tmp" \
+        && zcat "$OUT.tmp" | tail -n 1 | grep -q "^-- Dump completed"; then
+        mv "$OUT.tmp" "$OUT"
+        echo "backup ok: $OUT ($(du -h "$OUT" | cut -f1)) on attempt $attempt"
+        ls -1t "$DIR"/homeio-*.sql.gz | tail -n +$((KEEP + 1)) | xargs -r rm --
+        exit 0
+    fi
+    echo "backup attempt $attempt failed"
+    rm -f "$OUT.tmp"
+    sleep 30
+done
+echo "backup FAILED after 3 attempts"
+php -r 'require "/var/www/html/homeio/config/config.php"; require "/var/www/html/homeio/shared/notify.php";
+    sendNotification("HomeIO database backup failed", "Tonight'"'"'s backup failed 3 times. The last good one is still in /var/backups/homeio.", 4, ["warning"], "system");' || true
+exit 1
