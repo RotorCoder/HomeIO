@@ -784,6 +784,10 @@ function cameraList($pdo) {
                 . basename($camera['ftp_dir'] ?? $camera['id'])),
             // Snapshots saved every few seconds (scripts/camera_snapshot_capture.py), for cameras with 'capture'
             'snapshots' => !empty($camera['capture']),
+            // ...and kept as a history (off once Frigate records the camera: then only the latest picture is kept)
+            'snapshot_history' => !empty($camera['capture']) && ($camera['capture_history'] ?? true) !== false,
+            // Frigate records its footage and detections (frigate.php, js/frigate.js)
+            'footage' => !empty($camera['frigate']),
         ];
         $cameras[$camera['id']] = $entry;
         $list[] = $entry + ['rooms' => $rooms[$camera['id']] ?? [], 'zoom' => $zooms[$camera['id']] ?? null];
@@ -923,6 +927,47 @@ $app->post('/test-notification', function (Request $request, Response $response)
         }
         if (!$ok) throw new Exception('ntfy did not accept the alert');
         return sendSuccessResponse($response, ['message' => 'Sent']);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+// Camera alerts (Configuration > Notifications, admins): which objects on which camera alert, and the cooldown. The
+// cameras and the objects Frigate watches for on each come from Frigate itself (scripts/frigate_monitor.php sends).
+$app->get('/camera-alerts', function (Request $request, Response $response) use ($config) {
+    try {
+        $names = [];
+        foreach ($config['cameras'] ?? [] as $camera) {
+            if (!empty($camera['frigate'])) $names[$camera['frigate']] = $camera['name'] ?? $camera['frigate'];
+        }
+        $cameras = [];
+        $curl = curl_init(rtrim($config['frigate_url'] ?? 'http://127.0.0.1:5000', '/') . '/api/config');
+        curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_TIMEOUT => 10]);
+        $frigate = json_decode((string)curl_exec($curl), true);
+        curl_close($curl);
+        foreach ($frigate['cameras'] ?? [] as $id => $camera) {
+            $cameras[] = ['id' => $id, 'name' => $names[$id] ?? ucfirst($id), 'labels' => $camera['objects']['track'] ?? []];
+        }
+        return sendSuccessResponse($response, ['settings' => cameraAlertSettings(getDatabaseConnection($config)),
+                                               'cameras' => $cameras, 'frigate_running' => $frigate !== null]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+$app->post('/camera-alerts', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        $cameras = [];
+        foreach ((array)($data['cameras'] ?? []) as $camera => $labels) {
+            if (!preg_match('/^[a-z0-9_-]{1,32}$/', (string)$camera)) throw new Exception('Invalid camera');
+            $cameras[$camera] = array_values(array_unique(array_filter((array)$labels, fn($l) => preg_match('/^[a-z_]{1,24}$/', (string)$l))));
+        }
+        $cooldown = (int)($data['cooldown_minutes'] ?? 5);
+        if ($cooldown < 0 || $cooldown > 240) throw new Exception('Cooldown must be 0 to 240 minutes');
+        $settings = ['cameras' => $cameras, 'cooldown_minutes' => $cooldown];
+        notifySaveSetting(getDatabaseConnection($config), 'camera_alerts', $settings);
+        return sendSuccessResponse($response, ['settings' => $settings]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }
@@ -3318,7 +3363,8 @@ function homeioServices() {
         'kasa-updater' => 'Kasa Device Updater',
         'sensi-monitor' => 'Sensi Thermostat Monitor',
         'govee-thermometer' => 'Govee Thermometer Receiver',
-        'govee-remote' => 'Govee Remote Receiver'
+        'govee-remote' => 'Govee Remote Receiver',
+        'frigate-monitor' => 'Camera Alert Listener'
     ];
 }
 
@@ -3518,7 +3564,8 @@ $app->get('/service-logs', function (Request $request, Response $response) use (
             'kasa-processor',
             'kasa-updater',
             'govee-thermometer',
-            'govee-remote'
+            'govee-remote',
+            'frigate-monitor'
         ];
 
         // Validate service name
@@ -3566,7 +3613,8 @@ $app->post('/control-service', function (Request $request, Response $response) u
             'kasa-processor',
             'kasa-updater',
             'govee-thermometer',
-            'govee-remote'
+            'govee-remote',
+            'frigate-monitor'
         ];
 
         // Validate service name

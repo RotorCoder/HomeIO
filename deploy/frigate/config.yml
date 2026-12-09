@@ -1,0 +1,111 @@
+# Frigate config for HomeIO: the cameras' recordings (full quality, with sound, whenever there's motion) and object
+# detection. Nursery and Garage are read from the host's go2rtc restream (their Neolink bridge's only client); the
+# Driveway's small stream is used for detection and its full 7680x2160 stream for recording.
+# Extras off to keep memory down on this 8 GB server: no audio listening, no AI search index, faces or plates
+audio:
+  enabled: false
+semantic_search:
+  enabled: false
+face_recognition:
+  enabled: false
+lpr:
+  enabled: false
+
+mqtt:
+  host: 172.30.0.1
+  port: 1883
+  topic_prefix: frigate
+
+detectors:
+  ov:
+    type: openvino
+    device: GPU
+
+model:
+  width: 300
+  height: 300
+  input_tensor: nhwc
+  input_pixel_format: bgr
+  path: /openvino-model/ssdlite_mobilenet_v2.xml
+  labelmap_path: /openvino-model/coco_91cl_bkgr.txt
+
+ffmpeg:
+  hwaccel_args: preset-vaapi
+  input_args: preset-rtsp-restream
+
+objects:
+  track: [person, car, dog, cat]
+
+detect:
+  enabled: true
+  fps: 5
+
+# Recordings: no 24/7 footage; every stretch with motion kept 14 days; anything a person, car or animal was seen in
+# kept 30 days, with a few seconds before and after
+record:
+  enabled: true
+  continuous:
+    days: 0
+  motion:
+    days: 14
+  alerts:
+    pre_capture: 5
+    post_capture: 5
+    retain:
+      days: 30
+  detections:
+    pre_capture: 5
+    post_capture: 5
+    retain:
+      days: 30
+
+snapshots:
+  enabled: true
+  retain:
+    default: 14
+
+cameras:
+  driveway:
+    ffmpeg:
+      input_args: preset-rtsp-generic
+      inputs:
+        - path: rtsp://{FRIGATE_DRIVEWAY_USER}:{FRIGATE_DRIVEWAY_PASSWORD}@192.168.99.202:554/h264Preview_01_sub
+          roles: [detect]
+        - path: rtsp://{FRIGATE_DRIVEWAY_USER}:{FRIGATE_DRIVEWAY_PASSWORD}@192.168.99.202:554/h264Preview_01_main
+          roles: [record]
+      output_args:
+        record: preset-record-generic-audio-aac
+    detect:
+      width: 1536
+      height: 432
+    objects:
+      track: [person, car, dog, cat]
+  garage:
+    ffmpeg:
+      inputs:
+        - path: rtsp://172.30.0.1:8555/garage_main
+          roles: [detect, record]
+      output_args:
+        record: preset-record-generic-audio-aac
+    detect:
+      width: 1280
+      height: 720
+    objects:
+      track: [person, dog, cat]
+      # the ladder and tool handles read as a person at 0.72-0.77; real people score well above
+      filters:
+        person:
+          threshold: 0.8
+  nursery:
+    ffmpeg:
+      inputs:
+        - path: rtsp://172.30.0.1:8555/nursery_main
+          roles: [detect, record]
+      output_args:
+        record: preset-record-generic-audio-aac
+    detect:
+      width: 1280
+      height: 720
+    objects:
+      track: [person, dog, cat]
+version: 0.18-0

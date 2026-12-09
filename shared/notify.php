@@ -35,6 +35,7 @@ const NOTIFY_CATEGORIES = [
     'dryer' => 'Dryer (done, started, running long, door, plug)',
     'pump' => 'Sump pump (switched off, offline, hasn\'t run, running long)',
     'climate' => 'Heaters and fans in Auto (switched off when their sensor stops)',
+    'cameras' => 'Cameras (a person, car or animal seen, with a picture)',
     'system' => 'System (Govee requests running low)'
 ];
 const NOTIFY_DEFAULT_SERVER = 'https://ntfy.sh';
@@ -85,9 +86,17 @@ function notifyConfigured($category = null) {
 // one recipient (only: its id, e.g. a test). Returns whether at least one ntfy topic took it. priority: 1 (min) to 5
 // (urgent), 3 is normal. tags: ntfy emoji names (e.g. 'white_check_mark'). Never throws: an alert failing must not
 // stop what triggered it.
-function sendNotification($title, $message, $priority = 3, array $tags = [], $category = null, $only = null) {
+// attachment: a picture's bytes (JPEG) sent with the alert (the message then goes in a header); click: a URL the
+// alert opens when tapped
+function sendNotification($title, $message, $priority = 3, array $tags = [], $category = null, $only = null,
+                          $attachment = null, $click = null) {
     $headers = ['Title: ' . str_replace(["\r", "\n"], ' ', $title), 'Priority: ' . max(1, min(5, (int)$priority))];
     if ($tags) $headers[] = 'Tags: ' . implode(',', $tags);
+    if ($click) $headers[] = 'Click: ' . $click;
+    if ($attachment !== null) {
+        $headers[] = 'Filename: picture.jpg';
+        $headers[] = 'Message: ' . str_replace(["\r", "\n"], ' ', $message);
+    }
     $any = false;
     foreach (notifyRecipients() as $r) {
         if ($only !== null ? ($r['id'] ?? null) !== $only
@@ -95,12 +104,12 @@ function sendNotification($title, $message, $priority = 3, array $tags = [], $ca
         if (empty($r['topic'])) continue;
         $curl = curl_init(rtrim($r['server'] ?: NOTIFY_DEFAULT_SERVER, '/') . '/' . rawurlencode($r['topic']));
         curl_setopt_array($curl, [
-            CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => $message,
+            CURLOPT_CUSTOMREQUEST => $attachment !== null ? 'PUT' : 'POST',
+            CURLOPT_POSTFIELDS => $attachment ?? $message,
             CURLOPT_HTTPHEADER => $headers,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT => 4,
-            CURLOPT_TIMEOUT => 8
+            CURLOPT_TIMEOUT => $attachment !== null ? 20 : 8
         ]);
         curl_exec($curl);
         $ok = curl_getinfo($curl, CURLINFO_HTTP_CODE) === 200;
@@ -435,3 +444,16 @@ function runGoveeLimitAlert($pdo, $log) {
     if ($ok) $log->logInfoMsg('Alert sent: Govee requests running low');
     return $ok ? 1 : 0;
 }
+
+// ---- Camera alerts (Frigate, the listener scripts/frigate_monitor.php): which objects on which
+// camera send an alert, and how long one camera and object stays quiet after an alert. Settings in
+// settings.camera_alerts as {cameras: {<frigate camera>: [labels]}, cooldown_minutes}.
+const CAMERA_ALERT_DEFAULTS = ['cameras' => ['driveway' => ['person', 'car'], 'garage' => ['person'], 'nursery' => []],
+                               'cooldown_minutes' => 5];
+
+function cameraAlertSettings($pdo) {
+    $stored = notifySetting($pdo, 'camera_alerts');
+    return ['cameras' => array_merge(CAMERA_ALERT_DEFAULTS['cameras'], (array)($stored['cameras'] ?? [])),
+            'cooldown_minutes' => (int)($stored['cooldown_minutes'] ?? CAMERA_ALERT_DEFAULTS['cooldown_minutes'])];
+}
+

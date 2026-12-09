@@ -8751,3 +8751,197 @@ html[data-theme="dark"] .server-section {
 	opacity: .7;
 }
 
+/* Footage (js/frigate.js): a camera's Frigate events and recordings, and a player over them */
+.footage-container {
+	max-width: 1000px;
+}
+
+.footage-day {
+	margin: 1rem 0 .5rem;
+	font-size: .95rem;
+}
+
+.footage-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+	gap: .5rem;
+}
+
+.footage-event {
+	display: flex;
+	flex-direction: column;
+	padding: 0;
+	border: 1px solid #e2e8f0;
+	border-radius: 8px;
+	overflow: hidden;
+	background: #f8fafc;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+html[data-theme="dark"] .footage-event {
+	background: #262626;
+	border-color: #333;
+}
+
+.footage-event img {
+	width: 100%;
+	aspect-ratio: 1;
+	object-fit: cover;
+	background: #111;
+}
+
+.footage-event-info {
+	display: flex;
+	flex-direction: column;
+	padding: .35rem .5rem .45rem;
+	font-size: .85rem;
+}
+
+.footage-event-info small,
+.footage-hour small,
+.footage-stretch small {
+	opacity: .7;
+}
+
+.footage-more {
+	margin-top: .75rem;
+}
+
+.footage-days {
+	flex-wrap: wrap;
+	margin-bottom: .6rem;
+}
+
+.footage-hours {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+	gap: .4rem;
+	margin-bottom: .75rem;
+}
+
+.footage-hour,
+.footage-stretch {
+	display: flex;
+	padding: .45rem .6rem;
+	border: 1px solid #e2e8f0;
+	border-radius: 8px;
+	background: none;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.footage-hour {
+	flex-direction: column;
+	align-items: flex-start;
+}
+
+.footage-hour small {
+	font-size: .75rem;
+}
+
+.footage-hour.active {
+	border-color: #2563eb;
+	background: rgba(37, 99, 235, .12);
+}
+
+html[data-theme="dark"] .footage-hour,
+html[data-theme="dark"] .footage-stretch {
+	border-color: #333;
+}
+
+.footage-stretches {
+	display: flex;
+	flex-direction: column;
+	gap: .3rem;
+}
+
+.footage-stretch {
+	align-items: center;
+	gap: .6rem;
+}
+
+.footage-stretch small {
+	margin-left: auto;
+}
+
+.footage-hint {
+	display: block;
+	margin-top: 1rem;
+}
+
+.footage-player {
+	position: fixed;
+	inset: 0;
+	z-index: 3000;
+	display: flex;
+	flex-direction: column;
+	gap: .5rem;
+	padding: .75rem;
+	padding-bottom: calc(.75rem + env(safe-area-inset-bottom, 0));
+	background: rgba(0, 0, 0, .94);
+	color: #fff;
+}
+
+.footage-player-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: .5rem;
+}
+
+.footage-player-head .close-popup-btn {
+	display: inline-flex !important;
+	color: #fff;
+}
+
+.footage-player video {
+	flex: 1;
+	min-height: 0;
+	width: 100%;
+	background: #000;
+	object-fit: contain;
+}
+
+.footage-player-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: .5rem;
+}
+
+.footage-player-actions a {
+	text-decoration: none;
+}
+
+.footage-player-note {
+	text-align: center;
+	opacity: .8;
+}
+
+/* Notifications > Camera alerts (js/notifications.js) */
+.notify-camera-alerts {
+	margin-top: 1.25rem;
+	padding-top: 1rem;
+	border-top: 1px solid rgba(100, 116, 139, .25);
+}
+
+.notify-camera-alerts h4 {
+	margin: 0 0 .35rem;
+}
+
+.notify-camera {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem .75rem;
+	margin: .5rem 0;
+}
+
+.notify-camera-name {
+	min-width: 5.5rem;
+	font-weight: 600;
+}
+

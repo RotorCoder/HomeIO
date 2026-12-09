@@ -1,0 +1,6 @@
+# Lets the HomeIO Services page start, stop and check the camera alert listener
+www-data ALL=(ALL) NOPASSWD: /bin/systemctl start frigate-monitor.service
+www-data ALL=(ALL) NOPASSWD: /bin/systemctl stop frigate-monitor.service
+www-data ALL=(ALL) NOPASSWD: /bin/systemctl restart frigate-monitor.service
+www-data ALL=(ALL) NOPASSWD: /bin/systemctl status frigate-monitor.service
+www-data ALL=(ALL) NOPASSWD: /bin/systemctl is-active frigate-monitor.service

@@ -62,7 +62,9 @@ async function showCameras() {
                     <span class="camera-status"></span>
                     ${camera.recordings ? `<button type="button" class="camera-rec-btn" title="Recordings uploaded by this camera"
                             onclick="showCameraRecordings(this.closest('.camera-card').dataset.id)"><i class="fas fa-folder-open"></i><span>Recordings</span></button>` : ''}
-                    ${camera.snapshots ? `<button type="button" class="camera-rec-btn" title="Snapshots saved every few seconds"
+                    ${camera.footage ? `<button type="button" class="camera-rec-btn" title="Video recorded on motion, and what was seen (Frigate)"
+                            onclick="showCameraFootage(this.closest('.camera-card').dataset.id)"><i class="fas fa-film"></i><span>Footage</span></button>` : ''}
+                    ${camera.snapshot_history ? `<button type="button" class="camera-rec-btn" title="Snapshots saved every few seconds"
                             onclick="showCameraSnapshots(this.closest('.camera-card').dataset.id)"><i class="fas fa-images"></i><span>Snapshots</span></button>` : ''}
                 </span>
             </figcaption>

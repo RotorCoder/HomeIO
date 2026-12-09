@@ -1,0 +1,37 @@
+# Frigate: object detection (people, cars, animals, packages) on the cameras, for HomeIO (2026-12-09).
+# Own bridge network (br-frigate, 172.30.0.0/24): it reaches the host's go2rtc restream (8555) and MQTT (1883), and
+# the Driveway camera's RTSP (554); /etc/nftables.conf allows exactly that. Web UI with login on LAN port 8971;
+# the unauthenticated API on 127.0.0.1:5000 only (for HomeIO). Detection runs on the Intel iGPU (OpenVINO).
+services:
+  frigate:
+    image: ghcr.io/blakeblackshear/frigate:stable
+    container_name: frigate
+    restart: unless-stopped
+    shm_size: 256mb
+    mem_limit: 2560m
+    memswap_limit: 2560m
+    devices:
+      - /dev/dri/renderD128:/dev/dri/renderD128
+    env_file: .env
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - ./config:/config
+      - /srv/cameras/frigate:/media/frigate
+      - type: tmpfs
+        target: /tmp/cache
+        tmpfs:
+          size: 268435456
+    ports:
+      - "8971:8971"
+      - "127.0.0.1:5000:5000"
+    networks:
+      - frigate
+networks:
+  frigate:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: br-frigate
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          gateway: 172.30.0.1

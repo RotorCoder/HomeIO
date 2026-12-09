@@ -19,7 +19,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=20261208a">
+        <link rel="stylesheet" href="assets/css/styles.css?v=20261209b">
         <link rel="stylesheet" href="assets/css/dark.css?v=20261203a">
         <script src="assets/vendor/chartjs/chart.min.js" integrity="sha384-7NrRHqlWUj2hJl3a/dZj/a1GxuQc56mJ3aYsEnydBYrY1jR+RSt6SBvK3sHfj+mJ"></script>
         <script src="assets/vendor/chartjs/chartjs-adapter-date-fns.bundle.min.js" integrity="sha384-cVMg8E3QFwTvGCDuK+ET4PD341jF3W8nO1auiXfuZNQkzbUUiBGLsIQUE+b1mxws"></script>
@@ -70,7 +70,8 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/temperature.js?v=20261205a"></script>
         <script src="js/all-temps.js?v=20261130a"></script>
         <script src="js/house-map.js?v=20261204t"></script>
-        <script src="js/cameras.js?v=20261205d"></script>
+        <script src="js/cameras.js?v=20261209a"></script>
+        <script src="js/frigate.js?v=20261209a"></script>
         <script src="js/weather.js?v=20261101j"></script>
         <script src="js/windows.js?v=20261204t"></script>
         <script src="js/thermostat.js?v=20261204t"></script>
@@ -82,7 +83,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/activity.js?v=20261206d"></script>
         <script src="js/power.js?v=20261206c"></script>
         <script src="js/laundry.js?v=20261206c"></script>
-        <script src="js/notifications.js?v=20261206a"></script>
+        <script src="js/notifications.js?v=20261209a"></script>
         <script src="js/server.js?v=20261208c"></script>
         <script src="js/popups.js?v=20261127a"></script>
     </body>

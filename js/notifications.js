@@ -24,6 +24,7 @@ async function showNotificationSettings() {
                 <button type="button" class="config-icon-reset notify-add" onclick="addNotifyRecipient()">
                     <i class="fas fa-plus"></i> Add a person
                 </button>
+                <div class="notify-camera-alerts" id="notify-camera-alerts"></div>
             </div>
         </div>`;
     popup.addEventListener('click', event => {
@@ -35,6 +36,7 @@ async function showNotificationSettings() {
         const response = await apiFetch('notify-recipients');
         if (!response.success) throw new Error(response.error || 'Failed to load notifications');
         notifyState = { recipients: response.recipients, categories: response.categories, defaultServer: response.default_server };
+        loadCameraAlerts();
         renderNotifyRecipients();
     } catch (error) {
         document.getElementById('notify-list').innerHTML =
@@ -184,3 +186,63 @@ async function testNotifyRecipient(index, button) {
         button.disabled = false;
     }
 }
+
+// ---- Camera alerts (Frigate, scripts/frigate_monitor.php): which objects on which camera alert anyone with Cameras
+// ticked above, and how long a camera stays quiet about the same kind of object after an alert
+let cameraAlertState = null;
+
+async function loadCameraAlerts() {
+    const box = document.getElementById('notify-camera-alerts');
+    if (!box) return;
+    try {
+        const response = await apiFetch('camera-alerts');
+        if (!response.success) throw new Error(response.error || 'Failed to load camera alerts');
+        cameraAlertState = response;
+        renderCameraAlerts();
+    } catch (error) {
+        box.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
+    }
+}
+
+function renderCameraAlerts() {
+    const box = document.getElementById('notify-camera-alerts');
+    const { settings, cameras, frigate_running: running } = cameraAlertState;
+    const names = { person: 'Person', car: 'Car', dog: 'Dog', cat: 'Cat' };
+    box.innerHTML = `
+        <h4><i class="fas fa-video"></i> Camera alerts <span class="room-saved" id="camera-alerts-saved" aria-live="polite"></span></h4>
+        <p class="schedule-hint">Sent with a picture to everyone with <strong>Cameras</strong> ticked above, when Frigate recognizes:</p>
+        ${running ? '' : '<p class="tstat-note">Frigate isn\'t answering right now, so the cameras can\'t be listed.</p>'}
+        ${cameras.map(camera => `
+            <div class="notify-camera">
+                <span class="notify-camera-name">${escapeHtml(camera.name)}</span>
+                <span class="laundry-remind-choices">
+                    ${camera.labels.map(label => `
+                        <label class="laundry-remind-choice"><input type="checkbox" data-camera="${escapeHtml(camera.id)}" value="${escapeHtml(label)}"
+                            ${(settings.cameras[camera.id] || []).includes(label) ? 'checked' : ''} onchange="saveCameraAlerts()">
+                            ${escapeHtml(names[label] || label)}</label>`).join('')}
+                </span>
+            </div>`).join('')}
+        <div class="laundry-alert-row"><span>Then quiet for that camera and kind</span>
+            <select id="camera-alert-cooldown" onchange="saveCameraAlerts()">
+                ${[0, 1, 2, 5, 10, 15, 30, 60].map(m => `<option value="${m}" ${settings.cooldown_minutes === m ? 'selected' : ''}>${m ? `${m} min` : 'Not at all'}</option>`).join('')}
+            </select>
+        </div>`;
+}
+
+async function saveCameraAlerts() {
+    const cameras = {};
+    cameraAlertState.cameras.forEach(camera => { cameras[camera.id] = []; });
+    document.querySelectorAll('#notify-camera-alerts input[data-camera]:checked').forEach(box => cameras[box.dataset.camera].push(box.value));
+    try {
+        const response = await apiFetch('camera-alerts', { method: 'POST',
+            body: JSON.stringify({ cameras, cooldown_minutes: Number(document.getElementById('camera-alert-cooldown').value) }) });
+        if (!response.success) throw new Error(response.error || 'Not saved');
+        cameraAlertState.settings = response.settings;
+        const saved = document.getElementById('camera-alerts-saved');
+        saved.textContent = 'Saved';
+        setTimeout(() => { saved.textContent = ''; }, 1500);
+    } catch (error) {
+        showError('Camera alerts not saved: ' + error.message);
+    }
+}
+

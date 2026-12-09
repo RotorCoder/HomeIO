@@ -1,0 +1,15 @@
+[Unit]
+Description=HomeIO camera alerts from Frigate (frigate/events over MQTT)
+After=network-online.target mosquitto.service mariadb.service docker.service
+Wants=mosquitto.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+ExecStart=/usr/bin/php /var/www/html/homeio/scripts/frigate_monitor.php
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
