@@ -5,9 +5,14 @@
 // which a browser buffers a second or two of.
 
 const LIVE_CODECS = ['avc1.640029', 'avc1.64002A', 'avc1.640033', 'hvc1.1.6.L153.B0', 'mp4a.40.2', 'mp4a.40.5'];
-const LIVE_MAX_LAG = 0.8;      // seconds behind the newest frame before jumping ahead to it
-const LIVE_CATCH_UP_LAG = 0.3; // behind more than this: play a little faster to close the gap
-const LIVE_KEEP_SECONDS = 6;   // video kept behind the playing point (older is dropped, so memory stays flat)
+// How far behind the newest frame playback aims to stay. It starts as close as possible and adapts: each time the
+// video runs dry (a mobile connection delivers in bursts) it allows more cushion, up to LIVE_TARGET_MAX; after a
+// stretch of smooth playback it creeps back toward live. On home Wi-Fi that stays well under a second.
+const LIVE_TARGET_MIN = 0.3;
+const LIVE_TARGET_MAX = 3;
+const LIVE_SMOOTH_SECONDS = 20;  // this long without running dry: aim a little closer to live again
+const LIVE_KEEP_SECONDS = 6;     // video kept behind the playing point (older is dropped, so memory stays flat)
+const LIVE_RECONNECT_MS = 1000;  // a connection that drops mid-stream (a mobile hiccup) is reopened after this
 
 function liveFallbackUrl(cameraId, quality) {
     return `camera-live.php?id=${encodeURIComponent(cameraId)}&quality=${quality}`;
@@ -19,7 +24,8 @@ function attachLiveVideo(video, cameraId, quality) {
         video.src = liveFallbackUrl(cameraId, quality);
         return;
     }
-    const live = { ws: null, sb: null, queue: [], gotData: false, done: false };
+    const live = { ws: null, sb: null, queue: [], gotData: false, done: false,
+                   target: video._liveTarget || LIVE_TARGET_MIN, smoothSince: Date.now() };
     video._live = live;
     const source = new MS();
     if (window.ManagedMediaSource) video.disableRemotePlayback = true;  // Safari's ManagedMediaSource wants this
@@ -57,10 +63,21 @@ function attachLiveVideo(video, cameraId, quality) {
         if (!b.length) return;
         const end = b.end(b.length - 1);
         const lag = end - video.currentTime;
-        if (lag > LIVE_MAX_LAG) video.currentTime = end - 0.1;
-        video.playbackRate = lag > LIVE_CATCH_UP_LAG ? 1.15 : 1;
+        if (Date.now() - live.smoothSince > LIVE_SMOOTH_SECONDS * 1000 && live.target > LIVE_TARGET_MIN) {
+            live.target = Math.max(LIVE_TARGET_MIN, live.target - 0.2);  // smooth for a while: closer to live
+            live.smoothSince = Date.now();
+        }
+        video._liveTarget = live.target;
+        if (lag > live.target + 1.5) video.currentTime = end - live.target;  // far behind: jump to the target
+        video.playbackRate = lag > live.target + 0.3 ? 1.1 : 1;              // a little behind: catch up gently
         if (video.paused && video.readyState >= 2) video.play().catch(() => {});
     };
+    // Ran dry: the connection is burstier than the cushion allows, so allow more
+    video.addEventListener('waiting', () => {
+        if (live.done || !live.gotData) return;
+        live.target = Math.min(LIVE_TARGET_MAX, live.target * 1.5 + 0.3);
+        live.smoothSince = Date.now();
+    });
 
     source.addEventListener('sourceopen', () => {
         const base = location.pathname.replace(/[^/]*$/, '');
@@ -95,7 +112,14 @@ function attachLiveVideo(video, cameraId, quality) {
             pump();
         };
         ws.onclose = () => {
-            if (!live.gotData) fallBack();  // never started (relay down, no login): the plain stream instead
+            if (live.done) return;
+            if (!live.gotData) return fallBack();  // never started (relay down, no login): the plain stream instead
+            // dropped mid-stream (a network hiccup): reconnect, keeping the cushion it had learned
+            setTimeout(() => {
+                if (live.done || !video.isConnected) return;
+                detachLiveVideo(video);
+                attachLiveVideo(video, cameraId, quality);
+            }, LIVE_RECONNECT_MS);
         };
     }, { once: true });
     video.addEventListener('timeupdate', keepLive);
