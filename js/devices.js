@@ -246,7 +246,8 @@ function getDisplayName(name, roomName) {
 
 // Machines watched through a plug that measures power (the Washer & Dryer card, js/laundry.js), with running /
 // idle worked out on the server from the plug's power (shared/power.php)
-const APPLIANCE_DONE_HOURS = 3;  // "Done 12 min ago" this long after a cycle, then plain "Idle"
+const APPLIANCE_DONE_HOURS = 3;   // "Done 12 min ago" this long after a cycle, then plain "Idle"...
+const APPLIANCE_DONE_SENSED_HOURS = 48;  // ...or, for a machine that can tell it was emptied, until it is (2 days at most)
 
 // Timers running (shared/timers.php), "device:<id>" / "group:<id>" -> off time, from the dashboard data: a card that's
 // on shows "· off in 42 min" after its state, counted down here
@@ -584,7 +585,8 @@ function applianceCardStatus(appliance, online, plugOn) {
     if (last) {
         const ago = minutesSinceTime(last.ended_at);
         // "Done" while the clothes are presumably still in it; once unloaded (the dryer started, the door opened), idle
-        if (ago < APPLIANCE_DONE_HOURS * 60 && !appliance.unloaded) {
+        const doneHours = appliance.senses_unload ? APPLIANCE_DONE_SENSED_HOURS : APPLIANCE_DONE_HOURS;
+        if (ago < doneHours * 60 && !appliance.unloaded) {
             return { state: 'done', text: 'Done', detail: ago < 1 ? 'Just now' : formatAgo(ago) };
         }
         return { state: 'idle', text: 'Idle', detail: `Last ran ${formatAgo(ago)}` };

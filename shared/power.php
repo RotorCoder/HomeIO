@@ -487,6 +487,10 @@ function applianceStatus($pdo, $device) {
         // Emptied since its last load ended (the washer when the dryer started; the dryer when its door opened): idle,
         // not "Done"
         'unloaded' => applianceUnloaded($pdo, $device, $settings, $last),
+        // Whether being emptied can be seen at all: the dryer by its door (its light measured), the washer by the
+        // dryer starting (a dryer on the card). Then the card says Done until it's emptied, not just for a few hours.
+        'senses_unload' => ($settings['type'] === 'dryer' && (float)($device['appliance_door_watts'] ?? 0) > 0)
+            || ($settings['type'] === 'washer' && !empty(notifySetting($pdo, 'laundry_card')['dryer'])),
         'last_cycle' => $last ? [
             'started_at' => $last['started_at'],
             'ended_at' => $last['ended_at'],
