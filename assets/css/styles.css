@@ -8945,3 +8945,11 @@ html[data-theme="dark"] .footage-stretch {
 	font-weight: 600;
 }
 
+.camera-snooze.on {
+	display: inline-flex;
+	align-items: center;
+	gap: .4rem;
+	font-size: .85rem;
+	color: #d97706;
+}
+

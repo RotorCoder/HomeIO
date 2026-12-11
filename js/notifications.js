@@ -188,7 +188,7 @@ async function testNotifyRecipient(index, button) {
 }
 
 // ---- Camera alerts (Frigate, scripts/frigate_monitor.php): which objects on which camera alert anyone with Cameras
-// ticked above, and how long a camera stays quiet about the same kind of object after an alert
+// ticked above, and how long a camera stays quiet after an alert
 let cameraAlertState = null;
 
 async function loadCameraAlerts() {
@@ -221,12 +221,49 @@ function renderCameraAlerts() {
                             ${(settings.cameras[camera.id] || []).includes(label) ? 'checked' : ''} onchange="saveCameraAlerts()">
                             ${escapeHtml(names[label] || label)}</label>`).join('')}
                 </span>
+                ${cameraSnoozeHtml(camera.id)}
             </div>`).join('')}
-        <div class="laundry-alert-row"><span>Then quiet for that camera and kind</span>
+        <div class="laundry-alert-row"><span>Then quiet for that camera</span>
             <select id="camera-alert-cooldown" onchange="saveCameraAlerts()">
                 ${[0, 1, 2, 5, 10, 15, 30, 60].map(m => `<option value="${m}" ${settings.cooldown_minutes === m ? 'selected' : ''}>${m ? `${m} min` : 'Not at all'}</option>`).join('')}
             </select>
         </div>`;
+}
+
+// A camera's snooze: how long to quiet its alerts, or until when it is quiet, with Resume
+function cameraSnoozeHtml(id) {
+    const until = Number((cameraAlertState.snoozed || {})[id] || 0) * 1000;
+    if (until > Date.now()) {
+        const at = new Date(until);
+        const when = at.toDateString() === new Date().toDateString() ? at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+            : at.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+        return `<span class="camera-snooze on"><i class="fas fa-bell-slash"></i> Snoozed until ${escapeHtml(when)}
+            <button type="button" class="config-icon-reset" onclick="snoozeCamera('${id}', 0)">Resume</button></span>`;
+    }
+    return `<select class="camera-snooze" aria-label="Snooze" onchange="if (this.value) snoozeCamera('${id}', this.value)">
+        <option value="">Snooze…</option><option value="1">1 hour</option><option value="4">4 hours</option>
+        <option value="8">8 hours</option><option value="morning">Until 7 AM</option></select>`;
+}
+
+async function snoozeCamera(id, value) {
+    let until = 0;
+    if (value === 'morning') {
+        const at = new Date();
+        at.setHours(7, 0, 0, 0);
+        if (at.getTime() <= Date.now()) at.setDate(at.getDate() + 1);
+        until = Math.floor(at.getTime() / 1000);
+    } else if (value) {
+        until = Math.floor(Date.now() / 1000) + Number(value) * 3600;
+    }
+    try {
+        const response = await apiFetch('camera-alerts', { method: 'POST', body: JSON.stringify({ snooze: { camera: id, until } }) });
+        if (!response.success) throw new Error(response.error || 'Not saved');
+        cameraAlertState.snoozed = response.snoozed;
+        renderCameraAlerts();
+    } catch (error) {
+        showError('Snooze not saved: ' + error.message);
+        renderCameraAlerts();
+    }
 }
 
 async function saveCameraAlerts() {

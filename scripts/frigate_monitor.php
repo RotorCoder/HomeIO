@@ -103,12 +103,14 @@ function sendDue() {
         $camera = $visit['camera'];
         $cooldown = alertSettings()['cooldown_minutes'] * 60;
         if (isset($lastAlert[$camera]) && time() - $lastAlert[$camera] < $cooldown) continue;
+        if (isset(cameraSnoozes(notifyPdo())[$camera])) continue;  // snoozed (asked each time, so it applies at once)
         if (!notifyConfigured('cameras')) continue;
         $lastAlert[$camera] = time();
         $what = objectList($visit['objects']);
         $where = cameraName($config, $camera);
         $sent = sendNotification("$what on the $where", "$what seen on the $where camera at " . date('g:i A', $visit['since']) . '.',
-            4, [EMOJI[$visit['objects'][0]] ?? 'eyes'], 'cameras', null, visitPicture($frigate, $visit['detections']), HOMEIO_URL);
+            4, [EMOJI[$visit['objects'][0]] ?? 'eyes'], 'cameras', null, visitPicture($frigate, $visit['detections']), HOMEIO_URL,
+            ['http, Snooze 4 h, ' . cameraSnoozeUrl(notifyPdo(), $camera, 4, HOMEIO_URL) . ', method=POST, clear=true']);
         $log->logInfoMsg(($sent ? 'Alert sent' : 'Alert failed') . ": $what on $camera ($id)");
     }
     if (count($alerted) > 500) $alerted = array_filter($alerted, fn($t) => $t > time() - 3600);

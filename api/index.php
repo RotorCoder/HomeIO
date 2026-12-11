@@ -948,7 +948,8 @@ $app->get('/camera-alerts', function (Request $request, Response $response) use 
         foreach ($frigate['cameras'] ?? [] as $id => $camera) {
             $cameras[] = ['id' => $id, 'name' => $names[$id] ?? ucfirst($id), 'labels' => $camera['objects']['track'] ?? []];
         }
-        return sendSuccessResponse($response, ['settings' => cameraAlertSettings(getDatabaseConnection($config)),
+        $pdo = getDatabaseConnection($config);
+        return sendSuccessResponse($response, ['settings' => cameraAlertSettings($pdo), 'snoozed' => (object)cameraSnoozes($pdo),
                                                'cameras' => $cameras, 'frigate_running' => $frigate !== null]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
@@ -958,6 +959,13 @@ $app->get('/camera-alerts', function (Request $request, Response $response) use 
 $app->post('/camera-alerts', function (Request $request, Response $response) use ($config, $log) {
     try {
         $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        if (isset($data['snooze'])) {  // {snooze: {camera, until}}: quiet that camera until then (0: resume)
+            $camera = (string)($data['snooze']['camera'] ?? '');
+            $until = (int)($data['snooze']['until'] ?? 0);
+            if (!preg_match('/^[a-z0-9_-]{1,32}$/', $camera)) throw new Exception('Invalid camera');
+            if ($until > time() + 7 * 86400) throw new Exception('Snooze can be at most a week');
+            return sendSuccessResponse($response, ['snoozed' => (object)setCameraSnooze(getDatabaseConnection($config), $camera, $until)]);
+        }
         $cameras = [];
         foreach ((array)($data['cameras'] ?? []) as $camera => $labels) {
             if (!preg_match('/^[a-z0-9_-]{1,32}$/', (string)$camera)) throw new Exception('Invalid camera');

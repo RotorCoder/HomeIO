@@ -88,11 +88,13 @@ function notifyConfigured($category = null) {
 // stop what triggered it.
 // attachment: a picture's bytes (JPEG) sent with the alert (the message then goes in a header); click: a URL the
 // alert opens when tapped
+// actions: ntfy buttons on the alert, as ntfy's Actions header writes them ("http, Snooze 4 h, https://..., method=POST")
 function sendNotification($title, $message, $priority = 3, array $tags = [], $category = null, $only = null,
-                          $attachment = null, $click = null) {
+                          $attachment = null, $click = null, array $actions = []) {
     $headers = ['Title: ' . str_replace(["\r", "\n"], ' ', $title), 'Priority: ' . max(1, min(5, (int)$priority))];
     if ($tags) $headers[] = 'Tags: ' . implode(',', $tags);
     if ($click) $headers[] = 'Click: ' . $click;
+    if ($actions) $headers[] = 'Actions: ' . implode('; ', $actions);
     if ($attachment !== null) {
         $headers[] = 'Filename: picture.jpg';
         $headers[] = 'Message: ' . str_replace(["\r", "\n"], ' ', $message);
@@ -455,5 +457,39 @@ function cameraAlertSettings($pdo) {
     $stored = notifySetting($pdo, 'camera_alerts');
     return ['cameras' => array_merge(CAMERA_ALERT_DEFAULTS['cameras'], (array)($stored['cameras'] ?? [])),
             'cooldown_minutes' => (int)($stored['cooldown_minutes'] ?? CAMERA_ALERT_DEFAULTS['cooldown_minutes'])];
+}
+
+// Snoozed cameras: no alerts from them until then (settings.camera_snooze: {<frigate camera>: unix time}). Set in
+// Configuration > Notifications > Camera alerts, or by the Snooze button on an alert (camera-snooze.php).
+function cameraSnoozes($pdo) {
+    return array_filter(array_map('intval', (array)notifySetting($pdo, 'camera_snooze')), fn($until) => $until > time());
+}
+
+function setCameraSnooze($pdo, $camera, $until) {  // until: unix time, or 0 to resume
+    $snoozes = cameraSnoozes($pdo);
+    if ($until > time()) $snoozes[$camera] = (int)$until; else unset($snoozes[$camera]);
+    notifySaveSetting($pdo, 'camera_snooze', $snoozes);
+    return $snoozes;
+}
+
+// The signed link behind an alert's Snooze button: it needs no login (the ntfy app opens it), works for that camera
+// and number of hours only, and only for a day. The secret is made on first use and stays in the database.
+function cameraSnoozeSecret($pdo) {
+    $secret = notifySetting($pdo, 'camera_snooze_secret');
+    if (empty($secret['key'])) {
+        $secret = ['key' => bin2hex(random_bytes(32))];
+        notifySaveSetting($pdo, 'camera_snooze_secret', $secret);
+    }
+    return $secret['key'];
+}
+
+function cameraSnoozeToken($pdo, $camera, $hours, $expires) {
+    return substr(hash_hmac('sha256', "$camera|$hours|$expires", cameraSnoozeSecret($pdo)), 0, 32);
+}
+
+function cameraSnoozeUrl($pdo, $camera, $hours, $base = 'https://rotorcoder.com/homeio/') {
+    $expires = time() + 86400;
+    return $base . 'camera-snooze.php?' . http_build_query(['c' => $camera, 'h' => $hours, 'e' => $expires,
+        't' => cameraSnoozeToken($pdo, $camera, $hours, $expires)]);
 }
 
