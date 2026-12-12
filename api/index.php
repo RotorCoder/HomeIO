@@ -788,6 +788,7 @@ function cameraList($pdo) {
             'snapshot_history' => !empty($camera['capture']) && ($camera['capture_history'] ?? true) !== false,
             // Frigate records its footage and detections (frigate.php, js/frigate.js)
             'footage' => !empty($camera['frigate']),
+            'frigate_ui' => !empty($camera['frigate']) ? ($config['frigate_ui_url'] ?? null) : null,
         ];
         $cameras[$camera['id']] = $entry;
         $list[] = $entry + ['rooms' => $rooms[$camera['id']] ?? [], 'zoom' => $zooms[$camera['id']] ?? null];
@@ -3412,6 +3413,10 @@ $app->get('/admin-links', function (Request $request, Response $response) use ($
     if (!empty($config['zigbee2mqtt_url'])) {
         $links[] = ['title' => 'Zigbee2MQTT', 'icon' => 'fa-network-wired', 'url' => $config['zigbee2mqtt_url'],
                     'note' => 'Pair and manage Zigbee devices (home network only)'];
+    }
+    if (!empty($config['frigate_ui_url'])) {
+        $links[] = ['title' => 'Frigate', 'icon' => 'fa-film', 'url' => $config['frigate_ui_url'],
+                    'note' => 'Camera recordings, events and detection settings, with its own login (home network only)'];
     }
     return sendSuccessResponse($response, ['links' => $links]);
 });
