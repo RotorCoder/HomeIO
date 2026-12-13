@@ -83,7 +83,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/users.js?v=20261101j"></script>
         <script src="js/activity.js?v=20261206d"></script>
         <script src="js/power.js?v=20261206c"></script>
-        <script src="js/laundry.js?v=20261212b"></script>
+        <script src="js/laundry.js?v=20261212c"></script>
         <script src="js/notifications.js?v=20261210b"></script>
         <script src="js/server.js?v=20261208c"></script>
         <script src="js/popups.js?v=20261127a"></script>

@@ -24,7 +24,8 @@ const LAUNDRY_ALERT_DEFAULTS = [
     'plug_problem' => true,
     'door_minutes' => 10,          // a door left open (its light on) this long; 0 = off
     'quiet_start' => '',           // "22:00"; both empty = no quiet hours
-    'quiet_end' => ''
+    'quiet_end' => '',
+    'light' => ''                  // a color light turned red while a load waits to be emptied (shared/laundry_light.php)
 ];
 const LAUNDRY_PLUG_PROBLEM_MINUTES = 5;   // offline this long (a plug drops off briefly now and then)
 const LAUNDRY_PLUG_OFF_MINUTES = 1;       // switched off this long: the machine has no power

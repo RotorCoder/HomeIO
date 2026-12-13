@@ -147,7 +147,7 @@ function goveeLanStatuses(PDO $pdo, array $devices) {
     return $result;
 }
 
-// Sends HomeIO commands (['name' => turn|brightness|colorTem, 'value' => ...]) to one device and checks it took them
+// Sends HomeIO commands (['name' => turn|brightness|colorTem|color, 'value' => ...]) to one device and checks it took them
 // by reading its state back. Returns the state after, or null if it didn't answer (the caller falls back to the cloud).
 function goveeLanCommand(PDO $pdo, $device, $ip, array $commands) {
     $state = goveeLanWithSocket(function ($socket) use ($ip, $commands) {
@@ -162,6 +162,10 @@ function goveeLanCommand(PDO $pdo, $device, $ip, array $commands) {
                 case 'colorTem':
                     goveeLanSend($socket, $ip, GOVEE_LAN_CMD_PORT, 'colorwc',
                         ['color' => ['r' => 0, 'g' => 0, 'b' => 0], 'colorTemInKelvin' => (int)$cmd['value']]);
+                    break;
+                case 'color':  // value {r, g, b}
+                    $rgb = array_map(fn($k) => max(0, min(255, (int)($cmd['value'][$k] ?? 0))), ['r' => 'r', 'g' => 'g', 'b' => 'b']);
+                    goveeLanSend($socket, $ip, GOVEE_LAN_CMD_PORT, 'colorwc', ['color' => $rgb, 'colorTemInKelvin' => 0]);
                     break;
             }
             usleep(30000);  // let each one land before the next

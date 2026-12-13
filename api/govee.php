@@ -494,6 +494,11 @@ class GoveeRoutes {
 
             $results = [];
             $followUps = [];
+            // A light given its own color in this batch doesn't get the preferred warmth after its turn-on
+            $colored = [];
+            foreach ($requests as [$device, $model, $cmd]) {
+                if (in_array($cmd['name'] ?? '', ['color', 'colorTem'], true)) $colored[$device] = true;
+            }
             foreach ($commands as $command) {
                 $outcome = $sent[$command['id']];
                 if ($outcome instanceof Exception) {
@@ -516,7 +521,7 @@ class GoveeRoutes {
                 // Govee takes one setting per request, so the preferred warmth follows a turn-on or dim
                 $cmd = $requests[$command['id']][2];
                 $turnsOn = ($cmd['name'] ?? '') === 'brightness' || (($cmd['name'] ?? '') === 'turn' && ($cmd['value'] ?? '') === 'on');
-                if ($turnsOn && ($kelvin = $this->preferredColorTemp($command['device']))) {
+                if ($turnsOn && empty($colored[$command['device']]) && ($kelvin = $this->preferredColorTemp($command['device']))) {
                     $followUps[$command['id']] = [$command['device'], $command['model'], ['name' => 'colorTem', 'value' => $kelvin]];
                 }
             }
@@ -745,6 +750,16 @@ class GoveeRoutes {
                     'value' => (int)$cmd['value']
                 ];
                 break;
+
+            case 'color':  // {r, g, b}, 0-255 each
+                if (!is_array($cmd['value'] ?? null)) {
+                    throw new Exception('Color must be {r, g, b}');
+                }
+                $goveeCmd = [
+                    'name' => 'color',
+                    'value' => array_map(fn($k) => max(0, min(255, (int)($cmd['value'][$k] ?? 0))), ['r' => 'r', 'g' => 'g', 'b' => 'b'])
+                ];
+                break;
                 
             default:
                 throw new Exception('Unsupported command type: ' . $cmd['name']);
@@ -872,7 +887,7 @@ class GoveeRoutes {
             $ip = $lan[$command['device']] ?? null;
             $cmd = json_decode($command['command'], true);
             $name = $cmd['name'] ?? '';
-            if (!$ip || !in_array($name, ['turn', 'brightness', 'colorTem'], true)) { $rest[] = $command; continue; }
+            if (!$ip || !in_array($name, ['turn', 'brightness', 'colorTem', 'color'], true)) { $rest[] = $command; continue; }
             $send = [$cmd];
             // Brightness on a light that's off: switch it on first
             if ($name === 'brightness') {

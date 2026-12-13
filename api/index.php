@@ -888,6 +888,9 @@ $app->get('/laundry-alerts', function (Request $request, Response $response) use
         $pdo = getDatabaseConnection($config);
         return sendSuccessResponse($response, [
             'settings' => laundryAlertSettings($pdo),
+            // Lights that can show a color, for the one that turns red while a load waits
+            'lights' => $pdo->query("SELECT device AS id, COALESCE(NULLIF(preferredName, ''), device_name) AS name FROM devices
+                                     WHERE supportCmds LIKE '%\"color\"%' ORDER BY name")->fetchAll(PDO::FETCH_ASSOC),
             // Who gets washer / dryer alerts (names only: topics are in Notifications, for admins)
             'recipients' => array_values(array_map(fn($r) => ['name' => $r['name'],
                     'washer' => in_array('washer', $r['categories'] ?? [], true), 'dryer' => in_array('dryer', $r['categories'] ?? [], true)],
@@ -923,6 +926,15 @@ $app->post('/laundry-alerts', function (Request $request, Response $response) us
             if (!array_key_exists($key, $data)) continue;
             if ($data[$key] !== '' && !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $data[$key])) throw new Exception('Invalid quiet hours');
             $settings[$key] = $data[$key];
+        }
+        if (array_key_exists('light', $data)) {
+            $light = (string)$data['light'];
+            if ($light !== '') {
+                $stmt = $pdo->prepare("SELECT 1 FROM devices WHERE device = ? AND supportCmds LIKE '%\"color\"%'");
+                $stmt->execute([$light]);
+                if (!$stmt->fetchColumn()) throw new Exception('That light can\'t show a color');
+            }
+            $settings['light'] = $light;
         }
         notifySaveSetting($pdo, 'laundry_alerts', $settings);
         return sendSuccessResponse($response, ['settings' => $settings]);

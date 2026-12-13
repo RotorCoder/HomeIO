@@ -53,6 +53,8 @@ function describeActivityCommand($command) {
             return 'resumed the schedule';
         case 'colorTem':
             return "color set to {$value}K";
+        case 'color':  // value {r, g, b}; label says why (shared/laundry_light.php)
+            return $command['label'] ?? 'color changed';
         case 'toggle':
             return 'toggled';
         case 'auto':  // a plug put in Auto: thermostat mode (shared/climate.php)

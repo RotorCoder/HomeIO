@@ -338,7 +338,7 @@ async function loadLaundryAlerts() {
         const response = await apiFetch('laundry-alerts');
         if (!response.success) throw new Error(response.error || 'Failed to load alerts');
         if (!document.getElementById('laundry-alerts')) return;
-        container.innerHTML = laundryAlertsHtml(response.settings, response.recipients || []);
+        container.innerHTML = laundryAlertsHtml(response.settings, response.recipients || [], response.lights || []);
         container.dataset.loaded = '1';
     } catch (error) {
         container.innerHTML = `<label><i class="fas fa-bell"></i> Phone alerts</label>
@@ -346,7 +346,7 @@ async function loadLaundryAlerts() {
     }
 }
 
-function laundryAlertsHtml(settings, recipients) {
+function laundryAlertsHtml(settings, recipients, lights = []) {
     const minutes = (id, value, choices) => `
         <select id="${id}">
             ${choices.map(m => `<option value="${m}" ${Number(value) === m ? 'selected' : ''}>${m ? formatApplianceMinutes(m) : 'Off'}</option>`).join('')}
@@ -383,6 +383,12 @@ function laundryAlertsHtml(settings, recipients) {
         <div class="laundry-alert-row"><span>Quiet hours</span>
             <span class="laundry-quiet">${hours('alert-quiet-start', settings.quiet_start)} to ${hours('alert-quiet-end', settings.quiet_end)}</span></div>
         <small class="schedule-hint">Nothing is sent in quiet hours except a machine running too long.</small>
+        <div class="laundry-alert-row"><span>Turn a light red while a load waits</span>
+            <select id="alert-light">
+                <option value="">Off</option>
+                ${lights.map(light => `<option value="${escapeHtml(light.id)}" ${settings.light === light.id ? 'selected' : ''}>${escapeHtml(light.name)}</option>`).join('')}
+            </select></div>
+        <small class="schedule-hint">Red while the washer or dryer says Done; back to its own color (and off, if it was) once emptied.</small>
         <div class="laundry-ntfy">
             <small class="schedule-hint">${recipients.length
                 ? 'Sent to ' + recipients.map(r => `<strong>${escapeHtml(r.name)}</strong>${r.washer && r.dryer ? '' : r.washer ? ' (washer only)' : ' (dryer only)'}`).join(', ') + '.'
@@ -420,7 +426,8 @@ async function saveLaundryAlerts() {
         long_dryer_minutes: Number(value('alert-long-dryer')),
         door_minutes: Number(value('alert-door')),
         quiet_start: value('alert-quiet-start'),
-        quiet_end: value('alert-quiet-end')
+        quiet_end: value('alert-quiet-end'),
+        light: value('alert-light')
     };
     if (Boolean(body.quiet_start) !== Boolean(body.quiet_end)) {
         // Half-picked quiet hours: save the rest now, the quiet hours once both ends are set

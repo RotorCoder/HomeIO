@@ -12,6 +12,7 @@ require_once __DIR__ . '/../shared/climate.php';
 require_once __DIR__ . '/../shared/hue_sync.php';
 require_once __DIR__ . '/../shared/hue_sensors.php';
 require_once __DIR__ . '/../shared/notify.php';
+require_once __DIR__ . '/../shared/laundry_light.php';
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 const FAST_CHECK_SECONDS = 5;  // thermostat mode, reading automations and Keep on, between the once-a-minute runs
 
@@ -33,6 +34,7 @@ try {
     runReadingAutomations($pdo, $log);  // a sensor reading crossing a value (shared/schedules.php)
     runKeepOnDevices($pdo, $log);  // devices set to "Keep on" in their settings
     runLaundryAlerts($pdo, $log);  // Washer & Dryer reminders (shared/notify.php)
+    runLaundryLight($pdo, $log);   // a light red while a load waits to be emptied (shared/laundry_light.php)
     runPumpAlerts($pdo, $log);     // sump pump plug offline / hasn't run (shared/notify.php)
     runGoveeLimitAlert($pdo, $log); // Govee cloud requests running low (shared/notify.php)
     runPlugClimate($pdo, $log);    // plugs in thermostat mode (shared/climate.php)
@@ -49,7 +51,7 @@ try {
     }
     // The rest of the minute: device timers ending and automation steps carrying on, to the second (shared/timers.php),
     // and every FAST_CHECK_SECONDS the things that follow live readings: thermostat-mode plugs (still never switched
-    // more than CLIMATE_MIN_SWITCH_SECONDS apart), sensor-reading automations and Keep on
+    // more than CLIMATE_MIN_SWITCH_SECONDS apart), sensor-reading automations, Keep on and the laundry light
     $stopAt = time() + 50;
     $lastFast = time();
     while (true) {
@@ -61,6 +63,7 @@ try {
             runPlugClimate($pdo, $log);
             runReadingAutomations($pdo, $log);
             runKeepOnDevices($pdo, $log);
+            runLaundryLight($pdo, $log);
         }
     }
 } catch (Exception $e) {
