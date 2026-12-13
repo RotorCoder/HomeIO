@@ -3408,7 +3408,9 @@ function homeioServices() {
         'sensi-monitor' => 'Sensi Thermostat Monitor',
         'govee-thermometer' => 'Govee Thermometer Receiver',
         'govee-remote' => 'Govee Remote Receiver',
-        'frigate-monitor' => 'Camera Alert Listener'
+        'frigate-monitor' => 'Camera Alert Listener',
+        'homeio-events' => 'Live Update Hub',
+        'homeio-events-ws' => 'Live Update Relay'
     ];
 }
 
@@ -3613,7 +3615,9 @@ $app->get('/service-logs', function (Request $request, Response $response) use (
             'kasa-updater',
             'govee-thermometer',
             'govee-remote',
-            'frigate-monitor'
+            'frigate-monitor',
+            'homeio-events',
+            'homeio-events-ws'
         ];
 
         // Validate service name
@@ -3662,7 +3666,9 @@ $app->post('/control-service', function (Request $request, Response $response) u
             'kasa-updater',
             'govee-thermometer',
             'govee-remote',
-            'frigate-monitor'
+            'frigate-monitor',
+            'homeio-events',
+            'homeio-events-ws'
         ];
 
         // Validate service name
