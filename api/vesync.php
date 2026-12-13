@@ -258,6 +258,8 @@ class VeSyncRoutes {
 
     // forcePower: read an outlet's power now, even if it was read less than POWER_READ_SECONDS ago
     private function updateDeviceInDatabase($pdo, $device, $forcePower = false) {
+        // Its Wi-Fi MAC, for Network Clients (shared/device_network.php)
+        if (!empty($device['macID'])) saveDeviceNetwork($pdo, $device['cid'], $device['macID'], null);
         $stmt = $pdo->prepare("SELECT * FROM devices WHERE device = ?");
         $stmt->execute([$device['cid']]);
         $current = $stmt->fetch(PDO::FETCH_ASSOC);

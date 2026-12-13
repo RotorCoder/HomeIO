@@ -9370,3 +9370,9 @@ html[data-theme="dark"] .footage-stretch {
 	text-align: right;
 	overflow-wrap: anywhere;
 }
+
+.network-homeio {
+	margin-left: .2rem;
+	font-size: .75rem;
+	color: #3b82f6;
+}

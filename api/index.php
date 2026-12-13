@@ -29,6 +29,7 @@ require __DIR__ . '/../shared/sensor_history.php';
 require __DIR__ . '/../shared/ups.php';
 require __DIR__ . '/../shared/threats.php';
 require __DIR__ . '/../shared/certs.php';
+require __DIR__ . '/../shared/device_network.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 require __DIR__ . '/sensi.php';
@@ -3581,8 +3582,12 @@ function footageReport($config) {
 
 // Network Clients (js/network.js): every device the UniFi controller knows and its traffic, from the
 // /usr/local/sbin/homeio-unifi-clients summary (every 5 minutes; deploy/homeio-unifi-clients). Admins only (api-proxy.php).
-$app->get('/network-clients', function (Request $request, Response $response) {
+$app->get('/network-clients', function (Request $request, Response $response) use ($config) {
     $report = json_decode(@file_get_contents('/var/lib/homeio-unifi/clients.json') ?: 'null', true);
+    if (is_array($report)) {
+        // Each client that's a HomeIO device gets its HomeIO name (shared/device_network.php)
+        $report['clients'] = linkNetworkClients(getDatabaseConnection($config), $config, $report['clients']);
+    }
     return sendSuccessResponse($response, ['report' => is_array($report) ? $report : null]);
 });
 

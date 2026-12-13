@@ -79,8 +79,15 @@ class KasaRoutes {
     public function updateDevices() {
         $pdo = getDatabaseConnection($this->config);
         $saved = [];
-        foreach ($this->call('/state')['devices'] as $plug) {
+        $plugs = $this->call('/state')['devices'];
+        foreach ($plugs as $plug) {
             $saved[] = $this->saveDevice($pdo, $plug);
+        }
+        // Each plug's MAC and address for Network Clients (shared/device_network.php), every 10 minutes is plenty
+        $stamp = sys_get_temp_dir() . '/homeio-kasa-network';
+        if (time() - (int)@filemtime($stamp) >= 600) {
+            foreach ($plugs as $plug) saveDeviceNetwork($pdo, (string)$plug['id'], $plug['mac'] ?? null, $plug['host'] ?? null);
+            @touch($stamp);  // only once they're saved
         }
         return $saved;
     }

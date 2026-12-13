@@ -11,7 +11,13 @@ let networkOpen = null;   // the client whose chart is showing (mac)
 let networkChart = null;
 let networkTimer = null;
 
+// Its HomeIO name when it's one of HomeIO's devices (api/index.php links them: shared/device_network.php), else the
+// name the network knows it by
 function networkClientName(c) {
+    return c.homeio?.name || networkOwnName(c);
+}
+
+function networkOwnName(c) {
     return c.name || c.hostname || (c.vendor ? `${c.vendor} device` : c.mac);
 }
 
@@ -148,7 +154,8 @@ function renderNetworkClients() {
             <li class="network-client${open ? ' open' : ''}" data-mac="${escapeHtml(c.mac)}">
                 <button type="button" class="network-client-row" onclick="toggleNetworkClient('${escapeHtml(c.mac)}')">
                     <i class="fas ${c.wired ? 'fa-ethernet' : 'fa-wifi'}" title="${c.wired ? 'Wired' : 'Wi-Fi'}"></i>
-                    <span class="network-client-name"><span><span class="network-dot${c.online ? ' online' : ''}"></span> ${escapeHtml(networkClientName(c))}</span>
+                    <span class="network-client-name"><span><span class="network-dot${c.online ? ' online' : ''}"></span> ${escapeHtml(networkClientName(c))}${
+                        c.homeio ? ' <i class="fas fa-house-signal network-homeio" title="A HomeIO device"></i>' : ''}</span>
                         <small>${c.ip ? `<span class="network-ip">${escapeHtml(c.ip)}</span>` : 'no address'}</small>
                     </span>
                     <span class="network-client-bytes"><strong>${networkBytes(down + up)}</strong>
@@ -168,11 +175,13 @@ function renderNetworkClients() {
 function networkDetailsHtml(c, down, up) {
     const row = (label, value) => value ? `<div><span>${label}</span><span>${value}</span></div>` : '';
     return `<div class="network-details">
+        ${row('HomeIO device', c.homeio ? `${escapeHtml(c.homeio.name)} <small>(${escapeHtml(c.homeio.kind)})</small>` : '')}
+        ${row('Network name', c.homeio ? escapeHtml(networkOwnName(c)) : '')}
         ${row('Status', escapeHtml(networkStatus(c)))}
         ${row(c.wired ? 'Connected to' : 'Access point', escapeHtml(networkUplink(c)))}
         ${row(`Download (${NETWORK_PERIODS[networkPeriod]})`, networkBytes(down))}
         ${row(`Upload (${NETWORK_PERIODS[networkPeriod]})`, networkBytes(up))}
-        ${row('Name', c.name ? escapeHtml(c.name) : '')}
+        ${row('Name', c.name && !c.homeio ? escapeHtml(c.name) : '')}
         ${row('Hostname', c.hostname ? escapeHtml(c.hostname) : '')}
         ${row('Maker', c.vendor ? escapeHtml(c.vendor) : '')}
         ${row('IP address', c.ip ? `<span class="network-ip">${escapeHtml(c.ip)}</span>` : '')}
