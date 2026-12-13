@@ -1,17 +1,18 @@
 <?php
 // Nightly database maintenance (cron, after the 03:15 backup):
-// - Sensor readings older than RAW_DAYS are rolled up into 15-minute averages (with min/max) in
-//   thermometer_history_15min, then deleted from thermometer_history. Works one sensor-day at a time
+// - Sensor readings older than RAW_DAYS are rolled up into 15-minute averages (with min/max, sums and counts) in
+//   thermometer_history_15min (shared/sensor_history.php, which the charts read), then deleted from
+//   thermometer_history. Works one sensor-day at a time
 //   in its own transaction, so a stopped run loses nothing and can simply run again.
 // - Govee API call log rows older than GOVEE_LOG_DAYS are deleted (only the newest row is ever read).
 // Usage: php history-maintenance.php [--optimize]   (--optimize also compacts the table afterwards)
 
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
+require_once __DIR__ . '/../shared/sensor_history.php';
 
 const RAW_DAYS = 90;
 const GOVEE_LOG_DAYS = 30;
-const BUCKET_SECONDS = 900;
 
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 $db = $config['db_config'];
@@ -22,34 +23,13 @@ $pdo = new PDO(
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
 );
 
-$pdo->exec("CREATE TABLE IF NOT EXISTS thermometer_history_15min (
-    mac VARCHAR(17) NOT NULL,
-    timestamp DATETIME NOT NULL,
-    temperature DECIMAL(5,1),
-    humidity DECIMAL(5,1),
-    temp_min INT,
-    temp_max INT,
-    humidity_min INT,
-    humidity_max INT,
-    readings INT NOT NULL,
-    PRIMARY KEY (mac, timestamp)
-)");
+ensureSensorSummary($pdo);
 
 $cutoff = date('Y-m-d 00:00:00', strtotime('-' . RAW_DAYS . ' days'));
 $started = microtime(true);
 $rolledUp = 0;
 $deleted = 0;
 
-$rollup = $pdo->prepare("
-    INSERT INTO thermometer_history_15min
-        (mac, timestamp, temperature, humidity, temp_min, temp_max, humidity_min, humidity_max, readings)
-    SELECT mac, FROM_UNIXTIME(FLOOR(UNIX_TIMESTAMP(timestamp) / " . BUCKET_SECONDS . ") * " . BUCKET_SECONDS . ") AS bucket,
-           ROUND(AVG(temperature), 1), ROUND(AVG(humidity), 1),
-           MIN(temperature), MAX(temperature), MIN(humidity), MAX(humidity), COUNT(*)
-    FROM thermometer_history
-    WHERE mac = :mac AND timestamp >= :start AND timestamp < :end
-    GROUP BY mac, bucket
-");
 $delete = $pdo->prepare("DELETE FROM thermometer_history WHERE mac = :mac AND timestamp >= :start AND timestamp < :end");
 
 // Per sensor, from its oldest raw reading up to the cutoff, a day at a time (uses idx_mac_timestamp)
@@ -64,8 +44,7 @@ foreach ($pdo->query("SELECT DISTINCT mac FROM thermometer_history")->fetchAll(P
         $range = ['mac' => $mac, 'start' => $day, 'end' => min($next, $cutoff)];
         $pdo->beginTransaction();
         try {
-            $rollup->execute($range);
-            $rolledUp += $rollup->rowCount();
+            $rolledUp += refreshSensorSummary($pdo, $range['start'], $range['end'], $mac);
             $delete->execute($range);
             $deleted += $delete->rowCount();
             $pdo->commit();

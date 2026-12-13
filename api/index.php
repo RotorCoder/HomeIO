@@ -25,6 +25,7 @@ require __DIR__ . '/../shared/hue_sync.php';
 require __DIR__ . '/../shared/hue_sensors.php';
 require __DIR__ . '/../shared/remote_actions.php';
 require __DIR__ . '/../shared/power.php';
+require __DIR__ . '/../shared/sensor_history.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 require __DIR__ . '/sensi.php';
@@ -2230,9 +2231,13 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
         $start = $range === 'today' ? strtotime('today') : $end - (int)$range * 3600;
 
         $pdo = getDatabaseConnection($config);
+        // From the 15-minute summary (shared/sensor_history.php), its newest buckets brought up to date first: every
+        // range's buckets (15 min to 4 h) are whole 15-minute buckets, so the averages, sums and min/max are the
+        // same as from the raw readings (the first bucket may start up to 15 minutes before the range)
+        freshSensorSummary($pdo);
 
-        // An explicit MAC list lets MariaDB range-scan idx_mac_timestamp instead of reading the whole table
-        $macs = $pdo->query("SELECT DISTINCT mac FROM thermometer_history")->fetchAll(PDO::FETCH_COLUMN);
+        // An explicit MAC list lets MariaDB range-scan the primary key (mac, timestamp)
+        $macs = sensorHistoryMacs($pdo);
         $macs = array_values(array_diff($macs, hiddenSensorMacs($pdo)));
         $empty = ['history' => [], 'sensors' => [], 'stats' => (object)[], 'nights' => [],
                   'bucket_minutes' => $bucketMinutes[$range], 'start' => date('Y-m-d H:i:s', $start), 'end' => date('Y-m-d H:i:s', $end)];
@@ -2253,14 +2258,14 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
                 SELECT
                     mac,
                     FLOOR(UNIX_TIMESTAMP(timestamp) / ?) as bucket,
-                    ROUND(AVG(temperature), 1) as temperature,
-                    ROUND(AVG(humidity), 1) as humidity,
-                    MIN(temperature) as temp_min, MAX(temperature) as temp_max,
-                    MIN(humidity) as humidity_min, MAX(humidity) as humidity_max,
-                    SUM(temperature) as temp_sum, SUM(humidity) as humidity_sum, COUNT(*) as readings
-                FROM thermometer_history
+                    ROUND(SUM(temp_sum) / NULLIF(SUM(temp_n), 0), 1) as temperature,
+                    ROUND(SUM(humidity_sum) / NULLIF(SUM(humidity_n), 0), 1) as humidity,
+                    MIN(temp_min) as temp_min, MAX(temp_max) as temp_max,
+                    MIN(humidity_min) as humidity_min, MAX(humidity_max) as humidity_max,
+                    SUM(temp_sum) as temp_sum, SUM(humidity_sum) as humidity_sum, SUM(readings) as readings
+                FROM thermometer_history_15min
                 WHERE mac IN ($placeholders)
-                  AND timestamp >= FROM_UNIXTIME(?)
+                  AND timestamp >= FROM_UNIXTIME(FLOOR(? / 900) * 900)
                 GROUP BY mac, bucket
             ) b
             LEFT JOIN thermometers t ON b.mac = t.mac
