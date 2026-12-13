@@ -149,8 +149,8 @@ function renderNetworkClients() {
                 <button type="button" class="network-client-row" onclick="toggleNetworkClient('${escapeHtml(c.mac)}')">
                     <i class="fas ${c.wired ? 'fa-ethernet' : 'fa-wifi'}" title="${c.wired ? 'Wired' : 'Wi-Fi'}"></i>
                     <span class="network-client-name"><span><span class="network-dot${c.online ? ' online' : ''}"></span> ${escapeHtml(networkClientName(c))}</span>
-                        <small>${escapeHtml([networkStatus(c), networkUplink(c), c.ip || ''].filter(Boolean).join(' · '))}</small>
-                        <small>${escapeHtml([c.name && c.hostname && c.hostname !== c.name ? c.hostname : '', c.vendor || ''].filter(Boolean).join(' · '))}</small>
+                        <small>${escapeHtml([networkStatus(c), networkUplink(c)].filter(Boolean).join(' · '))}</small>
+                        <small>${c.ip ? `<span class="network-ip">${escapeHtml(c.ip)}</span>` : ''}${escapeHtml([c.ip ? '' : null, c.name && c.hostname && c.hostname !== c.name ? c.hostname : '', c.vendor || ''].filter(v => v !== null && v !== '').map((v, i) => (i || c.ip ? ' · ' : '') + v).join(''))}</small>
                     </span>
                     <span class="network-client-bytes"><strong>${networkBytes(down + up)}</strong>
                         <small>↓ ${networkBytes(down)} · ↑ ${networkBytes(up)}</small></span>

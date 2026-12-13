@@ -9336,3 +9336,8 @@ html[data-theme="dark"] .footage-stretch {
 .network-dot.online {
 	background: #22c55e;
 }
+
+.network-ip {
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	opacity: 1;
+}
