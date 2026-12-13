@@ -2196,6 +2196,51 @@ $app->get('/thermometer-history', function (Request $request, Response $response
         $stmt->execute([$mac]);
         $device = $stmt->fetch(PDO::FETCH_ASSOC);
         
+        $name = $device ? ($device['display_name'] ?: $device['name']) : 'Unknown Device';
+
+        // 7 and 30 days: averaged here from the 15-minute summary (shared/sensor_history.php), in the buckets the chart
+        // draws (an hour; 4 hours, by the clock), instead of sending every reading (30 days was 40,000 of them, 3.8 MB).
+        // The highs and lows are still the exact readings and times: the summary finds the 15 minutes they're in,
+        // then the raw readings there give them.
+        if ($hours >= 168) {
+            freshSensorSummary($pdo, $mac);
+            $bucket = $hours >= 720
+                ? "CONCAT(DATE(timestamp), ' ', LPAD(FLOOR(HOUR(timestamp) / 4) * 4, 2, '0'), ':00')"
+                : "DATE_FORMAT(timestamp, '%Y-%m-%d %H:00')";
+            $since = "FROM_UNIXTIME(FLOOR(UNIX_TIMESTAMP(NOW() - INTERVAL ? HOUR) / 900) * 900)";
+            $stmt = $pdo->prepare("
+                SELECT $bucket AS bucket,
+                       ROUND(SUM(temp_sum) / NULLIF(SUM(temp_n), 0), 2) AS temperature,
+                       ROUND(SUM(humidity_sum) / NULLIF(SUM(humidity_n), 0), 2) AS humidity,
+                       ROUND(SUM(rssi_sum) / NULLIF(SUM(rssi_n), 0), 1) AS rssi
+                FROM thermometer_history_15min
+                WHERE mac = ? AND timestamp >= $since
+                GROUP BY 1
+                ORDER BY 1 DESC
+            ");
+            $stmt->execute([$mac, $hours]);
+            $history = array_map(fn($row) => ['temperature' => $row['temperature'], 'humidity' => $row['humidity'],
+                'battery' => null, 'rssi' => $row['rssi'], 'timestamp' => $row['bucket']], $stmt->fetchAll(PDO::FETCH_ASSOC));
+
+            $stats = [];
+            foreach (['temperature' => ['temp_max', 'temp_min'], 'humidity' => ['humidity_max', 'humidity_min']] as $field => [$maxCol, $minCol]) {
+                foreach (['high' => [$maxCol, 'DESC'], 'low' => [$minCol, 'ASC']] as $which => [$col, $order]) {
+                    $find = $pdo->prepare("SELECT timestamp FROM thermometer_history_15min
+                                           WHERE mac = ? AND timestamp >= $since AND $col IS NOT NULL ORDER BY $col $order, timestamp LIMIT 1");
+                    $find->execute([$mac, $hours]);
+                    $start = $find->fetchColumn();
+                    if (!$start) continue;
+                    $exact = $pdo->prepare("SELECT $field AS value, DATE_FORMAT(timestamp, '%Y-%m-%d %H:%i') AS timestamp
+                                            FROM thermometer_history WHERE mac = ? AND timestamp >= ? AND timestamp < ? + INTERVAL 15 MINUTE
+                                              AND $field IS NOT NULL ORDER BY $field $order, timestamp LIMIT 1");
+                    $exact->execute([$mac, $start, $start]);
+                    if ($row = $exact->fetch(PDO::FETCH_ASSOC)) $stats[$field][$which] = ['value' => (float)$row['value'], 'timestamp' => $row['timestamp']];
+                }
+            }
+            return sendSuccessResponse($response, ['history' => $history, 'stats' => (object)$stats,
+                'averaged_minutes' => $hours >= 720 ? 240 : 60, 'device_name' => $name]);
+        }
+
         // Get the history based on hours parameter
         // Special case for 1 hour (60 minutes) view
         if ($hours == 1) {
@@ -2230,7 +2275,7 @@ $app->get('/thermometer-history', function (Request $request, Response $response
         
         return sendSuccessResponse($response, [
             'history' => $stmt->fetchAll(PDO::FETCH_ASSOC),
-            'device_name' => $device ? ($device['display_name'] ?: $device['name']) : 'Unknown Device'
+            'device_name' => $name
         ]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);

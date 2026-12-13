@@ -34,37 +34,35 @@ function ensureSensorSummary($pdo) {
         temp_n INT NOT NULL DEFAULT 0,
         humidity_sum DOUBLE NULL,
         humidity_n INT NOT NULL DEFAULT 0,
+        rssi_sum DOUBLE NULL,
+        rssi_n INT NOT NULL DEFAULT 0,
         readings INT NOT NULL,
         PRIMARY KEY (mac, timestamp),
         KEY idx_timestamp (timestamp)
     )");
-    // Empty (just made): all of history now, a sensor-month at a time (short statements, so the receivers' writes
-    // never wait long on them)
-    if (!$pdo->query("SELECT 1 FROM thermometer_history_15min LIMIT 1")->fetchColumn()) {
-        $oldest = $pdo->prepare("SELECT MIN(timestamp) FROM thermometer_history WHERE mac = ?");
-        foreach (sensorHistoryMacs($pdo) as $mac) {
-            $oldest->execute([$mac]);
-            for ($from = $oldest->fetchColumn(); $from && $from < date('Y-m-d H:i:s'); $from = $to) {
-                $to = date('Y-m-01 00:00:00', strtotime("$from +1 month"));
-                refreshSensorSummary($pdo, $from, $to, $mac);
-            }
-        }
-    }
+    // Made before the signal strength was summed (Bluetooth sensors; 0 or none = not recorded): added, and filled in
+    // for existing rows by the next refresh of their buckets
+    $pdo->exec("ALTER TABLE thermometer_history_15min ADD COLUMN IF NOT EXISTS rssi_sum DOUBLE NULL AFTER humidity_n,
+                ADD COLUMN IF NOT EXISTS rssi_n INT NOT NULL DEFAULT 0 AFTER rssi_sum");
+    // Empty (just made): all of history now
+    if (!$pdo->query("SELECT 1 FROM thermometer_history_15min LIMIT 1")->fetchColumn()) rebuildSensorSummary($pdo);
     $done = true;
     schemaMarkReady(__FUNCTION__, __FILE__);
 }
 
 // Works the buckets from $since (a DATETIME; rounded down to its bucket) to now out again from the raw readings.
-// $until (optional) stops before it. Also used by history-maintenance.php for a day at a time.
+// $until (optional) stops before it; $mac (optional) one sensor. Also used by history-maintenance.php for a day at a time.
 function refreshSensorSummary($pdo, $since, $until = null, $mac = null) {
     $b = SENSOR_SUMMARY_BUCKET_SECONDS;
     $sql = "
         INSERT INTO thermometer_history_15min (mac, timestamp, temperature, humidity, temp_min, temp_max, humidity_min,
-                                               humidity_max, temp_sum, temp_n, humidity_sum, humidity_n, readings)
+                                               humidity_max, temp_sum, temp_n, humidity_sum, humidity_n, rssi_sum, rssi_n,
+                                               readings)
         SELECT mac, FROM_UNIXTIME(FLOOR(UNIX_TIMESTAMP(timestamp) / $b) * $b) AS bucket,
                ROUND(AVG(temperature), 1), ROUND(AVG(humidity), 1),
                MIN(temperature), MAX(temperature), MIN(humidity), MAX(humidity),
-               SUM(temperature), COUNT(temperature), SUM(humidity), COUNT(humidity), COUNT(*)
+               SUM(temperature), COUNT(temperature), SUM(humidity), COUNT(humidity),
+               SUM(CASE WHEN rssi < 0 THEN rssi END), COUNT(CASE WHEN rssi < 0 THEN 1 END), COUNT(*)
         FROM thermometer_history
         WHERE timestamp >= FROM_UNIXTIME(FLOOR(UNIX_TIMESTAMP(?) / $b) * $b)"
         . ($until !== null ? " AND timestamp < ?" : '') . ($mac !== null ? " AND mac = ?" : '') . "
@@ -72,13 +70,27 @@ function refreshSensorSummary($pdo, $since, $until = null, $mac = null) {
         ON DUPLICATE KEY UPDATE temperature = VALUES(temperature), humidity = VALUES(humidity),
             temp_min = VALUES(temp_min), temp_max = VALUES(temp_max), humidity_min = VALUES(humidity_min),
             humidity_max = VALUES(humidity_max), temp_sum = VALUES(temp_sum), temp_n = VALUES(temp_n),
-            humidity_sum = VALUES(humidity_sum), humidity_n = VALUES(humidity_n), readings = VALUES(readings)";
+            humidity_sum = VALUES(humidity_sum), humidity_n = VALUES(humidity_n), rssi_sum = VALUES(rssi_sum),
+            rssi_n = VALUES(rssi_n), readings = VALUES(readings)";
     $args = [$since];
     if ($until !== null) $args[] = $until;
     if ($mac !== null) $args[] = $mac;
     $stmt = $pdo->prepare($sql);
     $stmt->execute($args);
     return $stmt->rowCount();
+}
+
+// Every bucket worked out again from the raw readings, a sensor-month at a time (short statements, so the receivers'
+// writes never wait long on them): about two minutes for all of history
+function rebuildSensorSummary($pdo) {
+    $oldest = $pdo->prepare("SELECT MIN(timestamp) FROM thermometer_history WHERE mac = ?");
+    foreach (sensorHistoryMacs($pdo) as $mac) {
+        $oldest->execute([$mac]);
+        for ($from = $oldest->fetchColumn(); $from && $from < date('Y-m-d H:i:s'); $from = $to) {
+            $to = date('Y-m-01 00:00:00', strtotime("$from +1 month"));
+            refreshSensorSummary($pdo, $from, $to, $mac);
+        }
+    }
 }
 
 // Every sensor with raw readings (read from the index: instant)
@@ -88,8 +100,8 @@ function sensorHistoryMacs($pdo) {
 
 // Before a chart: the summary made if needed, and its newest buckets brought up to date. One sensor at a time: the
 // raw readings are indexed by sensor, then time, so a time range alone would read the whole table.
-function freshSensorSummary($pdo) {
+function freshSensorSummary($pdo, $mac = null) {
     ensureSensorSummary($pdo);
     $since = date('Y-m-d H:i:s', time() - SENSOR_SUMMARY_REFRESH_MINUTES * 60);
-    foreach (sensorHistoryMacs($pdo) as $mac) refreshSensorSummary($pdo, $since, null, $mac);
+    foreach ($mac !== null ? [$mac] : sensorHistoryMacs($pdo) as $one) refreshSensorSummary($pdo, $since, null, $one);
 }

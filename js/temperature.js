@@ -174,7 +174,7 @@ async function loadTempHistory() {
             }
         }
 
-        renderHistoryStats(data.history, hours);
+        renderHistoryStats(data.history, hours, data.stats);
         const hourlyData = calculateHourlyAverages(data.history, hours);
         // The Signal button only for sensors that report their signal (Bluetooth ones)
         const hasSignal = hourlyData.some(record => record.rssi !== null);
@@ -311,18 +311,25 @@ async function loadTempHistory() {
 }
 
 // High and low for the selected period, from the raw readings rather than the averaged chart points
-function renderHistoryStats(history, hours) {
+// stats (7 and 30 days, whose history comes averaged): the exact highs and lows, worked out on the server
+function renderHistoryStats(history, hours, stats = null) {
     const container = document.getElementById('history-stats');
     const when = record => parseLocalTimestamp(record.timestamp).toLocaleString([], hours === '24'
         ? { hour: 'numeric', minute: '2-digit' }
         : { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
     const stat = (field, label, unit) => {
-        const readings = history.filter(r => r[field] !== null && !isNaN(parseFloat(r[field])));
-        if (readings.length === 0) return '';
+        let high, low;
         const value = r => parseFloat(r[field]);
-        const high = readings.reduce((a, b) => value(b) > value(a) ? b : a);
-        const low = readings.reduce((a, b) => value(b) < value(a) ? b : a);
+        if (stats) {
+            if (!stats[field]?.high || !stats[field]?.low) return '';
+            [high, low] = ['high', 'low'].map(k => ({ [field]: stats[field][k].value, timestamp: stats[field][k].timestamp }));
+        } else {
+            const readings = history.filter(r => r[field] !== null && !isNaN(parseFloat(r[field])));
+            if (readings.length === 0) return '';
+            high = readings.reduce((a, b) => value(b) > value(a) ? b : a);
+            low = readings.reduce((a, b) => value(b) < value(a) ? b : a);
+        }
         return `
             <div class="history-stat">
                 <span class="history-stat-label">${label}</span>

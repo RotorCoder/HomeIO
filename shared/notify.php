@@ -497,3 +497,16 @@ function cameraSnoozeUrl($pdo, $camera, $hours, $base = 'https://rotorcoder.com/
         't' => cameraSnoozeToken($pdo, $camera, $hours, $expires)]);
 }
 
+
+// Once a day (the schedule runner, at 04:35): the Govee call log (govee_api_calls, a row per cloud request) trimmed to
+// GOVEE_CALL_LOG_DAYS. Only its newest row is ever read (the allowance above); it had grown to 800,000 rows. Small
+// batches, so Govee commands logging their calls never wait on it.
+const GOVEE_CALL_LOG_DAYS = 2;
+function pruneGoveeCallLog($pdo, $log) {
+    $deleted = 0;
+    do {
+        $count = $pdo->exec("DELETE FROM govee_api_calls WHERE date_inserted < NOW() - INTERVAL " . GOVEE_CALL_LOG_DAYS . " DAY ORDER BY id LIMIT 5000");
+        $deleted += $count;
+    } while ($count > 0);
+    if ($deleted) $log->logInfoMsg("Govee call log: $deleted old rows deleted");
+}

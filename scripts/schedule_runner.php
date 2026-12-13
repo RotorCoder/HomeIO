@@ -39,6 +39,7 @@ try {
     runLaundryLight($pdo, $log);   // a light red while a load waits to be emptied (shared/laundry_light.php)
     runPumpAlerts($pdo, $log);     // sump pump plug offline / hasn't run (shared/notify.php)
     runGoveeLimitAlert($pdo, $log); // Govee cloud requests running low (shared/notify.php)
+    if (date('H:i') === '04:35') pruneGoveeCallLog($pdo, $log);  // the Govee call log kept to 2 days (shared/notify.php)
     runPlugClimate($pdo, $log);    // plugs in thermostat mode (shared/climate.php)
     // Hue remotes on the bridge (shared/hue_sync.php): after a preset or group change, and hourly to catch edits
     $huePending = $pdo->query("SELECT value FROM settings WHERE name = 'hue_sync_pending'")->fetchColumn();
