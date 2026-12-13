@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""homeio-footage-report - What's on the recordings drive (/srv/cameras) and how long each kind is kept, for the
+HomeIO Server page (js/ui.js, under Recordings disk; api/index.php system-stats reads the JSON).
+
+Writes /var/lib/homeio-footage/report.json: for each kind of footage its size, the oldest and newest day present,
+and how long it's kept (Frigate's from /opt/frigate/config/config.yml, the rest from camera-footage-cleanup). Sizing
+hundreds of GB of small files takes a while, so this runs hourly from cron (/etc/cron.d/homeio-footage-report,
+after the cleanup at :20), as root (Frigate's folders are root's). Added 2026-12-13.
+"""
+import json, os, re, subprocess, time
+
+ROOT = '/srv/cameras'
+OUT = '/var/lib/homeio-footage/report.json'
+CLEANUP = '/usr/local/sbin/camera-footage-cleanup'
+FRIGATE_CONFIG = '/opt/frigate/config/config.yml'
+DAY = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+
+
+def size(path):
+    r = subprocess.run(['du', '-sb', path], capture_output=True, text=True)
+    return int(r.stdout.split()[0]) if r.returncode == 0 and r.stdout else 0
+
+
+def days_in(path):
+    try:
+        return sorted(d for d in os.listdir(path) if DAY.match(d))
+    except OSError:
+        return []
+
+
+def cleanup_settings():
+    found = {'keep_days': 30, 'max_pct': 90, 'target_pct': 85}
+    try:
+        text = open(CLEANUP).read()
+        for key, var in (('keep_days', 'KEEP_DAYS'), ('max_pct', 'MAX_PCT'), ('target_pct', 'TARGET_PCT')):
+            m = re.search(rf'^{var}=(\d+)', text, re.M)
+            if m:
+                found[key] = int(m[1])
+    except OSError:
+        pass
+    return found
+
+
+def frigate_settings():
+    """Days kept: motion recordings, alerts, detections (the record: section; no YAML library needed for it)."""
+    found = {}
+    try:
+        lines = open(FRIGATE_CONFIG).read().split('\n')
+    except OSError:
+        return found
+    in_record, section = False, None
+    for line in lines:
+        if re.match(r'^record:', line):
+            in_record = True
+            continue
+        if in_record and re.match(r'^\S', line):
+            break
+        if not in_record:
+            continue
+        m = re.match(r'^  (\w+):', line)
+        if m:
+            section = m[1]
+        m = re.match(r'^\s+days:\s*(\d+)', line)
+        if m and section:
+            found[section] = int(m[1])
+    return found
+
+
+def main():
+    cleanup = cleanup_settings()
+    frigate = frigate_settings()
+    kinds = []
+
+    rec = days_in(f'{ROOT}/frigate/recordings')
+    kinds.append({'name': 'Frigate video (motion)', 'keep_days': frigate.get('motion'), 'by': 'Frigate',
+                  'oldest': rec[0] if rec else None, 'newest': rec[-1] if rec else None,
+                  'bytes': size(f'{ROOT}/frigate/recordings')})
+    clips = f'{ROOT}/frigate/clips'
+    kinds.append({'name': 'Frigate alerts & detections (pictures)', 'keep_days': frigate.get('alerts') or frigate.get('detections'),
+                  'by': 'Frigate', 'bytes': size(clips) if os.path.isdir(clips) else 0,
+                  'note': 'their video is kept this long too'})
+
+    # Cameras that upload by FTP (a folder per camera, year/month/day inside)
+    for cam in sorted(os.listdir(ROOT)):
+        path = f'{ROOT}/{cam}'
+        if cam in ('frigate', 'snapshots', 'lost+found') or not os.path.isdir(path):
+            continue
+        dates = []
+        for year in sorted(d for d in os.listdir(path) if d.isdigit()):
+            for month in sorted(m for m in os.listdir(f'{path}/{year}') if m.isdigit()):
+                for day in sorted(d for d in os.listdir(f'{path}/{year}/{month}') if d.isdigit()):
+                    dates.append(f'{year}-{month}-{day}')
+        kinds.append({'name': f'{cam.capitalize()} camera uploads', 'camera': cam, 'kind': 'uploads', 'keep_days': cleanup['keep_days'], 'by': 'cleanup',
+                      'oldest': dates[0] if dates else None, 'newest': dates[-1] if dates else None, 'bytes': size(path)})
+
+    # HomeIO's saved snapshots, per camera (only latest.jpg once a camera's history is off)
+    snaps = f'{ROOT}/snapshots'
+    for cam in sorted(os.listdir(snaps)) if os.path.isdir(snaps) else []:
+        dates = days_in(f'{snaps}/{cam}')
+        if not dates:
+            continue
+        kinds.append({'name': f'{cam.capitalize()} snapshot history', 'camera': cam, 'kind': 'snapshots', 'keep_days': cleanup['keep_days'], 'by': 'cleanup',
+                      'oldest': dates[0], 'newest': dates[-1], 'bytes': size(f'{snaps}/{cam}')})
+
+    st = os.statvfs(ROOT)
+    report = {'generated': int(time.time()), 'kinds': kinds, 'cleanup': cleanup,
+              'disk_total': st.f_blocks * st.f_frsize, 'disk_free': st.f_bavail * st.f_frsize}
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    tmp = OUT + '.tmp'
+    with open(tmp, 'w') as f:
+        json.dump(report, f)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, OUT)
+
+
+if __name__ == '__main__':
+    main()

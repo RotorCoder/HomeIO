@@ -3558,6 +3558,25 @@ $app->get('/service-status', function (Request $request, Response $response) {
     }
 });
 
+// What's on the recordings drive (/srv/cameras) and how long each kind is kept, from the hourly
+// /usr/local/sbin/homeio-footage-report (deploy/homeio-footage-report): camera folders named as in config.php
+function footageReport($config) {
+    $report = json_decode(@file_get_contents('/var/lib/homeio-footage/report.json') ?: 'null', true);
+    if (!is_array($report)) return null;
+    $names = [];
+    foreach ($config['cameras'] ?? [] as $camera) {
+        if (!empty($camera['id'])) $names[$camera['id']] = $camera['name'] ?? $camera['id'];
+        if (!empty($camera['ftp_dir'])) $names[$camera['ftp_dir']] = $camera['name'] ?? $camera['ftp_dir'];
+    }
+    foreach ($report['kinds'] as &$kind) {
+        if (!empty($kind['camera']) && isset($names[$kind['camera']])) {
+            $kind['name'] = $names[$kind['camera']] . ($kind['kind'] === 'uploads' ? ' camera uploads' : ' snapshot history');
+        }
+    }
+    unset($kind);
+    return $report;
+}
+
 // Links to other management pages on this server, for the Services page (admin only via api-proxy: they can carry
 // a login, like Zigbee2MQTT's token)
 $app->get('/admin-links', function (Request $request, Response $response) use ($config) {
@@ -3701,6 +3720,7 @@ $app->get('/system-stats', function (Request $request, Response $response) use (
             // The server's UPS and its last few power cuts (shared/ups.php)
             'ups' => upsSummary(upsQuery()),
             'outages' => recentPowerOutages(getDatabaseConnection($config)),
+            'footage' => footageReport($config),  // what's on the recordings drive and how long it's kept
             'services' => (object)$services,
             'sampled' => microtime(true)
         ]);

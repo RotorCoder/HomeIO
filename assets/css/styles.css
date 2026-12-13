@@ -9100,3 +9100,32 @@ html[data-theme="dark"] .footage-stretch {
 	display: block;
 	opacity: .75;
 }
+
+/* Server page, under the recordings drive: what it holds and how long (js/ui.js footageHtml) */
+.footage-list {
+	margin: -.2rem 0 .4rem;
+	font-size: .85rem;
+}
+
+.footage-list ul {
+	margin: 0 0 .35rem;
+	padding: 0;
+	list-style: none;
+}
+
+.footage-list li {
+	display: grid;
+	grid-template-columns: 1fr auto;
+	gap: 0 .5rem;
+	padding: .3rem 0;
+	border-top: 1px solid rgba(148, 163, 184, .15);
+}
+
+.footage-list li small {
+	grid-column: 1 / -1;
+	opacity: .75;
+}
+
+.footage-list > small {
+	opacity: .7;
+}
