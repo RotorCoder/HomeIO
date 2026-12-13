@@ -7,6 +7,7 @@
 const THREAT_PERIODS = { '24h': ['24 hours', 24], '7d': ['7 days', 168], '30d': ['30 days', 720] };
 const THREAT_SEVERITY = { 1: ['High', 'bad'], 2: ['Medium', 'warn'], 3: ['Low', 'ok'] };
 let threatReportData = null;
+let threatWebData = null;   // web requests the server refused (homeio-web-probes)
 let threatPeriod = '24h';
 let threatTimer = null;
 
@@ -53,6 +54,7 @@ async function loadInternetThreats() {
         const response = await apiFetch('internet-threats');
         if (!response.success) throw new Error(response.error || 'Failed to load');
         threatReportData = response.report;
+        threatWebData = response.web;
         renderInternetThreats();
     } catch (error) {
         const body = document.getElementById('threats-body');
@@ -66,8 +68,50 @@ function setThreatPeriod(period) {
     renderInternetThreats();
 }
 
+// "🇩🇪 Germany" from "DE" (the browser's own country names)
+const threatRegionNames = typeof Intl !== 'undefined' && Intl.DisplayNames ? new Intl.DisplayNames(['en'], { type: 'region' }) : null;
+function threatCountry(code, withName = true) {
+    if (!code || code === '??' || !/^[A-Z]{2}$/.test(code)) return 'Unknown';
+    const flag = String.fromCodePoint(...[...code].map(c => 0x1F1E6 + c.charCodeAt(0) - 65));
+    let name = code;
+    try { name = threatRegionNames?.of(code) || code; } catch (e) { /* unknown code */ }
+    return withName ? `${flag} ${escapeHtml(name)}` : `${flag}`;
+}
+
 function threatEnd(ip, port, country) {
-    return `${escapeHtml(ip || '?')}${port ? `:${port}` : ''}${country ? ` <small>(${escapeHtml(country)})</small>` : ''}`;
+    return `${escapeHtml(ip || '?')}${port ? `:${port}` : ''}${country ? ` <small>${threatCountry(country, false)} ${escapeHtml(country)}</small>` : ''}`;
+}
+
+// Web requests from the internet to this server that were refused or not found (scanners trying secret files and
+// admin pages), for the same period: totals, countries, the URLs tried, the busiest addresses, the latest attempts
+function threatWebHtml() {
+    const p = threatWebData?.periods?.[threatPeriod];
+    if (!p) return '<h3 class="threat-section">Web requests to this server</h3><p class="tstat-note">No summary yet (it is made every 5 minutes).</p>';
+    const list = (title, rows, render) => rows.length ? `<div class="threat-top"><h4>${title}</h4><ul>${rows.map(render).join('')}</ul></div>` : '';
+    const status = s => ({ 403: 'refused', 401: 'refused', 404: 'not found', 400: 'bad request', 405: 'not allowed', 408: 'timed out' }[s] || s);
+    return `
+        <h3 class="threat-section">Web requests to this server</h3>
+        <p class="tstat-note">Everything that reached HomeIO and the websites from the internet, except you (anyone logged in) and
+            certificate renewals. Refused and not-found requests are attempts at things that aren't public.</p>
+        <div class="threat-tiles">
+            <div><strong>${p.requests.toLocaleString()}</strong><span>requests</span></div>
+            <div><strong>${p.addresses.toLocaleString()}</strong><span>addresses</span></div>
+            <div class="${p.refused ? 'warn' : ''}"><strong>${p.refused.toLocaleString()}</strong><span>refused</span></div>
+            <div><strong>${p.not_found.toLocaleString()}</strong><span>not found</span></div>
+        </div>
+        <p class="tstat-note">${p.probes.toLocaleString()} looked for secrets or admin pages (like .env files, .git, WordPress or phpMyAdmin);
+            ${p.served.toLocaleString()} got a public page.</p>
+        ${list('Countries', p.countries.slice(0, 10), ([c, n, ips]) => `<li><span>${threatCountry(c)} <small>${ips} address${ips === 1 ? '' : 'es'}</small></span><strong>${n.toLocaleString()}</strong></li>`)}
+        ${list('URLs tried (refused or not found)', p.paths.slice(0, 15), ([path, n, statuses, probe]) => `
+            <li><span class="threat-url">${probe ? '<i class="fas fa-user-secret" title="Probing for secrets"></i> ' : ''}${escapeHtml(path)}
+                <small>${Object.entries(statuses).map(([s, k]) => `${status(Number(s))} ${k}`).join(' · ')}</small></span><strong>${n}</strong></li>`)}
+        ${list('Busiest addresses', p.addresses_top.slice(0, 10), ([ip, c, n, paths]) => `
+            <li><span>${escapeHtml(ip)} <small>${threatCountry(c)}${paths.length ? ` · ${paths.map(escapeHtml).join(', ')}` : ''}</small></span><strong>${n}</strong></li>`)}
+        ${p.recent.length ? `<h4 class="threat-list-title">Latest refused or not found</h4>
+            <ul class="threat-list">${p.recent.slice(0, 50).map(([t, ip, c, method, path, s]) => `<li>
+                <div><span class="threat-sev ${s === 403 || s === 401 ? 'warn' : ''}">${status(s)}</span> <strong class="threat-url">${escapeHtml(method)} ${escapeHtml(path)}</strong></div>
+                <small>${new Date(t * 1000).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · ${escapeHtml(ip)} ${threatCountry(c)}</small></li>`).join('')}</ul>` : ''}
+        <p class="tstat-note threat-credit">IP geolocation by <a href="https://db-ip.com" target="_blank" rel="noopener">DB-IP</a>${threatWebData.geoip ? ` (${escapeHtml(threatWebData.geoip)})` : ''}.</p>`;
 }
 
 function renderInternetThreats() {
@@ -92,6 +136,7 @@ function renderInternetThreats() {
     const countryOf = Object.fromEntries(alerts.map(a => [a.src_ip, a.src_country]));
 
     body.innerHTML = `
+        <h3 class="threat-section">Gateway threat detection</h3>
         <p class="tstat-note threat-mode${mode === 'disabled' ? ' off' : ''}"><i class="fas fa-shield-halved"></i> Threat detection: ${escapeHtml(modeText)}${
             report.ips?.categories ? ` · ${report.ips.categories} categories` : ''} · updated ${new Date(report.generated * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>
         <div class="threat-tiles">
@@ -102,7 +147,8 @@ function renderInternetThreats() {
         </div>
         ${alerts.length ? `
             ${top('Most common', count(a => a.signature || a.category))}
-            ${top('From', sources, ip => `${escapeHtml(ip)}${countryOf[ip] ? ` <small>(${escapeHtml(countryOf[ip])})</small>` : ''}`)}
+            ${top('Countries', count(a => a.src_country || '??'), c => threatCountry(c))}
+            ${top('From', sources, ip => `${escapeHtml(ip)}${countryOf[ip] ? ` <small>${threatCountry(countryOf[ip])}</small>` : ''}`)}
             ${top('Home devices involved', count(a => a.device))}
             <h4 class="threat-list-title">Alerts</h4>
             <ul class="threat-list">${alerts.slice(0, 150).map(a => {
@@ -114,5 +160,6 @@ function renderInternetThreats() {
                         ${a.proto ? `· ${escapeHtml(a.proto)}` : ''} · ${a.action === 'blocked' ? 'blocked' : 'not blocked'}</small>
                 </li>`;
             }).join('')}</ul>`
-        : `<p class="tstat-note">Nothing detected in the last ${THREAT_PERIODS[threatPeriod][0]}.${mode === 'disabled' ? ' Threat detection is off in the UniFi controller.' : ''}</p>`}`;
+        : `<p class="tstat-note">Nothing detected in the last ${THREAT_PERIODS[threatPeriod][0]}.${mode === 'disabled' ? ' Threat detection is off in the UniFi controller.' : ''}</p>`}
+        ${threatWebHtml()}`;
 }

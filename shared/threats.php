@@ -7,6 +7,13 @@
 const THREATS_FILE = '/var/lib/homeio-unifi/threats.json';
 const THREAT_ALERT_GAP_SECONDS = 600;  // new high-severity alerts within this of the last phone alert wait for the next
 
+// Web requests from the internet that this server refused or couldn't find (probes for secrets, admin pages...),
+// from /usr/local/sbin/homeio-web-probes (every 5 minutes; deploy/homeio-web-probes)
+function webProbeReport() {
+    $report = json_decode(@file_get_contents('/var/lib/homeio-web/probes.json') ?: 'null', true);
+    return is_array($report) ? $report : null;
+}
+
 function threatReport() {
     $report = json_decode(@file_get_contents(THREATS_FILE) ?: 'null', true);
     return is_array($report) ? $report : null;

@@ -9290,3 +9290,26 @@ html[data-theme="dark"] .footage-stretch {
 
 .threat-sev.bad { background: rgba(220, 38, 38, .3); }
 .threat-sev.warn { background: rgba(217, 119, 6, .3); }
+
+.threat-section {
+	margin: 1rem 0 .2rem;
+	font-size: 1rem;
+}
+
+.threat-tiles .warn strong {
+	color: #f59e0b;
+}
+
+.threat-url {
+	overflow-wrap: anywhere;
+}
+
+.threat-top li > span small {
+	display: block;
+	opacity: .7;
+	overflow-wrap: anywhere;
+}
+
+.threat-credit a {
+	color: inherit;
+}

@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""homeio-web-probes - Who on the internet tries URLs on this server, for the Internet Threats page (js/threats.js).
+
+Reads Apache's access logs (the 30 days kept, rotated ones too) and leaves out home addresses and anyone who made a
+logged-in request (the HomeIO app's api-proxy.php / WebSocket answered 200 or 101: that's a user, e.g. a phone on
+mobile data), and Let's Encrypt's certificate checks. For the last 24 hours, 7 days and 30 days it writes
+/var/lib/homeio-web/probes.json: how many requests and addresses, how many were refused (403/401), not found (404) or
+otherwise failed, the URLs tried most, the busiest addresses and their countries, requests by country, and the latest
+attempts. Countries from DB-IP's free database (/var/lib/homeio-geoip, homeio-geoip-update). Every 5 minutes from
+/etc/cron.d/homeio-web-probes, as root (the logs are root:adm). Added 2026-12-13.
+"""
+import collections, glob, gzip, ipaddress, json, os, re, time
+from datetime import datetime
+
+OUT = '/var/lib/homeio-web/probes.json'
+CACHE = '/var/cache/homeio-web-probes.json'  # rotated logs (they don't change), parsed once
+GEOIP = '/var/lib/homeio-geoip/country.mmdb'
+LINE = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "([^"]*)" (\d{3}) \S+ "[^"]*" "([^"]*)"')
+USER_PATHS = ('/homeio/api-proxy.php', '/homeio/live-ws', '/homeio/events-ws')
+PERIODS = {'24h': 86400, '7d': 7 * 86400, '30d': 30 * 86400}
+# URLs that only make sense to someone probing for weaknesses or secrets
+PROBE = re.compile(r'(^/\.|/\.(env|git|svn|aws|ssh|htpasswd|DS_Store)|wp-|xmlrpc|phpmyadmin|pma|phpinfo|/admin|/cgi-bin|'
+                   r'\.(sql|bak|zip|tar|gz|old|swp)$|/vendor/|/actuator|/console|/boaform|/HNAP1|/shell|eval-stdin)', re.I)
+
+
+def private(ip):
+    try:
+        a = ipaddress.ip_address(ip)
+        return a.is_private or a.is_loopback
+    except ValueError:
+        return True
+
+
+def main():
+    try:
+        import maxminddb
+        geo = maxminddb.open_database(GEOIP)
+    except Exception:
+        geo = None
+    country_cache = {}
+
+    def country(ip):
+        if ip not in country_cache:
+            try:
+                country_cache[ip] = ((geo.get(ip) if geo else None) or {}).get('country', {}).get('iso_code')
+            except Exception:
+                country_cache[ip] = None
+        return country_cache[ip]
+
+    now = time.time()
+    lines, users = [], set()
+    try:
+        cache = json.load(open(CACHE))
+    except Exception:
+        cache = {}
+    fresh_cache = {}
+    for f in sorted(glob.glob('/var/log/apache2/access.log*')):
+        st = os.stat(f)
+        key = f'{f}:{st.st_mtime_ns}:{st.st_size}'
+        if f != '/var/log/apache2/access.log' and key in cache:
+            fresh_cache[key] = cache[key]
+            lines.extend(tuple(l) for l in cache[key]['lines'])
+            users.update(cache[key]['users'])
+            continue
+        file_lines, file_users = [], set()
+        opener = gzip.open if f.endswith('.gz') else open
+        with opener(f, 'rt', errors='replace') as fh:
+            for line in fh:
+                if line.startswith(('192.168.', '127.', '10.', '::1 ')):
+                    continue  # home and this server: not needed (cheap check before the regex)
+                m = LINE.match(line)
+                if not m:
+                    continue
+                ip, when, req, status, agent = m.groups()
+                if private(ip):
+                    continue
+                try:
+                    t = datetime.strptime(when, '%d/%b/%Y:%H:%M:%S %z').timestamp()
+                except ValueError:
+                    continue
+                if t < now - PERIODS['30d']:
+                    continue
+                parts = req.split()
+                method = parts[0] if len(parts) > 1 else '-'
+                path = (parts[1] if len(parts) > 1 else req)[:120]
+                if path.startswith(USER_PATHS) and status in ('200', '101'):
+                    file_users.add(ip)
+                file_lines.append((t, ip, method, path, int(status), agent[:80]))
+        lines.extend(file_lines)
+        users.update(file_users)
+        if f != '/var/log/apache2/access.log':
+            fresh_cache[key] = {'lines': file_lines, 'users': sorted(file_users)}
+    tmp = CACHE + '.tmp'
+    with open(tmp, 'w') as fh:
+        json.dump(fresh_cache, fh)
+    os.replace(tmp, CACHE)
+
+    report = {'generated': int(now), 'geoip': open('/var/lib/homeio-geoip/version').read().strip() if os.path.exists('/var/lib/homeio-geoip/version') else None,
+              'periods': {}}
+    outside = [l for l in lines if l[1] not in users and not l[3].startswith('/.well-known/acme-challenge/')]
+    for period, seconds in PERIODS.items():
+        rows = [l for l in outside if l[0] >= now - seconds]
+        failed = [l for l in rows if l[4] >= 400]
+        by_ip = collections.Counter(l[1] for l in rows)
+        ip_paths = collections.defaultdict(collections.Counter)
+        for l in failed:
+            ip_paths[l[1]][l[3].split('?')[0]] += 1
+        paths = collections.Counter()
+        path_status = collections.defaultdict(collections.Counter)
+        for l in failed:
+            p = l[3].split('?')[0]
+            paths[p] += 1
+            path_status[p][l[4]] += 1
+        countries = collections.Counter()
+        country_ips = collections.defaultdict(set)
+        for l in rows:
+            c = country(l[1]) or '??'
+            countries[c] += 1
+            country_ips[c].add(l[1])
+        report['periods'][period] = {
+            'requests': len(rows), 'addresses': len(by_ip),
+            'refused': sum(1 for l in rows if l[4] in (401, 403)),
+            'not_found': sum(1 for l in rows if l[4] == 404),
+            'other_failed': sum(1 for l in rows if l[4] >= 400 and l[4] not in (401, 403, 404)),
+            'served': sum(1 for l in rows if l[4] < 400),
+            'probes': sum(1 for l in rows if PROBE.search(l[3])),
+            'paths': [[p, n, dict(path_status[p]), bool(PROBE.search(p))] for p, n in paths.most_common(25)],
+            'addresses_top': [[ip, country(ip), n, [p for p, _ in ip_paths[ip].most_common(3)]] for ip, n in by_ip.most_common(15)],
+            'countries': [[c, n, len(country_ips[c])] for c, n in countries.most_common(20)],
+            'recent': [[int(l[0]), l[1], country(l[1]), l[2], l[3], l[4]] for l in sorted(failed, key=lambda l: -l[0])[:100]],
+        }
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    tmp = OUT + '.tmp'
+    with open(tmp, 'w') as f:
+        json.dump(report, f, separators=(',', ':'))
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, OUT)
+
+
+if __name__ == '__main__':
+    main()

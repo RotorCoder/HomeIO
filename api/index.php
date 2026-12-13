@@ -3587,7 +3587,7 @@ $app->get('/network-clients', function (Request $request, Response $response) {
 
 // Internet Threats (js/threats.js): the gateway's threat detection alerts (shared/threats.php). Admins only (api-proxy.php).
 $app->get('/internet-threats', function (Request $request, Response $response) {
-    return sendSuccessResponse($response, ['report' => threatReport()]);
+    return sendSuccessResponse($response, ['report' => threatReport(), 'web' => webProbeReport()]);
 });
 
 // Camera Settings > Recordings drive (js/cameras.js)
