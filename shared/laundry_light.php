@@ -1,10 +1,10 @@
 <?php
-// The Washer & Dryer light: a color light (settings.laundry_alerts 'light') that turns red while a finished load
-// waits to be emptied, the same "Done" the card shows (js/devices.js applianceCardStatus), and goes back to how it
-// was once both machines are emptied (or started again). Checked every few seconds by scripts/schedule_runner.php.
+// The Washer & Dryer lights: color lights (settings.laundry_alerts 'lights') that turn red while a finished load
+// waits to be emptied, the same "Done" the card shows (js/devices.js applianceCardStatus), and go back to how they
+// were once both machines are emptied (or started again). Checked every few seconds by scripts/schedule_runner.php.
 //
-// What it was before (on/off and color, read from the light as it turns red) and how far along it is are kept in
-// settings.laundry_light_state: {device, active, saved: {on, color | kelvin}, then_off}.
+// What each was before (on/off and color, read from the light as it turns red) and how far along it is are kept in
+// settings.laundry_light_state: {lights: {device id: {active, saved: {on, color | kelvin}} or {then_off}}}.
 require_once __DIR__ . '/power.php';
 require_once __DIR__ . '/activity.php';
 require_once __DIR__ . '/device_commands.php';
@@ -77,17 +77,32 @@ function laundryLightName($device) {
 function runLaundryLight($pdo, $log) {
     try {
         $state = notifySetting($pdo, 'laundry_light_state');
-        $lightId = laundryAlertSettings($pdo)['light'] ?? '';
-        // The light changed (or was cleared) while one was red: that one goes back first
-        $target = !empty($state['active']) || !empty($state['then_off']) ? ($state['device'] ?? '') : $lightId;
-        if ($target === '') return;
+        if (isset($state['device'])) $state = ['lights' => [$state['device'] => $state]];  // saved when it was one light
+        $lights = $state['lights'] ?? [];
+        $chosen = laundryAlertSettings($pdo)['lights'];
+        // The chosen lights, and any no longer chosen that are still red (they go back first)
+        $targets = array_values(array_unique(array_merge($chosen, array_keys($lights))));
+        if (!$targets) return;
+        $waiting = laundryLoadsWaiting($pdo);
+        $before = $lights;
+        foreach ($targets as $target) {
+            $lights[$target] = laundryLightStep($pdo, $log, $target, $lights[$target] ?? [],
+                $waiting && in_array($target, $chosen, true) ? $waiting : []);
+            if (!$lights[$target]) unset($lights[$target]);
+        }
+        if ($lights != $before) notifySaveSetting($pdo, 'laundry_light_state', $lights ? ['lights' => $lights] : []);
+    } catch (Throwable $e) {
+        $log->logErrorMsg('Laundry light: ' . $e->getMessage());
+    }
+}
+
+// One light: its state after this check ({active, saved} while red, {then_off} while going back, [] otherwise)
+function laundryLightStep($pdo, $log, $target, array $state, array $waiting) {
+    try {
         $stmt = $pdo->prepare("SELECT * FROM devices WHERE device = ?");
         $stmt->execute([$target]);
         $device = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$device) {
-            notifySaveSetting($pdo, 'laundry_light_state', []);
-            return;
-        }
+        if (!$device) return [];
         $name = laundryLightName($device);
 
         // Put back, step two: switched off again once its color has gone back (a color sent to a light that's off
@@ -95,39 +110,39 @@ function runLaundryLight($pdo, $log) {
         if (!empty($state['then_off'])) {
             $pending = $pdo->prepare("SELECT 1 FROM command_queue WHERE device = ? AND status IN ('pending', 'processing') LIMIT 1");
             $pending->execute([$target]);
-            if ($pending->fetchColumn()) return;
+            if ($pending->fetchColumn()) return $state;
             queueDeviceCommand($pdo, 'device', $target, 'turn', 'off');
-            notifySaveSetting($pdo, 'laundry_light_state', []);
-            return;
+            return [];
         }
 
-        $waiting = $target === $lightId ? laundryLoadsWaiting($pdo) : [];
         $active = !empty($state['active']);
         if ($waiting && !$active) {
             $saved = laundryLightRead($pdo, $device)
                 ?? ['on' => $device['powerState'] === 'on', 'kelvin' => null, 'color' => null];
             if (!$saved['on']) queueDeviceCommand($pdo, 'device', $target, 'turn', 'on');
             laundryLightQueue($pdo, $device, ['name' => 'color', 'value' => LAUNDRY_LIGHT_COLOR]);
-            notifySaveSetting($pdo, 'laundry_light_state', ['device' => $target, 'active' => true, 'saved' => $saved]);
             $what = implode(' and ', array_map('ucfirst', $waiting));
             logActivity($pdo, 'auto', 'Washer & Dryer', 'device', $target, $name,
                 ['name' => 'color', 'value' => LAUNDRY_LIGHT_COLOR, 'label' => 'turned red (' . strtolower($what) . ' done)']);
             $log->logInfoMsg("Laundry light: $name red ($what done)");
-        } elseif (!$waiting && $active) {
+            return ['active' => true, 'saved' => $saved];
+        }
+        if (!$waiting && $active) {
             $saved = $state['saved'] ?? [];
             if (!empty($saved['kelvin'])) {
                 laundryLightQueue($pdo, $device, ['name' => 'colorTem', 'value' => (int)$saved['kelvin']]);
             } elseif (!empty($saved['color'])) {
                 laundryLightQueue($pdo, $device, ['name' => 'color', 'value' => $saved['color']]);
             }
-            // Off before (or switched off since): off again after its color is back
-            $off = empty($saved['on']) || $device['preferredPowerState'] === 'off';
-            notifySaveSetting($pdo, 'laundry_light_state', $off ? ['device' => $target, 'then_off' => true] : []);
             logActivity($pdo, 'auto', 'Washer & Dryer', 'device', $target, $name,
                 ['name' => 'color', 'value' => $saved['color'] ?? null, 'label' => 'put back (laundry emptied)']);
             $log->logInfoMsg("Laundry light: $name put back");
+            // Off before (or switched off since): off again after its color is back
+            return empty($saved['on']) || $device['preferredPowerState'] === 'off' ? ['then_off' => true] : [];
         }
+        return $state;
     } catch (Throwable $e) {
-        $log->logErrorMsg('Laundry light: ' . $e->getMessage());
+        $log->logErrorMsg("Laundry light $target: " . $e->getMessage());
+        return $state;
     }
 }

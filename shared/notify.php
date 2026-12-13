@@ -25,7 +25,7 @@ const LAUNDRY_ALERT_DEFAULTS = [
     'door_minutes' => 10,          // a door left open (its light on) this long; 0 = off
     'quiet_start' => '',           // "22:00"; both empty = no quiet hours
     'quiet_end' => '',
-    'light' => ''                  // a color light turned red while a load waits to be emptied (shared/laundry_light.php)
+    'lights' => []                 // color lights turned red while a load waits to be emptied (shared/laundry_light.php)
 ];
 const LAUNDRY_PLUG_PROBLEM_MINUTES = 5;   // offline this long (a plug drops off briefly now and then)
 const LAUNDRY_PLUG_OFF_MINUTES = 1;       // switched off this long: the machine has no power
@@ -143,6 +143,9 @@ function laundryAlertSettings($pdo) {
     if (!array_key_exists('remind_minutes', $stored) && array_key_exists('wet_minutes', $stored)) {
         $settings['remind_minutes'] = (int)$stored['wet_minutes'] > 0 ? [(int)$stored['wet_minutes']] : [];
     }
+    // Saved when it was one light
+    if (!array_key_exists('lights', $stored) && !empty($stored['light'])) $settings['lights'] = [$stored['light']];
+    $settings['lights'] = array_values(array_unique(array_map('strval', (array)$settings['lights'])));
     $settings['remind_minutes'] = array_values(array_unique(array_map('intval', (array)$settings['remind_minutes'])));
     sort($settings['remind_minutes']);
     return $settings;

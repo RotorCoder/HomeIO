@@ -927,14 +927,14 @@ $app->post('/laundry-alerts', function (Request $request, Response $response) us
             if ($data[$key] !== '' && !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $data[$key])) throw new Exception('Invalid quiet hours');
             $settings[$key] = $data[$key];
         }
-        if (array_key_exists('light', $data)) {
-            $light = (string)$data['light'];
-            if ($light !== '') {
-                $stmt = $pdo->prepare("SELECT 1 FROM devices WHERE device = ? AND supportCmds LIKE '%\"color\"%'");
+        if (array_key_exists('lights', $data)) {
+            $lights = array_values(array_unique(array_map('strval', (array)$data['lights'])));
+            $stmt = $pdo->prepare("SELECT 1 FROM devices WHERE device = ? AND supportCmds LIKE '%\"color\"%'");
+            foreach ($lights as $light) {
                 $stmt->execute([$light]);
-                if (!$stmt->fetchColumn()) throw new Exception('That light can\'t show a color');
+                if (!$stmt->fetchColumn()) throw new Exception('A chosen light can\'t show a color');
             }
-            $settings['light'] = $light;
+            $settings['lights'] = $lights;
         }
         notifySaveSetting($pdo, 'laundry_alerts', $settings);
         return sendSuccessResponse($response, ['settings' => $settings]);
