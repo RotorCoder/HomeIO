@@ -6,6 +6,20 @@ $homeioUser = authRequirePage();
 header("Strict-Transport-Security: max-age=31536000; includeSubDomains; preload");
 header("X-Content-Type-Options: nosniff");
 header("X-Frame-Options: SAMEORIGIN");
+
+// Everything the first view needs (the page-start API: rooms, room readings, devices, groups, cards), put in the page
+// so it draws without waiting on any requests (before: three, one after another). js/api-secure.js fetchRooms,
+// js/ui.js createTabs and js/main.js loadInitialData use it once; if it couldn't be had they ask as before.
+$pageStart = null;
+$curl = curl_init($config['internal_api_url'] . 'page-start');
+curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 2, CURLOPT_TIMEOUT => 5,
+                          CURLOPT_HTTPHEADER => ['X-API-Key: ' . $config['homeio_api_key']]]);
+$body = curl_exec($curl);
+if ($body !== false && curl_getinfo($curl, CURLINFO_HTTP_CODE) === 200) {
+    $decoded = json_decode($body, true);
+    if (!empty($decoded['success'])) $pageStart = $decoded;
+}
+curl_close($curl);
 ?>
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
@@ -58,9 +72,10 @@ header("X-Frame-Options: SAMEORIGIN");
             const API_CONFIG = {
                 apiProxy: "api-proxy.php"
             };
+            window.homeioStart = <?= json_encode($pageStart, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
         </script>
-        <script src="js/api-secure.js?v=20261212a"></script>
-        <script src="js/ui.js?v=20261208b"></script>
+        <script src="js/api-secure.js?v=20261212b"></script>
+        <script src="js/ui.js?v=20261212a"></script>
         <script src="js/custom-icons.js?v=20261205j"></script>
         <script src="js/devices.js?v=20261212c"></script>
         <script src="js/groups.js?v=20261101j"></script>
@@ -76,7 +91,7 @@ header("X-Frame-Options: SAMEORIGIN");
         <script src="js/weather.js?v=20261101j"></script>
         <script src="js/windows.js?v=20261204t"></script>
         <script src="js/thermostat.js?v=20261204t"></script>
-        <script src="js/main.js?v=20261207a"></script>
+        <script src="js/main.js?v=20261212a"></script>
         <script src="js/rooms.js?v=20261205a"></script>
         <script src="js/icon-picker.js?v=20261203a"></script>
         <script src="js/remote.js?v=20261130d"></script>

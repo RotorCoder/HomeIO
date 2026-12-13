@@ -5,7 +5,8 @@ let rooms = [];
 
 async function loadInitialData() {
     try {
-        const response = await apiFetch('all-devices');
+        const start = typeof takePageStart === 'function' ? takePageStart('all_devices') : null;
+        const response = start ? { success: true, ...start } : await apiFetch('all-devices');
         if (!response.success) {
             throw new Error(response.error || 'Failed to load devices');
         }

@@ -41,7 +41,8 @@ async function createTabs() {
     // Every room's sensors in one request instead of one per room
     let roomTemperatures = {};
     try {
-        const update = await apiFetch('dashboard-update');
+        const startReadings = typeof takePageStart === 'function' ? takePageStart('room_temperatures') : null;
+        const update = startReadings ? { success: true, room_temperatures: startReadings } : await apiFetch('dashboard-update');
         if (update.success) roomTemperatures = update.room_temperatures;
     } catch (error) {
         console.error('Error fetching temperatures:', error);

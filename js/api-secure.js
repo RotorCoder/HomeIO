@@ -107,9 +107,18 @@ async function refreshSession() {
     return false;
 }
 
+// Data index.php put in the page for the first view (its page-start), used once each; later calls ask the API
+function takePageStart(key) {
+    const value = window.homeioStart?.[key];
+    if (value === undefined) return null;
+    delete window.homeioStart[key];
+    return value;
+}
+
 async function fetchRooms() {
     try {
-        const data = await apiFetch('rooms');
+        const startRooms = takePageStart('rooms');
+        const data = startRooms ? { success: true, rooms: startRooms } : await apiFetch('rooms');
         
         // Check for API error response
         if (data.isApiError) {

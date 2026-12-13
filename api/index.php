@@ -423,14 +423,34 @@ $app->get('/rooms', function (Request $request, Response $response) use ($config
 
         // Add query error handling
         try {
-            ensureRoomTabWith($pdo);
-            $stmt = $pdo->query("SELECT id, room_name, tab_order, icon, card_order, tab_with FROM rooms ORDER BY tab_order");
-            $rooms = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $rooms = roomTabsData($pdo);
         } catch (Exception $e) {
             throw new Exception('Failed to fetch rooms: ' . $e->getMessage());
         }
         
         return sendSuccessResponse($response, ['rooms' => $rooms]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+// The rooms for the tabs (the rooms API)
+function roomTabsData($pdo) {
+    ensureRoomTabWith($pdo);
+    return $pdo->query("SELECT id, room_name, tab_order, icon, card_order, tab_with FROM rooms ORDER BY tab_order")
+        ->fetchAll(PDO::FETCH_ASSOC);
+}
+
+// Everything the page needs to draw itself, in one: index.php puts it in the page, so the first view needs no
+// requests after the page itself (before: rooms, then dashboard-update, then all-devices, one after another)
+$app->get('/page-start', function (Request $request, Response $response) use ($config) {
+    try {
+        $pdo = getDatabaseConnection($config);
+        return sendSuccessResponse($response, [
+            'rooms' => roomTabsData($pdo),
+            'room_temperatures' => (object)queryRoomTemperatures($pdo),
+            'all_devices' => allDevicesData($pdo)
+        ]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }
@@ -2482,39 +2502,44 @@ function queryRoomTemperatures($pdo, $room = null) {
     return $byRoom;
 }
 
+// What the all-devices API returns: devices, groups, rooms (for pickers) and what the cards show
+function allDevicesData($pdo) {
+    $devices = queryAllDevices($pdo);
+
+    // Get all groups
+    $stmt = $pdo->prepare("
+        SELECT g.*,
+               GROUP_CONCAT(DISTINCT r.room_name) as room_names,
+               GROUP_CONCAT(DISTINCT r.id) as room_ids
+        FROM device_groups g
+        LEFT JOIN rooms r ON JSON_CONTAINS(r.devices, JSON_QUOTE(g.id))
+        GROUP BY g.id
+        ORDER BY g.tab_order, g.name
+    ");
+    $stmt->execute();
+    $groups = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    // Get room list for dropdown
+    $roomStmt = $pdo->query("SELECT id, room_name FROM rooms ORDER BY room_name");
+    $rooms = $roomStmt->fetchAll(PDO::FETCH_ASSOC);
+
+    return [
+        'devices' => $devices,
+        'groups' => $groups,
+        'rooms' => $rooms,
+        'cameras' => cameraList($pdo),
+        'laundry' => laundryCard($pdo),
+        'thermostats' => queryThermostats($pdo),
+        'timers' => (object)activeTimers($pdo),
+        'climates' => (object)activePlugClimates($pdo),
+        'card_sensors' => (object)cardSensorReadings($pdo)
+    ];
+}
+
 $app->get('/all-devices', function (Request $request, Response $response) use ($config) {
     try {
         $pdo = getDatabaseConnection($config);
-        $devices = queryAllDevices($pdo);
-        
-        // Get all groups
-        $stmt = $pdo->prepare("
-            SELECT g.*, 
-                   GROUP_CONCAT(DISTINCT r.room_name) as room_names,
-                   GROUP_CONCAT(DISTINCT r.id) as room_ids
-            FROM device_groups g
-            LEFT JOIN rooms r ON JSON_CONTAINS(r.devices, JSON_QUOTE(g.id))
-            GROUP BY g.id
-            ORDER BY g.tab_order, g.name
-        ");
-        $stmt->execute();
-        $groups = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        
-        // Get room list for dropdown
-        $roomStmt = $pdo->query("SELECT id, room_name FROM rooms ORDER BY room_name");
-        $rooms = $roomStmt->fetchAll(PDO::FETCH_ASSOC);
-
-        return sendSuccessResponse($response, [
-            'devices' => $devices,
-            'groups' => $groups,
-            'rooms' => $rooms,
-            'cameras' => cameraList($pdo),
-            'laundry' => laundryCard($pdo),
-            'thermostats' => queryThermostats($pdo),
-            'timers' => (object)activeTimers($pdo),
-            'climates' => (object)activePlugClimates($pdo),
-            'card_sensors' => (object)cardSensorReadings($pdo)
-        ]);
+        return sendSuccessResponse($response, allDevicesData($pdo));
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }
