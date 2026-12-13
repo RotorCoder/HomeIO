@@ -13,9 +13,11 @@ down; 'continuous' means 2 a second): far sharper than a port-9000 camera's own 
 copied to snapshots/<id>/latest.jpg (overwritten, so no storage), which the cards show while live video starts
 (camera-snapshots.php?latest=1). One ffmpeg output only: a second output (a separate full-size latest.jpg) could
 stall the whole pipeline, and with it the camera's bridged stream. The stream is decoded on the Intel GPU (VA-API,
-/dev/dri/renderD128, the service runs with the render group) and only the picked frames are copied back and
-encoded: about a sixth of the CPU of decoding it in software (measured 9% of a core against 49% for the Nursery's
-2560x1440 stream). If the GPU can't be used, ffmpeg runs in software as before. Point 'capture_rtsp' at go2rtc's local restream
+/dev/dri/renderD128, the service runs with the render group): about half the CPU of decoding it in software (27% of
+a core against 49% for the Nursery's 2560x1440 stream). Every decoded frame is copied back to memory, which is what
+most of that is: keeping frames on the GPU and copying back only the picked ones would cost 9%, but with Debian's
+ffmpeg 7.1 the whole pipeline fails about once a minute ("Failed to sync surface", the same moment for every
+viewer of a stream), where this way a bad frame is just skipped. If the GPU can't be used, ffmpeg runs in software. Point 'capture_rtsp' at go2rtc's local restream
 (rtsp://127.0.0.1:8555/<name>, set up in /etc/go2rtc/go2rtc.yaml), not at Neolink itself: Neolink pauses a camera
 for every client when one joins or leaves, so go2rtc is its only client. Frames from the stream are named with
 milliseconds (they can arrive two in one clock second), and a stream silent for 15s is reopened. The nightly camera-footage-cleanup keeps
@@ -272,10 +274,10 @@ class Capture(threading.Thread):
             gap = 1 / fps
             pick = (f"select='isnan(prev_selected_t)+gt(floor(t/{gap:g})\\,floor(prev_selected_t/{gap:g}))"
                     f"+lt(t\\,prev_selected_t)'")
-            # On the GPU: decoded there, picked there, and only the picked frames copied back to be encoded
-            hw = ['-hwaccel', 'vaapi', '-hwaccel_device', VAAPI_DEVICE, '-hwaccel_output_format', 'vaapi'] if gpu else []
+            # Decoded on the GPU, each frame copied back (see above), then picked and encoded as before
+            hw = ['-hwaccel', 'vaapi', '-hwaccel_device', VAAPI_DEVICE] if gpu else []
             command = ['ffmpeg', '-nostdin', '-v', 'error', *hw, '-rtsp_transport', 'tcp', '-i', self.camera['capture_rtsp'], '-an',
-                       '-vf', pick + (',hwdownload,format=nv12' if gpu else '') + (f',scale={width}:-2' if width else ''),
+                       '-vf', pick + (f',scale={width}:-2' if width else ''),
                        '-fps_mode', 'vfr', '-q:v', '2', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-']
             started = time.time()
             process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -321,7 +323,7 @@ class Capture(threading.Thread):
                 error = last_error[:]
             # The GPU refused (no frames, an error at once): software from now on
             if gpu and not previous and time.time() - started < 15 and error and any(
-                    word in error[-1] for word in ('VA', 'vaapi', 'hwaccel', 'Device creation', 'hwdownload')):
+                    word in error[-1] for word in ('VA', 'vaapi', 'hwaccel', 'Device creation')):
                 log(f"{self.camera['id']}: GPU decoding failed ({error[-1]}); decoding on the CPU")
                 gpu = False
                 continue
