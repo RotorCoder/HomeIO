@@ -9341,3 +9341,32 @@ html[data-theme="dark"] .footage-stretch {
 	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 	opacity: 1;
 }
+
+/* Network Clients: a device opened (js/network.js networkDetailsHtml) */
+.network-client-bytes .fa-chevron-down,
+.network-client-bytes .fa-chevron-up {
+	font-size: .7rem;
+	opacity: .5;
+}
+
+.network-details {
+	margin: 0 .2rem .4rem 2rem;
+	font-size: .85rem;
+}
+
+.network-details > div {
+	display: flex;
+	justify-content: space-between;
+	gap: 1rem;
+	padding: .2rem 0;
+}
+
+.network-details > div > span:first-child {
+	opacity: .65;
+	white-space: nowrap;
+}
+
+.network-details > div > span:last-child {
+	text-align: right;
+	overflow-wrap: anywhere;
+}

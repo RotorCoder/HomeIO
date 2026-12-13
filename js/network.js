@@ -149,20 +149,37 @@ function renderNetworkClients() {
                 <button type="button" class="network-client-row" onclick="toggleNetworkClient('${escapeHtml(c.mac)}')">
                     <i class="fas ${c.wired ? 'fa-ethernet' : 'fa-wifi'}" title="${c.wired ? 'Wired' : 'Wi-Fi'}"></i>
                     <span class="network-client-name"><span><span class="network-dot${c.online ? ' online' : ''}"></span> ${escapeHtml(networkClientName(c))}</span>
-                        <small>${escapeHtml([networkStatus(c), networkUplink(c)].filter(Boolean).join(' · '))}</small>
-                        <small>${c.ip ? `<span class="network-ip">${escapeHtml(c.ip)}</span>` : ''}${escapeHtml([c.ip ? '' : null, c.name && c.hostname && c.hostname !== c.name ? c.hostname : '', c.vendor || ''].filter(v => v !== null && v !== '').map((v, i) => (i || c.ip ? ' · ' : '') + v).join(''))}</small>
+                        <small>${c.ip ? `<span class="network-ip">${escapeHtml(c.ip)}</span>` : 'no address'}</small>
                     </span>
                     <span class="network-client-bytes"><strong>${networkBytes(down + up)}</strong>
-                        <small>↓ ${networkBytes(down)} · ↑ ${networkBytes(up)}</small></span>
+                        <i class="fas fa-chevron-${open ? 'up' : 'down'}"></i></span>
                     <span class="network-client-bar"><span style="width: ${share}%"></span></span>
                 </button>
-                ${open ? '<div class="network-client-chart"><canvas></canvas></div>' : ''}
+                ${open ? networkDetailsHtml(c, down, up) : ''}
             </li>`;
     }).join('')}</ul>
     <small class="tstat-note">From the UniFi controller's statistics. Download is what each device received, upload what it sent;
         traffic between devices at home counts for each of them. A single huge bar right after the controller or a switch restarts
         is usually a counter reset, not real traffic.</small>`;
     if (networkOpen) drawNetworkChart(networkReport.clients.find(c => c.mac === networkOpen));
+}
+
+// Opened: everything about it, one fact a line, then its chart
+function networkDetailsHtml(c, down, up) {
+    const row = (label, value) => value ? `<div><span>${label}</span><span>${value}</span></div>` : '';
+    return `<div class="network-details">
+        ${row('Status', escapeHtml(networkStatus(c)))}
+        ${row(c.wired ? 'Connected to' : 'Access point', escapeHtml(networkUplink(c)))}
+        ${row(`Download (${NETWORK_PERIODS[networkPeriod]})`, networkBytes(down))}
+        ${row(`Upload (${NETWORK_PERIODS[networkPeriod]})`, networkBytes(up))}
+        ${row('Name', c.name ? escapeHtml(c.name) : '')}
+        ${row('Hostname', c.hostname ? escapeHtml(c.hostname) : '')}
+        ${row('Maker', c.vendor ? escapeHtml(c.vendor) : '')}
+        ${row('IP address', c.ip ? `<span class="network-ip">${escapeHtml(c.ip)}</span>` : '')}
+        ${row('MAC address', `<span class="network-ip">${escapeHtml(c.mac)}</span>`)}
+        ${row('Last seen', c.online ? '' : escapeHtml(networkAgo(c.last_seen)))}
+    </div>
+    <div class="network-client-chart"><canvas></canvas></div>`;
 }
 
 function toggleNetworkClient(mac) {
