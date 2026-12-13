@@ -935,13 +935,13 @@ function showCameraSettings() {
             </div>
             <div class="popup-content">
                 <div class="camera-settings-section">
+                    <h4>Recordings drive</h4>
+                    <div id="camera-footage"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
+                </div>
+                <div class="camera-settings-section">
                     <h4>Order</h4>
                     <p class="camera-settings-note">The order cameras are listed in. Each move is saved straight away.</p>
                     <div class="room-order-list" id="camera-order-list"></div>
-                </div>
-                <div class="camera-settings-section">
-                    <h4>Recordings drive</h4>
-                    <div id="camera-footage"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
                 </div>
             </div>
         </div>`;
