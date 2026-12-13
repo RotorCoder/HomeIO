@@ -3,6 +3,8 @@
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
+require_once __DIR__ . '/../shared/govee_lan.php';
+
 class GoveeRoutes {
     private $app;
     private $config;
@@ -220,10 +222,12 @@ class GoveeRoutes {
                     $states_timing = measureExecutionTime(function() use ($api_timing, $goveeInstance, $newOnly) {
                         $updated_devices = array();
                         $known = $newOnly ? $goveeInstance->pdo->query("SELECT device FROM devices WHERE brand = 'govee'")->fetchAll(PDO::FETCH_COLUMN) : [];
-                        
+                        // Lights with LAN Control answer locally, which saves their cloud state calls
+                        $lan = $newOnly ? [] : goveeLanStatuses($goveeInstance->pdo, goveeLanDevices($goveeInstance->pdo));
+
                         foreach ($api_timing['result'] as $device) {
                             if ($newOnly && in_array($device['device'], $known, true)) continue;
-                            $updated_devices[] = $goveeInstance->updateDeviceDatabase($device);
+                            $updated_devices[] = $goveeInstance->updateDeviceDatabase($device, $lan[$device['device']] ?? null);
                         }
                         return $updated_devices;
                     });
@@ -243,6 +247,17 @@ class GoveeRoutes {
             }
         });
     
+        // The LAN lights' state, read locally (every second by scripts/govee_updater.php): changes made in the Govee
+        // app or with the light's own button show up at once. Looks for LAN lights again every few minutes, and
+        // straight away when one stops answering (its address may have changed).
+        $this->app->get('/update-govee-lan', function (Request $request, Response $response) use ($goveeInstance) {
+            try {
+                return sendSuccessResponse($response, $goveeInstance->updateLan());
+            } catch (Exception $e) {
+                return sendErrorResponse($response, $e, $goveeInstance->log);
+            }
+        });
+
         // Process command queue for Govee devices
         $this->app->get('/process-govee-commands', function (Request $request, Response $response) use ($goveeInstance) {
             try {
@@ -440,7 +455,7 @@ class GoveeRoutes {
 
     public function processBatch($maxCommands = 5) {
         try {
-            if (!$this->canMakeRequest()) {
+            if (!$this->canMakeRequest() && !goveeLanDevices($this->pdo)) {
                 return [
                     'success' => false,
                     'message' => 'Rate limit reached, try again later'
@@ -449,6 +464,10 @@ class GoveeRoutes {
             
             // Get next batch of commands
             $commands = $this->getNextBatchWithSuperseding($maxCommands);
+
+            // Lights with LAN Control: sent on the home network (instant); any that don't answer go by the cloud
+            $lanResults = [];
+            $commands = $this->sendLanCommands($commands, $lanResults);
             
             // The whole batch goes out at once (Govee's per-minute limit is per device), so a group of
             // bulbs switches together instead of one after another
@@ -507,6 +526,7 @@ class GoveeRoutes {
                 }
             }
             
+            $results = array_merge($lanResults, $results);
             return [
                 'success' => true,
                 'processed' => count($results),
@@ -841,6 +861,78 @@ class GoveeRoutes {
         ];
     }
 
+    // Sends the batch's commands for LAN lights on the home network and checks each took (by reading the light back).
+    // Fills $done with their results and returns the commands still to send by the cloud.
+    private function sendLanCommands(array $commands, array &$done) {
+        $lan = goveeLanDevices($this->pdo);
+        if (!$lan) return $commands;
+        $isOn = $this->pdo->prepare("SELECT powerState = 'on' FROM devices WHERE device = ?");
+        $rest = [];
+        foreach ($commands as $command) {
+            $ip = $lan[$command['device']] ?? null;
+            $cmd = json_decode($command['command'], true);
+            $name = $cmd['name'] ?? '';
+            if (!$ip || !in_array($name, ['turn', 'brightness', 'colorTem'], true)) { $rest[] = $command; continue; }
+            $send = [$cmd];
+            // Brightness on a light that's off: switch it on first
+            if ($name === 'brightness') {
+                $isOn->execute([$command['device']]);
+                if (!$isOn->fetchColumn()) array_unshift($send, ['name' => 'turn', 'value' => 'on']);
+            }
+            // The preferred warmth follows a turn-on or dim
+            $turnsOn = $name === 'brightness' || ($name === 'turn' && ($cmd['value'] ?? '') === 'on');
+            if ($turnsOn && ($kelvin = $this->preferredColorTemp($command['device']))) $send[] = ['name' => 'colorTem', 'value' => $kelvin];
+
+            $state = goveeLanCommand($this->pdo, $command['device'], $ip, $send);
+            $wantOn = $name === 'turn' ? $cmd['value'] === 'on' : ($name === 'brightness' ? true : null);
+            if (!$state || ($wantOn !== null && $state['on'] !== $wantOn)) {
+                $this->log->logInfoMsg("Govee LAN: {$command['device']} at $ip didn't take $name; sending by the cloud");
+                $rest[] = $command;
+                continue;
+            }
+            $this->saveLanState($command['device'], $state);
+            $this->markCommandComplete($command['id'], true);
+            $done[] = ['command_id' => $command['id'], 'result' => ['success' => true, 'message' => 'Sent on the LAN'], 'success' => true];
+        }
+        return $rest;
+    }
+
+    // Records a LAN light's state on its device row, if it changed
+    private function saveLanState($device, array $state) {
+        $this->pdo->prepare("UPDATE devices SET powerState = ?, brightness = ?, online = 1
+                             WHERE device = ? AND (powerState <=> ? = 0 OR brightness <=> ? = 0 OR online <> 1)")
+            ->execute([$state['on'] ? 'on' : 'off', $state['brightness'], $device, $state['on'] ? 'on' : 'off', $state['brightness']]);
+    }
+
+    // The LAN lights' state now (the /update-govee-lan route). Looks for LAN lights every 5 minutes, and at once when a
+    // known one doesn't answer.
+    public function updateLan() {
+        $stamp = '/tmp/homeio-govee-lan.discovered';
+        $lan = goveeLanDevices($this->pdo);
+        $states = goveeLanStatuses($this->pdo, $lan);
+        $missing = array_diff_key($lan, $states);
+        $discovered = false;
+        $last = @filemtime($stamp) ?: 0;
+        if (time() - $last >= 300 || ($missing && time() - $last >= 15)) {
+            @touch($stamp);
+            @chmod($stamp, 0666);
+            $found = goveeLanDiscover($this->pdo, $this->config);
+            $discovered = true;
+            foreach (array_diff_key($found, $lan) as $device => $info) {
+                $this->log->logInfoMsg("Govee LAN: found $device ({$info['sku']}) at {$info['ip']}");
+            }
+            if (array_diff_key($found, $lan) || ($missing && array_intersect_key($found, $missing))) {
+                $lan = goveeLanDevices($this->pdo);
+                $states = goveeLanStatuses($this->pdo, $lan);
+            }
+        }
+        $known = $this->pdo->query("SELECT device FROM devices WHERE brand = 'govee'")->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($states as $device => $state) {
+            if (in_array($device, $known, true)) $this->saveLanState($device, $state);
+        }
+        return ['lan_devices' => count($lan), 'answered' => count($states), 'discovered' => $discovered];
+    }
+
     // Re-read one device now (the Refresh button): the device list for its details, then its state
     public function refreshDevice($deviceId) {
         $goveeResponse = $this->getDevices();
@@ -855,19 +947,22 @@ class GoveeRoutes {
         throw new Exception('Govee no longer lists this device');
     }
 
-    public function updateDeviceDatabase($device) {
+    // $lanState: the light's state as read on the LAN (goveeLanStatuses), used instead of asking the cloud
+    public function updateDeviceDatabase($device, $lanState = null) {
         if (!$this->pdo) {
             throw new Exception("Database connection not initialized");
         }
-    
-        //$this->log->logInfoMsg("Raw Govee device data: " . json_encode($device, JSON_PRETTY_PRINT));
-        
-        try {
-            // Get device state separately since Govee requires individual calls
-            $state = $this->getDeviceState($device);
-        } catch (Exception $e) {
-            $this->log->logErrorMsg("Failed to get state for device {$device['device']}: " . $e->getMessage());
-            $state = null;
+
+        if ($lanState) {
+            $state = ['online' => true, 'powerState' => $lanState['on'] ? 'on' : 'off', 'brightness' => $lanState['brightness']];
+        } else {
+            try {
+                // Get device state separately since Govee requires individual calls
+                $state = $this->getDeviceState($device);
+            } catch (Exception $e) {
+                $this->log->logErrorMsg("Failed to get state for device {$device['device']}: " . $e->getMessage());
+                $state = null;
+            }
         }
         
         $stmt = $this->pdo->prepare("SELECT * FROM devices WHERE device = ?");

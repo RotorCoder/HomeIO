@@ -41,7 +41,7 @@ remotes and cameras from several brands on one fast page, without ads or cloud d
 | Brand | How HomeIO talks to it |
 |---|---|
 | Philips Hue | Hue Bridge local API, with an event stream for instant updates |
-| Govee | Govee public cloud API; BLE for thermometers and remotes (decoded with [govee-ble](https://github.com/Bluetooth-Devices/govee-ble)) |
+| Govee | Local LAN API for lights with LAN Control on (`shared/govee_lan.php`: UDP, replies on port 4002, which `/etc/nftables.conf` allows from the LAN and IoT network; `govee_lan_scan` in config.php lists routed subnets to scan), else Govee public cloud API; BLE for thermometers and remotes (decoded with [govee-ble](https://github.com/Bluetooth-Devices/govee-ble)) |
 | VeSync | Cloud API (logic based on [pyvesync](https://github.com/webdjoe/pyvesync)) |
 | Kasa / TP-Link | Local network, through the `homeio-kasa` Python service (including newer TPAP firmware) |
 | Sensi | Sensi thermostat API |

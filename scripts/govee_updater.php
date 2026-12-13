@@ -43,7 +43,20 @@ try {
                 $log->logErrorMsg("API request failed with code $httpCode: $response");
             }
             
-            sleep(60);
+            // Until the next full update: the LAN lights every second (shared/govee_lan.php), so a change made in
+            // the Govee app or at the light shows up at once. Costs no cloud calls.
+            $next = time() + 60;
+            while (time() < $next) {
+                $started = microtime(true);
+                $lan = curl_init($config['internal_api_url'] . "update-govee-lan");
+                curl_setopt_array($lan, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 20,
+                    CURLOPT_HTTPHEADER => ['X-API-Key: ' . $config['homeio_api_key']]]);
+                $reply = json_decode((string)curl_exec($lan), true);
+                curl_close($lan);
+                if (empty($reply['success'])) $log->logErrorMsg("LAN update failed: " . ($reply['error'] ?? 'no answer'));
+                elseif (!empty($reply['discovered'])) $log->logInfoMsg("Govee LAN: {$reply['answered']} of {$reply['lan_devices']} LAN lights answering");
+                usleep(max(0, (int)((1 - (microtime(true) - $started)) * 1e6)));
+            }
             
         } catch (Exception $e) {
             $log->logErrorMsg("Error updating devices: " . $e->getMessage());
