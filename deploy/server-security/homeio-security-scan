@@ -3,6 +3,9 @@
 
 Collects, as root, into /var/lib/homeio-security/report.json (readable by the web server):
   - the OS, the running and installed kernels, and whether a reboot is needed (needrestart)
+  - what's still running code an update replaced (pending): each service needrestart names, the processes in it still
+    using replaced files, the packages those came from and when they were updated, and for containerd the Docker
+    containers whose helper processes started before the update; all of it clears with a server restart
   - pending apt updates (after apt-get update), each marked security or not
   - known CVEs in the installed Debian packages (debsecan, from Debian's security tracker), by package, with
     whether this release has a fix
@@ -48,7 +51,78 @@ def os_info():
         elif k == 'NEEDRESTART-SVC': services.append(v.removesuffix('.service'))
     info['reboot_needed'] = info.get('kernel_status', 1) > 1 or os.path.exists('/run/reboot-required')
     info['services_to_restart'] = services
+    info['pending'] = [pending_detail(name) for name in services]
+    try:
+        info['reboot_packages'] = sorted({l.strip() for l in open('/run/reboot-required.pkgs') if l.strip()})
+    except OSError:
+        info['reboot_packages'] = []
     return info
+
+
+def replaced_files(pid):
+    """The files a process still runs from that an update has since replaced (its program, or a library)."""
+    found = set()
+    try:
+        exe = os.readlink(f'/proc/{pid}/exe')
+        if exe.endswith(' (deleted)'):
+            found.add(exe[:-len(' (deleted)')])
+    except OSError:
+        pass
+    try:
+        for line in open(f'/proc/{pid}/maps'):
+            path = line.split(None, 5)[5].rstrip('\n') if len(line.split(None, 5)) == 6 else ''
+            if path.endswith(' (deleted)') and path.startswith(('/usr/', '/lib', '/bin', '/sbin')):
+                found.add(path[:-len(' (deleted)')])
+    except OSError:
+        pass
+    return found
+
+
+def package_of(path):
+    """The Debian package that installed a file (also tried without /usr, for merged-/usr paths)."""
+    for candidate in (path, path.removeprefix('/usr')):
+        code, out, _ = run(['dpkg', '-S', candidate], 30)
+        if code == 0 and ':' in out:
+            return out.split(':')[0].strip()
+    return None
+
+
+def last_upgrade(package):
+    """When the package was last upgraded ('YYYY-MM-DD HH:MM:SS'), from dpkg's logs."""
+    code, out, _ = run(['sh', '-c', f"zcat -f /var/log/dpkg.log* 2>/dev/null | grep ' upgrade {package}:' | sort | tail -1"], 30)
+    return ' '.join(out.split()[:2]) if out.strip() else None
+
+
+def pending_detail(service):
+    """A service needrestart says still runs replaced code: which of its processes, which packages (and when they were
+    updated), and for containerd which Docker containers' helpers (containerd-shim) still run the old version."""
+    item = {'service': service, 'processes': [], 'packages': [], 'containers': []}
+    try:
+        pids = open(f'/sys/fs/cgroup/system.slice/{service}.service/cgroup.procs').read().split()
+    except OSError:
+        pids = []
+    files, shim_ids = set(), []
+    for pid in pids:
+        replaced = replaced_files(pid)
+        if not replaced:
+            continue
+        files |= replaced
+        try:
+            argv = open(f'/proc/{pid}/cmdline').read().split('\0')
+        except OSError:
+            continue
+        name = os.path.basename(argv[0]) if argv and argv[0] else '?'
+        if name not in item['processes']:
+            item['processes'].append(name)
+        if name.startswith('containerd-shim') and '-id' in argv:
+            shim_ids.append(argv[argv.index('-id') + 1])
+    packages = sorted({p for p in (package_of(f) for f in files) if p})
+    item['packages'] = [{'name': p, 'updated': last_upgrade(p)} for p in packages]
+    if shim_ids:
+        code, out, _ = run(['docker', 'ps', '-a', '--no-trunc', '--format', '{{.ID}} {{.Names}}'], 30)
+        names = dict(line.split(' ', 1) for line in out.splitlines() if ' ' in line)
+        item['containers'] = sorted(names.get(i, i[:12]) for i in shim_ids)
+    return item
 
 
 def apt_updates():

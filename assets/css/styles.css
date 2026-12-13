@@ -9067,3 +9067,36 @@ html[data-theme="dark"] .footage-stretch {
 	margin: .25rem 0 0 1.1rem;
 	padding: 0;
 }
+
+/* Server page: updates waiting for a restart (js/server.js), one line each with what clears it */
+.server-pending {
+	align-items: flex-start;
+}
+
+.server-pending > i {
+	margin-top: .2rem;
+}
+
+.server-pending > div {
+	flex: 1;
+	min-width: 12rem;
+}
+
+.server-pending .service-btn {
+	flex-basis: 100%;
+	margin-left: 0;
+}
+
+.server-pending ul {
+	margin: .3rem 0 0 1.1rem;
+	padding: 0;
+}
+
+.server-pending li + li {
+	margin-top: .35rem;
+}
+
+.server-pending li small {
+	display: block;
+	opacity: .75;
+}

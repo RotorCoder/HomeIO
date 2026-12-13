@@ -135,8 +135,26 @@ function renderServerSecurity(justFinished = false) {
     const notices = [];
     if (os.reboot_needed) notices.push(`<div class="server-notice warn"><i class="fas fa-rotate"></i> A restart is needed to run the updated kernel
         (${escapeHtml(os.kernel_installed || '')}).<button type="button" class="service-btn stop-btn" onclick="rebootHost()">Restart Server</button></div>`);
-    if ((os.services_to_restart || []).length) notices.push(`<div class="server-notice"><i class="fas fa-arrows-rotate"></i> Still running old code:
-        ${os.services_to_restart.map(escapeHtml).join(', ')}.</div>`);
+    // Updates installed but not in use yet (programs still running the version from before them): what each one is,
+    // which update, and that a restart clears it (the scan's os.pending; an older report has only the service names)
+    const pending = os.pending || (os.services_to_restart || []).map(service => ({ service, processes: [], packages: [], containers: [] }));
+    if (pending.length || (os.reboot_packages || []).length) {
+        const updated = value => value ? new Date(value.replace(' ', 'T')).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+        const items = pending.map(item => {
+            // "updated 12/12, 8:00 PM", naming the package when it isn't the service's own
+            const packages = item.packages.map(p => `${p.name === item.service ? '' : `${escapeHtml(p.name)} `}updated${p.updated ? ` ${updated(p.updated)}` : ''}`).join('; ');
+            const what = item.containers.length
+                ? `the helpers of the Docker containers ${item.containers.map(escapeHtml).join(', ')}`
+                : item.processes.length ? item.processes.map(escapeHtml).join(', ') : escapeHtml(item.service);
+            const also = item.containers.length ? 'or restarting those containers' : `or restarting the ${escapeHtml(item.service)} service`;
+            return `<li><strong>${escapeHtml(item.service)}</strong>${packages ? ` (${packages})` : ''}: ${what} still run the version
+                from before the update. <small>Clears with a server restart (${also}).</small></li>`;
+        });
+        (os.reboot_packages || []).forEach(p => items.push(`<li><strong>${escapeHtml(p)}</strong>: asks for a server restart.</li>`));
+        notices.push(`<div class="server-notice server-pending"><i class="fas fa-arrows-rotate"></i>
+            <div><strong>Waiting for a restart</strong> (installed updates not in use yet):<ul>${items.join('')}</ul></div>
+            <button type="button" class="service-btn stop-btn" onclick="rebootHost()">Restart Server</button></div>`);
+    }
     if (upgrade && upgrade.state === 'done' && upgrade.result === 'failed' && !upgrading) notices.push(`<div class="server-notice bad">
         <i class="fas fa-triangle-exclamation"></i> The last update (${escapeHtml(upgrade.mode)}) didn't finish cleanly: see its output below.</div>`);
 
