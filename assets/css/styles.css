@@ -9211,3 +9211,82 @@ html[data-theme="dark"] .footage-stretch {
 	height: 220px;
 	padding: 0 .2rem .6rem;
 }
+
+/* Configuration > Internet Threats (js/threats.js) */
+.threat-mode.off {
+	color: #f59e0b;
+}
+
+.threat-tiles {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: .5rem;
+	margin: .6rem 0 .8rem;
+}
+
+.threat-tiles > div {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: .5rem .25rem;
+	border-radius: 8px;
+	background: rgba(100, 116, 139, .12);
+}
+
+.threat-tiles strong {
+	font-size: 1.3rem;
+}
+
+.threat-tiles span {
+	font-size: .75rem;
+	opacity: .75;
+	text-align: center;
+}
+
+.threat-tiles .bad strong {
+	color: #ef4444;
+}
+
+.threat-top h4,
+.threat-list-title {
+	margin: .8rem 0 .3rem;
+	font-size: .9rem;
+}
+
+.threat-top ul,
+.threat-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.threat-top li {
+	display: flex;
+	justify-content: space-between;
+	gap: .5rem;
+	padding: .25rem 0;
+	border-top: 1px solid rgba(148, 163, 184, .15);
+	font-size: .85rem;
+}
+
+.threat-list li {
+	padding: .45rem 0;
+	border-top: 1px solid rgba(148, 163, 184, .15);
+	font-size: .85rem;
+}
+
+.threat-list small {
+	display: block;
+	opacity: .75;
+}
+
+.threat-sev {
+	padding: 0 .35rem;
+	border-radius: 4px;
+	font-size: .7rem;
+	font-weight: 600;
+	background: rgba(100, 116, 139, .25);
+}
+
+.threat-sev.bad { background: rgba(220, 38, 38, .3); }
+.threat-sev.warn { background: rgba(217, 119, 6, .3); }

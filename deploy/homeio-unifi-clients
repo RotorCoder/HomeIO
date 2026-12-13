@@ -7,11 +7,15 @@ Read-only queries, made with the controller's own database login as it stands in
 run, never copied anywhere). Writes /var/lib/homeio-unifi/clients.json: every known client (name, hostname, vendor,
 wired or Wi-Fi, last seen) with its download/upload over the last 24 hours, 7 days and 30 days, and its usage over
 time (hourly for 7 days, daily for 30). Download is what the client received (the AP's or switch's tx), upload what
-it sent. Runs every 5 minutes from /etc/cron.d/homeio-unifi-clients, as root (docker). Added 2026-12-13.
+it sent. Also writes /var/lib/homeio-unifi/threats.json for the Internet Threats page (js/threats.js): the gateway's
+threat detection (IDS/IPS) alerts of the last 30 days (newest 3000), each with its signature, category, severity,
+whether it was blocked, both ends (address, port, country) and the home device involved, named. Runs every minute
+from /etc/cron.d/homeio-unifi-clients, as root (docker). Added 2026-12-13.
 """
 import json, os, subprocess, time
 
 OUT = '/var/lib/homeio-unifi/clients.json'
+THREATS = '/var/lib/homeio-unifi/threats.json'
 
 QUERY = r'''
 const s = db.getSiblingDB("unifi_stat");
@@ -31,9 +35,23 @@ const out = {
   hourly: rows("stat_hourly", now - 7 * D, now + H),
   daily: rows("stat_daily", now - 31 * D, now + D),
   hourEnd: hourEnd, dayEnd: dayEnd,
-  users: db.user.find({}, {mac: 1, name: 1, hostname: 1, oui: 1, is_wired: 1, last_seen: 1, _id: 0}).toArray()
+  users: db.user.find({}, {mac: 1, name: 1, hostname: 1, oui: 1, is_wired: 1, last_seen: 1, last_ip: 1, fixed_ip: 1, _id: 0}).toArray()
     .map(u => ({mac: u.mac, name: u.name || null, hostname: u.hostname || null, vendor: u.oui || null,
-                wired: !!u.is_wired, last_seen: num(u.last_seen)}))
+                wired: !!u.is_wired, last_seen: num(u.last_seen), ip: u.fixed_ip || u.last_ip || null})),
+  // Threat detection alerts (UniFi's EVT_IPS_IpsAlert fields; any that are missing come through as null)
+  ips: (() => { const x = db.setting.findOne({key: "ips"}) || {};
+                return {mode: x.ips_mode || "disabled", categories: (x.enabled_categories || []).length}; })(),
+  alerts: db.ipsalert.find({}).sort({_id: -1}).limit(3000).toArray().map(a => {
+    const t = num(a.timestamp || a.time) || (a.datetime ? new Date(a.datetime).getTime() : a._id.getTimestamp().getTime());
+    return {id: String(a._id), time: t < 1e12 ? t * 1000 : t,
+            signature: a.inner_alert_signature || a.msg || null, category: a.inner_alert_category || a.catname || null,
+            severity: a.inner_alert_severity == null ? null : num(a.inner_alert_severity), action: a.inner_alert_action || null,
+            proto: a.proto || null, app_proto: a.app_proto || null,
+            src_ip: a.src_ip || null, src_port: a.src_port == null ? null : num(a.src_port),
+            src_country: a.srcipCountry || null, src_asn: a.srcipASN || null, src_mac: a.src_mac || null,
+            dst_ip: a.dest_ip || a.dst_ip || null, dst_port: a.dest_port == null ? (a.dst_port == null ? null : num(a.dst_port)) : num(a.dest_port),
+            dst_country: a.dstipCountry || null, dst_asn: a.dstipASN || null, dst_mac: a.dst_mac || a.dest_mac || null};
+  }).filter(a => a.time > now - 30 * D)
 };
 print(JSON.stringify(out));
 '''
@@ -100,12 +118,35 @@ def main():
                         'hourly': sorted([t, round(v[0]), round(v[1])] for t, v in s.get('hourly', {}).items()),
                         'daily': sorted([t, round(v[0]), round(v[1])] for t, v in s.get('daily', {}).items())})
     report = {'generated': int(time.time()), 'clients': clients}
+    write_threats(data)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     tmp = OUT + '.tmp'
     with open(tmp, 'w') as f:
         json.dump(report, f, separators=(',', ':'))
     os.chmod(tmp, 0o644)
     os.replace(tmp, OUT)
+
+
+def write_threats(data):
+    """The alerts with the home device named: whichever end is one of ours (by MAC, else by its address)."""
+    by_mac = {u['mac']: u for u in data['users'] if u.get('mac')}
+    by_ip = {u['ip']: u for u in data['users'] if u.get('ip')}
+    name = lambda u: u.get('name') or u.get('hostname') or (f"{u['vendor']} device" if u.get('vendor') else u['mac'])
+    alerts = []
+    for a in data.get('alerts', []):
+        device = None
+        for mac, ip in ((a.get('dst_mac'), a.get('dst_ip')), (a.get('src_mac'), a.get('src_ip'))):
+            u = by_mac.get(mac) or by_ip.get(ip)
+            if u:
+                device = name(u)
+                break
+        alerts.append({**a, 'device': device})
+    report = {'generated': int(time.time()), 'ips': data.get('ips', {}), 'alerts': alerts}
+    tmp = THREATS + '.tmp'
+    with open(tmp, 'w') as f:
+        json.dump(report, f, separators=(',', ':'))
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, THREATS)
 
 
 if __name__ == '__main__':

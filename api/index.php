@@ -27,6 +27,7 @@ require __DIR__ . '/../shared/remote_actions.php';
 require __DIR__ . '/../shared/power.php';
 require __DIR__ . '/../shared/sensor_history.php';
 require __DIR__ . '/../shared/ups.php';
+require __DIR__ . '/../shared/threats.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 require __DIR__ . '/sensi.php';
@@ -3582,6 +3583,11 @@ function footageReport($config) {
 $app->get('/network-clients', function (Request $request, Response $response) {
     $report = json_decode(@file_get_contents('/var/lib/homeio-unifi/clients.json') ?: 'null', true);
     return sendSuccessResponse($response, ['report' => is_array($report) ? $report : null]);
+});
+
+// Internet Threats (js/threats.js): the gateway's threat detection alerts (shared/threats.php). Admins only (api-proxy.php).
+$app->get('/internet-threats', function (Request $request, Response $response) {
+    return sendSuccessResponse($response, ['report' => threatReport()]);
 });
 
 // Camera Settings > Recordings drive (js/cameras.js)

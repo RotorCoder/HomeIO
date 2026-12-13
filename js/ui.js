@@ -836,6 +836,7 @@ const SETTINGS_ITEMS = [
     { group: 'system', icon: 'fa-clock-rotate-left', label: 'Activity', action: 'showActivity()' },
     { group: 'system', icon: 'fa-server', label: 'Server', action: 'showServerPage()', admin: true },
     { group: 'system', icon: 'fa-network-wired', label: 'Network Clients', action: 'showNetworkClients()', admin: true },
+    { group: 'system', icon: 'fa-shield-virus', label: 'Internet Threats', action: 'showInternetThreats()', admin: true },
     { group: 'system', icon: 'fa-gears', label: 'Services', action: 'showServicesManagement()', alert: 'services' },
     { group: 'system', icon: 'fa-bell', label: 'Notifications', action: 'showNotificationSettings()', admin: true },
     { group: 'system', icon: 'fa-shield-halved', label: 'Login History', action: 'showLoginHistory()', admin: true },

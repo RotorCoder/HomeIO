@@ -38,7 +38,8 @@ const NOTIFY_CATEGORIES = [
     'climate' => 'Heaters and fans in Auto (switched off when their sensor stops)',
     'cameras' => 'Cameras (a person, car or animal seen, with a picture)',
     'system' => 'System (Govee requests running low)',
-    'power' => 'Power (power cuts: on UPS battery, power back, UPS battery low)'
+    'power' => 'Power (power cuts: on UPS battery, power back, UPS battery low)',
+    'security' => 'Security (high-severity internet threats the gateway detects)'
 ];
 const NOTIFY_DEFAULT_SERVER = 'https://ntfy.sh';
 

@@ -1,0 +1,61 @@
+<?php
+// threats.php - Internet threats: the UniFi gateway's threat detection (IDS/IPS) alerts, as summed up every minute by
+// /usr/local/sbin/homeio-unifi-clients into /var/lib/homeio-unifi/threats.json (deploy/homeio-unifi-clients).
+// The Internet Threats page (js/threats.js, api/index.php internet-threats) shows them; runThreatAlerts() sends a
+// Security phone alert for new high-severity ones (the schedule runner, every minute).
+
+const THREATS_FILE = '/var/lib/homeio-unifi/threats.json';
+const THREAT_ALERT_GAP_SECONDS = 600;  // new high-severity alerts within this of the last phone alert wait for the next
+
+function threatReport() {
+    $report = json_decode(@file_get_contents(THREATS_FILE) ?: 'null', true);
+    return is_array($report) ? $report : null;
+}
+
+// Once: Security alerts go to whoever already gets System alerts
+function ensureSecurityCategory($pdo) {
+    if (notifySetting($pdo, 'security_category_added')) return;
+    $recipients = notifyRecipients();
+    foreach ($recipients as &$r) {
+        if (in_array('system', $r['categories'] ?? [], true) && !in_array('security', $r['categories'], true)) $r['categories'][] = 'security';
+    }
+    unset($r);
+    notifySaveSetting($pdo, 'ntfy_recipients', $recipients);
+    notifySaveSetting($pdo, 'security_category_added', true);
+}
+
+// Every minute: one phone alert for the high-severity alerts (severity 1) that came in since the last look, at most
+// one every THREAT_ALERT_GAP_SECONDS (those in between join the next). The first run only notes where things stand.
+function runThreatAlerts($pdo, $log) {
+    try {
+        $report = threatReport();
+        if (!$report) return;
+        ensureSecurityCategory($pdo);
+        $state = notifySetting($pdo, 'threat_alert_state');
+        $newest = max(array_merge([0], array_column($report['alerts'], 'time')));
+        if (!isset($state['seen'])) {
+            notifySaveSetting($pdo, 'threat_alert_state', ['seen' => $newest, 'sent_at' => 0]);
+            return;
+        }
+        if (time() - ($state['sent_at'] ?? 0) < THREAT_ALERT_GAP_SECONDS) return;
+        $new = array_values(array_filter($report['alerts'], fn($a) => $a['time'] > $state['seen'] && (int)($a['severity'] ?? 9) === 1));
+        if ($new) {
+            usort($new, fn($a, $b) => $b['time'] <=> $a['time']);
+            $a = $new[0];
+            $from = $a['src_ip'] . ($a['src_country'] ? " ({$a['src_country']})" : '');
+            $to = $a['device'] ?? $a['dst_ip'] ?? 'your network';
+            $what = ($a['action'] ?? '') === 'blocked' ? 'Blocked' : 'Detected (not blocked)';
+            $more = count($new) > 1 ? ' and ' . (count($new) - 1) . ' more' : '';
+            if (notifyConfigured('security')) {
+                sendNotification('Internet threat', "$what: " . ($a['signature'] ?? 'a threat') . " from $from to $to$more. "
+                    . 'See Configuration > Internet Threats.', 4, ['shield', 'warning'], 'security');
+            }
+            $log->logInfoMsg('Threat alert: ' . count($new) . ' high-severity');
+            $state['sent_at'] = time();
+        }
+        $state['seen'] = max($state['seen'], $newest);
+        notifySaveSetting($pdo, 'threat_alert_state', $state);
+    } catch (Throwable $e) {
+        $log->logErrorMsg('Threat alerts: ' . $e->getMessage());
+    }
+}
