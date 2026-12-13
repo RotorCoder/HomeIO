@@ -44,6 +44,7 @@ function laundryHalfHtml({ role, label, icon }) {
                 <strong>${label}</strong>
                 <span class="laundry-state">${escapeHtml(status.text)}</span>
                 <small class="laundry-detail">${escapeHtml(status.detail)}</small>
+                <small class="laundry-detail laundry-left"${status.left ? '' : ' hidden'}>${escapeHtml(status.left || '')}</small>
             </span>
         </div>`;
 }

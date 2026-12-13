@@ -562,8 +562,8 @@ function applianceDayStatsHtml(appliance) {
             .map(([key, label]) => item(rate(stats.per_hour?.[key] ?? 0), `<small>${label}</small>`)).join('');
 }
 
-// { state: 'running' | 'door' | 'done' | 'idle' | 'plug-off' | 'offline', text, detail }: a word and a short second line,
-// to fit half a card
+// { state: 'running' | 'door' | 'done' | 'idle' | 'plug-off' | 'offline', text, detail, left }: a word and a short second
+// line, to fit half a card, and while running about how long is left (a third line, or '')
 function applianceCardStatus(appliance, online, plugOn) {
     if (appliance.type === 'pump') return pumpStatus(appliance, online);
     if (!online) return { state: 'offline', text: 'Offline', detail: '' };
@@ -578,8 +578,8 @@ function applianceCardStatus(appliance, online, plugOn) {
         // With a typical load length from past loads: about how long is left (once past it, just how long so far)
         const ran = minutesSinceTime(appliance.since);
         const left = appliance.typical_minutes ? Math.round(appliance.typical_minutes - ran) : null;
-        return { state: 'running', text: 'Running',
-            detail: left !== null && left >= 1 ? `${formatApplianceMinutes(ran)} · ~${formatApplianceMinutes(left)} left` : formatApplianceMinutes(ran) };
+        return { state: 'running', text: 'Running', detail: formatApplianceMinutes(ran),
+            left: left !== null && left >= 1 ? `~${formatApplianceMinutes(left)} left` : '' };
     }
     const last = appliance.last_cycle;
     if (last) {
@@ -602,6 +602,9 @@ function refreshApplianceCards() {
         const status = applianceCardStatus(appliance, half.dataset.online === '1', half.dataset.plugOn === '1');
         half.querySelector('.laundry-state').textContent = status.text;
         half.querySelector('.laundry-detail').textContent = status.detail;
+        const left = half.querySelector('.laundry-left');
+        left.textContent = status.left || '';
+        left.hidden = !status.left;
         half.className = half.className.replace(/\bappliance-(running|door|done|idle|plug-off|offline)\b/, `appliance-${status.state}`);
     });
 }

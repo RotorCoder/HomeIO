@@ -5531,7 +5531,7 @@ html[data-theme="dark"] .button-bridge-note {
 
 .laundry-half .appliance-icon {
 	flex-shrink: 0;
-	width: 1.8rem;
+	width: 2.75rem;
 	font-size: 1.6rem;
 	text-align: center;
 	color: var(--icon-off);
@@ -7755,6 +7755,16 @@ html[data-theme="dark"] .timer-active {
 .laundry-half .appliance-icon {
 	display: flex;
 	justify-content: center;
+}
+
+.laundry-half .laundry-machine,
+.device-card .laundry-half .laundry-machine {
+	width: 2.75rem;
+	height: 2.75rem;
+}
+
+.laundry-left[hidden] {
+	display: none;
 }
 
 .laundry-machine .machine-line {

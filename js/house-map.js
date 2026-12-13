@@ -203,7 +203,7 @@ function houseMapDeviceState(device) {
         const plugOn = (device.preferredPowerState || device.powerState) === 'on';
         const status = applianceCardStatus(device.appliance, Boolean(device.online), plugOn);
         const cls = { running: 'hm-on', door: 'hm-door', done: 'hm-done', offline: 'hm-offline', 'plug-off': 'hm-offline' }[status.state] || 'hm-off';
-        return { cls, text: status.state === 'running' && status.detail ? `${status.text} · ${status.detail}` : status.text };
+        return { cls, text: status.state === 'running' && status.detail ? `${status.text} · ${status.detail}${status.left ? ` · ${status.left}` : ''}` : status.text };
     }
     if (!device.online) return { cls: 'hm-offline', text: 'Offline' };
     if ((device.preferredPowerState || device.powerState) !== 'on') return { cls: 'hm-off', text: 'Off' };
