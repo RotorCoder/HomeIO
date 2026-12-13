@@ -9321,3 +9321,18 @@ html[data-theme="dark"] .footage-stretch {
 
 .cert-days.warn { color: #f59e0b; }
 .cert-days.bad { color: #ef4444; }
+
+/* Network Clients: online now (green) or not (grey) */
+.network-dot {
+	display: inline-block;
+	width: .5rem;
+	height: .5rem;
+	margin-right: .15rem;
+	border-radius: 50%;
+	background: rgba(148, 163, 184, .5);
+	vertical-align: middle;
+}
+
+.network-dot.online {
+	background: #22c55e;
+}

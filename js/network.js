@@ -26,10 +26,33 @@ function networkBytes(bytes) {
 function networkAgo(seconds) {
     if (!seconds) return '';
     const minutes = Math.round((Date.now() / 1000 - seconds) / 60);
-    if (minutes < 15) return 'active now';
+    if (minutes < 15) return 'active now';  // (online devices show how long they've been connected instead)
     if (minutes < 60) return `seen ${minutes} min ago`;
     if (minutes < 48 * 60) return `seen ${Math.round(minutes / 60)} h ago`;
     return `seen ${new Date(seconds * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' })}`;
+}
+
+// "2 h 5 min", "3 days" (connected this long)
+function networkDuration(seconds) {
+    const minutes = Math.max(1, Math.round(seconds / 60));
+    if (minutes < 60) return `${minutes} min`;
+    if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
+    return `${Math.floor(minutes / 1440)} days`;
+}
+
+// Where it's connected: the AP and Wi-Fi band, or the switch and port
+function networkUplink(c) {
+    if (!c.uplink) return '';
+    const band = { ng: '2.4 GHz', na: '5 GHz', '6e': '6 GHz' }[c.radio] || '';
+    return c.wired ? `${c.uplink}${c.port ? ` port ${c.port}` : ''}` : `${c.uplink}${band ? ` ${band}` : ''}`;
+}
+
+// Online now and for how long (from the controller's statistics), else when it was last seen
+function networkStatus(c) {
+    if (c.online && c.since) {
+        return `connected ${c.since_more ? 'over 7 days' : networkDuration(Date.now() / 1000 - c.since)}`;
+    }
+    return c.online ? 'online' : (networkAgo(c.last_seen) || 'offline');
 }
 
 function showNetworkClients() {
@@ -101,17 +124,18 @@ function renderNetworkClients() {
     }
     const usage = c => c.usage?.[networkPeriod] || [0, 0];
     const clients = networkReport.clients
-        .filter(c => usage(c)[0] + usage(c)[1] > 0)
+        .filter(c => c.online || usage(c)[0] + usage(c)[1] > 0)
         .sort((a, b) => (usage(b)[0] + usage(b)[1]) - (usage(a)[0] + usage(a)[1]));
     const totalDown = clients.reduce((sum, c) => sum + usage(c)[0], 0);
     const totalUp = clients.reduce((sum, c) => sum + usage(c)[1], 0);
     const top = clients.length ? usage(clients[0])[0] + usage(clients[0])[1] : 1;
     const idle = networkReport.clients.length - clients.length;
+    const online = networkReport.clients.filter(c => c.online).length;
 
     document.getElementById('network-summary').innerHTML = `
         <span><i class="fas fa-arrow-down"></i> ${networkBytes(totalDown)} down</span>
         <span><i class="fas fa-arrow-up"></i> ${networkBytes(totalUp)} up</span>
-        <span>${clients.length} active${idle ? ` · ${idle} idle` : ''} · updated
+        <span><span class="network-dot online"></span> ${online} online · ${clients.length - online > 0 ? `${clients.length - online} offline with traffic · ` : ''}${idle ? `${idle} not seen · ` : ''}updated
             ${new Date(networkReport.generated * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>`;
 
     networkChart?.destroy();
@@ -124,8 +148,9 @@ function renderNetworkClients() {
             <li class="network-client${open ? ' open' : ''}" data-mac="${escapeHtml(c.mac)}">
                 <button type="button" class="network-client-row" onclick="toggleNetworkClient('${escapeHtml(c.mac)}')">
                     <i class="fas ${c.wired ? 'fa-ethernet' : 'fa-wifi'}" title="${c.wired ? 'Wired' : 'Wi-Fi'}"></i>
-                    <span class="network-client-name">${escapeHtml(networkClientName(c))}
-                        <small>${escapeHtml([c.name && c.hostname && c.hostname !== c.name ? c.hostname : '', c.vendor || '', networkAgo(c.last_seen)].filter(Boolean).join(' · '))}</small>
+                    <span class="network-client-name"><span><span class="network-dot${c.online ? ' online' : ''}"></span> ${escapeHtml(networkClientName(c))}</span>
+                        <small>${escapeHtml([networkStatus(c), networkUplink(c), c.ip || ''].filter(Boolean).join(' · '))}</small>
+                        <small>${escapeHtml([c.name && c.hostname && c.hostname !== c.name ? c.hostname : '', c.vendor || ''].filter(Boolean).join(' · '))}</small>
                     </span>
                     <span class="network-client-bytes"><strong>${networkBytes(down + up)}</strong>
                         <small>↓ ${networkBytes(down)} · ↑ ${networkBytes(up)}</small></span>

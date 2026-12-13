@@ -12,7 +12,7 @@ threat detection (IDS/IPS) alerts of the last 30 days (newest 3000), each with i
 whether it was blocked, both ends (address, port, country) and the home device involved, named. Runs every minute
 from /etc/cron.d/homeio-unifi-clients, as root (docker). Added 2026-12-13.
 """
-import json, os, subprocess, time
+import collections, json, os, subprocess, time
 
 OUT = '/var/lib/homeio-unifi/clients.json'
 THREATS = '/var/lib/homeio-unifi/threats.json'
@@ -35,9 +35,12 @@ const out = {
   hourly: rows("stat_hourly", now - 7 * D, now + H),
   daily: rows("stat_daily", now - 31 * D, now + D),
   hourEnd: hourEnd, dayEnd: dayEnd,
-  users: db.user.find({}, {mac: 1, name: 1, hostname: 1, oui: 1, is_wired: 1, last_seen: 1, last_ip: 1, fixed_ip: 1, _id: 0}).toArray()
+  users: db.user.find({}, {mac: 1, name: 1, hostname: 1, oui: 1, is_wired: 1, last_seen: 1, last_ip: 1, fixed_ip: 1,
+                           last_uplink_name: 1, last_uplink_remote_port: 1, last_radio: 1, _id: 0}).toArray()
     .map(u => ({mac: u.mac, name: u.name || null, hostname: u.hostname || null, vendor: u.oui || null,
-                wired: !!u.is_wired, last_seen: num(u.last_seen), ip: u.fixed_ip || u.last_ip || null})),
+                wired: !!u.is_wired, last_seen: num(u.last_seen), ip: u.fixed_ip || u.last_ip || null,
+                uplink: u.last_uplink_name || null, port: u.last_uplink_remote_port == null ? null : num(u.last_uplink_remote_port),
+                radio: u.last_radio || null})),
   // Threat detection alerts (UniFi's EVT_IPS_IpsAlert fields; any that are missing come through as null)
   ips: (() => { const x = db.setting.findOne({key: "ips"}) || {};
                 return {mode: x.ips_mode || "disabled", categories: (x.enabled_categories || []).length}; })(),
@@ -109,8 +112,40 @@ def main():
             d[0] += tx
             d[1] += rx
 
+    # Online, and since when: a client has a 5-minute row for every 5 minutes it's connected (an hourly row for every
+    # hour). Online = a row in the last 15 minutes; connected since = the start of its unbroken run of rows, through
+    # the 5-minute rows (kept a day) and then the hourly ones (7 days)
+    m5_times = collections.defaultdict(set)
+    for mac, t, tx, rx in data['m5']:
+        m5_times[mac].add(t)
+    hour_times = collections.defaultdict(set)
+    for mac, t, tx, rx in data['hourly']:
+        hour_times[mac].add(t)
+
+    def connected_since(mac):
+        times = sorted(m5_times.get(mac, ()), reverse=True)
+        if not times or times[0] < now - 15 * 60000:
+            return None, False
+        since = times[0]
+        for t in times[1:]:
+            if since - t > 35 * 60000:  # a real gap: it was off before this run (a controller restart leaves ~10-20 min)
+                return since, False
+            since = t
+        if since > now - D + 15 * 60000:
+            return since, False  # the run starts inside the 5-minute rows' day
+        hours = sorted((t for t in hour_times.get(mac, ()) if t < since), reverse=True)
+        for t in hours:
+            if since - t > 3 * H:
+                return since, False
+            since = t
+        return since, since <= now - 7 * D + 2 * H  # True: as far back as the hourly rows go
+
     clients = []
     for u in data['users']:
+        since, longer = connected_since(u['mac'])
+        u['online'] = since is not None
+        u['since'] = int(since // 1000) if since else None
+        u['since_more'] = longer
         mac = u['mac']
         s = series.get(mac, {})
         u['last_seen'] = max(u['last_seen'] or 0, last_active.get(mac, 0))
