@@ -125,14 +125,14 @@ class VeSyncRoutes {
         curl_close($curl);
         
         if ($httpCode !== 200) {
-            $this->log->logErrorMsg("VeSync login failed with HTTP code: $httpCode", false);
+            $this->log->logErrorMsg("VeSync login failed with HTTP code: $httpCode");
             return false;
         }
         
         $result = json_decode($response, true);
         
         if (!isset($result['result']) || !isset($result['result']['token']) || !isset($result['result']['accountID'])) {
-            $this->log->logErrorMsg("VeSync login response missing expected fields: " . substr($response, 0, 300), false);
+            $this->log->logErrorMsg("VeSync login response missing expected fields: " . substr($response, 0, 300));
             return false;
         }
         
@@ -178,7 +178,7 @@ class VeSyncRoutes {
 
     private function getDevices() {
         if (!isset($this->token) || !isset($this->account_id)) {
-            $this->log->logErrorMsg("Missing token or account_id. Login required.", false);
+            $this->log->logErrorMsg("Missing token or account_id. Login required.");
             return false;
         }
         
@@ -221,14 +221,14 @@ class VeSyncRoutes {
         curl_close($curl);
         
         if ($httpCode !== 200) {
-            $this->log->logErrorMsg("Failed to get devices with HTTP code: $httpCode: " . substr($response, 0, 300), false);
+            $this->log->logErrorMsg("Failed to get devices with HTTP code: $httpCode: " . substr($response, 0, 300));
             return false;
         }
         
         $result = json_decode($response, true);
         
         if (!isset($result['result']) || !isset($result['result']['list'])) {
-            $this->log->logErrorMsg("Device list response missing expected fields: " . substr($response, 0, 300), false);
+            $this->log->logErrorMsg("Device list response missing expected fields: " . substr($response, 0, 300));
             return false;
         }
         
@@ -318,7 +318,7 @@ class VeSyncRoutes {
                     $new_values['power'] = $reading['power'];
                 }
             } catch (Exception $e) {
-                $this->log->logErrorMsg("Power reading failed for {$device['deviceName']}: " . $e->getMessage(), false);
+                $this->log->logErrorMsg("Power reading failed for {$device['deviceName']}: " . $e->getMessage());
             }
         }
         
@@ -401,7 +401,7 @@ class VeSyncRoutes {
 
         $result = json_decode((string)$response, true);
         if ($httpCode !== 200 || !is_array($result) || !isset($result['power']) || (isset($result['code']) && $result['code'] !== 0)) {
-            $this->log->logErrorMsg("No power reading for {$device['deviceName']} (HTTP $httpCode): " . substr((string)$response, 0, 200), false);
+            $this->log->logErrorMsg("No power reading for {$device['deviceName']} (HTTP $httpCode): " . substr((string)$response, 0, 200));
             return null;
         }
         return [
