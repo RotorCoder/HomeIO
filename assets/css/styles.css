@@ -5558,7 +5558,7 @@ html[data-theme="dark"] .button-bridge-note {
 	overflow: hidden;
 	font-size: .75rem;
 	color: #9ca3af;
-	white-space: nowrap;
+	white-space: pre-line;  /* "Last ran" and its time on separate lines */
 	text-overflow: ellipsis;
 }
 

@@ -589,7 +589,7 @@ function applianceCardStatus(appliance, online, plugOn) {
         if (ago < doneHours * 60 && !appliance.unloaded) {
             return { state: 'done', text: 'Done', detail: ago < 1 ? 'Just now' : formatAgo(ago) };
         }
-        return { state: 'idle', text: 'Idle', detail: `Last ran ${formatAgo(ago)}` };
+        return { state: 'idle', text: 'Idle', detail: `Last ran\n${formatAgo(ago)}` };  // two lines: the half is too narrow on phones
     }
     return { state: 'idle', text: 'Idle', detail: '' };
 }
