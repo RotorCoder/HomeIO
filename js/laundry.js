@@ -135,6 +135,7 @@ function showLaundryEditor(tab = null) {
                 </div>
                 ${['washer', 'dryer'].map(role => `
                 <div class="config-tab-panel" data-tab="${role}">
+                    <div class="laundry-done-note" data-role="${role}" hidden></div>
                     <div class="config-tabs laundry-subtabs" role="tablist" aria-label="${role === 'washer' ? 'Washer' : 'Dryer'} history">
                         <button type="button" role="tab" data-view="activity" onclick="setLaundryView('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
                         <button type="button" role="tab" data-view="power" onclick="setLaundryView('power')"><i class="fas fa-bolt"></i> Power</button>
@@ -213,6 +214,7 @@ function setLaundryTab(tab) {
         const box = panel.querySelector('.laundry-power');
         const plug = laundryPlug(tab);
         panel.querySelector('.laundry-subtabs').hidden = !plug;
+        showLaundryDoneNote(panel.querySelector('.laundry-done-note'), tab, plug);
         panel.querySelectorAll('.laundry-subtabs button').forEach(button => {
             const on = button.dataset.view === laundryView;
             button.classList.toggle('active', on);
@@ -226,6 +228,38 @@ function setLaundryTab(tab) {
             box.innerHTML = `<p class="config-tab-empty">No ${tab} plug chosen yet.
                 <button type="button" class="config-icon-reset" onclick="setLaundryTab('setup')">Choose it in Setup</button></p>`;
         }
+    }
+}
+
+// While a machine shows Done: a note with a button to clear it, for a load taken out that HomeIO couldn't tell was
+// (a wash that won't go in the dryer, say)
+function showLaundryDoneNote(note, role, plug) {
+    const status = plug && plug.appliance
+        ? applianceCardStatus(plug.appliance, Boolean(plug.online), (plug.preferredPowerState || plug.powerState) === 'on') : null;
+    note.hidden = status?.state !== 'done';
+    if (note.hidden) return;
+    const machine = role === 'washer' ? 'washer' : 'dryer';
+    note.innerHTML = `
+        <span><i class="fas fa-circle-check"></i> Showing <strong>Done</strong> (${escapeHtml(status.detail)}).
+            Took the load out already?</span>
+        <button type="button" class="laundry-emptied-btn" onclick="markLaundryEmptied('${role}', this)">
+            <i class="fas fa-box-open"></i> Mark ${machine} as emptied</button>`;
+}
+
+async function markLaundryEmptied(role, button) {
+    button.disabled = true;
+    try {
+        const response = await apiFetch('laundry-emptied', { method: 'POST', body: JSON.stringify({ role }) });
+        if (!response.success) throw new Error(response.error || 'Not saved');
+        const plug = laundryPlug(role);
+        if (plug?.appliance) plug.appliance.unloaded = true;  // the card goes back to Idle now, not at the next update
+        const note = button.closest('.laundry-done-note');
+        note.innerHTML = `<span><i class="fas fa-check"></i> Marked as emptied. Reminders for this load stop.</span>`;
+        setTimeout(() => { note.hidden = true; }, 2500);
+        if (typeof autoUpdate === 'function') autoUpdate();
+    } catch (error) {
+        button.disabled = false;
+        showError('Failed to mark as emptied: ' + error.message);
     }
 }
 

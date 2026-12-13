@@ -859,6 +859,29 @@ $app->post('/laundry-card', function (Request $request, Response $response) use 
     }
 });
 
+// Washer & Dryer: mark a finished load as taken out by hand (e.g. a wash that won't go in the dryer), so the card
+// stops showing Done and its "still in the machine" reminders stop. Body: {role: washer|dryer}
+$app->post('/laundry-emptied', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        $role = $data['role'] ?? '';
+        if (!in_array($role, ['washer', 'dryer'], true)) throw new Exception('role must be washer or dryer');
+        $pdo = getDatabaseConnection($config);
+        ensurePowerTables($pdo);
+        $device = laundryCard($pdo)[$role] ?? null;
+        if (!$device) throw new Exception("No $role plug chosen");
+        $stmt = $pdo->prepare("UPDATE devices SET appliance_unloaded_at = NOW() WHERE device = ? AND appliance_state <> 'running'");
+        $stmt->execute([$device]);
+        if (!$stmt->rowCount()) throw new Exception("The $role is running");
+        $name = $pdo->prepare("SELECT COALESCE(preferredName, device_name) FROM devices WHERE device = ?");
+        $name->execute([$device]);
+        logActivity($pdo, 'user', requestUser($request), 'device', $device, (string)$name->fetchColumn(), ['name' => 'unload', 'value' => 'manual']);
+        return sendSuccessResponse($response, []);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
 // Washer & Dryer alerts (shared/notify.php): the settings, and where the phone subscribes
 $app->get('/laundry-alerts', function (Request $request, Response $response) use ($config) {
     try {

@@ -6460,6 +6460,47 @@ html[data-theme="dark"] .button-bridge-note {
 	margin-bottom: .6rem;
 }
 
+/* A machine showing Done: a note with "Mark as emptied" (js/laundry.js showLaundryDoneNote) */
+.laundry-done-note {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: .5rem .75rem;
+	margin-bottom: .75rem;
+	padding: .6rem .75rem;
+	border: 1px solid #86efac;
+	border-radius: .5rem;
+	background: #f0fdf4;
+	color: #166534;
+	font-size: .9rem;
+}
+
+.laundry-done-note[hidden] {
+	display: none;
+}
+
+.laundry-emptied-btn {
+	padding: .45rem .8rem;
+	border: 1px solid #16a34a;
+	border-radius: .375rem;
+	background: #16a34a;
+	color: white;
+	font-size: .875rem;
+	cursor: pointer;
+}
+
+.laundry-emptied-btn:disabled {
+	opacity: .6;
+	cursor: default;
+}
+
+html[data-theme="dark"] .laundry-done-note {
+	border-color: #166534;
+	background: #14532d40;
+	color: #86efac;
+}
+
 /* Cameras show no name over or under the picture (it's plain which camera is which); screen readers still get it */
 .camera-room-card .camera-room-info h3,
 .camera-card .camera-name {
