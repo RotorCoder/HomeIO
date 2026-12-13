@@ -300,8 +300,20 @@ function updateApplianceState($pdo, $device, $power, $now, $previousAt, $previou
         pumpLongRunCheck($pdo, $id, $name, $device['appliance_since'], $now);  // a run going on too long: alert now
     }
     if ($active) {
-        if ($doorSeenAt && $lateInLoad && $settings['type'] === 'dryer' && washerLoadWaiting($pdo, $cycleId, $now)) {
-            // Started again after the door opened, with the washer's load waiting: that's the next load
+        if ($doorSeenAt && $lateInLoad && $settings['type'] === 'dryer'
+            && (washerLoadWaiting($pdo, $cycleId, $now)
+                || washerWentQuiet($pdo, date('Y-m-d H:i:s', strtotime($doorSeenAt) - SWITCHOVER_WINDOW_SECONDS), $now))) {
+            // Started again after the door opened, with the washer's load waiting (or the washer stopped at the same
+            // time: the switchover, the wet load moved across): that's the next load
+            finishApplianceCycle($pdo, $device, $settings, $cycleId, $lastActive, true);
+            $start();
+            return;
+        }
+        if ($settings['type'] === 'washer' && $lateInLoad && $device['appliance_last_on']
+            && strtotime($now) - strtotime($device['appliance_last_on']) >= SWITCHOVER_MIN_PAUSE_SECONDS
+            && dryerDoorOpened($pdo, date('Y-m-d H:i:s', strtotime($device['appliance_last_on']) - SWITCHOVER_WINDOW_SECONDS), $now)) {
+            // Running again after stopping while the dryer's door was opened: the switchover (the load moved to the dryer,
+            // a new one started), quicker than the pause it takes to count as done
             finishApplianceCycle($pdo, $device, $settings, $cycleId, $lastActive, true);
             $start();
             return;
@@ -391,6 +403,35 @@ function finishApplianceCycle($pdo, $device, $settings, $cycleId, $lastActive, $
     if (!$settings['quiet'] && !$byDoor) {  // ended by opening its door: whoever opened it already knows, so no Done alert
         applianceAlert($pdo, $id, 'finished', $minutes);
     }
+}
+
+// The switchover (the washer's load moved to the dryer, both started again) can take a minute: quicker than a washer's
+// usual done-after pause. It's recognised by the two machines together: the washer stopping (near 0 W) and the dryer's
+// door opening within SWITCHOVER_WINDOW_SECONDS of each other.
+const SWITCHOVER_WINDOW_SECONDS = 300;
+const SWITCHOVER_MIN_PAUSE_SECONDS = 15;
+
+function washerWentQuiet($pdo, $from, $to) {
+    $washer = notifySetting($pdo, 'laundry_card')['washer'] ?? null;
+    if (!$washer) return false;
+    $stmt = $pdo->prepare("SELECT MIN(power) FROM device_power_log WHERE device = ? AND recorded_at BETWEEN ? AND ?");
+    $stmt->execute([$washer, $from, $to]);
+    $min = $stmt->fetchColumn();
+    return $min !== null && $min !== false && (float)$min < 2;
+}
+
+function dryerDoorOpened($pdo, $from, $to) {
+    $dryer = notifySetting($pdo, 'laundry_card')['dryer'] ?? null;
+    if (!$dryer) return false;
+    $stmt = $pdo->prepare("SELECT 1 FROM activity_log WHERE target_type = 'device' AND target_id = ?
+                           AND JSON_VALUE(command, '$.name') = 'door' AND JSON_VALUE(command, '$.value') = 'open'
+                           AND created_at BETWEEN ? AND ? LIMIT 1");
+    $stmt->execute([$dryer, $from, $to]);
+    if ($stmt->fetchColumn()) return true;
+    $stmt = $pdo->prepare("SELECT appliance_door_since FROM devices WHERE device = ?");  // open right now
+    $stmt->execute([$dryer]);
+    $since = $stmt->fetchColumn();
+    return $since && $since >= $from;
 }
 
 // Whether the washer has a finished load waiting for the dryer: one that ended after the dryer's current load began
