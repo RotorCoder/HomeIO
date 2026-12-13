@@ -16,6 +16,7 @@
 //
 // plug_climate.enabled: thermostat mode is set up (the Auto button shows); auto: the plug is in Auto now.
 
+require_once __DIR__ . '/schema_cache.php';  // ensure*() run once (not every request)
 const CLIMATE_MODES = [
     'heat' => ['measure' => 'temp', 'on_when' => 'low', 'label' => 'heating'],
     'cool' => ['measure' => 'temp', 'on_when' => 'high', 'label' => 'cooling'],
@@ -28,6 +29,10 @@ const CLIMATE_MIN_SWITCH_SECONDS = 120;  // never switch more often than this (p
 function ensureClimateTable($pdo) {
     static $done = false;
     if ($done) return;
+    if (schemaReady(__FUNCTION__, __FILE__)) {  // already run (shared/schema_cache.php)
+        $done = true;
+        return;
+    }
     $pdo->exec("CREATE TABLE IF NOT EXISTS plug_climate (
         device VARCHAR(64) NOT NULL PRIMARY KEY,
         enabled TINYINT(1) NOT NULL DEFAULT 0,
@@ -40,6 +45,7 @@ function ensureClimateTable($pdo) {
     )");
     $pdo->exec("ALTER TABLE plug_climate ADD COLUMN IF NOT EXISTS auto TINYINT(1) NOT NULL DEFAULT 0 AFTER enabled");
     $done = true;
+    schemaMarkReady(__FUNCTION__, __FILE__);
 }
 
 // The sensors to choose from: thermometers (by MAC) and the thermostat ("thermostat:<id>"), with their latest readings
@@ -168,11 +174,16 @@ function activePlugClimates($pdo) {
 function ensureCardSensorColumn($pdo) {
     static $done = false;
     if ($done) return;
+    if (schemaReady(__FUNCTION__, __FILE__)) {  // already run (shared/schema_cache.php)
+        $done = true;
+        return;
+    }
     require_once __DIR__ . '/device_commands.php';  // devicesHasColumns()
     if (!devicesHasColumns($pdo, ['card_sensor'])) {
         $pdo->exec("ALTER TABLE devices ADD COLUMN IF NOT EXISTS card_sensor VARCHAR(64) NULL");
     }
     $done = true;
+    schemaMarkReady(__FUNCTION__, __FILE__);
 }
 
 function cardSensorReadings($pdo) {

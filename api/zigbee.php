@@ -37,6 +37,10 @@ class ZigbeeRoutes {
     public static function ensureTables($pdo) {
         static $done = false;
         if ($done) return;
+        if (schemaReady('zigbee_devices', __FILE__)) {  // already run (shared/schema_cache.php)
+            $done = true;
+            return;
+        }
         $pdo->exec("CREATE TABLE IF NOT EXISTS zigbee_devices (
             ieee VARCHAR(20) NOT NULL PRIMARY KEY,
             device VARCHAR(64) NOT NULL UNIQUE,
@@ -45,6 +49,7 @@ class ZigbeeRoutes {
             energy_base_date DATE NULL
         )");
         $done = true;
+        schemaMarkReady('zigbee_devices', __FILE__);
     }
 
     // Publish one MQTT message (a kept connection to the local broker, shared/mqtt.php)

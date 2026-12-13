@@ -5,11 +5,16 @@
 // A device set to stay on (Lock on / Keep on) can't have a timer: nothing may switch it off.
 // A plug with thermostat mode set up can run its timer as Auto (shared/climate.php): Auto for that long, then off.
 
+require_once __DIR__ . '/schema_cache.php';  // ensure*() run once (not every request)
 const TIMER_MAX_MINUTES = 720;  // 12 hours
 
 function ensureTimerTable($pdo) {
     static $done = false;
     if ($done) return;
+    if (schemaReady(__FUNCTION__, __FILE__)) {  // already run (shared/schema_cache.php)
+        $done = true;
+        return;
+    }
     $pdo->exec("CREATE TABLE IF NOT EXISTS device_timers (
         target_type VARCHAR(8) NOT NULL,
         target_id VARCHAR(64) NOT NULL,
@@ -20,6 +25,7 @@ function ensureTimerTable($pdo) {
     )");
     $pdo->exec("ALTER TABLE device_timers ADD COLUMN IF NOT EXISTS run_as VARCHAR(4) NOT NULL DEFAULT 'on'");
     $done = true;
+    schemaMarkReady(__FUNCTION__, __FILE__);
 }
 
 // Running timers as "type:id" => off time ("Y-m-d H:i:s"), for the cards

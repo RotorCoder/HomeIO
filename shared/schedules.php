@@ -4,6 +4,7 @@
 // state for a time window (run_time to end_time, which may cross midnight) and puts it back if it changes. scripts/schedule_runner.php
 // (cron, every minute) runs whatever is due. Sun times use $config['weather_location'].
 
+require_once __DIR__ . '/schema_cache.php';  // ensure*() run once (not every request)
 const SCHEDULE_ACTIONS = ['on', 'off', 'low', 'medium', 'high', 'auto'];  // auto: thermostat mode (shared/climate.php)
 const SCHEDULE_TRIGGERS = ['time', 'sunrise', 'sunset', 'keep', 'motion', 'reading'];  // motion, reading: below
 // A keep schedule corrects a device at most this often, so a device that won't stay put isn't flooded
@@ -16,6 +17,10 @@ const SCHEDULE_TIMEZONE = 'America/Detroit';  // same zone as shared/logger.php
 function ensureScheduleTable($pdo) {
     static $done = false;
     if ($done) return;
+    if (schemaReady(__FUNCTION__, __FILE__)) {  // already run (shared/schema_cache.php)
+        $done = true;
+        return;
+    }
     // trigger_type: 'time' (run_time) or 'sunrise'/'sunset' plus offset_minutes (negative = before).
     // days: weekday numbers 0 (Sunday) to 6 as "1,3,5"; empty means run once, on run_date.
     // last_run: occurrences at or before it are done (set to now on save so a time already past today
@@ -87,6 +92,7 @@ function ensureScheduleTable($pdo) {
                     off_minutes = NULL
                 WHERE trigger_type = 'motion' AND steps IS NULL AND off_minutes IS NOT NULL AND off_minutes > 0");
     $done = true;
+    schemaMarkReady(__FUNCTION__, __FILE__);
 }
 
 function scheduleNow() {

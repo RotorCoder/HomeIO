@@ -1,15 +1,16 @@
 <?php
 // Shared loop for the Govee, Hue and VeSync command processors.
 //
-// Waits for a wake-up on the brand's loopback UDP port (sent when a command is queued) or 100 ms, whichever
-// comes first, then checks the queue with one indexed query. Only when commands are pending does it call the
+// Waits for a wake-up on the brand's loopback UDP port (sent when a command is queued) or COMMAND_CHECK_SECONDS,
+// whichever comes first, then checks the queue with one indexed query. Everything that queues a command sends the
+// wake-up, so the timed check is only a safety net (it was every 100 ms: 50 queries a second for five processors). Only when commands are pending does it call the
 // brand's process-*-commands API (plain HTTP on loopback, connection reused); it also calls it once a minute so stuck
 // "processing" commands still get reset.
 
 require_once __DIR__ . '/../shared/command_wake.php';
 require_once __DIR__ . '/../shared/mqtt.php';
 
-const COMMAND_CHECK_SECONDS = 0.1;
+const COMMAND_CHECK_SECONDS = 1.0;
 const COMMAND_HOUSEKEEPING_SECONDS = 60;
 
 function runCommandProcessor($config, $log, $brand, $label) {
@@ -79,14 +80,15 @@ function runCommandProcessor($config, $log, $brand, $label) {
             if ($wake) {
                 $read = [$wake];
                 $write = $except = null;
-                if (@stream_select($read, $write, $except, 0, (int)(COMMAND_CHECK_SECONDS * 1000000))) {
+                $seconds = (int)COMMAND_CHECK_SECONDS;  // whole seconds and the rest: microseconds must stay under a million
+                if (@stream_select($read, $write, $except, $seconds, (int)((COMMAND_CHECK_SECONDS - $seconds) * 1000000))) {
                     // Drain every queued wake-up; one queue check covers them all
                     do {
                         $data = @stream_socket_recvfrom($wake, 16);
                     } while ($data !== false && $data !== '');
                 }
             } else {
-                usleep((int)(COMMAND_CHECK_SECONDS * 1000000));
+                usleep(100000);  // no wake-ups: check often instead
             }
 
         } catch (Throwable $e) {

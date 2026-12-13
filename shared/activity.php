@@ -2,9 +2,14 @@
 // Activity log: device actions made by people through HomeIO and by automations (like the thermostat fan
 // timer). Remote presses are already kept in remote_buttons; the /activity endpoint merges the two.
 
+require_once __DIR__ . '/schema_cache.php';  // ensure*() run once (not every request)
 function ensureActivityTable($pdo) {
     static $done = false;
     if ($done) return;
+    if (schemaReady(__FUNCTION__, __FILE__)) {  // already run (shared/schema_cache.php)
+        $done = true;
+        return;
+    }
     $pdo->exec("CREATE TABLE IF NOT EXISTS activity_log (
         id INT AUTO_INCREMENT PRIMARY KEY,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -17,6 +22,7 @@ function ensureActivityTable($pdo) {
         KEY idx_created (created_at)
     )");
     $done = true;
+    schemaMarkReady(__FUNCTION__, __FILE__);
 }
 
 // source_type: 'user' (source_name = username) or 'auto' (source_name = what did it, e.g. "Fan timer").

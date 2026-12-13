@@ -10,6 +10,7 @@
 // A dryer's door can be sensed too: with the drum stopped and the door open, only its drum light draws power, a
 // small steady wattage measured once in the plug's settings (appliance_door_watts).
 
+require_once __DIR__ . '/schema_cache.php';  // ensure*() run once (not every request)
 require_once __DIR__ . '/activity.php';
 require_once __DIR__ . '/notify.php';
 
@@ -49,6 +50,10 @@ const DRYING_OFF_GRACE_SECONDS = 30;
 function ensurePowerTables($pdo) {
     static $done = false;
     if ($done) return;
+    if (schemaReady(__FUNCTION__, __FILE__)) {  // already run (shared/schema_cache.php)
+        $done = true;
+        return;
+    }
     require_once __DIR__ . '/device_commands.php';  // devicesHasColumns()
     if (!devicesHasColumns($pdo, ['power_updated', 'appliance_type', 'show_power', 'appliance_recent', 'appliance_door_logged',
                                   'appliance_drying_watts', 'appliance_drying_since', 'appliance_drying_last']))
@@ -99,6 +104,7 @@ function ensurePowerTables($pdo) {
         KEY idx_device_start (device, started_at)
     )");
     $done = true;
+    schemaMarkReady(__FUNCTION__, __FILE__);
 }
 
 // Make a plug watch a kind of appliance ('' or null for none). A change starts fresh: any open cycle ends and the

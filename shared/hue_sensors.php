@@ -5,6 +5,7 @@
 // checked every minute by the schedule runner (refreshHueSensors) in case an event was missed.
 // A sensor's thermometer key is "HUE" + 14 characters of its Hue device id (thermometers.mac holds 17).
 // Each change is announced over MQTT (shared/mqtt.php): readings on homeio/reading/<mac>, and a nudge for open pages.
+require_once __DIR__ . '/schema_cache.php';  // ensure*() run once (not every request)
 require_once __DIR__ . '/mqtt.php';
 
 const HUE_SENSOR_MOTION_GAP_SECONDS = 120;  // motion starting again within this is the same visit: not noted again
@@ -17,6 +18,10 @@ function hueSensorKey($deviceRid) {
 function ensureHueSensorTable($pdo) {
     static $done = false;
     if ($done) return;
+    if (schemaReady(__FUNCTION__, __FILE__)) {  // already run (shared/schema_cache.php)
+        $done = true;
+        return;
+    }
     $pdo->exec("CREATE TABLE IF NOT EXISTS hue_sensors (
         mac VARCHAR(17) NOT NULL PRIMARY KEY,
         device_rid VARCHAR(64) NOT NULL,
@@ -27,6 +32,7 @@ function ensureHueSensorTable($pdo) {
         KEY idx_device (device_rid)
     )");
     $done = true;
+    schemaMarkReady(__FUNCTION__, __FILE__);
 }
 
 // Hue's light level is 10000 * log10(lux) + 1

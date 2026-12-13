@@ -2,6 +2,7 @@
 // Sensi thermostat storage, shared by the sensi-monitor service and the API.
 // The service writes each thermostat's state here as Sensi pushes it; the API reads it and queues commands.
 
+require_once __DIR__ . '/schema_cache.php';  // ensure*() run once (not every request)
 const SENSI_HEARTBEAT_SECONDS = 120;  // the service is "connected" if its heartbeat is newer than this
 const SENSI_FAN_TIMER_SECONDS = 1800; // a fan switched from Auto to On goes back to Auto after this long, unless the
                                       // thermostat's settings say otherwise (fan_timer_minutes; 0 = stays on)
@@ -10,6 +11,7 @@ const SENSI_FAN_OFF_AT_SQL = "IF(COALESCE(fan_timer_minutes, " . (SENSI_FAN_TIME
     UNIX_TIMESTAMP() + COALESCE(fan_timer_minutes, " . (SENSI_FAN_TIMER_SECONDS / 60) . ") * 60, NULL)";
 
 function ensureSensiTable($pdo) {
+    if (schemaReady(__FUNCTION__, __FILE__)) return;  // already run (shared/schema_cache.php)
     $pdo->exec("CREATE TABLE IF NOT EXISTS sensi_thermostats (
         id VARCHAR(64) PRIMARY KEY,
         name VARCHAR(100),
@@ -64,4 +66,5 @@ function ensureSensiTable($pdo) {
         )");
         $checked = true;
     }
+    schemaMarkReady(__FUNCTION__, __FILE__);
 }

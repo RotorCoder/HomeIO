@@ -15,12 +15,17 @@
 // syncHueRemotes() does it all and only writes what differs: run after a button, preset or group changes, and hourly.
 // hue_sync_buttons notes which presses run on the bridge (the remote runner then leaves them alone).
 
+require_once __DIR__ . '/schema_cache.php';  // ensure*() run once (not every request)
 const HUE_SYNC_ZONE_PREFIX = 'HomeIO ';
 const HUE_SYNC_HOLD_OFFSET = 10;  // a remote's hold presses are button + 10 (scripts/hue_remote_monitor.php)
 
 function ensureHueSyncTables($pdo) {
     static $done = false;
     if ($done) return;
+    if (schemaReady(__FUNCTION__, __FILE__)) {  // already run (shared/schema_cache.php)
+        $done = true;
+        return;
+    }
     $pdo->exec("CREATE TABLE IF NOT EXISTS hue_sync_targets (
         target_key VARCHAR(80) NOT NULL PRIMARY KEY,
         zone_rid VARCHAR(64) NOT NULL,
@@ -33,6 +38,7 @@ function ensureHueSyncTables($pdo) {
         PRIMARY KEY (remote_name, button_number)
     )");
     $done = true;
+    schemaMarkReady(__FUNCTION__, __FILE__);
 }
 
 function hueSyncRequest($method, $resource, $body = null) {

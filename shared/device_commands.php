@@ -8,6 +8,7 @@
 //               schedule runner switches it back on (runKeepOnDevices)
 // The database itself refuses the "off": a trigger marks any turn-off command for such a device as skipped as it's
 // queued, whatever queued it (dashboard, groups, schedules, remotes), and the state synchronizer then shows it on.
+require_once __DIR__ . '/schema_cache.php';  // ensure*() run once (not every request)
 const POWER_LOCKS = ['locked', 'keep_on'];
 const KEEP_ON_RETRY_SECONDS = 120;
 
@@ -25,6 +26,10 @@ function devicesHasColumns($pdo, array $columns) {
 function ensurePowerLock($pdo) {
     static $done = false;
     if ($done) return;
+    if (schemaReady(__FUNCTION__, __FILE__)) {  // already run (shared/schema_cache.php)
+        $done = true;
+        return;
+    }
     if (!devicesHasColumns($pdo, ['power_lock', 'power_lock_retry'])) {
         $pdo->exec("ALTER TABLE devices
             ADD COLUMN IF NOT EXISTS power_lock VARCHAR(8) NULL,
@@ -38,6 +43,7 @@ function ensurePowerLock($pdo) {
             END IF;
         END");
     $done = true;
+    schemaMarkReady(__FUNCTION__, __FILE__);
 }
 
 // Device state history (the Activity tab's state graph): a trigger notes every change to a device's on/off, brightness
@@ -48,6 +54,10 @@ const STATE_LOG_KEEP_DAYS = 90;
 function ensureStateLog($pdo) {
     static $done = false;
     if ($done) return;
+    if (schemaReady(__FUNCTION__, __FILE__)) {  // already run (shared/schema_cache.php)
+        $done = true;
+        return;
+    }
     $pdo->exec("CREATE TABLE IF NOT EXISTS device_state_log (
         id BIGINT AUTO_INCREMENT PRIMARY KEY,
         device VARCHAR(64) NOT NULL,
@@ -70,6 +80,7 @@ function ensureStateLog($pdo) {
             END IF;
         END");
     $done = true;
+    schemaMarkReady(__FUNCTION__, __FILE__);
 }
 
 // Switch back on any keep-on device found off; returns how many. Offline devices are left until they're back.

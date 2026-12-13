@@ -14,6 +14,7 @@ require __DIR__ . '/vesync.php';
 require __DIR__ . '/kasa.php';
 require __DIR__ . '/zigbee.php';
 require __DIR__ . '/../shared/command_wake.php';
+require_once __DIR__ . '/../shared/schema_cache.php';  // ensure*() run once (not every request)
 require __DIR__ . '/../shared/mqtt.php';
 require __DIR__ . '/../shared/activity.php';
 require __DIR__ . '/../shared/device_commands.php';
@@ -136,11 +137,13 @@ function setSetting($pdo, $name, $value) {
 }
 
 function ensureSettingsTable($pdo) {
+    if (schemaReady(__FUNCTION__, __FILE__)) return;  // already run (shared/schema_cache.php)
     $pdo->exec("CREATE TABLE IF NOT EXISTS settings (
         name VARCHAR(64) PRIMARY KEY,
         value MEDIUMTEXT,
         updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     )");
+    schemaMarkReady(__FUNCTION__, __FILE__);
 }
 
 function hasDevicePendingCommand($pdo, $device) {
@@ -436,8 +439,13 @@ $app->get('/rooms', function (Request $request, Response $response) use ($config
 function ensureRoomTabWith($pdo) {
     static $done = false;
     if ($done) return;
+    if (schemaReady(__FUNCTION__, __FILE__)) {  // already run (shared/schema_cache.php)
+        $done = true;
+        return;
+    }
     $pdo->exec("ALTER TABLE rooms ADD COLUMN IF NOT EXISTS tab_with INT NULL");
     $done = true;
+    schemaMarkReady(__FUNCTION__, __FILE__);
 }
 
 $app->post('/room-tab', function (Request $request, Response $response) use ($config) {
@@ -2353,12 +2361,17 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
 function ensureSensorRooms($pdo) {
     static $done = false;
     if ($done) return;
+    if (schemaReady(__FUNCTION__, __FILE__)) {  // already run (shared/schema_cache.php)
+        $done = true;
+        return;
+    }
     ensureSensiTable($pdo);
     $pdo->exec("ALTER TABLE thermometers ADD COLUMN IF NOT EXISTS rooms TEXT NULL");
     $pdo->exec("UPDATE thermometers SET rooms = IF(room IS NULL, '[]', JSON_ARRAY(room)) WHERE rooms IS NULL");
     $pdo->exec("ALTER TABLE sensi_thermostats ADD COLUMN IF NOT EXISTS sensor_rooms TEXT NULL");
     $pdo->exec("UPDATE sensi_thermostats SET sensor_rooms = IF(sensor_room IS NULL, '[]', JSON_ARRAY(sensor_room)) WHERE sensor_rooms IS NULL");
     $done = true;
+    schemaMarkReady(__FUNCTION__, __FILE__);
 }
 
 // A rooms list as stored (JSON) or sent (array): unique room ids

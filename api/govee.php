@@ -25,8 +25,8 @@ class GoveeRoutes {
         try {
             $this->pdo = getDatabaseConnection($config);
             
-            // Create govee_api_calls table if it doesn't exist
-            $this->pdo->exec("
+            // Create govee_api_calls table if it doesn't exist (once: shared/schema_cache.php)
+            if (!schemaReady('govee_api_calls', __FILE__)) $this->pdo->exec("
                 CREATE TABLE IF NOT EXISTS govee_api_calls (
                     id INT AUTO_INCREMENT PRIMARY KEY,
                     `API-RateLimit-Remaining` INT,
@@ -39,6 +39,7 @@ class GoveeRoutes {
                     `Date` DATETIME
                 )
             ");
+            schemaMarkReady('govee_api_calls', __FILE__);
         } catch (Exception $e) {
             $this->log->logErrorMsg("Failed to initialize database connection: " . $e->getMessage());
             throw $e;
