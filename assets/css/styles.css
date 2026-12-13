@@ -9101,9 +9101,13 @@ html[data-theme="dark"] .footage-stretch {
 	opacity: .75;
 }
 
-/* Server page, under the recordings drive: what it holds and how long (js/ui.js footageHtml) */
+/* Camera Settings > Recordings drive: what it holds and how long (js/cameras.js footageHtml) */
+.camera-settings-section + .camera-settings-section {
+	margin-top: 1.25rem;
+}
+
 .footage-list {
-	margin: -.2rem 0 .4rem;
+	margin: .6rem 0 .2rem;
 	font-size: .85rem;
 }
 

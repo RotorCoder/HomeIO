@@ -939,11 +939,69 @@ function showCameraSettings() {
                     <p class="camera-settings-note">The order cameras are listed in. Each move is saved straight away.</p>
                     <div class="room-order-list" id="camera-order-list"></div>
                 </div>
+                <div class="camera-settings-section">
+                    <h4>Recordings drive</h4>
+                    <div id="camera-footage"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
+                </div>
             </div>
         </div>`;
     document.body.appendChild(popup);
     drawCameraOrder();
+    loadCameraFootage();
 }
+
+// How full the recordings drive is, then what's on it (footageHtml)
+async function loadCameraFootage() {
+    const box = document.getElementById('camera-footage');
+    try {
+        const response = await apiFetch('footage-report');
+        if (!response.success) throw new Error(response.error || 'Failed to load');
+        if (!document.getElementById('camera-footage')) return;
+        const report = response.report;
+        if (!report) {
+            box.innerHTML = '<p class="camera-settings-note">Not measured yet (it is measured every hour).</p>';
+            return;
+        }
+        const used = report.disk_total - report.disk_free;
+        const percent = report.disk_total ? used / report.disk_total * 100 : 0;
+        const level = percent >= 90 ? 'high' : percent >= 70 ? 'warn' : 'ok';
+        box.innerHTML = `
+            <div class="server-meter">
+                <div class="server-meter-label"><span>In use</span><strong>${Math.round(percent)}%</strong></div>
+                <div class="server-meter-bar ${level}"><span style="width: ${Math.min(100, percent)}%"></span></div>
+                <small>${formatBytes(used)} of ${formatBytes(report.disk_total)} · ${formatBytes(report.disk_free)} free · measured
+                    ${new Date(report.generated * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</small>
+            </div>
+            ${footageHtml(report)}`;
+    } catch (error) {
+        if (box) box.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
+    }
+}
+
+// Camera Settings > Recordings drive: what it holds and how long each kind is kept (the footage-report API, from the
+// hourly homeio-footage-report): size, how far back it goes, and for footage no longer being saved, when the last goes
+function footageHtml(report) {
+    if (!report?.kinds?.length) return '';
+    const localDay = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const parse = day => new Date(`${day}T12:00`);
+    const show = day => parse(day).toLocaleDateString([], { month: 'short', day: 'numeric' });
+    const addDays = (day, n) => { const d = parse(day); d.setDate(d.getDate() + n); return localDay(d); };
+    const today = localDay(new Date());
+    const rows = report.kinds.filter(k => k.bytes > 0 || k.oldest).map(k => {
+        let when;
+        if (k.newest && k.newest < addDays(today, -2)) {
+            // Nothing new for days: what's left goes once it's older than the limit
+            when = `${show(k.oldest)}–${show(k.newest)} only, no longer saved · gone by ${show(addDays(k.newest, (k.keep_days || 0) + 1))}`;
+        } else {
+            when = `kept ${k.keep_days ?? '?'} days${k.oldest ? ` · goes back to ${show(k.oldest)}` : ''}${k.note ? ` · ${escapeHtml(k.note)}` : ''}`;
+        }
+        return `<li><span>${escapeHtml(k.name)}</span><strong>${formatBytes(k.bytes)}</strong><small>${when}</small></li>`;
+    }).join('');
+    const c = report.cleanup || {};
+    return `<div class="footage-list"><ul>${rows}</ul>
+        <small>Above ${c.max_pct ?? 90}% full, the oldest uploads and snapshots are deleted first (down to ${c.target_pct ?? 85}%); Frigate frees its own space.</small></div>`;
+}
+
 
 function drawCameraOrder() {
     const list = document.getElementById('camera-order-list');

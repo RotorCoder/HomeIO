@@ -3577,6 +3577,11 @@ function footageReport($config) {
     return $report;
 }
 
+// Camera Settings > Recordings drive (js/cameras.js)
+$app->get('/footage-report', function (Request $request, Response $response) use ($config) {
+    return sendSuccessResponse($response, ['report' => footageReport($config)]);
+});
+
 // Links to other management pages on this server, for the Services page (admin only via api-proxy: they can carry
 // a login, like Zigbee2MQTT's token)
 $app->get('/admin-links', function (Request $request, Response $response) use ($config) {
@@ -3720,7 +3725,6 @@ $app->get('/system-stats', function (Request $request, Response $response) use (
             // The server's UPS and its last few power cuts (shared/ups.php)
             'ups' => upsSummary(upsQuery()),
             'outages' => recentPowerOutages(getDatabaseConnection($config)),
-            'footage' => footageReport($config),  // what's on the recordings drive and how long it's kept
             'services' => (object)$services,
             'sampled' => microtime(true)
         ]);

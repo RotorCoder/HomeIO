@@ -724,31 +724,6 @@ function renderUps() {
         <small class="ups-outages">${outages ? `Recent power cuts:<ul>${outages}</ul>` : 'No power cuts recorded yet.'}</small>`;
 }
 
-// Under the recordings drive: what it holds and how long each kind is kept (systemStats.footage, from the hourly
-// homeio-footage-report): size, how far back it goes, and for footage no longer being saved, when the last goes
-function footageHtml() {
-    const report = systemStats?.footage;
-    if (!report?.kinds?.length) return '';
-    const localDay = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-    const parse = day => new Date(`${day}T12:00`);
-    const show = day => parse(day).toLocaleDateString([], { month: 'short', day: 'numeric' });
-    const addDays = (day, n) => { const d = parse(day); d.setDate(d.getDate() + n); return localDay(d); };
-    const today = localDay(new Date());
-    const rows = report.kinds.filter(k => k.bytes > 0 || k.oldest).map(k => {
-        let when;
-        if (k.newest && k.newest < addDays(today, -2)) {
-            // Nothing new for days: what's left goes once it's older than the limit
-            when = `${show(k.oldest)}–${show(k.newest)} only, no longer saved · gone by ${show(addDays(k.newest, (k.keep_days || 0) + 1))}`;
-        } else {
-            when = `kept ${k.keep_days ?? '?'} days${k.oldest ? ` · goes back to ${show(k.oldest)}` : ''}${k.note ? ` · ${escapeHtml(k.note)}` : ''}`;
-        }
-        return `<li><span>${escapeHtml(k.name)}</span><strong>${formatBytes(k.bytes)}</strong><small>${when}</small></li>`;
-    }).join('');
-    const c = report.cleanup || {};
-    return `<div class="footage-list"><ul>${rows}</ul>
-        <small>Above ${c.max_pct ?? 90}% full, the oldest uploads and snapshots are deleted first (down to ${c.target_pct ?? 85}%); Frigate frees its own space.</small></div>`;
-}
-
 function formatBytes(bytes) {
     if (bytes >= 1e12) return `${(bytes / 1e12).toFixed(1)} TB`;
     if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
@@ -792,8 +767,7 @@ function renderServerStats() {
         <div class="server-meters">
             ${meter('CPU', cpu.percent, `Load ${cpu.load.map(l => l.toFixed(2)).join(' · ')} on ${cpu.cores} core${cpu.cores === 1 ? '' : 's'}`)}
             ${meter('Memory', memoryPercent, `${formatBytes(memory.used)} of ${formatBytes(memory.total)}${memory.swap_used > 0 ? ` · swap ${formatBytes(memory.swap_used)}` : ''}`)}
-            ${disks.map(d => meter(d.name, d.percent, `${formatBytes(d.used)} of ${formatBytes(d.total)} · ${formatBytes(d.total - d.used)} free`)
-                + (/record/i.test(d.name) ? footageHtml() : '')).join('')}
+            ${disks.map(d => meter(d.name, d.percent, `${formatBytes(d.used)} of ${formatBytes(d.total)} · ${formatBytes(d.total - d.used)} free`)).join('')}
         </div>`;
 }
 
