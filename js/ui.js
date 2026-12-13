@@ -324,18 +324,6 @@ async function showServicesManagement() {
                         </div>
                         <div class="govee-usage" id="govee-usage"></div>
                     </div>
-                    <div class="room-card" id="ups-card" hidden>
-                        <div class="room-card-header">
-                            <div class="room-card-header-content">
-                                <i class="fas fa-car-battery"></i>
-                                <span>Power &amp; UPS</span>
-                            </div>
-                            <div class="service-header-right">
-                                <small class="server-summary" id="ups-summary"></small>
-                            </div>
-                        </div>
-                        <div class="govee-usage" id="ups-detail"></div>
-                    </div>
                     <div id="admin-links" style="display: contents"></div>
                     <div class="room-cards-container" id="services-list">
                         <div class="loading-state">
@@ -700,7 +688,8 @@ function renderGoveeUsage() {
             ? ' · <strong>running low</strong>: Govee lights wait if it runs out' : ''}</small>`;
 }
 
-// The server's UPS (shared/ups.php, NUT): on utility power or battery, charge, minutes left, and the last power cuts
+// The server's UPS (shared/ups.php, NUT), on the Server page (js/server.js): on utility power or battery, charge,
+// minutes left, and the last power cuts
 function renderUps() {
     const card = document.getElementById('ups-card');
     const ups = systemStats?.ups;
@@ -718,9 +707,20 @@ function renderUps() {
     const when = value => new Date(value.replace(' ', 'T')).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     const length = s => s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
     const outages = (systemStats.outages || []).map(o => `<li>${when(o.started_at)}: ${o.ended_at ? length(Number(o.seconds)) : '<strong>now</strong>'}${o.lowest_charge !== null ? ` · battery to ${o.lowest_charge}%` : ''}</li>`).join('');
+    // Drawn like the server's other meters (renderServerStats): the battery's charge, then the load
+    const charge = Math.max(0, Math.min(100, ups.charge ?? 0));
+    const level = ups.on_battery || charge < 30 ? 'high' : charge < 70 ? 'warn' : 'ok';
     detail.innerHTML = `
-        <div class="govee-usage-meter${ups.on_battery || ups.charge < 50 ? ' low' : ''}"><span style="width: ${Math.max(0, Math.min(100, ups.charge ?? 0))}%"></span></div>
-        <small>${escapeHtml(ups.model)} · load ${ups.load}%${ups.input_voltage ? ` · ${ups.input_voltage} V in` : ''} · about ${ups.runtime_minutes} min on battery at this load${ups.replace_battery ? ' · <strong>replace the battery</strong>' : ''}</small>
+        <div class="server-meter">
+            <div class="server-meter-label"><span>Battery${ups.on_battery ? ' (in use)' : ''}</span><strong>${charge}%</strong></div>
+            <div class="server-meter-bar ${level}"><span style="width: ${charge}%"></span></div>
+            <small>${escapeHtml(ups.model)} · about ${ups.runtime_minutes} min on battery at this load${ups.replace_battery ? ' · <strong>replace the battery</strong>' : ''}</small>
+        </div>
+        <div class="server-meter">
+            <div class="server-meter-label"><span>Load</span><strong>${ups.load}%</strong></div>
+            <div class="server-meter-bar ${ups.load >= 90 ? 'high' : ups.load >= 70 ? 'warn' : 'ok'}"><span style="width: ${Math.min(100, ups.load ?? 0)}%"></span></div>
+            <small>${ups.input_voltage ? `${ups.input_voltage} V in` : ''}</small>
+        </div>
         <small class="ups-outages">${outages ? `Recent power cuts:<ul>${outages}</ul>` : 'No power cuts recorded yet.'}</small>`;
 }
 

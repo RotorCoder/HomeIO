@@ -1,4 +1,5 @@
-// js/server.js - Configuration > Server (administrators): the Linux server's load and drives, pending updates (with
+// js/server.js - Configuration > Server (administrators): the Linux server's load and drives, its UPS and power cuts
+// (js/ui.js renderUps), pending updates (with
 // buttons to install them), known CVEs in the installed Debian packages, HomeIO's PHP libraries checked against PHP
 // security advisories, and the Docker images. The data comes from /usr/local/sbin/homeio-security-scan (as root,
 // every 6 hours or on Check now); updates install through /usr/local/sbin/homeio-apt-upgrade (api/index.php
@@ -32,6 +33,13 @@ function showServerPage() {
                     <div class="service-actions server-actions">
                         <button onclick="rebootHost()" class="service-btn stop-btn"><i class="fas fa-power-off"></i> Restart Server</button>
                     </div>
+                </div>
+                <div class="server-section" id="ups-card" hidden>
+                    <div class="server-section-head">
+                        <h4><i class="fas fa-car-battery"></i> Power &amp; UPS</h4>
+                        <small class="server-summary" id="ups-summary"></small>
+                    </div>
+                    <div class="server-meters" id="ups-detail"></div>
                 </div>
                 <div id="server-security">
                     <div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading the security report...</div>
