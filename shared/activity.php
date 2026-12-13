@@ -60,6 +60,8 @@ function describeActivityCommand($command) {
             return 'resumed the schedule';
         case 'colorTem':
             return "color set to {$value}K";
+        case 'power':  // a power cut (scripts/ups_monitor.php); label says what happened
+            return $command['label'] ?? 'changed';
         case 'color':  // value {r, g, b}; label says why (shared/laundry_light.php)
             return $command['label'] ?? 'color changed';
         case 'toggle':

@@ -37,7 +37,8 @@ const NOTIFY_CATEGORIES = [
     'pump' => 'Sump pump (switched off, offline, hasn\'t run, running long)',
     'climate' => 'Heaters and fans in Auto (switched off when their sensor stops)',
     'cameras' => 'Cameras (a person, car or animal seen, with a picture)',
-    'system' => 'System (Govee requests running low)'
+    'system' => 'System (Govee requests running low)',
+    'power' => 'Power (power cuts: on UPS battery, power back, UPS battery low)'
 ];
 const NOTIFY_DEFAULT_SERVER = 'https://ntfy.sh';
 
@@ -73,6 +74,18 @@ function notifyRecipients() {
         error_log('HomeIO ntfy recipients error: ' . $e->getMessage());
         return [];
     }
+}
+
+// Once: Power alerts (added with the UPS, scripts/ups_monitor.php) go to whoever already gets System alerts
+function ensurePowerCategory($pdo) {
+    if (notifySetting($pdo, 'power_category_added')) return;
+    $recipients = notifyRecipients();
+    foreach ($recipients as &$r) {
+        if (in_array('system', $r['categories'] ?? [], true) && !in_array('power', $r['categories'], true)) $r['categories'][] = 'power';
+    }
+    unset($r);
+    notifySaveSetting($pdo, 'ntfy_recipients', $recipients);
+    notifySaveSetting($pdo, 'power_category_added', true);
 }
 
 // Whether anyone gets alerts (of this kind)

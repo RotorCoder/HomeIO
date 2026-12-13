@@ -324,6 +324,18 @@ async function showServicesManagement() {
                         </div>
                         <div class="govee-usage" id="govee-usage"></div>
                     </div>
+                    <div class="room-card" id="ups-card" hidden>
+                        <div class="room-card-header">
+                            <div class="room-card-header-content">
+                                <i class="fas fa-car-battery"></i>
+                                <span>Power &amp; UPS</span>
+                            </div>
+                            <div class="service-header-right">
+                                <small class="server-summary" id="ups-summary"></small>
+                            </div>
+                        </div>
+                        <div class="govee-usage" id="ups-detail"></div>
+                    </div>
                     <div id="admin-links" style="display: contents"></div>
                     <div class="room-cards-container" id="services-list">
                         <div class="loading-state">
@@ -666,6 +678,7 @@ async function loadSystemStats() {
         renderServerStats();
         renderServiceUsage();
         renderGoveeUsage();
+        renderUps();
     } catch (error) {
         console.error('Server stats error:', error);
     }
@@ -685,6 +698,30 @@ function renderGoveeUsage() {
         <small>${usage.used.toLocaleString()} of ${usage.limit.toLocaleString()} requests used${usage.reset
             ? ` · resets ${new Date(usage.reset * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}${usage.low
             ? ' · <strong>running low</strong>: Govee lights wait if it runs out' : ''}</small>`;
+}
+
+// The server's UPS (shared/ups.php, NUT): on utility power or battery, charge, minutes left, and the last power cuts
+function renderUps() {
+    const card = document.getElementById('ups-card');
+    const ups = systemStats?.ups;
+    if (!card) return;
+    card.hidden = !ups && !(systemStats?.outages || []).length;
+    if (card.hidden) return;
+    const summary = document.getElementById('ups-summary');
+    const detail = document.getElementById('ups-detail');
+    if (!ups) {
+        summary.textContent = "Can't read the UPS";
+        detail.innerHTML = '';
+        return;
+    }
+    summary.textContent = ups.on_battery ? `On battery · ${ups.charge}% · ~${ups.runtime_minutes} min left` : `Power on · battery ${ups.charge}%`;
+    const when = value => new Date(value.replace(' ', 'T')).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const length = s => s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
+    const outages = (systemStats.outages || []).map(o => `<li>${when(o.started_at)}: ${o.ended_at ? length(Number(o.seconds)) : '<strong>now</strong>'}${o.lowest_charge !== null ? ` · battery to ${o.lowest_charge}%` : ''}</li>`).join('');
+    detail.innerHTML = `
+        <div class="govee-usage-meter${ups.on_battery || ups.charge < 50 ? ' low' : ''}"><span style="width: ${Math.max(0, Math.min(100, ups.charge ?? 0))}%"></span></div>
+        <small>${escapeHtml(ups.model)} · load ${ups.load}%${ups.input_voltage ? ` · ${ups.input_voltage} V in` : ''} · about ${ups.runtime_minutes} min on battery at this load${ups.replace_battery ? ' · <strong>replace the battery</strong>' : ''}</small>
+        <small class="ups-outages">${outages ? `Recent power cuts:<ul>${outages}</ul>` : 'No power cuts recorded yet.'}</small>`;
 }
 
 function formatBytes(bytes) {

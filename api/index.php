@@ -26,6 +26,7 @@ require __DIR__ . '/../shared/hue_sensors.php';
 require __DIR__ . '/../shared/remote_actions.php';
 require __DIR__ . '/../shared/power.php';
 require __DIR__ . '/../shared/sensor_history.php';
+require __DIR__ . '/../shared/ups.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 require __DIR__ . '/sensi.php';
@@ -3523,7 +3524,8 @@ function homeioServices() {
         'govee-remote' => 'Govee Remote Receiver',
         'frigate-monitor' => 'Camera Alert Listener',
         'homeio-events' => 'Live Update Hub',
-        'homeio-events-ws' => 'Live Update Relay'
+        'homeio-events-ws' => 'Live Update Relay',
+        'homeio-ups' => 'UPS Monitor'
     ];
 }
 
@@ -3696,6 +3698,9 @@ $app->get('/system-stats', function (Request $request, Response $response) use (
             'disks' => $disks,
             'uptime' => (int)floatval(file_get_contents('/proc/uptime')),
             'govee' => goveeUsage(getDatabaseConnection($config)),  // Govee cloud requests today (shared/notify.php)
+            // The server's UPS and its last few power cuts (shared/ups.php)
+            'ups' => upsSummary(upsQuery()),
+            'outages' => recentPowerOutages(getDatabaseConnection($config)),
             'services' => (object)$services,
             'sampled' => microtime(true)
         ]);
@@ -3730,7 +3735,8 @@ $app->get('/service-logs', function (Request $request, Response $response) use (
             'govee-remote',
             'frigate-monitor',
             'homeio-events',
-            'homeio-events-ws'
+            'homeio-events-ws',
+            'homeio-ups'
         ];
 
         // Validate service name
@@ -3781,7 +3787,8 @@ $app->post('/control-service', function (Request $request, Response $response) u
             'govee-remote',
             'frigate-monitor',
             'homeio-events',
-            'homeio-events-ws'
+            'homeio-events-ws',
+            'homeio-ups'
         ];
 
         // Validate service name

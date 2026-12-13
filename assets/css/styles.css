@@ -9060,3 +9060,13 @@ html[data-theme="dark"] .footage-stretch {
 	from { opacity: 0; transform: translate(-50%, -12px); }
 	to { opacity: 1; transform: translate(-50%, 0); }
 }
+
+/* Services page: the server's UPS card (js/ui.js renderUps) shares the Govee card's meter; its power cut list */
+#ups-card {
+	height: auto;
+}
+
+.ups-outages ul {
+	margin: .25rem 0 0 1.1rem;
+	padding: 0;
+}
