@@ -9313,3 +9313,11 @@ html[data-theme="dark"] .footage-stretch {
 .threat-credit a {
 	color: inherit;
 }
+
+/* Server page > Certificates (js/server.js loadCertificates) */
+.cert-list {
+	margin-top: 0;
+}
+
+.cert-days.warn { color: #f59e0b; }
+.cert-days.bad { color: #ef4444; }

@@ -41,6 +41,13 @@ function showServerPage() {
                     </div>
                     <div class="server-meters" id="ups-detail"></div>
                 </div>
+                <div class="server-section" id="cert-section">
+                    <div class="server-section-head">
+                        <h4><i class="fas fa-lock"></i> Certificates</h4>
+                        <small class="server-summary" id="cert-summary"></small>
+                    </div>
+                    <div id="cert-list"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Checking...</div></div>
+                </div>
                 <div id="server-security">
                     <div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading the security report...</div>
                 </div>
@@ -54,6 +61,7 @@ function showServerPage() {
 
     systemStats = null;
     loadSystemStats();
+    loadCertificates();
     loadServerSecurity();
     let tick = 0;
     clearInterval(serverPageTimer);
@@ -65,6 +73,32 @@ function showServerPage() {
         tick++;
         if (serverSecurity?.scanning || serverSecurity?.upgrading || Date.now() - serverUpgradeAskedAt < 10000 || tick % 15 === 0) loadServerSecurity();
     }, 2000);
+}
+
+// Each HTTPS certificate as browsers get it now (shared/certs.php): when it expires, flagged when close or wrong
+async function loadCertificates() {
+    const list = document.getElementById('cert-list');
+    try {
+        const response = await apiFetch('certificates');
+        if (!response.success) throw new Error(response.error || 'Failed to check');
+        if (!document.getElementById('cert-list')) return;
+        const certs = response.certificates;
+        const bad = certs.filter(c => c.error || c.days < response.warn_days);
+        const soonest = Math.min(...certs.filter(c => c.days !== null).map(c => c.days));
+        document.getElementById('cert-summary').textContent = bad.length
+            ? `${bad.length} need${bad.length === 1 ? 's' : ''} attention` : `All valid · next renewal in ~${Math.max(0, soonest - 30)} days`;
+        list.innerHTML = `<ul class="footage-list cert-list">${certs.map(c => {
+            const where = `${escapeHtml(c.name)}${c.port !== 443 ? `:${c.port}` : ''}`;
+            const when = c.expires ? new Date(c.expires * 1000).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+            const level = c.error || c.days < 7 ? 'bad' : c.days < response.warn_days ? 'warn' : '';
+            return `<li><span>${escapeHtml(c.label)}</span><strong class="cert-days ${level}">${c.error ? 'problem' : `${c.days} days`}</strong>
+                <small>${where}${when ? ` · expires ${when}` : ''}${c.error ? ` · ${escapeHtml(c.error)}` : ''}</small></li>`;
+        }).join('')}</ul>
+        <small class="tstat-note">Renewed automatically about 30 days before they expire (port 80 must stay forwarded to this server).
+            Under ${response.warn_days} days left sends a System alert each morning.</small>`;
+    } catch (error) {
+        if (list) list.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
+    }
 }
 
 function hideServerPage() {

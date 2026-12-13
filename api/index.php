@@ -28,6 +28,7 @@ require __DIR__ . '/../shared/power.php';
 require __DIR__ . '/../shared/sensor_history.php';
 require __DIR__ . '/../shared/ups.php';
 require __DIR__ . '/../shared/threats.php';
+require __DIR__ . '/../shared/certs.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 require __DIR__ . '/sensi.php';
@@ -3588,6 +3589,11 @@ $app->get('/network-clients', function (Request $request, Response $response) {
 // Internet Threats (js/threats.js): the gateway's threat detection alerts (shared/threats.php). Admins only (api-proxy.php).
 $app->get('/internet-threats', function (Request $request, Response $response) {
     return sendSuccessResponse($response, ['report' => threatReport(), 'web' => webProbeReport()]);
+});
+
+// Server page > Certificates (js/server.js): each HTTPS certificate as served now (shared/certs.php)
+$app->get('/certificates', function (Request $request, Response $response) {
+    return sendSuccessResponse($response, ['certificates' => certificateStatus(), 'warn_days' => CERT_WARN_DAYS]);
 });
 
 // Camera Settings > Recordings drive (js/cameras.js)
