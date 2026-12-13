@@ -989,17 +989,20 @@ function footageHtml(report) {
     const today = localDay(new Date());
     const rows = report.kinds.filter(k => k.bytes > 0 || k.oldest).map(k => {
         let when;
+        // No limit (keep_days null): kept until the drive fills, then the oldest goes first
+        const kept = k.keep_days ? `kept ${k.keep_days} days` : 'kept until the drive fills';
         if (k.newest && k.newest < addDays(today, -2)) {
-            // Nothing new for days: what's left goes once it's older than the limit
-            when = `${show(k.oldest)}–${show(k.newest)} only, no longer saved · gone by ${show(addDays(k.newest, (k.keep_days || 0) + 1))}`;
+            // Nothing new for days
+            when = `${show(k.oldest)}–${show(k.newest)} only, no longer saved${k.keep_days ? ` · gone by ${show(addDays(k.newest, k.keep_days + 1))}` : ` · ${kept}`}`;
         } else {
-            when = `kept ${k.keep_days ?? '?'} days${k.oldest ? ` · goes back to ${show(k.oldest)}` : ''}${k.note ? ` · ${escapeHtml(k.note)}` : ''}`;
+            when = `${kept}${k.oldest ? ` · goes back to ${show(k.oldest)}` : ''}${k.note ? ` · ${escapeHtml(k.note)}` : ''}`;
         }
         return `<li><span>${escapeHtml(k.name)}</span><strong>${formatBytes(k.bytes)}</strong><small>${when}</small></li>`;
     }).join('');
     const c = report.cleanup || {};
     return `<div class="footage-list"><ul>${rows}</ul>
-        <small>Above ${c.max_pct ?? 90}% full, the oldest uploads and snapshots are deleted first (down to ${c.target_pct ?? 85}%); Frigate frees its own space.</small></div>`;
+        <small>Nothing is deleted for age. Once the drive is ${c.max_pct ?? 90}% full, the oldest footage of every kind is deleted first,
+            down to ${c.target_pct ?? 85}% (checked hourly).</small></div>`;
 }
 
 

@@ -1,0 +1,43 @@
+#!/bin/sh
+# Keeps the recordings drive (/srv/cameras) from filling up. Footage is kept as long as there's room (2026-12-13,
+# the user's choice: no age limit). Once the drive is MAX_PCT full, the oldest footage of every kind is deleted, oldest
+# first, until it's below TARGET_PCT: Frigate's video (/srv/cameras/frigate/recordings, kept 3650 days in its config,
+# i.e. until here), camera FTP uploads and any saved snapshots. Each camera's latest.jpg (the cards) is never touched.
+# If Frigate video went, Frigate is then asked to drop its records of those files (its timeline would otherwise list
+# them). Empty date folders are removed. Runs hourly (/etc/cron.d/camera-footage-cleanup), logs as camera-cleanup.
+MAX_PCT=90
+TARGET_PCT=85
+ROOT=/srv/cameras
+FRIGATE_API=http://127.0.0.1:5000/api
+
+mountpoint -q "$ROOT" || { echo "$ROOT not mounted, skipping"; exit 0; }
+
+pct() { df --output=pcent "$ROOT" | tail -1 | tr -dc '0-9'; }
+if [ "$(pct)" -ge "$MAX_PCT" ]; then
+    echo "disk at $(pct)%, deleting the oldest footage down to ${TARGET_PCT}%"
+    list=$(mktemp)
+    find "$ROOT" -type f -not -path "$ROOT/lost+found/*" -not -name latest.jpg \
+        \( -path "$ROOT/frigate/recordings/*" -o -not -path "$ROOT/frigate/*" \) -printf '%T@ %p\n' |
+        sort -n | cut -d' ' -f2- > "$list"
+    deleted=$(mktemp)
+    while :; do  # 500 at a time, checking the disk between batches
+        [ "$(pct)" -lt "$TARGET_PCT" ] && break
+        IFS= read -r f || break
+        n=1; set -- "$f"
+        while [ $n -lt 500 ] && IFS= read -r f; do set -- "$@" "$f"; n=$((n+1)); done
+        rm -f -- "$@"
+        printf '%s\n' "$@" >> "$deleted"
+    done < "$list"
+    echo "deleted $(wc -l < "$deleted") file(s), $(grep -c "^$ROOT/frigate/" "$deleted") of them Frigate video; disk now at $(pct)%"
+    if grep -q "^$ROOT/frigate/" "$deleted"; then
+        curl -s -m 30 -X POST -H 'Content-Type: application/json' \
+            -d '{"dry_run": false, "media_types": ["recordings"]}' "$FRIGATE_API/media/sync" >/dev/null \
+            && echo "asked Frigate to drop its records of the deleted video" || echo "Frigate didn't answer the sync request"
+    fi
+    rm -f "$list" "$deleted"
+fi
+
+# empty date folders below the camera folders (the camera folders themselves stay)
+find "$ROOT" -mindepth 2 -type d -empty -not -path "$ROOT/lost+found*" -not -path "$ROOT/frigate/*" -print -delete >/dev/null
+find "$ROOT/frigate/recordings" -mindepth 1 -type d -empty -print -delete >/dev/null 2>&1
+exit 0

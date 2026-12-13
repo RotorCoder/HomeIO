@@ -29,7 +29,7 @@ def days_in(path):
 
 
 def cleanup_settings():
-    found = {'keep_days': 30, 'max_pct': 90, 'target_pct': 85}
+    found = {'keep_days': None, 'max_pct': 90, 'target_pct': 85}  # no KEEP_DAYS: kept until the drive fills
     try:
         text = open(CLEANUP).read()
         for key, var in (('keep_days', 'KEEP_DAYS'), ('max_pct', 'MAX_PCT'), ('target_pct', 'TARGET_PCT')):
@@ -68,7 +68,8 @@ def frigate_settings():
 
 def main():
     cleanup = cleanup_settings()
-    frigate = frigate_settings()
+    # 3650 days or more is Frigate's "no age limit" (kept until the cleanup makes room)
+    frigate = {k: (v if v < 3650 else None) for k, v in frigate_settings().items()}
     kinds = []
 
     rec = days_in(f'{ROOT}/frigate/recordings')
@@ -77,8 +78,7 @@ def main():
                   'bytes': size(f'{ROOT}/frigate/recordings')})
     clips = f'{ROOT}/frigate/clips'
     kinds.append({'name': 'Frigate alerts & detections (pictures)', 'keep_days': frigate.get('alerts') or frigate.get('detections'),
-                  'by': 'Frigate', 'bytes': size(clips) if os.path.isdir(clips) else 0,
-                  'note': 'their video is kept this long too'})
+                  'by': 'Frigate', 'bytes': size(clips) if os.path.isdir(clips) else 0})
 
     # Cameras that upload by FTP (a folder per camera, year/month/day inside)
     for cam in sorted(os.listdir(ROOT)):
