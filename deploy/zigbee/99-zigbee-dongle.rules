@@ -1,0 +1,2 @@
+# Sonoff Zigbee dongle plugged in (again): start Zigbee2MQTT, which stops for good when its dongle goes away
+ACTION=="add", SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{serial}=="2a6f63fc4f32f111a3a0ea30984367d3", TAG+="systemd", ENV{SYSTEMD_WANTS}+="zigbee2mqtt-start.service"

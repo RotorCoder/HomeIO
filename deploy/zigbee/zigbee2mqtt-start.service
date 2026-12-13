@@ -1,0 +1,10 @@
+[Unit]
+Description=Start Zigbee2MQTT when its Sonoff dongle is plugged in (udev: 99-zigbee-dongle.rules)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# The /dev/serial/by-id link appears a moment after the tty itself
+ExecStartPre=/bin/sh -c 'for i in 1 2 3 4 5 6 7 8 9 10; do [ -e /dev/serial/by-id/usb-Itead_Sonoff_Zigbee_3.0_USB_Dongle_Plus_V2_2a6f63fc4f32f111a3a0ea30984367d3-if00-port0 ] && exit 0; sleep 0.5; done'
+ExecStart=/usr/bin/docker start zigbee2mqtt
