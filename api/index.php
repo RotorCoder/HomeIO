@@ -3577,6 +3577,13 @@ function footageReport($config) {
     return $report;
 }
 
+// Network Clients (js/network.js): every device the UniFi controller knows and its traffic, from the
+// /usr/local/sbin/homeio-unifi-clients summary (every 5 minutes; deploy/homeio-unifi-clients). Admins only (api-proxy.php).
+$app->get('/network-clients', function (Request $request, Response $response) {
+    $report = json_decode(@file_get_contents('/var/lib/homeio-unifi/clients.json') ?: 'null', true);
+    return sendSuccessResponse($response, ['report' => is_array($report) ? $report : null]);
+});
+
 // Camera Settings > Recordings drive (js/cameras.js)
 $app->get('/footage-report', function (Request $request, Response $response) use ($config) {
     return sendSuccessResponse($response, ['report' => footageReport($config)]);

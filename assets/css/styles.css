@@ -9133,3 +9133,81 @@ html[data-theme="dark"] .footage-stretch {
 .footage-list > small {
 	opacity: .7;
 }
+
+/* Configuration > Network Clients (js/network.js): totals, then each device busiest first with a bar, tap for a chart */
+.network-summary {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .35rem 1rem;
+	margin: .6rem 0;
+	font-size: .9rem;
+}
+
+.network-list {
+	margin: 0 0 .6rem;
+	padding: 0;
+	list-style: none;
+}
+
+.network-client {
+	border-top: 1px solid rgba(148, 163, 184, .15);
+}
+
+.network-client-row {
+	display: grid;
+	grid-template-columns: 1.4rem 1fr auto;
+	align-items: center;
+	gap: .15rem .6rem;
+	width: 100%;
+	padding: .5rem .2rem;
+	border: none;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.network-client-row > i {
+	opacity: .7;
+}
+
+.network-client-name,
+.network-client-bytes {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.network-client-bytes {
+	align-items: flex-end;
+	white-space: nowrap;
+}
+
+.network-client small {
+	overflow: hidden;
+	font-size: .75rem;
+	opacity: .7;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.network-client-bar {
+	grid-column: 2 / -1;
+	height: 4px;
+	border-radius: 2px;
+	background: rgba(148, 163, 184, .15);
+}
+
+.network-client-bar span {
+	display: block;
+	height: 100%;
+	border-radius: 2px;
+	background: #3b82f6;
+}
+
+.network-client-chart {
+	position: relative;
+	height: 220px;
+	padding: 0 .2rem .6rem;
+}

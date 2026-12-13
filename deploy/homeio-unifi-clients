@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""homeio-unifi-clients - Per-client network traffic for HomeIO's Network Clients page (js/network.js), read from the
+UniFi controller's statistics (MongoDB in the unifi-db container). The controller saves it, but its own charts stay
+empty on this self-hosted install (its newer stats API isn't there: /v2/api/stats/schemas is a 404).
+
+Read-only queries, made with the controller's own database login as it stands in its system.properties (read each
+run, never copied anywhere). Writes /var/lib/homeio-unifi/clients.json: every known client (name, hostname, vendor,
+wired or Wi-Fi, last seen) with its download/upload over the last 24 hours, 7 days and 30 days, and its usage over
+time (hourly for 7 days, daily for 30). Download is what the client received (the AP's or switch's tx), upload what
+it sent. Runs every 5 minutes from /etc/cron.d/homeio-unifi-clients, as root (docker). Added 2026-12-13.
+"""
+import json, os, subprocess, time
+
+OUT = '/var/lib/homeio-unifi/clients.json'
+
+QUERY = r'''
+const s = db.getSiblingDB("unifi_stat");
+const now = Date.now(), H = 3600000, D = 86400000;
+const num = v => v == null ? 0 : Number(v);
+// The newest hourly and daily rows, so the finer rows fill in after them
+const lastHour = s.stat_hourly.find({o: "user"}, {time: 1}).sort({time: -1}).limit(1).toArray()[0];
+const lastDay = s.stat_daily.find({o: "user"}, {time: 1}).sort({time: -1}).limit(1).toArray()[0];
+const hourEnd = lastHour ? num(lastHour.time) + H : now - 7 * D;
+const dayEnd = lastDay ? num(lastDay.time) + D : now - 30 * D;
+const rows = (coll, from, to) => s.getCollection(coll).find({o: "user", time: {$gte: from, $lt: to}},
+    {user: 1, time: 1, tx_bytes: 1, rx_bytes: 1, _id: 0}).toArray()
+    .map(r => [r.user, num(r.time), num(r.tx_bytes), num(r.rx_bytes)]);
+const out = {
+  // 24 h: every 5 minutes (kept a day); 7 days: hourly, then 5-minute rows since; 30 days: daily, then hourly since
+  m5: rows("stat_5minutes", now - D, now + H),
+  hourly: rows("stat_hourly", now - 7 * D, now + H),
+  daily: rows("stat_daily", now - 31 * D, now + D),
+  hourEnd: hourEnd, dayEnd: dayEnd,
+  users: db.user.find({}, {mac: 1, name: 1, hostname: 1, oui: 1, is_wired: 1, last_seen: 1, _id: 0}).toArray()
+    .map(u => ({mac: u.mac, name: u.name || null, hostname: u.hostname || null, vendor: u.oui || null,
+                wired: !!u.is_wired, last_seen: num(u.last_seen)}))
+};
+print(JSON.stringify(out));
+'''
+
+
+def controller_uri():
+    r = subprocess.run(['docker', 'exec', 'unifi-network-application', 'grep', '^db.mongo.uri=',
+                        '/usr/lib/unifi/data/system.properties'], capture_output=True, text=True, timeout=30)
+    return r.stdout.strip().split('=', 1)[1].replace('\\', '') if r.returncode == 0 and '=' in r.stdout else None
+
+
+def main():
+    uri = controller_uri()
+    if not uri:
+        raise SystemExit('controller database address not found')
+    r = subprocess.run(['docker', 'exec', 'unifi-db', 'mongosh', '--quiet', uri, '--eval', QUERY],
+                       capture_output=True, text=True, timeout=120)
+    if r.returncode != 0:
+        raise SystemExit('query failed: ' + (r.stderr or r.stdout)[-300:].replace(uri, '…'))
+    data = json.loads(r.stdout.strip().splitlines()[-1])
+    now = time.time() * 1000
+    H, D = 3600000, 86400000
+
+    usage = {}  # mac -> period -> [down, up]
+    last_active = {}  # mac -> the end of its latest 5 minutes with any traffic (s): the controller's last_seen lags
+    series = {}  # mac -> {'hourly': {t: [down, up]}, 'daily': {...}}
+
+    def add(mac, period, down, up):
+        u = usage.setdefault(mac, {}).setdefault(period, [0, 0])
+        u[0] += down
+        u[1] += up
+
+    for mac, t, tx, rx in data['m5']:
+        if tx + rx > 0:
+            last_active[mac] = max(last_active.get(mac, 0), (t + 300000) // 1000)
+        if t >= now - D:
+            add(mac, '24h', tx, rx)
+        if t >= data['hourEnd']:
+            add(mac, '7d', tx, rx)
+            h = series.setdefault(mac, {}).setdefault('hourly', {}).setdefault(t - t % H, [0, 0])
+            h[0] += tx
+            h[1] += rx
+    for mac, t, tx, rx in data['hourly']:
+        if t >= now - 7 * D:
+            add(mac, '7d', tx, rx)
+            h = series.setdefault(mac, {}).setdefault('hourly', {}).setdefault(t, [0, 0])
+            h[0] += tx
+            h[1] += rx
+        if t >= data['dayEnd']:
+            add(mac, '30d', tx, rx)
+    for mac, t, tx, rx in data['daily']:
+        if t >= now - 30 * D:
+            add(mac, '30d', tx, rx)
+            d = series.setdefault(mac, {}).setdefault('daily', {}).setdefault(t, [0, 0])
+            d[0] += tx
+            d[1] += rx
+
+    clients = []
+    for u in data['users']:
+        mac = u['mac']
+        s = series.get(mac, {})
+        u['last_seen'] = max(u['last_seen'] or 0, last_active.get(mac, 0))
+        clients.append({**u, 'usage': {p: [round(v[0]), round(v[1])] for p, v in usage.get(mac, {}).items()},
+                        'hourly': sorted([t, round(v[0]), round(v[1])] for t, v in s.get('hourly', {}).items()),
+                        'daily': sorted([t, round(v[0]), round(v[1])] for t, v in s.get('daily', {}).items())})
+    report = {'generated': int(time.time()), 'clients': clients}
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    tmp = OUT + '.tmp'
+    with open(tmp, 'w') as f:
+        json.dump(report, f, separators=(',', ':'))
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, OUT)
+
+
+if __name__ == '__main__':
+    main()
