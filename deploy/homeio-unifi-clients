@@ -54,7 +54,18 @@ const out = {
             src_country: a.srcipCountry || null, src_asn: a.srcipASN || null, src_mac: a.src_mac || null,
             dst_ip: a.dest_ip || a.dst_ip || null, dst_port: a.dest_port == null ? (a.dst_port == null ? null : num(a.dst_port)) : num(a.dest_port),
             dst_country: a.dstipCountry || null, dst_asn: a.dstipASN || null, dst_mac: a.dst_mac || a.dest_mac || null};
-  }).filter(a => a.time > now - 30 * D)
+  }).filter(a => a.time > now - 30 * D),
+  // This controller (10.6) files threat detections in its general alert list instead (key THREAT_DETECTED_...,
+  // parameters SRC_IP / DST_IP / SRC_CLIENT / DST_CLIENT / DEVICE); it keeps no signature, category or port for them
+  threat_alerts: db.alert.find({key: /^(THREAT|IPS|IDS|HONEYPOT)/, time: {$gt: now - 30 * D}}).sort({time: -1}).limit(3000).toArray().map(a => {
+    const p = a.parameters || {};
+    const id = x => x ? (x.target_id || x.name || null) : null;
+    return {id: String(a._id), time: num(a.time), key: a.key, severity_text: a.severity || null,
+            src_ip: id(p.SRC_IP) || (p.SRC_CLIENT && p.SRC_CLIENT.ip) || null, src_mac: p.SRC_CLIENT ? p.SRC_CLIENT.target_id : null,
+            src_name: p.SRC_CLIENT ? p.SRC_CLIENT.name : null,
+            dst_ip: id(p.DST_IP) || (p.DST_CLIENT && p.DST_CLIENT.ip) || null, dst_mac: p.DST_CLIENT ? p.DST_CLIENT.target_id : null,
+            dst_name: p.DST_CLIENT ? p.DST_CLIENT.name : null, status: a.status || null};
+  })
 };
 print(JSON.stringify(out));
 '''
@@ -162,11 +173,47 @@ def main():
     os.replace(tmp, OUT)
 
 
+SEVERITY = {'VERY_HIGH': 1, 'HIGH': 1, 'MEDIUM': 2, 'LOW': 3, 'VERY_LOW': 3}
+
+
+def country_lookup():
+    """A function giving an address's country code (DB-IP's free database, homeio-geoip-update), or None."""
+    try:
+        import maxminddb
+        reader = maxminddb.open_database('/var/lib/homeio-geoip/country.mmdb')
+    except Exception:
+        return lambda ip: None
+    def country(ip):
+        try:
+            return ((reader.get(ip) if ip else None) or {}).get('country', {}).get('iso_code')
+        except Exception:
+            return None
+    return country
+
+
+def threat_signature(key):
+    """'THREAT_DETECTED_KNOWN_DESTINATION_CLIENT' -> 'Threat detected (known destination client)'."""
+    words = key.lower().split('_')
+    if words[:2] == ['threat', 'detected']:
+        rest = ' '.join(words[2:])
+        return 'Threat detected' + (f' ({rest})' if rest else '')
+    return ' '.join(words).capitalize()
+
+
 def write_threats(data):
     """The alerts with the home device named: whichever end is one of ours (by MAC, else by its address)."""
     by_mac = {u['mac']: u for u in data['users'] if u.get('mac')}
     by_ip = {u['ip']: u for u in data['users'] if u.get('ip')}
     name = lambda u: u.get('name') or u.get('hostname') or (f"{u['vendor']} device" if u.get('vendor') else u['mac'])
+    country = country_lookup()
+    for t in data.get('threat_alerts', []):  # the newer format, made to look like the older one
+        data.setdefault('alerts', []).append({
+            'id': t['id'], 'time': t['time'], 'signature': threat_signature(t['key']), 'category': None,
+            'severity': SEVERITY.get(t['severity_text']), 'action': 'blocked' if data.get('ips', {}).get('mode') == 'ips' else 'allowed',
+            'proto': None, 'app_proto': None, 'src_ip': t['src_ip'], 'src_port': None, 'src_country': country(t['src_ip']),
+            'src_asn': None, 'src_mac': t['src_mac'], 'dst_ip': t['dst_ip'], 'dst_port': None,
+            'dst_country': country(t['dst_ip']), 'dst_asn': None, 'dst_mac': t['dst_mac'],
+            'device_name': t['dst_name'] or t['src_name']})
     alerts = []
     for a in data.get('alerts', []):
         device = None
@@ -175,7 +222,7 @@ def write_threats(data):
             if u:
                 device = name(u)
                 break
-        alerts.append({**a, 'device': device})
+        alerts.append({**a, 'device': device or a.get('device_name')})
     report = {'generated': int(time.time()), 'ips': data.get('ips', {}), 'alerts': alerts}
     tmp = THREATS + '.tmp'
     with open(tmp, 'w') as f:

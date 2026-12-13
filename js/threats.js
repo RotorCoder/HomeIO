@@ -156,7 +156,7 @@ function renderInternetThreats() {
                 return `<li>
                     <div><span class="threat-sev ${level}">${sev}</span> <strong>${escapeHtml(a.signature || a.category || 'Alert')}</strong></div>
                     <small>${new Date(a.time).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
-                        · ${threatEnd(a.src_ip, a.src_port, a.src_country)} → ${a.device ? `<strong>${escapeHtml(a.device)}</strong> ` : ''}${threatEnd(a.dst_ip, a.dst_port, a.dst_country)}
+                        · ${threatEnd(a.src_ip, a.src_port, a.src_country)} → ${a.device ? `<strong>${escapeHtml(a.device)}</strong> ` : ''}${a.dst_ip || !a.device ? threatEnd(a.dst_ip, a.dst_port, a.dst_country) : ''}
                         ${a.proto ? `· ${escapeHtml(a.proto)}` : ''} · ${a.action === 'blocked' ? 'blocked' : 'not blocked'}</small>
                 </li>`;
             }).join('')}</ul>`
