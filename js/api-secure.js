@@ -226,12 +226,61 @@ let updateTimer = null;
 let dashboardVersion = null;
 let checkingForUpdates = false;
 
-// Check for changes every second while the page is visible; the full refresh only runs when something changed
+// Changes are pushed to the page as they happen (startLiveEvents). Only while that isn't connected does the page
+// check for itself, every half second; the full refresh only runs when something changed.
 function startAutoUpdate() {
     if (updateTimer) {
         clearInterval(updateTimer);
     }
-    updateTimer = setInterval(checkForUpdates, 500);  // a cheap version check: changes show within half a second
+    updateTimer = setInterval(() => { if (!liveEventsOpen()) checkForUpdates(); }, 500);
+    startLiveEvents();
+}
+
+// Live updates: a WebSocket (scripts/events_ws.py) sending what scripts/event_hub.php publishes: the dashboard
+// ({topic: 'dashboard', body: {version, update}}) and power readings ('power') each time they change, and the latest
+// of each on connecting. Reconnects after a drop (sooner when the page comes back into view); polling covers the gap.
+let liveSocket = null;
+let liveRetryMs = 1000;
+let liveRetryTimer = null;
+const liveHandlers = {
+    dashboard: body => {
+        if (body.version === dashboardVersion) return;
+        dashboardVersion = body.version;
+        applyDashboardUpdate(body.update);
+        if (typeof houseMapLiveChange === 'function') houseMapLiveChange();
+    }
+};
+
+function liveEventsOpen() {
+    return liveSocket?.readyState === WebSocket.OPEN;
+}
+
+function startLiveEvents() {
+    if (liveSocket || typeof WebSocket === 'undefined') return;
+    clearTimeout(liveRetryTimer);
+    const base = location.pathname.replace(/[^/]*$/, '');
+    const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${base}events-ws`);
+    liveSocket = socket;
+    socket.addEventListener('open', () => { liveRetryMs = 1000; });
+    socket.addEventListener('message', event => {
+        try {
+            const message = JSON.parse(event.data);
+            liveHandlers[message.topic]?.(message.body);
+        } catch (error) {
+            console.error('Live update error:', error);
+        }
+    });
+    socket.addEventListener('close', async event => {
+        if (liveSocket !== socket) return;
+        liveSocket = null;
+        // Not logged in: the session may only need restoring from "remember me" (verify-session.php does that)
+        if (event.code === 4401) {
+            try { await fetch('verify-session.php', { credentials: 'same-origin' }); } catch (e) { /* retried below */ }
+        }
+        if (!document.hidden) checkForUpdates();  // catch up while reconnecting
+        liveRetryTimer = setTimeout(startLiveEvents, liveRetryMs);
+        liveRetryMs = Math.min(liveRetryMs * 2, 30000);
+    });
 }
 
 async function checkForUpdates() {
@@ -250,9 +299,16 @@ async function checkForUpdates() {
     }
 }
 
-// Catch up straight away when the tab or phone screen comes back
+// Catch up straight away when the tab or phone screen comes back (a phone may have dropped the live connection)
 document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) checkForUpdates();
+    if (document.hidden) return;
+    if (!liveEventsOpen()) {
+        checkForUpdates();
+        if (!liveSocket && updateTimer) {
+            liveRetryMs = 1000;
+            startLiveEvents();
+        }
+    }
 });
 
 async function autoUpdate() {
@@ -263,7 +319,15 @@ async function autoUpdate() {
             console.error('Auto-update error:', update.error || 'Unknown error');
             return;
         }
+        applyDashboardUpdate(update);
+    } catch (error) {
+        console.error('Auto-update error:', error);
+    }
+}
 
+// Draws a dashboard-update (fetched, or pushed by the live connection)
+function applyDashboardUpdate(update) {
+    try {
         setThermostats(update.thermostats);
         setCameras(update.cameras);
         if (typeof setLaundry === 'function') setLaundry(update.laundry);

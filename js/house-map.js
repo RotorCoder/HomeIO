@@ -51,7 +51,15 @@ async function showHouseMap() {
     setHouseMapLayer(houseMapLayer, false);
     await refreshHouseMap();
     clearInterval(houseMapTimer);
-    houseMapTimer = setInterval(() => { if (!houseMapEditing) refreshHouseMap(); }, HOUSE_MAP_REFRESH_MS);
+    // Pushed changes redraw it as they come (houseMapLiveChange); this covers a page without the live connection
+    houseMapTimer = setInterval(() => {
+        if (!houseMapEditing && !(typeof liveEventsOpen === 'function' && liveEventsOpen())) refreshHouseMap();
+    }, HOUSE_MAP_REFRESH_MS);
+}
+
+// The dashboard changed (js/api-secure.js applyDashboardUpdate): an open House Map redraws with the new readings
+function houseMapLiveChange() {
+    if (houseMapTimer && !houseMapEditing) refreshHouseMap();
 }
 
 function hideHouseMap() {

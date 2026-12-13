@@ -466,23 +466,30 @@ function powerBadgeHtml(watts) {
     return '';
 }
 
+// Power readings ({watts: {device: W}}): pushed as they change by the live connection (js/api-secure.js), or
+// fetched every POWER_BADGE_MS while it isn't connected
+function applyPowerWatts(watts) {
+    powerBadgeWatts.clear();
+    Object.entries(watts || {}).forEach(([id, value]) => powerBadgeWatts.set(id, Number(value)));
+    document.querySelectorAll('[data-power-badge]').forEach(badge => {
+        const html = powerBadgeHtml(powerBadgeWatts.get(badge.dataset.powerBadge));
+        if (badge.innerHTML !== html) badge.innerHTML = html;
+        badge.classList.toggle('energy-badge-watts', powerBadgeWatts.get(badge.dataset.powerBadge) > 1);
+    });
+    // A heater plug's icon shows whether it's drawing heating power (climateIconState)
+    if (Object.keys(plugClimates).some(id => plugClimates[id]?.mode === 'heat')) refreshClimateIcons();
+}
+
 (function startPowerBadges() {
+    if (typeof liveHandlers !== 'undefined') liveHandlers.power = body => applyPowerWatts(body.update?.watts);
     async function check() {
+        if (typeof liveEventsOpen === 'function' && liveEventsOpen()) return;
         // Needed for badges on show, and for heater plugs (their icon shows when they draw heating power) shown or not
         const heaters = Object.keys(plugClimates).filter(id => plugClimates[id]?.mode === 'heat');
         if (document.hidden || (!document.querySelector('[data-power-badge]') && !heaters.length)) return;
         try {
             const response = await apiFetch('power-now');
-            if (!response.success) return;
-            powerBadgeWatts.clear();
-            Object.entries(response.watts || {}).forEach(([id, watts]) => powerBadgeWatts.set(id, Number(watts)));
-            document.querySelectorAll('[data-power-badge]').forEach(badge => {
-                const html = powerBadgeHtml(powerBadgeWatts.get(badge.dataset.powerBadge));
-                if (badge.innerHTML !== html) badge.innerHTML = html;
-                badge.classList.toggle('energy-badge-watts', powerBadgeWatts.get(badge.dataset.powerBadge) > 1);
-            });
-            // A heater plug's icon shows whether it's drawing heating power (climateIconState)
-            if (heaters.length) refreshClimateIcons();
+            if (response.success) applyPowerWatts(response.watts);
         } catch (error) {
             console.error('Power badge check error:', error);
         }

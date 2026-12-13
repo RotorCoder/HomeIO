@@ -7,6 +7,7 @@
 // "processing" commands still get reset.
 
 require_once __DIR__ . '/../shared/command_wake.php';
+require_once __DIR__ . '/../shared/mqtt.php';
 
 const COMMAND_CHECK_SECONDS = 0.1;
 const COMMAND_HOUSEKEEPING_SECONDS = 60;
@@ -63,6 +64,7 @@ function runCommandProcessor($config, $log, $brand, $label) {
                     $result = json_decode($response, true);
                     if (!empty($result['success']) && $result['processed'] > 0) {
                         $log->logInfoMsg("Processed {$result['processed']} $label commands");
+                        homeioPublish('homeio/nudge', 'command');  // pages show the change now (scripts/event_hub.php)
                         continue;  // more may be waiting; check again straight away
                     }
                 } else {

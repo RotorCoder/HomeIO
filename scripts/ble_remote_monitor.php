@@ -5,6 +5,7 @@ require $config['sharedpath'].'/logger.php';
 require_once __DIR__ . '/../shared/command_wake.php';
 require_once __DIR__ . '/../shared/remote_actions.php';
 require_once __DIR__ . '/../shared/hue_sync.php';
+require_once __DIR__ . '/../shared/mqtt.php';
 
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 $dbConfig = $config['db_config'];
@@ -303,6 +304,10 @@ try {
     $log->logInfoMsg("Starting remote button monitor");
     $pdo = getDatabaseConnection($dbConfig);
     ensureRemoteActionSchema($pdo);
+    // Whatever queues a press publishes homeio/remote, so it runs at once (shared/mqtt.php); the queue is still
+    // checked every second in case one was missed, or every 100 ms while the broker is down
+    $events = new MqttClient('homeio-remote-monitor');
+    $events->subscribe(['homeio/remote']);
     
     while (true) {
         try {
@@ -385,7 +390,7 @@ try {
                 }
             }
 
-            usleep(100000); // 100ms pause
+            homeioMqttWait($events, 1.0, 0.1);
             
         } catch (Exception $e) {
             $log->logErrorMsg("Error processing buttons: " . $e->getMessage());

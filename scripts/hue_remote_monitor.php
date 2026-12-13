@@ -12,6 +12,7 @@ require_once __DIR__ . '/../shared/hue_sensors.php';
 require_once __DIR__ . '/../shared/device_commands.php';   // motion automations, run as motion starts
 require_once __DIR__ . '/../shared/schedules.php';
 require_once __DIR__ . '/../shared/climate.php';
+require_once __DIR__ . '/../shared/mqtt.php';
 
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
@@ -81,6 +82,7 @@ function queuePress($remote, $number, $event) {
                 INSERT INTO remote_buttons (remote_name, button_number, status, raw_data)
                 VALUES (?, ?, 'received', ?)
             ")->execute([$remote, $number, 'hue:' . $event]);
+            homeioPublish('homeio/remote');  // ble_remote_monitor.php runs it now
             $log->logInfoMsg("Queued $remote button $number ($event)");
             return;
         } catch (PDOException $e) {

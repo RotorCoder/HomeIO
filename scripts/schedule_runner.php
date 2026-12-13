@@ -13,8 +13,10 @@ require_once __DIR__ . '/../shared/hue_sync.php';
 require_once __DIR__ . '/../shared/hue_sensors.php';
 require_once __DIR__ . '/../shared/notify.php';
 require_once __DIR__ . '/../shared/laundry_light.php';
+require_once __DIR__ . '/../shared/mqtt.php';
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
-const FAST_CHECK_SECONDS = 5;  // thermostat mode, reading automations and Keep on, between the once-a-minute runs
+const FAST_CHECK_SECONDS = 5;  // thermostat mode, reading automations and Keep on, between the once-a-minute runs...
+const EVENT_CHECK_SECONDS = 0.25;  // ...and as soon as the dashboard changes (homeio/changed), at most this often
 
 // Never let two runs overlap (a slow database could make one run past the next minute)
 $lock = fopen(sys_get_temp_dir() . '/homeio-schedule-runner.lock', 'c');
@@ -51,21 +53,37 @@ try {
     }
     // The rest of the minute: device timers ending and automation steps carrying on, to the second (shared/timers.php),
     // and every FAST_CHECK_SECONDS the things that follow live readings: thermostat-mode plugs (still never switched
-    // more than CLIMATE_MIN_SWITCH_SECONDS apart), sensor-reading automations, Keep on and the laundry light
+    // more than CLIMATE_MIN_SWITCH_SECONDS apart), sensor-reading automations, Keep on and the laundry light. Those
+    // also run as soon as scripts/event_hub.php says the dashboard changed (a reading, a device, a machine finishing).
     $stopAt = time() + 50;
-    $lastFast = time();
+    $lastFast = microtime(true);
+    $events = new MqttClient('homeio-schedule-runner-' . getmypid());
+    $events->subscribe(['homeio/changed']);
+    $fastChecks = function () use ($pdo, $log, &$lastFast) {
+        $lastFast = microtime(true);
+        runPlugClimate($pdo, $log);
+        runReadingAutomations($pdo, $log);
+        runKeepOnDevices($pdo, $log);
+        runLaundryLight($pdo, $log);
+    };
     while (true) {
         runDueTimers($pdo, $log, 0);  // whatever is due now
         if (time() >= $stopAt) break;
-        sleep(1);
-        if (time() - $lastFast >= FAST_CHECK_SECONDS) {
-            $lastFast = time();
-            runPlugClimate($pdo, $log);
-            runReadingAutomations($pdo, $log);
-            runKeepOnDevices($pdo, $log);
-            runLaundryLight($pdo, $log);
+        // Until the next second (timers), running the fast checks whenever a change comes in
+        $nextTick = floor(microtime(true)) + 1;
+        $pending = false;
+        while (($left = $nextTick - microtime(true)) > 0) {
+            // A change that came too soon after the last run waits only until it may run again
+            $wait = $pending ? max(0, min($left, $lastFast + EVENT_CHECK_SECONDS - microtime(true))) : $left;
+            if (homeioMqttWait($events, $wait, $wait)) $pending = true;
+            if ($pending && microtime(true) - $lastFast >= EVENT_CHECK_SECONDS) {
+                $pending = false;
+                $fastChecks();
+            }
         }
+        if ($pending || microtime(true) - $lastFast >= FAST_CHECK_SECONDS) $fastChecks();
     }
+    $events->close();
 } catch (Exception $e) {
     $log->logErrorMsg("Schedule runner error: " . $e->getMessage());
     exit(1);

@@ -19,6 +19,7 @@
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
 require_once __DIR__ . '/../shared/power.php';
+require_once __DIR__ . '/../shared/mqtt.php';
 
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
@@ -234,6 +235,7 @@ function queuePress($remote, $number, $action) {
                 INSERT INTO remote_buttons (remote_name, button_number, status, raw_data)
                 VALUES (?, ?, 'received', ?)
             ")->execute([$remote, $number, 'z2m:' . $action]);
+            homeioPublish('homeio/remote');  // ble_remote_monitor.php runs it now
             $log->logInfoMsg("Queued $remote button $number ($action)");
             return;
         } catch (PDOException $e) {

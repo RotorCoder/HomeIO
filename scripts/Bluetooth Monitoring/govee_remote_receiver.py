@@ -3,6 +3,7 @@ import signal
 import time
 import os
 import logging
+import socket
 from logging.handlers import RotatingFileHandler
 from bleak import BleakScanner
 from datetime import datetime
@@ -12,6 +13,21 @@ from bleak.backends.scanner import AdvertisementData
 from dataclasses import dataclass
 import mysql.connector
 from govee_config import CONFIG
+
+def notify_remote_press():
+    """Tells HomeIO a press was queued (MQTT homeio/remote on the local broker), so its remote monitor runs it at
+    once instead of at its next check. Best effort: the press is in the database either way."""
+    try:
+        with socket.create_connection(('127.0.0.1', 1883), timeout=0.5) as s:
+            client_id = b'govee-remote-receiver'
+            body = b'\x00\x04MQTT\x04\x02\x00\x1e' + len(client_id).to_bytes(2, 'big') + client_id
+            s.sendall(bytes([0x10, len(body)]) + body)
+            s.recv(4)  # CONNACK
+            topic = b'homeio/remote'
+            body = len(topic).to_bytes(2, 'big') + topic + b'1'
+            s.sendall(bytes([0x30, len(body)]) + body + b'\xe0\x00')
+    except OSError:
+        pass
 
 # Global variables
 shutdown_requested = False
@@ -205,6 +221,7 @@ class GoveeRemoteReader:
                                 db.commit()
                                 cursor.close()
                                 db.close()
+                                notify_remote_press()
                                 logger.info(f"Button press recorded in database")
                                 break
                                 
