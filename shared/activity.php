@@ -29,6 +29,7 @@ function logActivity($pdo, $sourceType, $sourceName, $targetType, $targetId, $ta
             INSERT INTO activity_log (created_at, source_type, source_name, target_type, target_id, target_name, command)
             VALUES (COALESCE(?, NOW()), ?, ?, ?, ?, ?, ?)
         ")->execute([$at, $sourceType, $sourceName, $targetType, $targetId, $targetName, json_encode($command)]);
+        if (function_exists('homeioNudge')) homeioNudge('activity');  // an open Activity view shows it now
     } catch (Exception $e) {
         error_log('HomeIO activity log error: ' . $e->getMessage());
     }

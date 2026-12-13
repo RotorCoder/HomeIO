@@ -11,6 +11,7 @@
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
 require_once __DIR__ . '/../shared/notify.php';
+require_once __DIR__ . '/../shared/mqtt.php';
 
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
@@ -36,6 +37,14 @@ function alertSettings() {
         $settingsAt = time();
     }
     return $settings;
+}
+
+// The HomeIO camera watched by this Frigate camera (its config.php entry), or null
+function homeioCamera($config, $frigateName) {
+    foreach ($config['cameras'] ?? [] as $camera) {
+        if (($camera['frigate'] ?? null) === $frigateName) return $camera;
+    }
+    return null;
 }
 
 function cameraName($config, $frigateName) {
@@ -86,7 +95,16 @@ function handleReview($payload) {
     $objects = array_values(array_intersect((array)($after['data']['objects'] ?? []), $wanted));
     if (!$objects && !isset($pending[$id])) return;
     $entry = $pending[$id] ?? ['camera' => $camera, 'since' => time(), 'objects' => [], 'detections' => [], 'ended' => false];
+    $before = $entry['objects'];
     $entry['objects'] = array_values(array_unique(array_merge($entry['objects'], $objects)));
+    // Open pages show it at once (a banner, js/cameras.js), as soon as something alert-worthy is seen and again if
+    // more turns up; unlike phone alerts there's no grace period or cooldown. Not while the camera is snoozed.
+    if ($entry['objects'] && array_diff($entry['objects'], $before) && !isset(cameraSnoozes(notifyPdo())[$camera])) {
+        global $config;
+        homeioPublish('homeio/live/detection', json_encode(['camera' => homeioCamera($config, $camera)['id'] ?? null,
+            'text' => objectList($entry['objects']) . ' on the ' . cameraName($config, $camera),
+            'objects' => $entry['objects']]));
+    }
     $entry['detections'] = array_values(array_unique(array_merge($entry['detections'], (array)($after['data']['detections'] ?? []))));
     if (($review['type'] ?? '') === 'end') $entry['ended'] = true;
     $pending[$id] = $entry;

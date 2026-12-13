@@ -122,6 +122,7 @@ function handleDeviceList($list) {
         $log->logInfoMsg("Zigbee devices: " . (implode(', ', array_keys($map)) ?: 'none'));
     }
     $byName = $map;
+    homeioNudge('zigbee-devices');
 }
 
 // kWh today from Zigbee2MQTT's running total
@@ -142,6 +143,8 @@ function energyToday($ieee, $total) {
 function savePower($id, $watts, $volts, $energy) {
     global $lastPower;
     recordPowerReading(db(), $id, $watts, $volts, $energy);
+    // The same reading comes every few seconds: only a different one is worth a look by the hub
+    if (round((float)$watts, 1) !== round((float)($lastPower[$id][1] ?? -1), 1)) homeioNudge('zigbee-power');
     $lastPower[$id] = [time(), $watts, $volts, $energy];
 }
 
@@ -169,7 +172,9 @@ function handleState($dev, $data, $name = null) {
         $args[] = max(1, (int)round($data['brightness'] * 100 / 254));
     }
     $args[] = $id;
-    $pdo->prepare("UPDATE devices SET " . implode(', ', $sets) . " WHERE device = ?")->execute($args);
+    $update = $pdo->prepare("UPDATE devices SET " . implode(', ', $sets) . " WHERE device = ?");
+    $update->execute($args);
+    if ($update->rowCount()) homeioNudge('zigbee');  // pages show it now (scripts/event_hub.php)
 
     $off = ($data['state'] ?? null) === 'OFF';
     if ($dev['power'] && (isset($data['power']) || isset($data['energy']) || $off)) {
@@ -190,7 +195,9 @@ function handleAvailability($dev, $payload, $name = null) {
     if ($name !== null) {
         if ($online) unset($offline[$name]); else $offline[$name] = true;
     }
-    db()->prepare("UPDATE devices SET online = ? WHERE device = ?")->execute([$online ? 1 : 0, $dev['device']]);
+    $update = db()->prepare("UPDATE devices SET online = ? WHERE device = ?");
+    $update->execute([$online ? 1 : 0, $dev['device']]);
+    if ($update->rowCount()) homeioNudge('zigbee');
     if (!$online) unset($lastPower[$dev['device']]);
 }
 
@@ -220,8 +227,7 @@ function pollPower() {
         }
         $request = $withPower && $dev['power'] && !isset($offline[$name])
             ? ['state' => '', 'power' => '', 'voltage' => '', 'energy' => ''] : ['state' => ''];
-        exec(sprintf('mosquitto_pub -h %s -t %s -m %s 2>/dev/null', escapeshellarg(MQTT_HOST),
-            escapeshellarg(BASE_TOPIC . '/' . $name . '/get'), escapeshellarg(json_encode($request))));
+        homeioPublish(BASE_TOPIC . '/' . $name . '/get', json_encode($request));  // kept connection (shared/mqtt.php)
         if (!isset($asked[$name])) $asked[$name] = $now;  // the time of the first unanswered ask
     }
 }

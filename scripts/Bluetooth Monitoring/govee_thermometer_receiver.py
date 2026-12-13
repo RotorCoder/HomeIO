@@ -2,7 +2,9 @@ import asyncio
 import signal
 import time
 import os
+import json
 import logging
+import socket
 from logging.handlers import RotatingFileHandler
 from bleak import BleakScanner
 from datetime import datetime
@@ -32,6 +34,10 @@ class BluetoothServiceInfoBleak:
 
 # Track device storage times
 device_storage_times = {}
+# Live values: each sensor's current reading in the thermometers table is refreshed this often (seconds) from its
+# broadcasts, so HomeIO shows it within seconds; the history (thermometer_history) stays once per storage interval
+LIVE_UPDATE_SECONDS = 3
+live_update_times = {}
 
 def setup_logging(name):
     """Set up rotating file logging with console output."""
@@ -252,8 +258,12 @@ class GoveeThermometerReader:
                 
                 # Only proceed if we have valid temperature or humidity readings
                 if temp_value is not None or humidity_value is not None:
+                    store_now = is_valid_storage_time(self.storage_interval) and can_store_device_data(device.address, self.storage_interval)
+                    if not store_now and time.time() - live_update_times.get(device.address, 0) >= LIVE_UPDATE_SECONDS:
+                        live_update_times[device.address] = time.time()
+                        self.update_live(device, advertising_data.rssi, temp_value, humidity_value, battery_value)
                     # Only store and display if it's time to store
-                    if is_valid_storage_time(self.storage_interval) and can_store_device_data(device.address, self.storage_interval):
+                    if store_now:
                         # Log current values
                         timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                         logger.info(f"Device: {device.name} ({device.address})")
@@ -320,6 +330,7 @@ class GoveeThermometerReader:
                                     )
                                 
                                 db.commit()
+                                notify_reading(device.address, temp_value, humidity_value)
                                 cursor.close()
                                 db.close()
                                 logger.info(f"Data for {device.name} stored successfully")
@@ -363,8 +374,21 @@ class GoveeThermometerReader:
         
         while restart_attempt < max_restart_attempts and not shutdown_requested:
             try:
-                self.scanner = BleakScanner(detection_callback=self.callback)
-                await self.scanner.start()
+                # One scanner per adapter, all feeding the same callback (one reading per sensor per interval is
+                # stored, from whichever adapter hears it first). An adapter that won't start is skipped.
+                adapters = bluetooth_adapters()
+                self.scanners = []
+                for adapter in adapters:
+                    scanner = BleakScanner(detection_callback=self.callback, adapter=adapter)
+                    try:
+                        await scanner.start()
+                        self.scanners.append(scanner)
+                        logger.info(f"BLE scanner started on {adapter}")
+                    except Exception as adapter_error:
+                        logger.error(f"Could not start scanning on {adapter}: {adapter_error}")
+                if not self.scanners:
+                    raise RuntimeError(f"no adapter could scan ({', '.join(adapters) or 'none found'})")
+                self.scanner = self.scanners[0]
                 logger.info("BLE scanner started successfully")
                 
                 # Reset attempt counter on successful start
@@ -372,22 +396,23 @@ class GoveeThermometerReader:
                     logger.info("Scanner recovered successfully after failures")
                     restart_attempt = 0
                 
-                # Main loop
+                # Main loop; an adapter plugged in or out (the USB one moved) restarts the scanners on the new set
+                ticks = 0
                 while not shutdown_requested:
                     await asyncio.sleep(1)
+                    ticks += 1
+                    if ticks % 60 == 0 and bluetooth_adapters() != adapters:
+                        logger.info(f"Bluetooth adapters changed ({', '.join(adapters)} -> {', '.join(bluetooth_adapters()) or 'none'}); restarting scanners")
+                        await self.stop_scanners()
+                        break
                     
             except asyncio.CancelledError:
                 logger.info("Task cancelled, shutting down...")
-                if self.scanner:
-                    await self.scanner.stop()
+                await self.stop_scanners()
                 break
             except Exception as e:
                 logger.error(f"Scanner error: {e}")
-                try:
-                    if self.scanner:
-                        await self.scanner.stop()
-                except Exception as stop_error:
-                    logger.error(f"Error stopping scanner: {stop_error}")
+                await self.stop_scanners()
                 
                 if shutdown_requested:
                     break
@@ -398,14 +423,89 @@ class GoveeThermometerReader:
         
         logger.info("Govee thermometer monitor stopped")
     
+    def update_live(self, device, rssi, temp, humidity, battery):
+        """The sensor's current reading in the thermometers table (one kept connection; a missing value keeps the
+        last one). Failures are logged and skipped: the next broadcast tries again."""
+        for attempt in range(2):
+            try:
+                if getattr(self, 'live_db', None) is None or not self.live_db.is_connected():
+                    self.live_db = get_database_connection()
+                cursor = self.live_db.cursor()
+                cursor.execute("""
+                    INSERT INTO thermometers (mac, model, name, rssi, temp, humidity, battery)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE rssi = VALUES(rssi), temp = COALESCE(VALUES(temp), temp),
+                        humidity = COALESCE(VALUES(humidity), humidity), battery = COALESCE(VALUES(battery), battery),
+                        updated = CURRENT_TIMESTAMP
+                """, (device.address, device.name[:7], device.name, rssi, temp, humidity, battery))
+                self.live_db.commit()
+                cursor.close()
+                notify_reading(device.address, temp, humidity)
+                return
+            except Exception as e:
+                self.live_db = None
+                if attempt == 1:
+                    logger.error(f"Live update for {device.name} failed: {e}")
+
+    async def stop_scanners(self):
+        for scanner in getattr(self, 'scanners', None) or ([self.scanner] if self.scanner else []):
+            try:
+                await scanner.stop()
+            except Exception as e:
+                logger.error(f"Error stopping scanner: {e}")
+        self.scanners = []
+
     async def shutdown(self):
         """Graceful shutdown"""
         logger.info("Shutting down scanner...")
-        if self.scanner:
-            try:
-                await self.scanner.stop()
-            except Exception as e:
-                logger.error(f"Error stopping scanner during shutdown: {e}")
+        await self.stop_scanners()
+
+def mqtt_publish(messages):
+    """Sends MQTT messages [(topic, payload)] to the local broker (one short connection). Best effort: the reading
+    is in the database either way."""
+    def length(n):
+        out = b''
+        while True:
+            byte, n = n % 128, n // 128
+            out += bytes([byte | (0x80 if n else 0)])
+            if not n:
+                return out
+    try:
+        with socket.create_connection(('127.0.0.1', 1883), timeout=0.5) as s:
+            client_id = b'govee-thermometer-%d' % os.getpid()
+            body = b'\x00\x04MQTT\x04\x02\x00\x1e' + len(client_id).to_bytes(2, 'big') + client_id
+            s.sendall(bytes([0x10]) + length(len(body)) + body)
+            s.recv(4)  # CONNACK
+            packets = b''
+            for topic, payload in messages:
+                body = len(topic.encode()).to_bytes(2, 'big') + topic.encode() + payload.encode()
+                packets += bytes([0x30]) + length(len(body)) + body
+            s.sendall(packets + b'\xe0\x00')
+    except OSError:
+        pass
+
+def notify_reading(mac, temp, humidity):
+    """Tells HomeIO a reading was just saved: the schedule runner acts on it (homeio/reading/<mac>: thermostat-mode
+    plugs, reading automations) and open pages show it (homeio/nudge, scripts/event_hub.php)."""
+    if last_notified.get(mac) == (temp, humidity):
+        return  # the same reading again (a sensor broadcasts it every few seconds): nothing changed
+    last_notified[mac] = (temp, humidity)
+    mqtt_publish([(f'homeio/reading/{mac}', json.dumps({'temp': temp, 'humidity': humidity})),
+                  ('homeio/nudge', 'govee-thermometer')])
+
+last_notified = {}
+
+def bluetooth_adapters():
+    """Every Bluetooth adapter the system has (hci0, hci1, ...): readings are taken from all of them, so a USB adapter
+    placed elsewhere in the house hears sensors the built-in one can't. CONFIG['monitoring']['adapters'] can name
+    them instead."""
+    configured = CONFIG['monitoring'].get('adapters')
+    if configured:
+        return list(configured)
+    try:
+        return sorted(name for name in os.listdir('/sys/class/bluetooth') if name.startswith('hci') and ':' not in name)
+    except OSError:
+        return ['hci0']
 
 async def main():
     """Main entry point with signal handling"""
@@ -440,4 +540,4 @@ if __name__ == "__main__":
         if logger:
             logger.critical(f"Fatal error: {e}")
         else:
-            print(f"Fatal error before logger initialized: {e}")
+            print(f"Fatal error before logger initialized: {e}")

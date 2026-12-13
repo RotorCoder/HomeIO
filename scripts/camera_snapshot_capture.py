@@ -18,12 +18,16 @@ for every client when one joins or leaves, so go2rtc is its only client. Frames 
 milliseconds (they can arrive two in one clock second), and a stream silent for 15s is reopened. The nightly camera-footage-cleanup keeps
 30 days (and frees space oldest-first above 90% full), as for the FTP footage.
 
+Each saved picture is announced on MQTT (homeio/live/camera, {"id": <camera id>}, the local broker), so open pages
+fetch it as soon as it exists instead of asking every half second (scripts/events_ws.py, js/cameras.js).
+
 Runs as camera-snapshot-capture.service (www-data). The camera list is re-read from config.php every few minutes,
 so cameras can be added, removed or retimed there without a restart. Python standard library only.
 """
 import json
 import os
 import secrets
+import socket
 import ssl
 import urllib.parse
 import subprocess
@@ -118,6 +122,52 @@ def fetch(camera, fresh=False, http=None):
     return data
 
 
+class MqttPublisher:
+    """Fire-and-forget MQTT 3.1.1 publishing (QoS 0) to the local broker, over one kept connection shared by the
+    camera threads. A failure drops the message and tries again 10s later: the pages fall back to checking."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.sock, self.sent_at, self.failed_at = None, 0.0, 0.0
+
+    @staticmethod
+    def length(n):
+        out = b''
+        while True:
+            byte, n = n % 128, n // 128
+            out += bytes([byte | (0x80 if n else 0)])
+            if not n:
+                return out
+
+    def publish(self, topic, payload):
+        with self.lock:
+            try:
+                # Past the 60s keep-alive the broker has dropped an idle connection: start a new one
+                if self.sock and time.time() - self.sent_at > 50:
+                    self.sock.close()
+                    self.sock = None
+                if not self.sock:
+                    if time.time() - self.failed_at < 10:
+                        return
+                    sock = socket.create_connection(('127.0.0.1', 1883), timeout=1)
+                    client_id = b'homeio-camera-capture-%d' % os.getpid()
+                    body = b'\x00\x04MQTT\x04\x02\x00\x3c' + len(client_id).to_bytes(2, 'big') + client_id
+                    sock.sendall(bytes([0x10]) + self.length(len(body)) + body)
+                    if sock.recv(4)[:1] != b'\x20':
+                        raise OSError('no CONNACK')
+                    self.sock = sock
+                body = len(topic.encode()).to_bytes(2, 'big') + topic.encode() + payload.encode()
+                self.sock.sendall(bytes([0x30]) + self.length(len(body)) + body)
+                self.sent_at = time.time()
+            except OSError:
+                if self.sock:
+                    self.sock.close()
+                self.sock, self.failed_at = None, time.time()
+
+
+mqtt = MqttPublisher()
+
+
 def save(root, camera_id, when, jpeg, millis=False, history=True):
     """The picture as snapshots/<id>/latest.jpg (for the cards), and unless history is off (the camera's
     'capture_history' => false: Frigate records its footage) in the dated history too."""
@@ -134,6 +184,7 @@ def save(root, camera_id, when, jpeg, millis=False, history=True):
         with open(temp, 'wb') as f:
             f.write(jpeg)
         os.replace(temp, path)  # a viewer never sees half a picture
+    mqtt.publish('homeio/live/camera', json.dumps({'id': camera_id}))
 
 
 def jpeg_frames(stream):

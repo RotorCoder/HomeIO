@@ -28,8 +28,20 @@ function activityKey(entry) {
     return [entry.at, entry.source_type, entry.source_name, entry.button, entry.target_name, entry.action].join('|');
 }
 
-// While the Activity view is showing (and the page visible), check every 2 seconds for new actions and reload when
-// there are any
+// While the Activity view is showing (and the page visible), new actions load as they happen: the live connection
+// (js/api-secure.js) says when the newest entry changes; without it, it's checked every ACTIVITY_CHECK_MS
+if (typeof liveHandlers !== 'undefined') {
+    liveHandlers.activity = async body => {
+        if (!document.getElementById('activity-list') || body.update?.version === activityVersion) return;
+        activityVersion = body.update?.version;
+        try {
+            await loadActivity(activityDays, true);
+        } catch (error) {
+            console.error('Activity update error:', error);
+        }
+    };
+}
+
 function startActivityUpdates() {
     clearInterval(activityTimer);
     activityTimer = setInterval(async () => {
@@ -37,7 +49,7 @@ function startActivityUpdates() {
             clearInterval(activityTimer);
             return;
         }
-        if (document.hidden) return;
+        if (document.hidden || (typeof liveEventsOpen === 'function' && liveEventsOpen())) return;
         try {
             const response = await apiFetch('activity-version');
             if (response.success && response.version !== activityVersion) {

@@ -263,6 +263,7 @@ function getNextToggleState($pdo, $deviceId, $states) {
 // Mark a press handled and record what it did, for the remote's press history
 // $extraActions: further [target_type, target_id, command] a press ran after the first
 function markButtonExecuted($pdo, $buttonId, $targetType = null, $targetId = null, $command = null, $extraActions = []) {
+    homeioNudge('remote');  // an open Activity view shows the press now (scripts/event_hub.php)
     $extras = array_map(fn($a) => ['target_type' => $a[0], 'target_id' => $a[1], 'command' => $a[2]], $extraActions);
     try {
         $pdo->prepare("

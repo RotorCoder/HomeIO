@@ -8,6 +8,10 @@
 //   homeio/state/power      retained: {version, update} - power-now
 //   homeio/changed          {sections: [...]} - which parts of the dashboard changed (the schedule runner reacts)
 //   homeio/nudge            something was just written: the hub looks now instead of at its next check
+//                           (homeioNudge(); the payload just says who, for debugging)
+//   homeio/reading/<sensor> {temp, humidity}: a sensor reading was just saved (the schedule runner reacts)
+//   homeio/live/<kind>      for open pages, not kept: camera (a new snapshot), detection (Frigate saw
+//                           something), activity (a new Activity log entry)
 //   homeio/remote           a remote button press was queued (scripts/ble_remote_monitor.php runs it now)
 //
 // homeioPublish() is fire-and-forget for any script; MqttClient is for the long-running ones that also listen.
@@ -218,4 +222,9 @@ function homeioMqttWait(MqttClient $client, $seconds, $fallback) {
         usleep((int)($fallback * 1e6));
         return [];
     }
+}
+
+// Tell the hub (scripts/event_hub.php) that something the dashboard shows was just saved, so pages see it now
+function homeioNudge($who = '1') {
+    return homeioPublish('homeio/nudge', $who);
 }

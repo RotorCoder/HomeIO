@@ -14,6 +14,7 @@ require __DIR__ . '/vesync.php';
 require __DIR__ . '/kasa.php';
 require __DIR__ . '/zigbee.php';
 require __DIR__ . '/../shared/command_wake.php';
+require __DIR__ . '/../shared/mqtt.php';
 require __DIR__ . '/../shared/activity.php';
 require __DIR__ . '/../shared/device_commands.php';
 require __DIR__ . '/../shared/schedules.php';
@@ -188,6 +189,30 @@ $app->add(function (Request $request, $handler) use ($config) {
         }
     } elseif (in_array($route, ['update-device-config', 'update-device-group', 'delete-device-group'], true)) {
         setSetting(getDatabaseConnection($config), 'hue_sync_pending', '1');
+    }
+    return $response;
+});
+// Live updates (scripts/event_hub.php): a request that may have changed what the dashboard shows tells the hub to
+// look now: any change, and the command processors' process-* and the Refresh button's refresh-* calls. The device
+// updaters' update-* calls run every second or so and usually change nothing, so they only do when the devices'
+// shown state (deviceStateFingerprint) is different afterwards.
+function deviceStateFingerprint($config) {
+    return getDatabaseConnection($config)->query("
+        SELECT MD5(GROUP_CONCAT(CONCAT_WS('|', device, powerState, brightness, colorTemp, online, ROUND(power, 1),
+                                          preferredPowerState, preferredBrightness, appliance_state, appliance_since,
+                                          appliance_door_since, appliance_unloaded_at, appliance_drying_since)
+                                ORDER BY device SEPARATOR ';'))
+        FROM devices")->fetchColumn();
+}
+
+$app->add(function (Request $request, $handler) use ($config) {
+    $route = basename($request->getUri()->getPath());
+    $updater = $request->getMethod() === 'GET' && str_starts_with($route, 'update-');
+    $before = $updater ? deviceStateFingerprint($config) : null;
+    $response = $handler->handle($request);
+    if ($updater ? deviceStateFingerprint($config) !== $before
+                 : $request->getMethod() !== 'GET' || preg_match('/^(process|refresh)-/', $route)) {
+        homeioNudge($route);
     }
     return $response;
 });

@@ -10,8 +10,8 @@ use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
 class ZigbeeRoutes {
-    const MQTT_HOST = '127.0.0.1';
     const BASE_TOPIC = 'zigbee2mqtt';
+    const CONFIRM_SECONDS = 3;  // how long a device has to report the new state before its command counts as failed
 
     private $app;
     private $config;
@@ -47,13 +47,10 @@ class ZigbeeRoutes {
         $done = true;
     }
 
-    // Publish one MQTT message (mosquitto_pub: the broker is local and only listens on loopback)
+    // Publish one MQTT message (a kept connection to the local broker, shared/mqtt.php)
     public static function publish($topic, array $payload) {
-        $cmd = sprintf('mosquitto_pub -h %s -q 1 -t %s -m %s 2>&1',
-            escapeshellarg(self::MQTT_HOST), escapeshellarg($topic), escapeshellarg(json_encode($payload)));
-        exec($cmd, $output, $code);
-        if ($code !== 0) {
-            throw new Exception('MQTT publish failed: ' . trim(implode(' ', $output)));
+        if (!homeioPublish($topic, json_encode($payload))) {
+            throw new Exception('MQTT publish failed: the broker is unreachable');
         }
     }
 
@@ -105,6 +102,11 @@ class ZigbeeRoutes {
         }
         $done = $pdo->prepare("UPDATE command_queue SET status = ?, processed_at = CURRENT_TIMESTAMP, error_message = ? WHERE id = ?");
         $results = [];
+        // Each command is sent, then counted done only once Zigbee2MQTT reports the device in that state (it does
+        // after the device acknowledges), so a plug that doesn't answer shows as a failed command
+        $mqtt = new MqttClient();
+        $mqtt->connect();
+        $waiting = [];  // friendly name -> [command id, expected state]
         foreach ($commands as $command) {
             if ($latest[$command['device']]['id'] !== $command['id']) {
                 $done->execute(['skipped', 'Superseded by a newer command', $command['id']]);
@@ -122,20 +124,37 @@ class ZigbeeRoutes {
                 if ($name === 'turn') {
                     $payload = ['state' => $cmd['value'] === 'on' ? 'ON' : 'OFF'];
                 } elseif ($name === 'brightness' && in_array('brightness', json_decode($device['supportCmds'] ?? '[]', true) ?: [], true)) {
-                    $level = max(1, min(100, (int)$cmd['value']));
+                    $level = max(1, min(100, (int)round($cmd['value'])));
                     $payload = ['state' => 'ON', 'brightness' => (int)round($level * 254 / 100)];
                 } else {
                     throw new Exception("This Zigbee device can't do '$name'");
                 }
-                self::publish(self::BASE_TOPIC . '/' . $device['friendly_name'] . '/set', $payload);
+                $topic = self::BASE_TOPIC . '/' . $device['friendly_name'];
+                $mqtt->subscribe([$topic]);
+                $mqtt->publish("$topic/set", json_encode($payload));
                 $this->log->logInfoMsg("Zigbee: {$device['friendly_name']} " . json_encode($payload));
-                $done->execute(['completed', null, $command['id']]);
-                $results[] = ['command_id' => $command['id'], 'success' => true];
+                $waiting[$topic] = [$command['id'], $payload['state']];
             } catch (Exception $e) {
                 $done->execute(['failed', substr($e->getMessage(), 0, 250), $command['id']]);
                 $results[] = ['command_id' => $command['id'], 'success' => false, 'error' => $e->getMessage()];
             }
         }
+        $deadline = microtime(true) + self::CONFIRM_SECONDS;
+        while ($waiting && ($left = $deadline - microtime(true)) > 0) {
+            foreach ($mqtt->wait($left) as [$topic, $message]) {
+                $state = json_decode($message, true)['state'] ?? null;
+                if (!isset($waiting[$topic]) || $state !== $waiting[$topic][1]) continue;
+                $done->execute(['completed', null, $waiting[$topic][0]]);
+                $results[] = ['command_id' => $waiting[$topic][0], 'success' => true];
+                unset($waiting[$topic]);
+            }
+        }
+        foreach ($waiting as $topic => [$id]) {
+            $this->log->logErrorMsg("Zigbee: no answer from " . substr($topic, strlen(self::BASE_TOPIC) + 1));
+            $done->execute(['failed', 'No answer from the device', $id]);
+            $results[] = ['command_id' => $id, 'success' => false, 'error' => 'No answer from the device'];
+        }
+        $mqtt->close();
         return ['processed' => count($results), 'results' => $results];
     }
 }

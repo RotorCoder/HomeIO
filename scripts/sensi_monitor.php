@@ -12,6 +12,7 @@ require $config['sharedpath'].'/logger.php';
 require_once __DIR__ . '/../shared/command_wake.php';
 require_once __DIR__ . '/../shared/activity.php';
 require_once __DIR__ . '/../shared/sensi.php';
+require_once __DIR__ . '/../shared/mqtt.php';
 
 const SENSI_OAUTH_URL = 'https://oauth.sensiapi.io/token';
 const SENSI_CLIENT_ID = 'fleet';
@@ -378,6 +379,7 @@ while (true) {
                     $event = json_decode(substr($message, 2), true);
                     if (($event[0] ?? '') === 'state' && is_array($event[1] ?? null)) {
                         storeSensiState($pdo, $event[1], $log);
+                        homeioNudge('sensi');  // pages show it now (scripts/event_hub.php)
                     }
                 }
             }

@@ -58,7 +58,7 @@ try {
     $stopAt = time() + 50;
     $lastFast = microtime(true);
     $events = new MqttClient('homeio-schedule-runner-' . getmypid());
-    $events->subscribe(['homeio/changed']);
+    $events->subscribe(['homeio/changed', 'homeio/reading/#']);  // a sensor reading: straight from its receiver
     $fastChecks = function () use ($pdo, $log, &$lastFast) {
         $lastFast = microtime(true);
         runPlugClimate($pdo, $log);

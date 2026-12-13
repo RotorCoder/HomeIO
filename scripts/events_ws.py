@@ -5,7 +5,8 @@ The page opens wss://<site>/homeio/events-ws; Apache passes the WebSocket here. 
 asking events-auth.php with the viewer's own cookie (over the loopback address), and again every few minutes,
 so a logout or an expired session ends the stream. Then every message scripts/event_hub.php publishes on
 homeio/state/<name> (MQTT, the local Mosquitto broker) is sent on as {"topic": "<name>", "body": <its JSON>}: the
-latest of each as soon as the page connects, then each change as it happens. Read through mosquitto_sub, so no MQTT
+latest of each as soon as the page connects, then each change as it happens. Messages on homeio/live/<name>
+(a new camera snapshot, a Frigate detection, a new Activity entry) are passed on as they come, and not kept. Read through mosquitto_sub, so no MQTT
 library is needed.
 """
 import asyncio
@@ -38,17 +39,18 @@ def logged_in(cookie):
 
 
 async def mqtt_reader():
-    """Follows homeio/state/# for as long as this runs (restarting mosquitto_sub if it stops)."""
+    """Follows homeio/state/# and homeio/live/# for as long as this runs (restarting mosquitto_sub if it stops)."""
     while True:
         try:
             process = await asyncio.create_subprocess_exec(
-                'mosquitto_sub', '-h', '127.0.0.1', '-k', '30', '-v', '-t', 'homeio/state/#',
+                'mosquitto_sub', '-h', '127.0.0.1', '-k', '30', '-v', '-t', 'homeio/state/#', '-t', 'homeio/live/#',
                 stdout=asyncio.subprocess.PIPE, limit=16 * 1024 * 1024)
             while line := await process.stdout.readline():
                 topic, _, payload = line.decode('utf-8', 'replace').rstrip('\n').partition(' ')
                 name = topic.rsplit('/', 1)[-1]
                 message = '{"topic":%s,"body":%s}' % (json.dumps(name), payload)
-                latest[name] = message
+                if topic.startswith('homeio/state/'):
+                    latest[name] = message
                 broadcast(clients, message)
             await process.wait()
             log.info('mosquitto_sub exited (%s); restarting', process.returncode)

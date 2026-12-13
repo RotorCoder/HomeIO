@@ -4,6 +4,8 @@
 // the Sensors card. Live from the bridge's event stream (scripts/hue_remote_monitor.php calls hueSensorEvent), and
 // checked every minute by the schedule runner (refreshHueSensors) in case an event was missed.
 // A sensor's thermometer key is "HUE" + 14 characters of its Hue device id (thermometers.mac holds 17).
+// Each change is announced over MQTT (shared/mqtt.php): readings on homeio/reading/<mac>, and a nudge for open pages.
+require_once __DIR__ . '/mqtt.php';
 
 const HUE_SENSOR_MOTION_GAP_SECONDS = 120;  // motion starting again within this is the same visit: not noted again
 const HUE_SENSOR_HISTORY_SECONDS = 60;      // temperature history at most this often (like the thermometers)
@@ -40,6 +42,8 @@ function hueCelsiusToF($celsius) {
 function hueSensorTemperature($pdo, $mac, $celsius) {
     $f = hueCelsiusToF($celsius);
     $pdo->prepare("UPDATE thermometers SET temp = ?, updated = NOW() WHERE mac = ?")->execute([$f, $mac]);
+    homeioPublish("homeio/reading/$mac", json_encode(['temp' => $f, 'humidity' => null]));
+    homeioNudge('hue-sensor');
     $stmt = $pdo->prepare("SELECT TIMESTAMPDIFF(SECOND, MAX(timestamp), NOW()) FROM thermometer_history WHERE mac = ?");
     $stmt->execute([$mac]);
     $since = $stmt->fetchColumn();
@@ -68,6 +72,7 @@ function hueSensorMotion($pdo, $mac, $motion) {
     }
     $pdo->prepare("UPDATE hue_sensors SET motion = ?, motion_at = IF(?, NOW(), motion_at) WHERE mac = ?")
         ->execute([$motion ? 1 : 0, $motion ? 1 : 0, $mac]);
+    homeioNudge('hue-sensor');
     // Motion automations (shared/schedules.php) act on it straight away
     if ($motion && !$before['motion'] && function_exists('runMotionAutomations')) {
         runMotionAutomations($pdo, $mac);
@@ -76,6 +81,7 @@ function hueSensorMotion($pdo, $mac, $motion) {
 
 function hueSensorLight($pdo, $mac, $level) {
     $pdo->prepare("UPDATE hue_sensors SET light_lux = ?, light_at = NOW() WHERE mac = ?")->execute([hueLux($level), $mac]);
+    homeioNudge('hue-sensor');
 }
 
 // Every minute: every Hue motion sensor's readings, adding any new sensor as a thermometer. enable: switch its

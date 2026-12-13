@@ -20,6 +20,57 @@ function cameraPictureUrl(id, size, direct = false) {
 function cameraHasSaved(id) {
     return Boolean(cameraList.find(c => c.id === id)?.snapshots);
 }
+
+// Saved snapshots are announced as they're written (scripts/camera_snapshot_capture.py, over the live connection in
+// js/api-secure.js), so while that's connected a picture is fetched as soon as there's a new one and not otherwise
+// (a camera that went quiet is still checked every CAMERA_FRAME_FALLBACK_MS). Without it, every CAMERA_SAVED_MS.
+const CAMERA_FRAME_FALLBACK_MS = 5000;
+const cameraFrameAt = new Map();  // camera source id -> when its newest snapshot was announced (ms)
+
+function cameraFramesLive(id) {
+    return cameraHasSaved(id) && typeof liveEventsOpen === 'function' && liveEventsOpen();
+}
+
+// Whether there's nothing new to fetch for this camera since a fetch that started at `since` (ms)
+function cameraNoNewFrame(id, since) {
+    if (!since || !cameraFramesLive(id)) return false;
+    return (cameraFrameAt.get(cameraSource(id)) || 0) <= since && Date.now() - since < CAMERA_FRAME_FALLBACK_MS;
+}
+
+if (typeof liveHandlers !== 'undefined') {
+    liveHandlers.camera = body => {
+        cameraFrameAt.set(body.id, Date.now());
+        refreshCameraRoomCards();  // room cards fetch it now
+    };
+    // Frigate saw something alert-worthy (scripts/frigate_monitor.php): a banner, tap to watch that camera
+    liveHandlers.detection = body => showDetectionBanner(body);
+}
+
+const DETECTION_BANNER_MS = 15000;
+const DETECTION_ICONS = { person: 'fa-person', car: 'fa-car-side', dog: 'fa-dog', cat: 'fa-cat' };
+
+function showDetectionBanner(detection) {
+    if (!detection?.text) return;
+    document.getElementById('detection-banner')?.remove();
+    const banner = document.createElement('div');
+    banner.id = 'detection-banner';
+    banner.className = 'detection-banner';
+    banner.setAttribute('role', 'status');
+    const camera = cameraList.find(c => c.id === detection.camera);
+    banner.innerHTML = `
+        <i class="fas ${DETECTION_ICONS[detection.objects?.[0]] || 'fa-eye'}"></i>
+        <span class="detection-text">${escapeHtml(detection.text)}</span>
+        ${camera?.configured ? '<button type="button" class="detection-view">View</button>' : ''}
+        <button type="button" class="detection-close" aria-label="Dismiss"><i class="fas fa-times"></i></button>`;
+    const close = () => banner.remove();
+    banner.querySelector('.detection-close').addEventListener('click', close);
+    banner.querySelector('.detection-view')?.addEventListener('click', () => {
+        close();
+        openCameraViewer(detection.camera);
+    });
+    document.body.appendChild(banner);
+    setTimeout(close, DETECTION_BANNER_MS);
+}
 const CAMERA_LIVE_TIMEOUT_MS = 15000;
 
 let cameraList = [];
@@ -159,10 +210,13 @@ function startCameraLive(card, quality) {
     // Until the video plays, the picture behind it is the newest saved snapshot, kept current (cameras that
     // capture snapshots; others show one snapshot from the camera)
     if (cameraHasSaved(id)) {
+        let posterAt = Date.now();
         const poster = setInterval(() => {
             if (card.dataset.session !== session || !video.isConnected || video.readyState >= 2) return clearInterval(poster);
+            if (cameraNoNewFrame(id, posterAt)) return;  // nothing new to show yet
+            posterAt = Date.now();
             video.poster = cameraPictureUrl(id, 'small');
-        }, CAMERA_SAVED_MS);
+        }, cameraFramesLive(id) ? 100 : CAMERA_SAVED_MS);
     }
 
     const fallBack = () => {
@@ -200,12 +254,16 @@ function startCameraSnapshots(card, size) {
     img.alt = `${card.querySelector('.camera-name').textContent} camera`;
     view.prepend(img);
 
+    let fetchedAt = 0;
     const next = () => {
-        card.cameraTimer = setTimeout(load, document.hidden ? 5000 : (cameraHasSaved(id) ? CAMERA_SAVED_MS : CAMERA_SNAPSHOT_MS));
+        card.cameraTimer = setTimeout(load, document.hidden ? 5000
+            : (cameraHasSaved(id) ? (cameraFramesLive(id) ? 50 : CAMERA_SAVED_MS) : CAMERA_SNAPSHOT_MS));
     };
     const load = (direct = false) => {
         if (card.dataset.session !== session) return;
         if (document.hidden) return next();
+        if (direct !== true && cameraNoNewFrame(id, fetchedAt)) return next();  // nothing new yet: look again shortly
+        fetchedAt = Date.now();
         const loader = new Image();
         loader.onload = () => {
             if (card.dataset.session !== session) return;
@@ -574,13 +632,15 @@ function refreshCameraRoomCards() {
         }
         // A snapshot when due, unless the live video is playing
         if (!onScreen || card.classList.contains('live') && card.querySelector('video')
-            || card.cameraLoading || Date.now() < (card.cameraNext || 0)) return;
+            || card.cameraLoading || Date.now() < (card.cameraNext || 0) || cameraNoNewFrame(id, card.cameraFetchedAt)) return;
+        card.cameraFetchedAt = Date.now();
         card.classList.remove('live');
         const loader = new Image();
         // The time of the latest picture, kept when the camera stops answering so its age shows
         const done = ok => {
             card.cameraLoading = false;
-            card.cameraNext = Date.now() + (ok ? (cameraHasSaved(id) ? CAMERA_SAVED_MS : CAMERA_CARD_MS) : 15000);
+            // A saved camera announcing its snapshots is fetched again as soon as the next one is announced
+            card.cameraNext = Date.now() + (ok ? (cameraHasSaved(id) ? (cameraFramesLive(id) ? 0 : CAMERA_SAVED_MS) : CAMERA_CARD_MS) : 15000);
             if (ok) card.cameraTaken = new Date();
             if (card.classList.contains('live')) return;  // the video started meanwhile
             const taken = card.cameraTaken

@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
+require_once __DIR__ . '/../shared/mqtt.php';
 
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
@@ -19,6 +20,11 @@ function getDatabaseConnection($config) {
 try {
     $log->logInfoMsg("Starting device state synchronizer");
     
+    // Runs every quarter second (a grace period ending is a matter of time, not an event), and also as soon as
+    // something the dashboard shows changes (homeio/changed, from scripts/event_hub.php)
+    $events = new MqttClient('homeio-state-synchronizer');
+    $events->subscribe(['homeio/changed']);
+
     // Main processing loop
     while (true) {
         try {
@@ -56,11 +62,12 @@ try {
             $updatedRows = $stmt->rowCount();
             
             if ($updatedRows > 0) {
+                homeioNudge('state-synchronizer');
                 $log->logInfoMsg("Synchronized $updatedRows devices' preferred states with actual states");
             }
             
             // Sleep for 1 seconds before next check
-            usleep(250000);  // a device that drifted from its set state is put back within a quarter second (after its grace)
+            homeioMqttWait($events, 0.25, 0.25);  // a device that drifted from its set state is put back within a quarter second (after its grace)
             
         } catch (Exception $e) {
             $log->logErrorMsg("Error synchronizing states: " . $e->getMessage());
