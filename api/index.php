@@ -30,6 +30,7 @@ require __DIR__ . '/../shared/ups.php';
 require __DIR__ . '/../shared/threats.php';
 require __DIR__ . '/../shared/certs.php';
 require __DIR__ . '/../shared/device_network.php';
+require __DIR__ . '/../shared/zigbee_map.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 require __DIR__ . '/sensi.php';
@@ -3599,6 +3600,24 @@ $app->get('/internet-threats', function (Request $request, Response $response) {
 // Server page > Certificates (js/server.js): each HTTPS certificate as served now (shared/certs.php)
 $app->get('/certificates', function (Request $request, Response $response) {
     return sendSuccessResponse($response, ['certificates' => certificateStatus(), 'warn_days' => CERT_WARN_DAYS]);
+});
+
+// Zigbee Map (js/zigbee-map.js, shared/zigbee_map.php): GET the last scan; POST to scan now (some seconds)
+$app->get('/zigbee-map', function (Request $request, Response $response) use ($config) {
+    try {
+        return sendSuccessResponse($response, ['map' => lastZigbeeMap(getDatabaseConnection($config))]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+$app->post('/zigbee-map-scan', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        set_time_limit(ZIGBEE_MAP_TIMEOUT + 30);
+        return sendSuccessResponse($response, ['map' => scanZigbeeMap(getDatabaseConnection($config))]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
 });
 
 // Camera Settings > Recordings drive (js/cameras.js)

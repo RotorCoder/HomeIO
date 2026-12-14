@@ -9376,3 +9376,66 @@ html[data-theme="dark"] .footage-stretch {
 	font-size: .75rem;
 	color: #3b82f6;
 }
+
+/* Configuration > Zigbee Map (js/zigbee-map.js) */
+.zigbee-map-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: .5rem;
+	margin-bottom: .4rem;
+}
+
+.zigbee-map-svg {
+	display: block;
+	width: 100%;
+	max-width: 460px;
+	margin: 0 auto;
+}
+
+.zigbee-map-svg circle.coordinator { fill: #3b82f6; }
+.zigbee-map-svg circle.router { fill: #22c55e; }
+.zigbee-map-svg circle.end { fill: #a78bfa; }
+.zigbee-map-svg circle { stroke: #181818; stroke-width: 2; }
+
+.zigbee-map-name {
+	fill: currentColor;
+	font-size: 11px;
+	text-anchor: middle;
+}
+
+.zigbee-map-lqi {
+	fill: currentColor;
+	font-size: 9px;
+	text-anchor: middle;
+	paint-order: stroke;
+	stroke: #1e1e1e;
+	stroke-width: 3px;
+}
+
+.zigbee-lqi { font-weight: 600; }
+.zigbee-lqi.good, .zigbee-verdict.good { color: #22c55e; }
+.zigbee-lqi.fair, .zigbee-verdict.fair { color: #f59e0b; }
+.zigbee-lqi.weak, .zigbee-verdict.weak, .zigbee-lqi.none, .zigbee-verdict.none { color: #ef4444; }
+
+.zigbee-verdict {
+	font-size: .75rem;
+	font-weight: 600;
+}
+
+.zigbee-map-list {
+	margin: .4rem 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.zigbee-map-list li {
+	padding: .45rem 0;
+	border-top: 1px solid rgba(148, 163, 184, .15);
+	font-size: .9rem;
+}
+
+.zigbee-map-list small {
+	display: block;
+	opacity: .8;
+}
