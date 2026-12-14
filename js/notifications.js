@@ -1,22 +1,17 @@
-// js/notifications.js - Configuration > Notifications (administrators): who gets HomeIO's phone alerts. Each recipient
+// js/notifications.js - Configuration > Users, Notifications tab (administrators): who gets HomeIO's phone alerts. Each recipient
 // is an ntfy topic that someone's ntfy app subscribes to, with the kinds of alert it gets (shared/notify.php
 // NOTIFY_CATEGORIES). Changes save as they're made.
 
 let notifyState = { recipients: [], categories: {}, defaultServer: 'https://ntfy.sh' };
 let notifySaveTimer = null;
 
-async function showNotificationSettings() {
-    document.getElementById('notify-popup')?.remove();
-    const popup = document.createElement('div');
-    popup.className = 'popup-overlay';
-    popup.id = 'notify-popup';
-    popup.innerHTML = `
-        <div class="popup-container notify-container">
-            <div class="popup-header">
-                <h3><i class="fas fa-bell"></i> Notifications <span class="room-saved" id="notify-saved" aria-live="polite"></span></h3>
-                <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
-            </div>
-            <div class="popup-content">
+// The Notifications tab of Configuration > Users (js/users.js setUserTab)
+function showNotificationSettings() {
+    showUserManagement('notify');
+}
+
+async function startNotificationSettings() {
+    document.getElementById('user-notify-panel').innerHTML = `
                 <p class="schedule-hint notify-intro">Alerts go to phones through the free <strong>ntfy</strong> app. Each person subscribes to their
                     own topic in the app (tap +, enter the topic); tick the alerts each one gets. Keep topics private: anyone who
                     knows one can read its alerts.</p>
@@ -24,14 +19,7 @@ async function showNotificationSettings() {
                 <button type="button" class="config-icon-reset notify-add" onclick="addNotifyRecipient()">
                     <i class="fas fa-plus"></i> Add a person
                 </button>
-                <div class="notify-camera-alerts" id="notify-camera-alerts"></div>
-            </div>
-        </div>`;
-    popup.addEventListener('click', event => {
-        if (event.target === popup) popup.remove();
-    });
-    document.body.appendChild(popup);
-    popup.style.display = 'block';
+                <div class="notify-camera-alerts" id="notify-camera-alerts"></div>`;
     try {
         const response = await apiFetch('notify-recipients');
         if (!response.success) throw new Error(response.error || 'Failed to load notifications');

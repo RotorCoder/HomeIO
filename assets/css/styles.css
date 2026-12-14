@@ -8537,8 +8537,9 @@ html[data-theme="dark"] .timer-active {
 }
 
 /* Configuration > Notifications (js/notifications.js): a card per person who gets alerts */
-.notify-container {
+.notify-panel {
 	max-width: 640px;
+	margin: 0 auto;  /* the Notifications tab of Users: a readable column */
 }
 
 .notify-intro {

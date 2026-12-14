@@ -811,7 +811,6 @@ const SETTINGS_ITEMS = [
     { group: 'system', icon: 'fa-clock-rotate-left', label: 'Activity', action: 'showActivity()' },
     { group: 'system', icon: 'fa-server', label: 'Server', action: 'showServerPage()', alert: 'services' },  // Server and Services tabs
     { group: 'system', icon: 'fa-network-wired', label: 'Network', action: 'showNetwork()', admin: true },  // Clients and Threats tabs
-    { group: 'system', icon: 'fa-bell', label: 'Notifications', action: 'showNotificationSettings()', admin: true },
     { group: 'system', icon: 'fa-users', label: 'Users', action: 'showUserManagement()', admin: true },
     { group: 'account', icon: 'fa-right-from-bracket', label: 'Logout', action: "window.location.href='logout.php'" }
 ];

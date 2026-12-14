@@ -3,7 +3,7 @@
 <div id="user-popup" class="popup-overlay" style="display: none;">
     <div class="popup-container">
         <div class="popup-header">
-            <h3><i class="fas fa-users"></i> Users</h3>
+            <h3><i class="fas fa-users"></i> Users <span class="room-saved" id="notify-saved" aria-live="polite"></span></h3>
             <div class="popup-header-actions">
                 <button onclick="showNewUserCard()" class="popup-add-btn" id="user-add-btn" title="Add User">
                     <i class="fas fa-plus"></i> <span>Add User</span>
@@ -14,10 +14,11 @@
             </div>
         </div>
         <div class="popup-content">
-            <!-- Two tabs (js/users.js setUserTab): the users, and every login attempt -->
+            <!-- Three tabs (js/users.js setUserTab): the users, every login attempt, and who gets which alerts -->
             <div class="config-tabs" id="user-tabs" role="tablist" aria-label="Users">
                 <button type="button" role="tab" data-tab="users" onclick="setUserTab('users')"><i class="fas fa-users"></i> Users</button>
                 <button type="button" role="tab" data-tab="logins" onclick="setUserTab('logins')"><i class="fas fa-shield-halved"></i> Login History</button>
+                <button type="button" role="tab" data-tab="notify" onclick="setUserTab('notify')"><i class="fas fa-bell"></i> Notifications</button>
             </div>
             <div id="user-users-panel">
                 <!-- User cards are inserted before the button by loadUserList() -->
@@ -34,6 +35,7 @@
                 </div>
                 <div id="login-history-body"></div>
             </div>
+            <div id="user-notify-panel" class="notify-panel" hidden></div>
         </div>
     </div>
 </div>

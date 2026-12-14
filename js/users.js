@@ -1,6 +1,6 @@
 // js/users.js
 
-// Configuration > Users: two tabs, Users and Login History (templates/user-popup.php). Each loads when first shown
+// Configuration > Users: three tabs, Users, Login History and Notifications (templates/user-popup.php). Each loads when first shown
 // after opening; the last tab used opens next time.
 function showUserManagement(tab) {
     const popup = document.getElementById('user-popup');
@@ -10,7 +10,8 @@ function showUserManagement(tab) {
     }
     let saved = null;
     try { saved = localStorage.getItem('usersTab'); } catch (e) { /* storage blocked */ }
-    tab = ['users', 'logins'].includes(tab) ? tab : (saved === 'logins' ? 'logins' : 'users');
+    const tabs = ['users', 'logins', 'notify'];
+    tab = tabs.includes(tab) ? tab : (tabs.includes(saved) ? saved : 'users');
     popup.querySelectorAll('[id$="-panel"]').forEach(panel => delete panel.dataset.loaded);  // fresh on each opening
     popup.style.display = 'block';
     setUserTab(tab);
@@ -22,13 +23,14 @@ function setUserTab(tab) {
         b.classList.toggle('active', b.dataset.tab === tab);
         b.setAttribute('aria-selected', b.dataset.tab === tab);
     });
-    ['users', 'logins'].forEach(key => { document.getElementById(`user-${key}-panel`).hidden = key !== tab; });
+    ['users', 'logins', 'notify'].forEach(key => { document.getElementById(`user-${key}-panel`).hidden = key !== tab; });
     document.getElementById('user-add-btn').hidden = tab !== 'users';  // Add User belongs to the Users tab
     const panel = document.getElementById(`user-${tab}-panel`);
     if (panel.dataset.loaded) return;
     panel.dataset.loaded = '1';
     if (tab === 'users') loadUserList();
-    else loadLoginHistory(7);
+    else if (tab === 'logins') loadLoginHistory(7);
+    else startNotificationSettings();
 }
 
 function hideUserPopup() {
