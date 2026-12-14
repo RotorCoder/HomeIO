@@ -5,14 +5,13 @@
 //
 // Every row holds a sensor's 15-minute bucket (timestamp = its start, on a multiple of 15 minutes): the sums and
 // counts (so any longer bucket's average is exact), min/max, and its averages. The buckets of the last
-// SENSOR_SUMMARY_REFRESH_MINUTES are worked out again from the raw readings before each chart (a few hundred rows),
-// so the newest readings are always in; the first time, all of history is (about a minute). The nightly
+// newest bucket onwards are worked out again from the raw readings every minute (freshSensorSummary), so the newest
+// readings are always in; the first time, all of history is (about a minute). The nightly
 // history-maintenance.php, which turns raw readings older than its limit into these rows and deletes them, writes
 // the same table, so a bucket keeps its numbers once its raw readings are gone.
 require_once __DIR__ . '/schema_cache.php';
 
 const SENSOR_SUMMARY_BUCKET_SECONDS = 900;
-const SENSOR_SUMMARY_REFRESH_MINUTES = 35;  // the current bucket and the two before it
 
 function ensureSensorSummary($pdo) {
     static $done = false;
@@ -98,10 +97,22 @@ function sensorHistoryMacs($pdo) {
     return $pdo->query("SELECT DISTINCT mac FROM thermometer_history")->fetchAll(PDO::FETCH_COLUMN);
 }
 
-// Before a chart: the summary made if needed, and its newest buckets brought up to date. One sensor at a time: the
-// raw readings are indexed by sensor, then time, so a time range alone would read the whole table.
+// The summary brought up to date: for each sensor, from its newest summarized bucket (redone, it may have been
+// partial) to now, so however long since the last refresh nothing is left out. (It used to redo only the last 35
+// minutes before each chart, which left a gap for every stretch nobody opened one: fixed 2026-12-13.) Run every
+// minute by the schedule runner and before each chart. One sensor at a time: the raw readings are indexed by sensor,
+// then time, so a time range alone would read the whole table.
 function freshSensorSummary($pdo, $mac = null) {
     ensureSensorSummary($pdo);
-    $since = date('Y-m-d H:i:s', time() - SENSOR_SUMMARY_REFRESH_MINUTES * 60);
-    foreach ($mac !== null ? [$mac] : sensorHistoryMacs($pdo) as $one) refreshSensorSummary($pdo, $since, null, $one);
+    $newest = $pdo->prepare("SELECT MAX(timestamp) FROM thermometer_history_15min WHERE mac = ?");
+    $oldestRaw = $pdo->prepare("SELECT MIN(timestamp) FROM thermometer_history WHERE mac = ?");
+    foreach ($mac !== null ? [$mac] : sensorHistoryMacs($pdo) as $one) {
+        $newest->execute([$one]);
+        $since = $newest->fetchColumn();
+        if (!$since) {  // a sensor new to the summary: all of its readings
+            $oldestRaw->execute([$one]);
+            $since = $oldestRaw->fetchColumn();
+        }
+        if ($since) refreshSensorSummary($pdo, $since, null, $one);
+    }
 }

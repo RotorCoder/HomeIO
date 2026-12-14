@@ -16,6 +16,7 @@ require_once __DIR__ . '/../shared/laundry_light.php';
 require_once __DIR__ . '/../shared/mqtt.php';
 require_once __DIR__ . '/../shared/threats.php';
 require_once __DIR__ . '/../shared/certs.php';
+require_once __DIR__ . '/../shared/sensor_history.php';
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 const FAST_CHECK_SECONDS = 5;  // thermostat mode, reading automations and Keep on, between the once-a-minute runs...
 const EVENT_CHECK_SECONDS = 0.25;  // ...and as soon as the dashboard changes (homeio/changed), at most this often
@@ -43,6 +44,11 @@ try {
     runGoveeLimitAlert($pdo, $log); // Govee cloud requests running low (shared/notify.php)
     runThreatAlerts($pdo, $log);    // new high-severity internet threats (shared/threats.php)
     if (date('H:i') === '09:05') runCertificateAlerts($pdo, $log);  // HTTPS certificates close to expiry (shared/certs.php)
+    try {
+        freshSensorSummary($pdo);  // the 15-minute sensor summary the charts read, kept current (shared/sensor_history.php)
+    } catch (Throwable $e) {
+        $log->logErrorMsg('Sensor summary: ' . $e->getMessage());
+    }
     if (date('H:i') === '04:35') pruneGoveeCallLog($pdo, $log);  // the Govee call log kept to 2 days (shared/notify.php)
     runPlugClimate($pdo, $log);    // plugs in thermostat mode (shared/climate.php)
     // Hue remotes on the bridge (shared/hue_sync.php): after a preset or group change, and hourly to catch edits
