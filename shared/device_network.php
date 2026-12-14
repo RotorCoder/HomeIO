@@ -56,7 +56,8 @@ function homeioNetworkDevices($pdo, $config) {
             $bytes = explode(':', $row['device']);
             if (count($bytes) === 8) $mac = normalizeMac(implode('', array_slice($bytes, 2)));
         }
-        $out[] = ['name' => $row['name'], 'kind' => $kinds[$row['brand']], 'mac' => $mac, 'ip' => $row['ip'] ?: $row['lan_ip']];
+        $out[] = ['name' => $row['name'], 'kind' => $kinds[$row['brand']], 'mac' => $mac, 'ip' => $row['ip'] ?: $row['lan_ip'],
+                  'device' => $row['device']];
     }
     foreach ($config['cameras'] ?? [] as $camera) {
         if (!empty($camera['host'])) $out[] = ['name' => ($camera['name'] ?? $camera['id']) . ' camera', 'kind' => 'Camera', 'mac' => null, 'ip' => $camera['host']];
@@ -95,4 +96,71 @@ function linkNetworkClients($pdo, $config, array $clients) {
     }
     unset($c);
     return $clients;
+}
+
+// A device's connection for its settings (Connection row, js/config.js): how it's connected, through what, and how
+// strong the signal is, with a plain verdict. Wi-Fi: the UniFi controller's latest reading of it (dBm, from the
+// Network Clients summary); Zigbee: the link quality the dongle last heard it with, plus the last Zigbee Map scan
+// (both directions and its best route); Hue bulbs: the Hue Bridge's own Zigbee network, which reports no signal.
+function deviceConnection($pdo, $config, $deviceId) {
+    $stmt = $pdo->prepare("SELECT brand FROM devices WHERE device = ?");
+    $stmt->execute([$deviceId]);
+    $brand = $stmt->fetchColumn();
+    if ($brand === 'hue') {
+        return ['type' => 'Zigbee, through the Hue Bridge', 'note' => "The Hue Bridge doesn't report signal strength"];
+    }
+    if ($brand === 'zigbee') {
+        $stmt = $pdo->prepare("SELECT ieee, linkquality, lq_at FROM zigbee_devices WHERE device = ?");
+        $stmt->execute([$deviceId]);
+        $z = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$z) return ['type' => 'Zigbee'];
+        $level = fn($lqi) => $lqi === null ? null : ($lqi >= 100 ? 'good' : ($lqi >= 50 ? 'fair' : 'weak'));
+        $out = ['type' => 'Zigbee', 'via' => 'Zigbee2MQTT', 'signal' => $z['linkquality'] === null ? null : (int)$z['linkquality'],
+                'unit' => 'link quality (0-255)', 'level' => $level($z['linkquality'] === null ? null : (int)$z['linkquality']),
+                'signal_at' => $z['lq_at']];
+        $map = function_exists('lastZigbeeMap') ? lastZigbeeMap($pdo) : null;
+        if ($map) {
+            $coord = null; $names = [];
+            foreach ($map['nodes'] as $n) { $names[$n['ieee']] = $n['name']; if ($n['type'] === 'Coordinator') $coord = $n['ieee']; }
+            $hears = [];
+            foreach ($map['links'] as $l) $hears[$l['to']][$l['from']] = max($l['lqi'], $hears[$l['to']][$l['from']] ?? 0);
+            $toDongle = $coord ? ($hears[$coord][$z['ieee']] ?? null) : null;
+            $fromDongle = $coord ? ($hears[$z['ieee']][$coord] ?? null) : null;
+            $best = null;
+            foreach ($names as $ieee => $name) {
+                if ($ieee === $z['ieee'] || $ieee === $coord) continue;
+                $weak = min($hears[$z['ieee']][$ieee] ?? 0, $hears[$ieee][$z['ieee']] ?? 0);
+                if ($weak > min($toDongle ?? 0, $fromDongle ?? 0) && (!$best || $weak > $best[1])) $best = [$name, $weak];
+            }
+            $out['map'] = ['scanned' => $map['scanned'], 'dongle_hears' => $toDongle, 'hears_dongle' => $fromDongle,
+                           'best_route' => $best ? ['via' => $best[0], 'lqi' => $best[1]] : null];
+            if ($best) $out['via'] = 'through ' . $best[0];
+            // The dongle hears it but it barely hears the dongle, with no better route: commands to it get lost
+            if (!$best && $fromDongle !== null && $fromDongle < 20) {
+                $out['level'] = 'weak';
+                $out['note'] = "It barely hears the dongle ($fromDongle): a one-way link, so switching it can fail. A Zigbee plug in between would relay.";
+            }
+        }
+        return $out;
+    }
+    // Wi-Fi (or wired) devices: the network client it is (as Network Clients matches them)
+    $mine = array_values(array_filter(homeioNetworkDevices($pdo, $config), fn($d) => ($d['device'] ?? null) === $deviceId))[0] ?? null;
+    $report = json_decode(@file_get_contents('/var/lib/homeio-unifi/clients.json') ?: 'null', true);
+    $client = null;
+    foreach ($mine && $report ? $report['clients'] : [] as $c) {
+        if (($mine['mac'] && normalizeMac($c['mac']) === $mine['mac']) || ($mine['ip'] && $c['ip'] === $mine['ip'])) { $client = $c; break; }
+    }
+    if (!$client) {
+        return ['type' => in_array($brand, ['kasa', 'vesync', 'govee'], true) ? 'Wi-Fi' : 'Unknown',
+                'note' => 'Not found among the network clients' . ($brand === 'govee' ? ' (some Govee lights hide their network address)' : '')];
+    }
+    $band = ['ng' => '2.4 GHz', 'na' => '5 GHz', '6e' => '6 GHz'][$client['radio'] ?? ''] ?? null;
+    $dbm = $client['signal'] ?? null;
+    return ['type' => $client['wired'] ? 'Wired' : 'Wi-Fi',
+            'via' => $client['wired'] ? trim(($client['uplink'] ?? '') . (!empty($client['port']) ? " port {$client['port']}" : ''))
+                                      : trim(($client['uplink'] ?? '') . ($band ? " $band" : '')),
+            'signal' => $client['wired'] ? null : $dbm, 'unit' => 'dBm',
+            'level' => $client['wired'] || $dbm === null ? null : ($dbm >= -60 ? 'good' : ($dbm >= -70 ? 'fair' : 'weak')),
+            'experience' => $client['satisfaction'] ?? null, 'online' => $client['online'] ?? null,
+            'ip' => $client['ip'] ?? null, 'mac' => $client['mac'] ?? null, 'since' => $client['since'] ?? null];
 }

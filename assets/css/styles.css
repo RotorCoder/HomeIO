@@ -9439,3 +9439,17 @@ html[data-theme="dark"] .footage-stretch {
 	display: block;
 	opacity: .8;
 }
+
+/* Device settings: the Connection row (js/config.js loadConfigConnection) */
+.config-connection {
+	font-size: .9rem;
+}
+
+.config-connection small {
+	display: block;
+	opacity: .8;
+}
+
+.config-connection-dim {
+	opacity: .7;
+}

@@ -64,6 +64,9 @@ function db() {
             energy_base DOUBLE NULL,
             energy_base_date DATE NULL
         )");
+        // The link quality the dongle last heard each device with (0-255), for its settings' Connection row
+        $pdo->exec("ALTER TABLE zigbee_devices ADD COLUMN IF NOT EXISTS linkquality SMALLINT NULL,
+                    ADD COLUMN IF NOT EXISTS lq_at DATETIME NULL");
     }
     return $pdo;
 }
@@ -174,6 +177,9 @@ function handleState($dev, $data, $name = null) {
     $args[] = $id;
     $update = $pdo->prepare("UPDATE devices SET " . implode(', ', $sets) . " WHERE device = ?");
     $update->execute($args);
+    if (isset($data['linkquality']) && is_numeric($data['linkquality'])) {
+        $pdo->prepare("UPDATE zigbee_devices SET linkquality = ?, lq_at = NOW() WHERE device = ?")->execute([(int)$data['linkquality'], $id]);
+    }
     if ($update->rowCount()) homeioNudge('zigbee');  // pages show it now (scripts/event_hub.php)
 
     $off = ($data['state'] ?? null) === 'OFF';

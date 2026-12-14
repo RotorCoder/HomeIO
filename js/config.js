@@ -12,6 +12,34 @@ function hideConfigMenu() {
     if (schedulePopup) schedulePopup.style.display = 'none';
 }
 
+// The Connection row: Wi-Fi (its access point and band, signal in dBm), wired, or Zigbee (link quality, how well it
+// and the dongle hear each other and its best route), with a verdict (api/index.php device-connection)
+async function loadConfigConnection(deviceId) {
+    const box = document.getElementById('config-connection');
+    box.innerHTML = '<span class="config-connection-loading"><i class="fas fa-spinner fa-spin"></i></span>';
+    try {
+        const response = await apiFetch(`device-connection?device=${encodeURIComponent(deviceId)}`);
+        if (document.getElementById('config-device-id').value !== deviceId) return;  // another device opened meanwhile
+        const c = response.connection;
+        if (!response.success || !c) throw new Error(response.error || 'Unknown');
+        const icon = c.type.startsWith('Zigbee') ? 'fa-circle-nodes' : c.type === 'Wired' ? 'fa-ethernet' : 'fa-wifi';
+        const verdict = { good: 'Good', fair: 'Fair', weak: 'Weak' }[c.level] || '';
+        const signal = c.signal === null || c.signal === undefined ? ''
+            : `<span class="zigbee-lqi ${c.level || ''}">${c.signal}${c.unit === 'dBm' ? ' dBm' : ''}</span>${verdict ? ` <span class="zigbee-verdict ${c.level}">${verdict}</span>` : ''}`;
+        const lines = [];
+        if (c.map) {
+            lines.push(`Dongle hears it ${c.map.dongle_hears ?? '–'} · it hears the dongle ${c.map.hears_dongle ?? '–'}${c.map.best_route
+                ? ` · best route through ${escapeHtml(c.map.best_route.via)} (${c.map.best_route.lqi})` : ''} <span class="config-connection-dim">(Zigbee Map, ${new Date(c.map.scanned * 1000).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })})</span>`);
+        }
+        if (c.ip) lines.push(`${escapeHtml(c.ip)}${c.experience !== null && c.experience !== undefined ? ` · Wi-Fi experience ${c.experience}%` : ''}${c.online === false ? ' · offline' : ''}`);
+        if (c.note) lines.push(escapeHtml(c.note));
+        box.innerHTML = `<div><i class="fas ${icon}"></i> <strong>${escapeHtml(c.type)}</strong>${c.via ? ` · ${escapeHtml(c.via)}` : ''}${signal ? ` · ${signal}` : ''}</div>
+            ${lines.map(l => `<small>${l}</small>`).join('')}`;
+    } catch (error) {
+        box.innerHTML = `<small>Couldn't check: ${escapeHtml(error.message)}</small>`;
+    }
+}
+
 async function showConfigMenu(deviceId) {
     const deviceElement = document.getElementById(`device-${deviceId}`);
     const popup = document.getElementById('config-popup');
@@ -54,6 +82,8 @@ async function showConfigMenu(deviceId) {
         document.getElementById('config-spin').closest('label').style.display = isGroup ? 'none' : '';
         popup.querySelector('.device-refresh-setting').style.display = isGroup ? 'none' : '';
         popup.querySelector('.device-make-setting').style.display = isGroup ? 'none' : 'flex';  // a group has no brand
+        popup.querySelector('.device-connection-setting').style.display = isGroup ? 'none' : '';
+        if (!isGroup) loadConfigConnection(deviceId);
         // The Power tab: plugs that measure what they draw; its settings start folded away
         popup.dataset.measuresPower = !isGroup && configData.measures_power ? '1' : '';
         toggleConfigPowerSettings(false);

@@ -3602,6 +3602,17 @@ $app->get('/certificates', function (Request $request, Response $response) {
     return sendSuccessResponse($response, ['certificates' => certificateStatus(), 'warn_days' => CERT_WARN_DAYS]);
 });
 
+// A device's connection for its settings: how it's connected and how strong the signal is (shared/device_network.php)
+$app->get('/device-connection', function (Request $request, Response $response) use ($config) {
+    try {
+        validateRequiredParams($request->getQueryParams(), ['device']);
+        return sendSuccessResponse($response, ['connection' => deviceConnection(getDatabaseConnection($config), $config,
+            $request->getQueryParams()['device'])]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
 // Zigbee Map (js/zigbee-map.js, shared/zigbee_map.php): GET the last scan; POST to scan now (some seconds)
 $app->get('/zigbee-map', function (Request $request, Response $response) use ($config) {
     try {

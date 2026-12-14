@@ -32,6 +32,13 @@ const rows = (coll, from, to) => s.getCollection(coll).find({o: "user", time: {$
 const out = {
   // 24 h: every 5 minutes (kept a day); 7 days: hourly, then 5-minute rows since; 30 days: daily, then hourly since
   m5: rows("stat_5minutes", now - D, now + H),
+  // Each Wi-Fi client's latest signal (dBm, as its AP hears it) and Wi-Fi experience (0-100), from its newest
+  // 5-minute row in the last 15 minutes
+  signal: s.stat_5minutes.aggregate([
+    {$match: {o: "user", time: {$gte: now - 15 * 60000}, signal: {$exists: true}}},
+    {$sort: {time: -1}},
+    {$group: {_id: "$user", signal: {$first: "$signal"}, satisfaction: {$first: "$satisfaction"}}}
+  ]).toArray().map(r => [r._id, Math.round(num(r.signal)), r.satisfaction == null ? null : Math.round(num(r.satisfaction))]),
   hourly: rows("stat_hourly", now - 7 * D, now + H),
   daily: rows("stat_daily", now - 31 * D, now + D),
   hourEnd: hourEnd, dayEnd: dayEnd,
@@ -151,9 +158,12 @@ def main():
             since = t
         return since, since <= now - 7 * D + 2 * H  # True: as far back as the hourly rows go
 
+    signals = {mac: (sig, sat) for mac, sig, sat in data.get('signal', [])}
     clients = []
     for u in data['users']:
         since, longer = connected_since(u['mac'])
+        sig = signals.get(u['mac'])
+        u['signal'], u['satisfaction'] = (sig if sig else (None, None))
         u['online'] = since is not None
         u['since'] = int(since // 1000) if since else None
         u['since_more'] = longer

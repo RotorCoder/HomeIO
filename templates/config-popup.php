@@ -137,6 +137,12 @@
                         </div>
                     </div>
 
+                    <!-- How it's connected and how strong its signal is (js/config.js loadConfigConnection; not for groups) -->
+                    <div class="form-group device-connection-setting">
+                        <label>Connection</label>
+                        <div id="config-connection" class="config-connection"></div>
+                    </div>
+
                     <div class="form-group">
                         <div class="room-input-group config-actions">
                             <!-- Re-read this device's state from its app now (not shown for groups) -->
