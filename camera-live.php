@@ -31,6 +31,8 @@ foreach ($config['cameras'] ?? [] as $candidate) {
 if (!$camera || !preg_match('/^[a-z0-9-]+$/', $id)) {
     liveError(404, 'Unknown camera');
 }
+require_once __DIR__ . '/shared/camera_privacy.php';
+if (cameraPrivateNow($id)) cameraPrivacyRefuse();  // Camera Settings > Privacy
 if (($camera['user'] ?? '') === '' || ($camera['password'] ?? '') === '') {
     liveError(503, 'Camera login not set up in config.php');
 }

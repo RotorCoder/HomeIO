@@ -39,11 +39,17 @@ if (!$camera || !preg_match('/^[A-Za-z0-9_-]+$/', $id)) {
 }
 $base = rtrim($config['camera_recordings_path'] ?? '/srv/cameras', '/') . "/snapshots/$id";
 
-$jpgs = fn($dir) => array_values(array_filter(scandir($dir) ?: [], fn($f) => preg_match('/^\d{6}(_\d{3})?\.jpg$/', $f)));
+// Privacy on (Camera Settings > Privacy): no newest picture, and nothing taken since it started (until it ends)
+require_once __DIR__ . '/shared/camera_privacy.php';
+$privacy = cameraPrivateNow($id);
+$private = fn($day, $name) => $privacy && strtotime("$day " . substr($name, 0, 2) . ':' . substr($name, 2, 2) . ':' . substr($name, 4, 2)) >= $privacy['since'];
+$jpgs = fn($dir) => array_values(array_filter(scandir($dir) ?: [], fn($f) => preg_match('/^\d{6}(_\d{3})?\.jpg$/', $f)
+    && !$private(basename(dirname($dir)), $f)));
 
 // The newest snapshot: the last file of the newest hour of the newest day
 const SNAPSHOT_FRESH_SECONDS = 20;
 if (!empty($_GET['latest'])) {
+    if ($privacy) cameraPrivacyRefuse();
     // Full size first: cameras captured from their RTSP stream keep their newest frame at full size
     $full = "$base/latest.jpg";
     clearstatcache(true, $full);
@@ -78,7 +84,7 @@ if ($frame !== null && !preg_match('/^\d{6}(_\d{3})?$/', $frame)) snapshotsReply
 // One snapshot
 if ($frame !== null) {
     $path = "$base/$day/$hour/$frame.jpg";
-    if ($day === null || $hour === null || !is_file($path)) snapshotsReply(['success' => false, 'error' => 'Snapshot not found'], 404);
+    if ($day === null || $hour === null || !is_file($path) || $private($day, $frame)) snapshotsReply(['success' => false, 'error' => 'Snapshot not found'], 404);
     header('Content-Type: image/jpeg');
     header('Content-Length: ' . filesize($path));
     header('Cache-Control: private, max-age=86400, immutable');  // a saved snapshot never changes

@@ -11,6 +11,7 @@ keeps playback at the live edge).
 import asyncio
 import json
 import logging
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -20,9 +21,27 @@ import websockets
 LISTEN = ('127.0.0.1', 1988)
 REGISTER = 'http://127.0.0.1/homeio/camera-live.php'
 GO2RTC_WS = 'ws://127.0.0.1:1984/api/ws?src={}'
+# Camera Settings > Privacy (shared/camera_privacy.php keeps this copy): a camera that goes private mid-stream is
+# cut off within PRIVACY_CHECK_SECONDS, for every viewer (new streams are refused by camera-live.php)
+PRIVACY_FILE = '/tmp/homeio-camera-privacy.json'
+PRIVACY_CHECK_SECONDS = 0.5
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(message)s')
 log = logging.getLogger('live-ws')
+
+
+def private_now(camera):
+    try:
+        with open(PRIVACY_FILE) as f:
+            entry = (json.load(f) or {}).get(camera)
+    except (OSError, ValueError, AttributeError):
+        return False
+    return bool(entry) and (int(entry.get('until') or 0) == 0 or int(entry['until']) > time.time())
+
+
+async def privacy_watch(camera):
+    while not private_now(camera):
+        await asyncio.sleep(PRIVACY_CHECK_SECONDS)
 
 
 def register(camera, quality, cookie):
@@ -65,10 +84,14 @@ async def relay(client):
                 async for message in client:
                     await upstream.send(message)
 
-            tasks = [asyncio.create_task(down()), asyncio.create_task(up())]
+            watch = asyncio.create_task(privacy_watch(camera))
+            tasks = [asyncio.create_task(down()), asyncio.create_task(up()), watch]
             await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in tasks:
                 task.cancel()
+            if watch.done():
+                log.info('%s %s: privacy on, stream closed', camera, quality)
+                await client.close(4423, 'Privacy is on for this camera')
     except Exception as e:
         log.info('%s %s ended: %s', camera, quality, e)
 

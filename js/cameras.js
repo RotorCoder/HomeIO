@@ -21,6 +21,23 @@ function cameraHasSaved(id) {
     return Boolean(cameraList.find(c => c.id === id)?.snapshots);
 }
 
+// Camera Settings > Privacy: a camera (or a view of it) whose live picture is hidden from everyone right now. The
+// server refuses its picture too (shared/camera_privacy.php); this just keeps the page from asking.
+function cameraPrivacy(id) {
+    const privacy = cameraList.find(c => c.id === id)?.privacy;
+    return privacy && (!privacy.until || privacy.until * 1000 > Date.now()) ? privacy : null;
+}
+
+function cameraPrivacyText(privacy) {
+    return privacy.until
+        ? `Privacy on until ${new Date(privacy.until * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+        : 'Privacy on';
+}
+
+function cameraPrivacyHtml(privacy) {
+    return `<div class="camera-privacy-cover"><i class="fas fa-eye-slash"></i><span>${escapeHtml(cameraPrivacyText(privacy))}</span></div>`;
+}
+
 // Saved snapshots are announced as they're written (scripts/camera_snapshot_capture.py, over the live connection in
 // js/api-secure.js), so while that's connected a picture is fetched as soon as there's a new one and not otherwise
 // (a camera that went quiet is still checked every CAMERA_FRAME_FALLBACK_MS). Without it, every CAMERA_SAVED_MS.
@@ -175,6 +192,13 @@ function setCameraShape(card, width, height) {
 function startCamera(card) {
     stopCamera(card);
     const camera = cameraList.find(c => c.id === card.dataset.id);
+    const privacy = cameraPrivacy(card.dataset.id);
+    card.classList.toggle('camera-private', Boolean(privacy));
+    if (privacy) {
+        card.querySelector('.camera-view').insertAdjacentHTML('afterbegin', cameraPrivacyHtml(privacy));
+        setCameraStatus(card, '');
+        return;
+    }
     if (!camera?.live) {
         startCameraSnapshots(card, 'small');
     } else {
@@ -193,7 +217,7 @@ function stopCamera(card) {
         video.load();
         video.remove();
     });
-    card.querySelectorAll('.camera-view img').forEach(img => img.remove());
+    card.querySelectorAll('.camera-view img, .camera-view .camera-privacy-cover').forEach(el => el.remove());
 }
 
 function startCameraLive(card, quality) {
@@ -286,7 +310,7 @@ function startCameraSnapshots(card, size) {
 // Full screen: one camera over everything (the browser's own full screen on computers)
 function openCameraViewer(id) {
     const camera = cameraList.find(c => c.id === id);
-    if (!camera || !camera.configured) return;
+    if (!camera || !camera.configured || cameraPrivacy(id)) return;
     closeCameraViewer();
     document.querySelectorAll('#cameras-grid .camera-card').forEach(stopCamera);  // resumes on close
     cameraRoomStopAll();  // one stream at a time; room cards resume on close
@@ -509,9 +533,35 @@ function setCameras(list) {
     list.forEach(camera => {
         if (cameraZoomSaveTimers[camera.id]) camera.zoom = cameraList.find(c => c.id === camera.id)?.zoom ?? camera.zoom;
     });
+    const wasPrivate = new Map(cameraList.map(c => [c.id, Boolean(cameraPrivacy(c.id))]));
     cameraList = list;
     cameraZoomMoveToServer();
+    cameraPrivacyChanged(wasPrivate);
 }
+
+// Privacy turned on or off (here or on another device): the Cameras page and an open full-screen camera follow at
+// once; room and map cards do on their next refresh (within half a second)
+function cameraPrivacyChanged(wasPrivate) {
+    const changed = id => wasPrivate.has(id) && wasPrivate.get(id) !== Boolean(cameraPrivacy(id));
+    const viewer = document.getElementById('camera-viewer');
+    if (viewer && changed(viewer.querySelector('.camera-card')?.dataset.id) && cameraPrivacy(viewer.querySelector('.camera-card').dataset.id)) {
+        closeCameraViewer();
+    }
+    if (document.getElementById('cameras-popup')?.style.display === 'block' && !document.hidden) {
+        document.querySelectorAll('#cameras-grid .camera-card').forEach(card => {
+            if (changed(card.dataset.id) && cameraList.find(c => c.id === card.dataset.id)?.configured) startCamera(card);
+        });
+    }
+    if (document.getElementById('camera-privacy-list')) drawCameraPrivacy();
+}
+
+// Privacy that runs out while nobody changes anything else: the next dashboard push brings it, but look each
+// minute too, so a cover never outlasts its time
+setInterval(() => {
+    if (!cameraList.some(c => c.privacy)) return;
+    const was = new Map(cameraList.map(c => [c.id, Boolean(c.privacy)]));
+    cameraPrivacyChanged(was);
+}, 60000);
 
 // Zoom used to be kept in each browser; move what this browser has to the server once
 function cameraZoomMoveToServer() {
@@ -620,6 +670,27 @@ function refreshCameraRoomCards() {
         && document.getElementById('cameras-popup')?.style.display !== 'block';
     cameraRoomCards.forEach((card, key) => {
         const id = key.split('|')[0];
+        const privacy = cameraPrivacy(id);
+        card.classList.toggle('camera-private', Boolean(privacy));
+        let cover = card.querySelector('.camera-privacy-cover');
+        if (privacy) {
+            stopCameraRoomVideo(card);
+            card.classList.remove('live');
+            const img = card.querySelector('img');
+            img.hidden = true;
+            img.removeAttribute('src');
+            card.cameraTaken = null;
+            card.cameraNext = 0;
+            const text = cameraPrivacyText(privacy);
+            if (!cover) {
+                card.insertAdjacentHTML('afterbegin', cameraPrivacyHtml(privacy));
+            } else if (cover.textContent.trim() !== text) {
+                cover.querySelector('span').textContent = text;
+            }
+            card.querySelector('.camera-status').textContent = '';
+            return;
+        }
+        cover?.remove();
         const onScreen = allowed && card.isConnected && card.offsetParent !== null;
         const live = cameraList.find(c => c.id === id)?.live && Date.now() >= (card.cameraLiveRetry || 0);
         if (!onScreen || !live) {
@@ -935,6 +1006,12 @@ function showCameraSettings() {
             </div>
             <div class="popup-content">
                 <div class="camera-settings-section">
+                    <h4>Privacy</h4>
+                    <p class="camera-settings-note">Hides a camera's live picture from everyone, on every device, for a while.
+                        Footage is still recorded as usual.</p>
+                    <div id="camera-privacy-list"></div>
+                </div>
+                <div class="camera-settings-section">
                     <h4>Recordings drive</h4>
                     <div id="camera-footage"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
                 </div>
@@ -946,6 +1023,7 @@ function showCameraSettings() {
             </div>
         </div>`;
     document.body.appendChild(popup);
+    drawCameraPrivacy();
     drawCameraOrder();
     loadCameraFootage();
 }
@@ -1005,6 +1083,52 @@ function footageHtml(report) {
             down to ${c.target_pct ?? 85}% (checked hourly).</small></div>`;
 }
 
+
+const CAMERA_PRIVACY_CHOICES = [[15, '15 min'], [60, '1 hour'], [240, '4 hours'], [0, 'Until off']];
+
+function drawCameraPrivacy() {
+    const list = document.getElementById('camera-privacy-list');
+    if (!list) return;
+    list.innerHTML = cameraList.filter(camera => !camera.view).map(camera => {
+        const privacy = cameraPrivacy(camera.id);
+        const id = escapeHtml(camera.id);
+        return `
+        <div class="camera-privacy-item${privacy ? ' on' : ''}">
+            <div class="camera-privacy-name">
+                <i class="fas ${privacy ? 'fa-eye-slash' : 'fa-eye'}"></i>
+                <span>${escapeHtml(camera.name)}</span>
+                <small>${privacy ? escapeHtml(cameraPrivacyText(privacy)) : 'Showing'}</small>
+            </div>
+            <div class="camera-privacy-buttons">
+                ${privacy
+                    ? `<button type="button" class="camera-privacy-btn show" onclick="setCameraPrivacy('${id}', null)"><i class="fas fa-eye"></i> Show again</button>`
+                    : CAMERA_PRIVACY_CHOICES.map(([minutes, label]) =>
+                        `<button type="button" class="camera-privacy-btn" onclick="setCameraPrivacy('${id}', ${minutes})">${label}</button>`).join('')}
+            </div>
+        </div>`;
+    }).join('');
+}
+
+// minutes: hide for that long (0: until turned off); null: show again
+async function setCameraPrivacy(id, minutes) {
+    const list = document.getElementById('camera-privacy-list');
+    list?.querySelectorAll('button').forEach(button => { button.disabled = true; });
+    try {
+        const response = await apiFetch('camera-privacy', {
+            method: 'POST',
+            body: JSON.stringify(minutes === null ? { camera: id, off: true } : { camera: id, minutes })
+        });
+        if (!response.success) throw new Error(response.error || 'Failed to save');
+        // Shown here straight away; every page (this one too) gets it from the live update as well
+        const was = new Map(cameraList.map(c => [c.id, Boolean(cameraPrivacy(c.id))]));
+        cameraList.forEach(camera => { camera.privacy = response.privacy[camera.source || camera.id] || null; });
+        cameraPrivacyChanged(was);
+        refreshCameraRoomCards();
+    } catch (error) {
+        showError('Camera privacy: ' + error.message);
+    }
+    drawCameraPrivacy();
+}
 
 function drawCameraOrder() {
     const list = document.getElementById('camera-order-list');

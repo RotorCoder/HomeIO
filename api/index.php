@@ -31,6 +31,7 @@ require __DIR__ . '/../shared/threats.php';
 require __DIR__ . '/../shared/certs.php';
 require __DIR__ . '/../shared/device_network.php';
 require __DIR__ . '/../shared/zigbee_map.php';
+require __DIR__ . '/../shared/camera_privacy.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 require __DIR__ . '/sensi.php';
@@ -825,6 +826,7 @@ function cameraList($pdo) {
     // The order set in Camera Settings (camera_order: camera ids); cameras it doesn't list follow in config.php order
     $order = array_flip(json_decode(getSetting($pdo, 'camera_order') ?? '', true) ?: []);
     $configured = $config['cameras'] ?? [];
+    $privacy = cameraPrivacy($pdo);  // Camera Settings > Privacy: {id: {since, until}} for cameras hidden now
     usort($configured, fn($a, $b) => ($order[$a['id']] ?? PHP_INT_MAX) <=> ($order[$b['id']] ?? PHP_INT_MAX));
     foreach ($configured as $camera) {
         $entry = [
@@ -848,6 +850,7 @@ function cameraList($pdo) {
             // Frigate records its footage and detections (frigate.php, js/frigate.js)
             'footage' => !empty($camera['frigate']),
             'frigate_ui' => !empty($camera['frigate']) ? ($config['frigate_ui_url'] ?? null) : null,
+            'privacy' => $privacy[$camera['id']] ?? null,  // its views share it (they're the same picture)
         ];
         $cameras[$camera['id']] = $entry;
         $list[] = $entry + ['rooms' => $rooms[$camera['id']] ?? [], 'zoom' => $zooms[$camera['id']] ?? null];
@@ -1152,6 +1155,28 @@ $app->post('/camera-order', function (Request $request, Response $response) use 
         $pdo = getDatabaseConnection($config);
         setSetting($pdo, 'camera_order', json_encode(array_values(array_unique($data['order']))));
         return sendSuccessResponse($response, ['order' => array_column(array_filter(cameraList($pdo), fn($c) => empty($c['view'])), 'id')]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+// Camera Settings > Privacy: hide a camera's live picture from everyone. {camera, minutes}: for that long (0: until
+// turned off); {camera, off: true}: show it again. Pages drop the picture within a second (the live hub).
+$app->post('/camera-privacy', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        $id = (string)($data['camera'] ?? '');
+        if (!in_array($id, array_column($config['cameras'] ?? [], 'id'), true)) throw new Exception('Unknown camera');
+        $pdo = getDatabaseConnection($config);
+        if (!empty($data['off'])) {
+            $privacy = setCameraPrivacy($pdo, $id, null);
+        } else {
+            $minutes = (int)($data['minutes'] ?? -1);
+            if ($minutes < 0 || $minutes > 7 * 24 * 60) throw new Exception('minutes must be 0 (until turned off) to a week');
+            $privacy = setCameraPrivacy($pdo, $id, $minutes ? time() + $minutes * 60 : 0);
+        }
+        $log->logInfoMsg("Camera privacy: $id " . (isset($privacy[$id]) ? ($privacy[$id]['until'] ? 'on until ' . date('Y-m-d H:i', $privacy[$id]['until']) : 'on until turned off') : 'off'));
+        return sendSuccessResponse($response, ['privacy' => (object)$privacy]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }
