@@ -6,7 +6,7 @@
 // settings.zigbee_networkmap, so opening the page shows the last one at once.
 require_once __DIR__ . '/mqtt.php';
 
-const ZIGBEE_MAP_TIMEOUT = 90;  // seconds Zigbee2MQTT gets to answer
+const ZIGBEE_MAP_TIMEOUT = 180;  // seconds Zigbee2MQTT gets to answer (minutes when a device isn't answering: it waits on each)
 
 // A fresh map from Zigbee2MQTT, saved; throws if it doesn't answer
 function scanZigbeeMap($pdo) {

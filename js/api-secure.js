@@ -29,7 +29,8 @@ async function apiFetch(url, options = {}) {
         
         // Execute the fetch with timeout
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
+        // 10 seconds, or options.timeout (ms) for a request known to take longer (e.g. a Zigbee map scan)
+        const timeoutId = setTimeout(() => controller.abort(), options.timeout || 10000);
         
         mergedOptions.signal = controller.signal;
         

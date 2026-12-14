@@ -33,7 +33,7 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=20261213q">
+        <link rel="stylesheet" href="assets/css/styles.css?v=20261214a">
         <link rel="stylesheet" href="assets/css/dark.css?v=20261203a">
         <script src="assets/vendor/chartjs/chart.min.js" integrity="sha384-7NrRHqlWUj2hJl3a/dZj/a1GxuQc56mJ3aYsEnydBYrY1jR+RSt6SBvK3sHfj+mJ"></script>
         <script src="assets/vendor/chartjs/chartjs-adapter-date-fns.bundle.min.js" integrity="sha384-cVMg8E3QFwTvGCDuK+ET4PD341jF3W8nO1auiXfuZNQkzbUUiBGLsIQUE+b1mxws"></script>
@@ -74,7 +74,7 @@ curl_close($curl);
             };
             window.homeioStart = <?= json_encode($pageStart, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
         </script>
-        <script src="js/api-secure.js?v=20261212b"></script>
+        <script src="js/api-secure.js?v=20261214a"></script>
         <script src="js/ui.js?v=20261213h"></script>
         <script src="js/custom-icons.js?v=20261205j"></script>
         <script src="js/devices.js?v=20261213d"></script>
@@ -100,7 +100,7 @@ curl_close($curl);
         <script src="js/power.js?v=20261206c"></script>
         <script src="js/network.js?v=20261213f"></script>
         <script src="js/threats.js?v=20261213d"></script>
-        <script src="js/zigbee-map.js?v=20261213b"></script>
+        <script src="js/zigbee-map.js?v=20261214a"></script>
         <script src="js/laundry.js?v=20261212d"></script>
         <script src="js/notifications.js?v=20261210b"></script>
         <script src="js/server.js?v=20261213e"></script>

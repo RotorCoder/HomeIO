@@ -22,6 +22,7 @@ function showZigbeeMap() {
                     <small class="tstat-note" id="zigbee-map-when"></small>
                     <button type="button" class="config-icon-reset" id="zigbee-map-scan" onclick="scanZigbeeMap()"><i class="fas fa-satellite-dish"></i> Scan</button>
                 </div>
+                <div id="zigbee-map-note"></div>
                 <div id="zigbee-map-body"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
             </div>
         </div>`;
@@ -49,21 +50,29 @@ async function scanZigbeeMap() {
         button.disabled = true;
         button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Scanning…';
     }
-    if (!zigbeeMap) document.getElementById('zigbee-map-body').innerHTML =
-        '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Asking every device for its neighbours (some seconds)…</div>';
+    // The last map stays up while it scans; a note above it says what's happening
+    zigbeeMapNote('<i class="fas fa-spinner fa-spin"></i> Asking every device for its neighbours: a few seconds, or a few minutes if a device isn\'t answering…');
+    if (!zigbeeMap) document.getElementById('zigbee-map-body').innerHTML = '';
     try {
-        const response = await apiFetch('zigbee-map-scan', { method: 'POST', body: '{}' });
+        const response = await apiFetch('zigbee-map-scan', { method: 'POST', body: '{}', timeout: 200000 });
         if (!response.success) throw new Error(response.error || 'Scan failed');
         zigbeeMap = response.map;
+        zigbeeMapNote('');
         renderZigbeeMap();
     } catch (error) {
-        zigbeeMapError(error);
+        zigbeeMapNote(`<div class="error-message"><i class="fas fa-exclamation-circle"></i> Scan failed: ${escapeHtml(error.message)}${
+            zigbeeMap ? '. Showing the last scan.' : ''}${/did not send|timed out/i.test(error.message) ? ' A device that isn\'t answering can hold a scan up: try again in a while.' : ''}</div>`);
     } finally {
         if (button) {
             button.disabled = false;
             button.innerHTML = '<i class="fas fa-satellite-dish"></i> Scan';
         }
     }
+}
+
+function zigbeeMapNote(html) {
+    const note = document.getElementById('zigbee-map-note');
+    if (note) note.innerHTML = html ? `<div class="tstat-note zigbee-map-status">${html}</div>` : '';
 }
 
 function zigbeeMapError(error) {
