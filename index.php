@@ -33,7 +33,7 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=20261214e">
+        <link rel="stylesheet" href="assets/css/styles.css?v=20261214f">
         <link rel="stylesheet" href="assets/css/dark.css?v=20261203a">
         <script src="assets/vendor/chartjs/chart.min.js" integrity="sha384-7NrRHqlWUj2hJl3a/dZj/a1GxuQc56mJ3aYsEnydBYrY1jR+RSt6SBvK3sHfj+mJ"></script>
         <script src="assets/vendor/chartjs/chartjs-adapter-date-fns.bundle.min.js" integrity="sha384-cVMg8E3QFwTvGCDuK+ET4PD341jF3W8nO1auiXfuZNQkzbUUiBGLsIQUE+b1mxws"></script>
@@ -61,7 +61,6 @@ curl_close($curl);
         <?php require __DIR__ . '/templates/cameras-popup.php'; ?>
         <?php require __DIR__ . '/templates/room-popup.php'; ?>
         <?php require __DIR__ . '/templates/group-popup.php'; ?>
-        <?php require __DIR__ . '/templates/thermometer-popup.php'; ?>
         <?php require __DIR__ . '/templates/remote-popup.php'; ?>
         <?php require __DIR__ . '/templates/user-popup.php'; ?>
         <?php require __DIR__ . '/templates/icon-picker-popup.php'; ?>
@@ -75,15 +74,15 @@ curl_close($curl);
             window.homeioStart = <?= json_encode($pageStart, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
         </script>
         <script src="js/api-secure.js?v=20261214a"></script>
-        <script src="js/ui.js?v=20261214c"></script>
+        <script src="js/ui.js?v=20261214d"></script>
         <script src="js/custom-icons.js?v=20261205j"></script>
         <script src="js/devices.js?v=20261213d"></script>
         <script src="js/groups.js?v=20261101j"></script>
         <script src="js/config.js?v=20261213a"></script>
         <script src="js/timer-popup.js?v=20261204t"></script>
         <script src="js/comfort-zones.js?v=20261203d"></script>
-        <script src="js/temperature.js?v=20261213a"></script>
-        <script src="js/all-temps.js?v=20261130a"></script>
+        <script src="js/temperature.js?v=20261214a"></script>
+        <script src="js/all-temps.js?v=20261214a"></script>
         <script src="js/house-map.js?v=20261212b"></script>
         <script src="js/live-video.js?v=20261209b"></script>
         <script src="js/cameras.js?v=20261214a"></script>
@@ -106,4 +105,4 @@ curl_close($curl);
         <script src="js/server.js?v=20261213e"></script>
         <script src="js/popups.js?v=20261127a"></script>
     </body>
-</html>
+</html>

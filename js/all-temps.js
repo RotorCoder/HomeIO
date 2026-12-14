@@ -34,8 +34,39 @@ function saveAllTempsView() {
     }
 }
 
-async function showAllTempHistory() {
-    document.getElementById('all-temps-popup').style.display = 'block';
+// Configuration > Sensors: the Sensor Data and Sensors tabs (templates/all-temps-popup.php). Each loads when first
+// shown after opening; the last tab used opens next time.
+function showSensors(tab) {
+    let saved = null;
+    try { saved = localStorage.getItem('sensorsTab'); } catch (e) { /* storage blocked */ }
+    tab = ['data', 'list'].includes(tab) ? tab : (saved === 'list' ? 'list' : 'data');
+    const popup = document.getElementById('all-temps-popup');
+    popup.querySelectorAll('#sensors-data-panel, #sensors-list-panel').forEach(panel => delete panel.dataset.loaded);
+    popup.style.display = 'block';
+    setSensorsTab(tab);
+}
+
+function setSensorsTab(tab) {
+    try { localStorage.setItem('sensorsTab', tab); } catch (e) { /* not remembered */ }
+    const popup = document.getElementById('all-temps-popup');
+    popup.dataset.tab = tab;  // the header's hidden-sensors button belongs to the Sensors tab (styles.css)
+    document.querySelectorAll('#sensors-tabs button').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === tab);
+        b.setAttribute('aria-selected', b.dataset.tab === tab);
+    });
+    ['data', 'list'].forEach(key => { document.getElementById(`sensors-${key}-panel`).hidden = key !== tab; });
+    const panel = document.getElementById(`sensors-${tab}-panel`);
+    if (panel.dataset.loaded) return;
+    panel.dataset.loaded = '1';
+    if (tab === 'data') startAllTempHistory();
+    else startThermometerManagement();
+}
+
+// Old names (menu actions elsewhere): open that tab
+function showAllTempHistory() { showSensors('data'); }
+function showThermometerManagement() { showSensors('list'); }
+
+async function startAllTempHistory() {
     document.querySelectorAll('#all-temps-history-range button').forEach(b => {
         b.classList.toggle('active', b.dataset.hours === allTempsView.range);
         b.setAttribute('aria-pressed', b.dataset.hours === allTempsView.range);

@@ -390,16 +390,15 @@ function formatAge(minutes) {
     return days + (days === 1 ? ' day' : ' days');
 }
 
-function showThermometerManagement() {
-    const popup = document.getElementById('thermometer-popup');
-    popup.style.display = 'block';
+// The Sensors tab of Configuration > Sensors (js/all-temps.js showSensors)
+function startThermometerManagement() {
     loadThermometerList();
     renderWindowSensorSetting();
     loadWindowAdvice();
 }
 
 function hideThermometerPopup() {
-    document.getElementById('thermometer-popup').style.display = 'none';
+    hideAllTempsPopup();
 }
 
 document.addEventListener('DOMContentLoaded', () => {

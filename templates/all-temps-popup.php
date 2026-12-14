@@ -1,15 +1,28 @@
-<!-- templates/all-temps-popup.php -->
+<!-- templates/all-temps-popup.php: Configuration > Sensors, two tabs (js/all-temps.js setSensorsTab): Sensor Data, the
+     charts of every sensor (js/all-temps.js), and Sensors, the list to name, place and hide them (js/temperature.js) -->
 
 <div id="all-temps-popup" class="popup-overlay" style="display: none;">
     <div class="popup-container">
         <div class="popup-header">
-            <h3><i class="fas fa-temperature-half"></i> Sensor Data</h3>
-            <button onclick="hideAllTempsPopup()" class="close-popup-btn">
-                <i class="fas fa-times"></i>
-            </button>
+            <h3><i class="fas fa-temperature-half"></i> Sensors</h3>
+            <div class="popup-header-actions">
+                <button id="sensor-hidden-toggle" class="popup-add-btn popup-secondary-btn" onclick="toggleShowHiddenSensors()" hidden></button>
+                <button onclick="hideAllTempsPopup()" class="close-popup-btn">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
         </div>
         <div class="popup-content">
-            <div class="at-wrap">
+            <div class="config-tabs" id="sensors-tabs" role="tablist" aria-label="Sensors">
+                <button type="button" role="tab" data-tab="data" onclick="setSensorsTab('data')"><i class="fas fa-chart-line"></i> Sensor Data</button>
+                <button type="button" role="tab" data-tab="list" onclick="setSensorsTab('list')"><i class="fas fa-tower-broadcast"></i> Sensors</button>
+            </div>
+            <div id="sensors-list-panel" hidden>
+                <div class="room-cards-container" id="thermometer-list">
+                    <!-- Thermometer cards will be inserted here by js/temperature.js -->
+                </div>
+            </div>
+            <div class="at-wrap" id="sensors-data-panel">
                 <div class="at-toolbar">
                     <div class="at-range" id="all-temps-history-range" role="group" aria-label="Time range">
                         <button type="button" data-hours="today" aria-pressed="false">Today</button>
