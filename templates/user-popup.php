@@ -5,7 +5,7 @@
         <div class="popup-header">
             <h3><i class="fas fa-users"></i> Users</h3>
             <div class="popup-header-actions">
-                <button onclick="showNewUserCard()" class="popup-add-btn" title="Add User">
+                <button onclick="showNewUserCard()" class="popup-add-btn" id="user-add-btn" title="Add User">
                     <i class="fas fa-plus"></i> <span>Add User</span>
                 </button>
                 <button onclick="hideUserPopup()" class="close-popup-btn">
@@ -14,8 +14,25 @@
             </div>
         </div>
         <div class="popup-content">
-            <!-- User cards are inserted before the button by loadUserList() -->
-            <div class="room-cards-container" id="user-list">
+            <!-- Two tabs (js/users.js setUserTab): the users, and every login attempt -->
+            <div class="config-tabs" id="user-tabs" role="tablist" aria-label="Users">
+                <button type="button" role="tab" data-tab="users" onclick="setUserTab('users')"><i class="fas fa-users"></i> Users</button>
+                <button type="button" role="tab" data-tab="logins" onclick="setUserTab('logins')"><i class="fas fa-shield-halved"></i> Login History</button>
+            </div>
+            <div id="user-users-panel">
+                <!-- User cards are inserted before the button by loadUserList() -->
+                <div class="room-cards-container" id="user-list">
+                </div>
+            </div>
+            <div id="user-logins-panel" hidden>
+                <div class="history-controls">
+                    <div class="at-range" role="group" aria-label="Time range">
+                        <?php foreach ([1, 7, 30, 90] as $d): ?>
+                        <button type="button" class="login-range-btn" data-days="<?= $d ?>" onclick="loadLoginHistory(<?= $d ?>)"><?= $d === 1 ? '24 hours' : "$d days" ?></button>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+                <div id="login-history-body"></div>
             </div>
         </div>
     </div>

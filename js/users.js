@@ -1,13 +1,34 @@
 // js/users.js
 
-function showUserManagement() {
+// Configuration > Users: two tabs, Users and Login History (templates/user-popup.php). Each loads when first shown
+// after opening; the last tab used opens next time.
+function showUserManagement(tab) {
     const popup = document.getElementById('user-popup');
     if (!popup) {
         console.error('User popup template not found');
         return;
     }
+    let saved = null;
+    try { saved = localStorage.getItem('usersTab'); } catch (e) { /* storage blocked */ }
+    tab = ['users', 'logins'].includes(tab) ? tab : (saved === 'logins' ? 'logins' : 'users');
+    popup.querySelectorAll('[id$="-panel"]').forEach(panel => delete panel.dataset.loaded);  // fresh on each opening
     popup.style.display = 'block';
-    loadUserList();
+    setUserTab(tab);
+}
+
+function setUserTab(tab) {
+    try { localStorage.setItem('usersTab', tab); } catch (e) { /* not remembered */ }
+    document.querySelectorAll('#user-tabs button').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === tab);
+        b.setAttribute('aria-selected', b.dataset.tab === tab);
+    });
+    ['users', 'logins'].forEach(key => { document.getElementById(`user-${key}-panel`).hidden = key !== tab; });
+    document.getElementById('user-add-btn').hidden = tab !== 'users';  // Add User belongs to the Users tab
+    const panel = document.getElementById(`user-${tab}-panel`);
+    if (panel.dataset.loaded) return;
+    panel.dataset.loaded = '1';
+    if (tab === 'users') loadUserList();
+    else loadLoginHistory(7);
 }
 
 function hideUserPopup() {
@@ -361,32 +382,9 @@ const LOGIN_RESULT_LABELS = {
     blocked: { label: 'Blocked', cls: 'login-result-blocked' }
 };
 
+// The Login History tab of Configuration > Users
 function showLoginHistory() {
-    const popup = document.createElement('div');
-    popup.className = 'popup-overlay';
-    popup.id = 'login-history-popup';
-    popup.innerHTML = `
-        <div class="popup-container">
-            <div class="popup-header">
-                <h3><i class="fas fa-shield-halved"></i> Login History</h3>
-                <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn">
-                    <i class="fas fa-times"></i>
-                </button>
-            </div>
-            <div class="popup-content">
-                <div class="history-controls">
-                    <div class="at-range" role="group" aria-label="Time range">
-                        ${[1, 7, 30, 90].map(d => `
-                            <button type="button" class="login-range-btn" data-days="${d}" onclick="loadLoginHistory(${d})">${d === 1 ? '24 hours' : d + ' days'}</button>
-                        `).join('')}
-                    </div>
-                </div>
-                <div id="login-history-body"></div>
-            </div>
-        </div>
-    `;
-    document.body.appendChild(popup);
-    loadLoginHistory(7);
+    showUserManagement('logins');
 }
 
 function isLocalIp(ip) {
@@ -411,7 +409,7 @@ function ipLabel(ip) {
 async function loadLoginHistory(days) {
     const body = document.getElementById('login-history-body');
     if (!body) return;
-    document.querySelectorAll('#login-history-popup .login-range-btn').forEach(btn =>
+    document.querySelectorAll('#user-logins-panel .login-range-btn').forEach(btn =>
         btn.classList.toggle('active', Number(btn.dataset.days) === days));
     body.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading login history...</div>';
 

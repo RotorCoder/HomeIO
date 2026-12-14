@@ -9559,3 +9559,8 @@ html[data-theme="dark"] .footage-stretch {
 .zigbee-map-status {
 	margin: .2rem 0 .5rem;
 }
+
+/* A header button for one tab only (Users: Add User on the Users tab) */
+.popup-add-btn[hidden] {
+	display: none;
+}
