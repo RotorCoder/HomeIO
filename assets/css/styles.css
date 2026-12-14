@@ -9582,3 +9582,128 @@ html[data-theme="dark"] .footage-stretch {
 #all-temps-popup[data-tab="data"] #sensor-hidden-toggle {
 	display: none;
 }
+
+/* Configuration > Devices: Cards / Table switch, and the table view (js/ui.js renderDevicesTable) */
+.devices-view-toggle {
+	display: inline-flex;
+	border: 1px solid #3a3a3a;
+	border-radius: 8px;
+	overflow: hidden;
+}
+
+.devices-view-toggle button {
+	padding: .35rem .7rem;
+	border: none;
+	background: transparent;
+	color: inherit;
+	font-size: .85rem;
+	cursor: pointer;
+}
+
+.devices-view-toggle button.active {
+	background: #3b82f6;
+	color: white;
+}
+
+@media (max-width: 600px) {
+	.devices-view-toggle button span {
+		display: none;
+	}
+}
+
+.devices-table-wrap {
+	overflow-x: auto;
+}
+
+.devices-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: .9rem;
+}
+
+.devices-table th {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	background: #262626;
+	text-align: left;
+	white-space: nowrap;
+}
+
+.devices-table th button {
+	padding: .55rem .6rem;
+	border: none;
+	background: none;
+	color: #9ca3af;
+	font-size: .75rem;
+	font-weight: 600;
+	letter-spacing: .04em;
+	text-transform: uppercase;
+	cursor: pointer;
+}
+
+.devices-table td {
+	padding: .5rem .6rem;
+	border-top: 1px solid #2c2c2c;
+	vertical-align: top;
+}
+
+.devices-table td small {
+	display: block;
+	color: #9ca3af;
+	font-size: .78rem;
+}
+
+.devices-table tbody tr {
+	cursor: pointer;
+}
+
+.devices-table tbody tr:hover {
+	background: #262626;
+}
+
+.devices-name {
+	display: flex;
+	align-items: center;
+	gap: .55rem;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.devices-name i {
+	width: 1.3rem;
+	text-align: center;
+	color: #9ca3af;
+}
+
+.devices-state {
+	white-space: nowrap;
+	color: #9ca3af;
+}
+
+.devices-state.on {
+	color: #22c55e;
+}
+
+.devices-state.off {
+	color: #ef4444;
+}
+
+.devices-ip {
+	font-family: ui-monospace, monospace;
+	font-size: .82rem;
+	white-space: nowrap;
+}
+
+.devices-muted {
+	color: #6b7280;
+}
+
+.devices-conn strong.conn-good { color: #22c55e; }
+.devices-conn strong.conn-fair { color: #f59e0b; }
+.devices-conn strong.conn-weak { color: #ef4444; }
+
+#all-devices-list[hidden],
+.devices-table-wrap[hidden] {
+	display: none;
+}

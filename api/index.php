@@ -3638,6 +3638,25 @@ $app->get('/device-connection', function (Request $request, Response $response) 
     }
 });
 
+// Devices > Table view (js/ui.js): for every device, its connection (as in its settings) and what it draws now
+$app->get('/device-details', function (Request $request, Response $response) use ($config) {
+    try {
+        $pdo = getDatabaseConnection($config);
+        ensurePowerTables($pdo);
+        $out = [];
+        foreach ($pdo->query("SELECT device, brand, model, supportCmds, online, power, power_updated > NOW() - INTERVAL 2 MINUTE AS fresh
+                              FROM devices")->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $out[$row['device']] = [
+                'connection' => deviceConnection($pdo, $config, $row['device']),
+                'watts' => $row['online'] && $row['fresh'] && $row['power'] !== null && deviceMeasuresPower($row) ? round((float)$row['power'], 1) : null,
+            ];
+        }
+        return sendSuccessResponse($response, ['devices' => (object)$out]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
 // Zigbee Map (js/zigbee-map.js, shared/zigbee_map.php): GET the last scan; POST to scan now (some seconds)
 $app->get('/zigbee-map', function (Request $request, Response $response) use ($config) {
     try {

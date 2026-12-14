@@ -211,27 +211,159 @@ function switchTab(roomId) {
 
 }
 
+// Configuration > Devices: every device, as cards (the controls, as in the rooms) or as a table with more of each
+// device's details (room, brand and model, state, power now, connection). The choice is remembered.
+let devicesView = 'cards';
+try { devicesView = localStorage.getItem('devicesView') === 'table' ? 'table' : 'cards'; } catch (e) { /* storage blocked */ }
+let devicesShown = [];       // the device list last drawn, so switching view needs no reload
+let deviceDetails = {};      // device-details: {device: {connection, watts}}
+let deviceDetailsTimer = null;
+let devicesSort = { key: 'name', dir: 1 };
+
 function showDefaultRoomDevices() {
     const popup = document.createElement('div');
     popup.className = 'popup-overlay';
+    popup.id = 'all-devices-popup';
     popup.innerHTML = `
         <div class="popup-container">
             <div class="popup-header">
                 <h3><i class="fas fa-list"></i> Devices</h3>
-                <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn">
-                    <i class="fas fa-times"></i>
-                </button>
+                <div class="popup-header-actions">
+                    <div class="devices-view-toggle" role="group" aria-label="View">
+                        <button type="button" data-view="cards" onclick="setDevicesView('cards')" title="Cards"><i class="fas fa-grip"></i> <span>Cards</span></button>
+                        <button type="button" data-view="table" onclick="setDevicesView('table')" title="Table"><i class="fas fa-table-list"></i> <span>Table</span></button>
+                    </div>
+                    <button onclick="hideAllDevices()" class="close-popup-btn">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
             </div>
             <div class="popup-content">
                 <div class="device-grid" id="all-devices-list">
                     <!-- Device cards will be inserted here -->
                 </div>
+                <div id="all-devices-table" class="devices-table-wrap" hidden></div>
             </div>
         </div>
     `;
     document.body.appendChild(popup);
-
+    setDevicesView(devicesView, false);
     loadAllDevices();
+    clearInterval(deviceDetailsTimer);
+    deviceDetailsTimer = setInterval(() => {  // connection and power now, while the table shows
+        if (!document.getElementById('all-devices-table')) return clearInterval(deviceDetailsTimer);
+        if (devicesView === 'table' && !document.hidden) loadDeviceDetails();
+    }, 30000);
+}
+
+function hideAllDevices() {
+    clearInterval(deviceDetailsTimer);
+    document.getElementById('all-devices-popup')?.remove();
+}
+
+function setDevicesView(view, redraw = true) {
+    devicesView = view;
+    try { localStorage.setItem('devicesView', view); } catch (e) { /* not remembered */ }
+    document.querySelectorAll('.devices-view-toggle button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+    const grid = document.getElementById('all-devices-list');
+    const table = document.getElementById('all-devices-table');
+    if (!grid || !table) return;
+    grid.hidden = view !== 'cards';
+    table.hidden = view !== 'table';
+    if (view === 'table') {
+        renderDevicesTable();
+        loadDeviceDetails();
+    } else if (redraw && devicesShown.length) {
+        renderAllDevices(devicesShown);
+    }
+}
+
+async function loadDeviceDetails() {
+    try {
+        const response = await apiFetch('device-details');
+        if (!response.success) throw new Error(response.error || 'Failed to load');
+        deviceDetails = response.devices || {};
+        renderDevicesTable();
+    } catch (error) {
+        console.error('Device details:', error);
+    }
+}
+
+function sortDevicesTable(key) {
+    devicesSort = devicesSort.key === key ? { key, dir: -devicesSort.dir } : { key, dir: 1 };
+    renderDevicesTable();
+}
+
+const DEVICE_BRAND_NAMES = { govee: 'Govee', hue: 'Philips Hue', kasa: 'Kasa', vesync: 'VeSync', zigbee: 'Zigbee' };
+
+function deviceStateText(device) {
+    if (!device.online) return { text: 'Offline', cls: 'off' };
+    const on = (device.preferredPowerState || device.powerState) === 'on';
+    const cmds = JSON.parse(device.supportCmds || '[]') || [];
+    let text = on ? 'On' : 'Off';
+    if (on && cmds.includes('brightness') && device.preferredBrightness != null) text += ` · ${device.preferredBrightness}%`;
+    if (device.power_lock) text += device.power_lock === 'keep_on' ? ' · kept on' : ' · locked on';
+    return { text, cls: on ? 'on' : '' };
+}
+
+function deviceConnectionCell(connection) {
+    if (!connection) return { html: '<span class="devices-muted">…</span>', sort: '' };
+    const signal = connection.signal != null
+        ? ` <strong class="conn-${connection.level || ''}">${connection.signal}${connection.unit === 'dBm' ? ' dBm' : ''}</strong>` : '';
+    const via = connection.via ? `<small>${escapeHtml(connection.via)}</small>` : '';
+    return { html: `${escapeHtml(connection.type || '')}${signal}${via}`, sort: `${connection.type || ''} ${connection.signal ?? ''}` };
+}
+
+function renderDevicesTable() {
+    const box = document.getElementById('all-devices-table');
+    if (!box || box.hidden) return;
+    if (!devicesShown.length) {
+        box.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div>';
+        return;
+    }
+    const rows = devicesShown.map(device => {
+        const name = (device.preferredName || device.device_name || '').trim();
+        const state = deviceStateText(device);
+        const details = deviceDetails[device.device] || {};
+        const connection = deviceConnectionCell(details.connection);
+        const rooms = (device.room_names || '').split(',').map(r => r.trim()).filter(Boolean).join(', ');
+        return {
+            device, name, state, rooms, connection,
+            brand: DEVICE_BRAND_NAMES[device.brand] || device.brand || '',
+            model: device.model || '',
+            watts: details.watts ?? null,
+            ip: details.connection?.ip || '',
+            added: device.added || ''
+        };
+    });
+    const keys = {
+        name: r => r.name.toLowerCase(), rooms: r => r.rooms.toLowerCase(), brand: r => `${r.brand} ${r.model}`.toLowerCase(),
+        state: r => r.state.text, watts: r => r.watts ?? -1, connection: r => r.connection.sort, ip: r => r.ip.split('.').map(n => n.padStart(3, '0')).join('.'),
+        added: r => r.added
+    };
+    const key = keys[devicesSort.key] || keys.name;
+    rows.sort((a, b) => (key(a) > key(b) ? 1 : key(a) < key(b) ? -1 : 0) * devicesSort.dir);
+    const head = [['name', 'Device'], ['rooms', 'Room'], ['brand', 'Brand · model'], ['state', 'State'], ['watts', 'Power'],
+                  ['connection', 'Connection'], ['ip', 'Address'], ['added', 'Added']]
+        .map(([k, label]) => `<th><button type="button" onclick="sortDevicesTable('${k}')">${label}${devicesSort.key === k
+            ? ` <i class="fas fa-caret-${devicesSort.dir > 0 ? 'up' : 'down'}"></i>` : ''}</button></th>`).join('');
+    box.innerHTML = `
+        <table class="devices-table">
+            <thead><tr>${head}</tr></thead>
+            <tbody>${rows.map(r => `
+                <tr tabindex="0" onclick="showConfigMenu('${escapeHtml(r.device.device)}')"
+                    onkeydown="if (event.key === 'Enter') showConfigMenu('${escapeHtml(r.device.device)}')" title="Settings">
+                    <td class="devices-name"><i class="${getDeviceIcon(r.device).replace('fa-2x', '')}"></i><span>${escapeHtml(r.name)}</span></td>
+                    <td>${escapeHtml(r.rooms) || '<span class="devices-muted">—</span>'}</td>
+                    <td>${escapeHtml(r.brand)}<small>${escapeHtml(r.model)}</small></td>
+                    <td><span class="devices-state ${r.state.cls}">${escapeHtml(r.state.text)}</span></td>
+                    <td>${r.watts != null ? `${r.watts} W` : '<span class="devices-muted">—</span>'}</td>
+                    <td class="devices-conn">${r.connection.html}</td>
+                    <td class="devices-ip">${escapeHtml(r.ip) || '<span class="devices-muted">—</span>'}</td>
+                    <td>${r.added ? new Date(r.added.replace(' ', 'T')).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : ''}</td>
+                </tr>`).join('')}
+            </tbody>
+        </table>`;
 }
 
 // Also called by the auto-update while the All Devices popup is open, so new devices and changes appear live
@@ -239,6 +371,8 @@ function showDefaultRoomDevices() {
 function renderAllDevices(devices) {
     const deviceGrid = document.getElementById('all-devices-list');
     if (!deviceGrid) return;
+    devicesShown = devices;
+    if (devicesView === 'table') return renderDevicesTable();
     const shownName = device => (device.preferredName || device.device_name || '').trim();
     deviceGrid.innerHTML = [...devices]
         .sort((a, b) => shownName(a).localeCompare(shownName(b), undefined, { numeric: true, sensitivity: 'base' }))
