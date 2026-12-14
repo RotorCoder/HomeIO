@@ -111,7 +111,7 @@ async function createTabs() {
             <i class="fas fa-xl fa-cog"></i>
         </button>`;
 
-    contentsHtml += generateConfigContent();
+    contentsHtml += generateConfigContent(!selectedTab);  // no saved tab (a new browser): the config tab, shown as well as highlighted
     
     tabsContainer.innerHTML = tabsHtml;
     tabContents.innerHTML = contentsHtml;
@@ -878,8 +878,8 @@ function setMenuAlert(name, message) {
     });
 }
 
-function generateConfigContent() {
-    return `<div class="tab-content" data-room="config">
+function generateConfigContent(active = false) {
+    return `<div class="tab-content ${active ? 'active' : ''}" data-room="config">
         <h2 class="room-header">
             <span><i class="fas fa-cog"></i> Configuration</span>
         </h2>
