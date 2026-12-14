@@ -1,4 +1,4 @@
-// js/threats.js - Configuration > Internet Threats (administrators): what the UniFi gateway's threat detection
+// js/threats.js - Configuration > Network (administrators), Threats tab: what the UniFi gateway's threat detection
 // (IDS/IPS) caught over the last 24 hours, 7 days or 30 days: totals, the most common threats, where they came from,
 // which home devices were involved, and the alerts themselves, newest first. From the controller's own records,
 // summed up every minute (shared/threats.php, /usr/local/sbin/homeio-unifi-clients). New high-severity alerts also
@@ -11,18 +11,9 @@ let threatWebData = null;   // web requests the server refused (homeio-web-probe
 let threatPeriod = '24h';
 let threatTimer = null;
 
-function showInternetThreats() {
-    document.getElementById('threats-popup')?.remove();
-    const popup = document.createElement('div');
-    popup.className = 'popup-overlay';
-    popup.id = 'threats-popup';
-    popup.innerHTML = `
-        <div class="popup-container">
-            <div class="popup-header">
-                <h3><i class="fas fa-shield-halved"></i> Internet Threats</h3>
-                <button onclick="hideInternetThreats()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
-            </div>
-            <div class="popup-content">
+// The Threats tab of Configuration > Network (js/network.js showNetwork)
+function threatsPanelHtml() {
+    return `
                 <div class="history-controls">
                     <div class="at-range" role="group" aria-label="Time range">
                         ${Object.entries(THREAT_PERIODS).map(([key, [label]]) => `
@@ -30,23 +21,20 @@ function showInternetThreats() {
                                 onclick="setThreatPeriod('${key}')">${label}</button>`).join('')}
                     </div>
                 </div>
-                <div id="threats-body"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
-            </div>
-        </div>`;
-    popup.addEventListener('click', event => { if (event.target === popup) hideInternetThreats(); });
-    document.body.appendChild(popup);
-    popup.style.display = 'block';
+                <div id="threats-body"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>`;
+}
+
+function startInternetThreats() {
     loadInternetThreats();
     clearInterval(threatTimer);
     threatTimer = setInterval(() => {
-        if (!document.getElementById('threats-popup')) return clearInterval(threatTimer);
+        if (!document.getElementById('threats-body')) return clearInterval(threatTimer);
         if (!document.hidden) loadInternetThreats();
     }, 60000);
 }
 
 function hideInternetThreats() {
     clearInterval(threatTimer);
-    document.getElementById('threats-popup')?.remove();
 }
 
 async function loadInternetThreats() {
@@ -64,7 +52,7 @@ async function loadInternetThreats() {
 
 function setThreatPeriod(period) {
     threatPeriod = period;
-    document.querySelectorAll('#threats-popup [data-period]').forEach(b => b.classList.toggle('active', b.dataset.period === period));
+    document.querySelectorAll('#network-threats-panel [data-period]').forEach(b => b.classList.toggle('active', b.dataset.period === period));
     renderInternetThreats();
 }
 

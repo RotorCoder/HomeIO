@@ -1,4 +1,4 @@
-// js/network.js - Configuration > Network Clients (administrators): every device the UniFi controller knows and how
+// js/network.js - Configuration > Network (administrators), Clients tab: every device the UniFi controller knows and how
 // much it downloaded and uploaded over the last 24 hours, 7 days or 30 days, busiest first; tap one for its usage
 // over time. The data is the controller's own (its statistics database), summed every 5 minutes by
 // /usr/local/sbin/homeio-unifi-clients (api/index.php network-clients): the controller's own client charts stay empty
@@ -61,18 +61,68 @@ function networkStatus(c) {
     return c.online ? 'online' : (networkAgo(c.last_seen) || 'offline');
 }
 
-function showNetworkClients() {
-    document.getElementById('network-popup')?.remove();
+// Configuration > Network: one page with two tabs, Clients (below) and Threats (js/threats.js). Each loads the first
+// time its tab is shown and then refreshes every minute while the page is open. The last tab used opens next time.
+const NETWORK_TABS = { clients: ['fa-network-wired', 'Clients'], threats: ['fa-shield-virus', 'Threats'] };
+
+function showNetwork(tab) {
+    let saved = null;
+    try { saved = localStorage.getItem('networkTab'); } catch (e) { /* storage blocked */ }
+    tab = NETWORK_TABS[tab] ? tab : (NETWORK_TABS[saved] ? saved : 'clients');
+    hideNetwork();
     const popup = document.createElement('div');
     popup.className = 'popup-overlay';
     popup.id = 'network-popup';
     popup.innerHTML = `
         <div class="popup-container">
             <div class="popup-header">
-                <h3><i class="fas fa-network-wired"></i> Network Clients</h3>
-                <button onclick="hideNetworkClients()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
+                <h3><i class="fas fa-network-wired"></i> Network</h3>
+                <button onclick="hideNetwork()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content">
+                <div class="config-tabs" id="network-tabs" role="tablist" aria-label="Network">
+                    ${Object.entries(NETWORK_TABS).map(([key, [icon, label]]) => `
+                        <button type="button" role="tab" data-tab="${key}" onclick="setNetworkTab('${key}')"><i class="fas ${icon}"></i> ${label}</button>`).join('')}
+                </div>
+                <div id="network-clients-panel" class="network-panel" hidden>${networkClientsHtml()}</div>
+                <div id="network-threats-panel" class="network-panel" hidden>${threatsPanelHtml()}</div>
+            </div>
+        </div>`;
+    popup.addEventListener('click', event => { if (event.target === popup) hideNetwork(); });
+    document.body.appendChild(popup);
+    popup.style.display = 'block';
+    setNetworkTab(tab);
+}
+
+function setNetworkTab(tab) {
+    try { localStorage.setItem('networkTab', tab); } catch (e) { /* not remembered */ }
+    document.querySelectorAll('#network-tabs button').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === tab);
+        b.setAttribute('aria-selected', b.dataset.tab === tab);
+    });
+    Object.keys(NETWORK_TABS).forEach(key => {
+        const panel = document.getElementById(`network-${key}-panel`);
+        if (panel) panel.hidden = key !== tab;
+    });
+    const panel = document.getElementById(`network-${tab}-panel`);
+    if (!panel || panel.dataset.loaded) return;
+    panel.dataset.loaded = '1';
+    if (tab === 'clients') startNetworkClients();
+    else startInternetThreats();
+}
+
+function hideNetwork() {
+    hideNetworkClients();
+    hideInternetThreats();
+    document.getElementById('network-popup')?.remove();
+}
+
+// Old names (bookmarked menu actions): open that tab
+function showNetworkClients() { showNetwork('clients'); }
+function showInternetThreats() { showNetwork('threats'); }
+
+function networkClientsHtml() {
+    return `
                 <div class="history-controls">
                     <div class="at-range" role="group" aria-label="Time range">
                         ${Object.entries(NETWORK_PERIODS).map(([key, label]) => `
@@ -81,16 +131,14 @@ function showNetworkClients() {
                     </div>
                 </div>
                 <div id="network-summary" class="network-summary"></div>
-                <div id="network-list"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
-            </div>
-        </div>`;
-    popup.addEventListener('click', event => { if (event.target === popup) hideNetworkClients(); });
-    document.body.appendChild(popup);
-    popup.style.display = 'block';
+                <div id="network-list"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>`;
+}
+
+function startNetworkClients() {
     loadNetworkClients();
     clearInterval(networkTimer);
     networkTimer = setInterval(() => {  // the summary is redone every 5 minutes
-        if (!document.getElementById('network-popup')) return clearInterval(networkTimer);
+        if (!document.getElementById('network-list')) return clearInterval(networkTimer);
         if (!document.hidden) loadNetworkClients();
     }, 60000);
 }
@@ -100,7 +148,6 @@ function hideNetworkClients() {
     networkChart?.destroy();
     networkChart = null;
     networkOpen = null;
-    document.getElementById('network-popup')?.remove();
 }
 
 async function loadNetworkClients() {
@@ -117,7 +164,7 @@ async function loadNetworkClients() {
 
 function setNetworkPeriod(period) {
     networkPeriod = period;
-    document.querySelectorAll('#network-popup [data-period]').forEach(b => b.classList.toggle('active', b.dataset.period === period));
+    document.querySelectorAll('#network-clients-panel [data-period]').forEach(b => b.classList.toggle('active', b.dataset.period === period));
     renderNetworkClients();
 }
 

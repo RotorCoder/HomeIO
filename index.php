@@ -75,7 +75,7 @@ curl_close($curl);
             window.homeioStart = <?= json_encode($pageStart, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
         </script>
         <script src="js/api-secure.js?v=20261214a"></script>
-        <script src="js/ui.js?v=20261214a"></script>
+        <script src="js/ui.js?v=20261214b"></script>
         <script src="js/custom-icons.js?v=20261205j"></script>
         <script src="js/devices.js?v=20261213d"></script>
         <script src="js/groups.js?v=20261101j"></script>
@@ -98,8 +98,8 @@ curl_close($curl);
         <script src="js/users.js?v=20261101j"></script>
         <script src="js/activity.js?v=20261212a"></script>
         <script src="js/power.js?v=20261206c"></script>
-        <script src="js/network.js?v=20261213f"></script>
-        <script src="js/threats.js?v=20261213d"></script>
+        <script src="js/network.js?v=20261214a"></script>
+        <script src="js/threats.js?v=20261214a"></script>
         <script src="js/zigbee-map.js?v=20261214a"></script>
         <script src="js/laundry.js?v=20261212d"></script>
         <script src="js/notifications.js?v=20261210b"></script>
