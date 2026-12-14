@@ -1013,6 +1013,10 @@ function showCameraSettings() {
                 </div>
                 ${window.homeioUser?.is_admin ? `
                 <div class="camera-settings-section">
+                    <div class="camera-alerts-box" data-where="cameras"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
+                </div>` : ''}
+                ${window.homeioUser?.is_admin ? `
+                <div class="camera-settings-section">
                     <h4>Dashboards</h4>
                     <p class="camera-settings-note">Show a camera's live view on another screen (a wall tablet, a TV browser) without a
                         HomeIO login. Make a one-time code, then open the link on that screen, or go to camera-view.php there and type
@@ -1033,6 +1037,7 @@ function showCameraSettings() {
         </div>`;
     document.body.appendChild(popup);
     drawCameraPrivacy();
+    loadCameraAlerts();  // the same settings as Users > Notifications (js/notifications.js)
     loadCameraViewers();
     drawCameraOrder();
     loadCameraFootage();
