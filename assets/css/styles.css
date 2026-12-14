@@ -627,6 +627,12 @@ body {
 		margin-top: auto;
 	}
 
+	/* Rows keep their height when the list is taller than the window (the sidebar scrolls instead): flex would
+	   otherwise squeeze them, cutting the group headings in half */
+	.desktop-sidebar > * {
+		flex-shrink: 0;
+	}
+
 	/* Group headings; collapsed to icons they become a thin divider */
 	.desktop-sidebar-group {
 		padding: 1rem 1.25rem .3rem;
