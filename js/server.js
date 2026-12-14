@@ -12,8 +12,16 @@ let serverSecurity = null;
 let serverUpgradeAskedAt = 0;
 let serverScanAskedAt = 0;
 
-function showServerPage() {
-    document.getElementById('server-popup')?.remove();
+// Configuration > Server: two tabs, Server (administrators: below) and Services (everyone: js/ui.js
+// servicesPanelHtml). Each loads when first shown; the last tab used opens next time. The server stats refresh every
+// 2 s while the page is open (they also give each service's usage on the Services tab).
+function showServerPage(tab) {
+    const admin = Boolean(window.homeioUser?.is_admin);
+    let saved = null;
+    try { saved = localStorage.getItem('serverTab'); } catch (e) { /* storage blocked */ }
+    tab = ['server', 'services'].includes(tab) ? tab : (saved === 'services' ? 'services' : 'server');
+    if (!admin) tab = 'services';  // the Server tab is for administrators
+    hideServerPage();
     const popup = document.createElement('div');
     popup.className = 'popup-overlay';
     popup.id = 'server-popup';
@@ -21,9 +29,70 @@ function showServerPage() {
         <div class="popup-container server-container">
             <div class="popup-header">
                 <h3><i class="fas fa-server"></i> Server</h3>
-                <button onclick="hideServerPage()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
+                <div class="popup-header-actions">
+                    ${admin ? `<button id="restart-all-services" class="popup-add-btn popup-secondary-btn" onclick="restartAllServices()">
+                        <i class="fas fa-redo"></i> <span>Restart all</span>
+                    </button>` : ''}
+                    <button onclick="hideServerPage()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
+                </div>
             </div>
             <div class="popup-content">
+                <div class="config-tabs" id="server-tabs" role="tablist" aria-label="Server"${admin ? '' : ' hidden'}>
+                    <button type="button" role="tab" data-tab="server" onclick="setServerTab('server')"><i class="fas fa-microchip"></i> Server</button>
+                    <button type="button" role="tab" data-tab="services" onclick="setServerTab('services')"><i class="fas fa-gears"></i> Services</button>
+                </div>
+                <div id="server-services-panel" hidden>${servicesPanelHtml()}</div>
+                <div id="server-server-panel" hidden>${admin ? serverPanelHtml() : ''}</div>
+            </div>
+        </div>`;
+    popup.addEventListener('click', event => {
+        if (event.target === popup) hideServerPage();
+    });
+    document.body.appendChild(popup);
+    popup.style.display = 'block';
+
+    systemStats = null;
+    loadSystemStats();
+    let tick = 0;
+    clearInterval(serverPageTimer);
+    serverPageTimer = setInterval(() => {
+        if (!document.getElementById('server-popup')) return clearInterval(serverPageTimer);
+        if (document.hidden) return;
+        loadSystemStats();  // every 2 s
+        // the report every 2 s while a scan or an update runs, else every 30 s (once the Server tab has loaded)
+        tick++;
+        if (!document.getElementById('server-server-panel')?.dataset.loaded) return;
+        if (serverSecurity?.scanning || serverSecurity?.upgrading || Date.now() - serverUpgradeAskedAt < 10000 || tick % 15 === 0) loadServerSecurity();
+    }, 2000);
+    setServerTab(tab);
+}
+
+function setServerTab(tab) {
+    if (window.homeioUser?.is_admin) {
+        try { localStorage.setItem('serverTab', tab); } catch (e) { /* not remembered */ }
+    }
+    document.querySelectorAll('#server-tabs button').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === tab);
+        b.setAttribute('aria-selected', b.dataset.tab === tab);
+    });
+    ['server', 'services'].forEach(key => { document.getElementById(`server-${key}-panel`).hidden = key !== tab; });
+    const restartAll = document.getElementById('restart-all-services');
+    if (restartAll) restartAll.hidden = tab !== 'services';  // Restart all belongs to the Services tab
+    const panel = document.getElementById(`server-${tab}-panel`);
+    if (panel.dataset.loaded) return;
+    panel.dataset.loaded = '1';
+    if (tab === 'services') {
+        startServicesManagement();
+    } else {
+        renderServerStats?.();
+        renderUps?.();
+        loadCertificates();
+        loadServerSecurity();
+    }
+}
+
+function serverPanelHtml() {
+    return `
                 <div class="server-section">
                     <div class="server-section-head">
                         <h4><i class="fas fa-microchip"></i> Linux server</h4>
@@ -50,29 +119,7 @@ function showServerPage() {
                 </div>
                 <div id="server-security">
                     <div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading the security report...</div>
-                </div>
-            </div>
-        </div>`;
-    popup.addEventListener('click', event => {
-        if (event.target === popup) hideServerPage();
-    });
-    document.body.appendChild(popup);
-    popup.style.display = 'block';
-
-    systemStats = null;
-    loadSystemStats();
-    loadCertificates();
-    loadServerSecurity();
-    let tick = 0;
-    clearInterval(serverPageTimer);
-    serverPageTimer = setInterval(() => {
-        if (!document.getElementById('server-popup')) return clearInterval(serverPageTimer);
-        if (document.hidden) return;
-        loadSystemStats();  // every 2 s
-        // the report every 2 s while a scan or an update runs, else every 30 s
-        tick++;
-        if (serverSecurity?.scanning || serverSecurity?.upgrading || Date.now() - serverUpgradeAskedAt < 10000 || tick % 15 === 0) loadServerSecurity();
-    }, 2000);
+                </div>`;
 }
 
 // Each HTTPS certificate as browsers get it now (shared/certs.php): when it expires, flagged when close or wrong

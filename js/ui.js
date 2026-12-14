@@ -293,24 +293,13 @@ function generateConfigTab(savedTab) {
         </button>`;
 }
 
-async function showServicesManagement() {
-    const popup = document.createElement('div');
-    popup.className = 'popup-overlay';
-    popup.innerHTML = `
-        <div class="popup-container">
-            <div class="popup-header">
-                <h3><i class="fas fa-gears"></i> Services</h3>
-                <div class="popup-header-actions">
-                    ${window.homeioUser && window.homeioUser.is_admin ? `
-                    <button id="restart-all-services" class="popup-add-btn popup-secondary-btn" onclick="restartAllServices()">
-                        <i class="fas fa-redo"></i> <span>Restart all</span>
-                    </button>` : ''}
-                    <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn">
-                        <i class="fas fa-times"></i>
-                    </button>
-                </div>
-            </div>
-            <div class="popup-content">
+// The Services tab of Configuration > Server (js/server.js showServerPage)
+function showServicesManagement() {
+    showServerPage('services');
+}
+
+function servicesPanelHtml() {
+    return `
                 <div class="room-cards-container services-cards">
                     <div class="room-card" id="govee-usage-card" hidden>
                         <div class="room-card-header">
@@ -330,26 +319,13 @@ async function showServicesManagement() {
                             <i class="fas fa-spinner fa-spin"></i> Loading services...
                         </div>
                     </div>
-                </div>
-            </div>
-        </div>
-    `;
-    document.body.appendChild(popup);
+                </div>`;
+}
 
-    // Server stats refresh every 5 seconds until the popup is closed
+// The services and their state (server stats, which also give each service's usage, refresh with the page)
+async function startServicesManagement() {
     openServiceCard = null;
-    systemStats = null;
-    loadSystemStats();
     loadAdminLinks();
-    const statsTimer = setInterval(() => {
-        if (!document.getElementById('server-stats')) {
-            clearInterval(statsTimer);
-            return;
-        }
-        loadSystemStats();
-    }, 2000);
-
-    // Fetch service statuses using the API
     try {
         const response = await apiFetch('service-status');
         if (!response.success) {
@@ -833,10 +809,9 @@ const SETTINGS_ITEMS = [
     { group: 'climate', icon: 'fa-cloud-sun', label: 'Weather', action: 'showWeather()' },
     { group: 'climate', icon: 'fa-temperature-half', label: 'Sensors', action: 'showSensors()', alert: 'sensors' },  // Sensor Data and Sensors tabs
     { group: 'system', icon: 'fa-clock-rotate-left', label: 'Activity', action: 'showActivity()' },
-    { group: 'system', icon: 'fa-server', label: 'Server', action: 'showServerPage()', admin: true },
+    { group: 'system', icon: 'fa-server', label: 'Server', action: 'showServerPage()', alert: 'services' },  // Server and Services tabs
     { group: 'system', icon: 'fa-network-wired', label: 'Network', action: 'showNetwork()', admin: true },  // Clients and Threats tabs
     { group: 'system', icon: 'fa-diagram-project', label: 'Zigbee Map', action: 'showZigbeeMap()', admin: true },
-    { group: 'system', icon: 'fa-gears', label: 'Services', action: 'showServicesManagement()', alert: 'services' },
     { group: 'system', icon: 'fa-bell', label: 'Notifications', action: 'showNotificationSettings()', admin: true },
     { group: 'system', icon: 'fa-users', label: 'Users', action: 'showUserManagement()', admin: true },
     { group: 'account', icon: 'fa-right-from-bracket', label: 'Logout', action: "window.location.href='logout.php'" }

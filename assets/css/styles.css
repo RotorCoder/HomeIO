@@ -9560,11 +9560,6 @@ html[data-theme="dark"] .footage-stretch {
 	margin: .2rem 0 .5rem;
 }
 
-/* A header button for one tab only (Users: Add User on the Users tab) */
-.popup-add-btn[hidden] {
-	display: none;
-}
-
 /* Configuration > Sensors: Show hidden sensors belongs to the Sensors tab */
 #all-temps-popup[data-tab="data"] #sensor-hidden-toggle {
 	display: none;
