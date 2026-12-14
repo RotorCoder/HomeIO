@@ -562,11 +562,12 @@ function applianceDayStatsHtml(appliance) {
         return span + item(formatApplianceMinutes(stats.drying_minutes), 'drying')
             + item(Math.round(stats.drying_minutes / stats.hours), 'min/h');
     }
-    // A sump pump: average runs per hour over the last hour, 24 hours, 7 days and 30 days
+    // A sump pump: average runs per 24 hours, at the pace of the last hour, and over the last 24 hours, 7 and 30 days
     const rate = value => Number(value) >= 10 ? Math.round(value) : Number(value).toFixed(1);
-    return `<span class="day-stats-span">runs/h</span>`
+    const perDay = key => stats.per_day?.[key] ?? (stats.per_hour?.[key] ?? 0) * 24;  // per_hour: before per_day
+    return `<span class="day-stats-span">runs/day</span>`
         + [['1', '1 h'], ['24', '24 h'], ['168', '7 d'], ['720', '30 d']]
-            .map(([key, label]) => item(rate(stats.per_hour?.[key] ?? 0), `<small>${label}</small>`)).join('');
+            .map(([key, label]) => item(rate(perDay(key)), `<small>${label}</small>`)).join('');
 }
 
 // { state: 'running' | 'door' | 'done' | 'idle' | 'plug-off' | 'offline', text, detail, left }: a word and a short second

@@ -478,17 +478,19 @@ function applianceDayStats($pdo, $deviceId, $type) {
         $stmt->execute([$deviceId]);
         return ['hours' => $hours, 'drying_minutes' => (int)round($stmt->fetchColumn() / 60)];
     }
-    // A sump pump: its average runs per hour over the last hour, day, week and month (each over the hours it was
-    // watched, if that's less), to one decimal
+    // A sump pump: its average runs per hour and per 24 hours over the last hour, day, week and month (each over the
+    // hours it was watched, if that's less), to one decimal. The card shows runs per 24 hours.
     $watched = $first ? (time() - strtotime($first)) / 3600 : 0;
-    $perHour = [];
+    $perHour = $perDay = [];
     $stmt = $pdo->prepare("SELECT COUNT(*) FROM appliance_cycles WHERE device = ? AND started_at > NOW() - INTERVAL ? HOUR");
     foreach ([1, 24, 168, 720] as $window) {
         $stmt->execute([$deviceId, $window]);
+        $runs = (int)$stmt->fetchColumn();
         $span = max(1, min($window, $watched));
-        $perHour[$window] = round($stmt->fetchColumn() / $span, 1);
+        $perHour[$window] = round($runs / $span, 1);
+        $perDay[$window] = round($runs / $span * 24, 1);
     }
-    return ['hours' => $hours, 'per_hour' => $perHour];
+    return ['hours' => $hours, 'per_hour' => $perHour, 'per_day' => $perDay];
 }
 
 function lastDrying($pdo, $deviceId) {
