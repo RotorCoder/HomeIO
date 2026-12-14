@@ -1,0 +1,16 @@
+[Unit]
+Description=HomeIO: only US visitors reach ports 443 and 8443 (nft table inet homeio_geo, homeio-geoblock-update)
+After=nftables.service network-pre.target
+Wants=nftables.service
+# Restarted with nftables.service (whose "flush ruleset" would otherwise drop this table)
+PartOf=nftables.service
+ConditionPathExists=/var/lib/homeio-geoblock/geoblock.nft
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /var/lib/homeio-geoblock/geoblock.nft
+ExecStop=/usr/sbin/nft delete table inet homeio_geo
+
+[Install]
+WantedBy=multi-user.target

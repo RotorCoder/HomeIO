@@ -9,7 +9,7 @@ otherwise failed, the URLs tried most, the busiest addresses and their countries
 attempts. Countries from DB-IP's free database (/var/lib/homeio-geoip, homeio-geoip-update). Every 5 minutes from
 /etc/cron.d/homeio-web-probes, as root (the logs are root:adm). Added 2026-12-13.
 """
-import collections, glob, gzip, ipaddress, json, os, re, time
+import collections, glob, gzip, ipaddress, json, os, re, subprocess, time
 from datetime import datetime
 
 OUT = '/var/lib/homeio-web/probes.json'
@@ -95,7 +95,16 @@ def main():
         json.dump(fresh_cache, fh)
     os.replace(tmp, CACHE)
 
-    report = {'generated': int(now), 'geoip': open('/var/lib/homeio-geoip/version').read().strip() if os.path.exists('/var/lib/homeio-geoip/version') else None,
+    # The server's US-only filter (homeio-geoblock-update): connections to 443/8443 it dropped since it was last loaded
+    geoblock = None
+    try:
+        out = subprocess.run(['nft', '-j', 'list', 'counter', 'inet', 'homeio_geo', 'blocked'], capture_output=True, text=True, timeout=10)
+        counter = next(x['counter'] for x in json.loads(out.stdout)['nftables'] if 'counter' in x)
+        loaded = max(os.path.getmtime('/var/lib/homeio-geoblock/geoblock.nft'), now - float(open('/proc/uptime').read().split()[0]))
+        geoblock = {'packets': counter['packets'], 'since': int(loaded)}
+    except Exception:
+        pass
+    report = {'generated': int(now), 'geoblock': geoblock, 'geoip': open('/var/lib/homeio-geoip/version').read().strip() if os.path.exists('/var/lib/homeio-geoip/version') else None,
               'periods': {}}
     outside = [l for l in lines if l[1] not in users and not l[3].startswith('/.well-known/acme-challenge/')]
     for period, seconds in PERIODS.items():

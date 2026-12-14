@@ -99,7 +99,7 @@ curl_close($curl);
         <script src="js/activity.js?v=20261212a"></script>
         <script src="js/power.js?v=20261206c"></script>
         <script src="js/network.js?v=20261213f"></script>
-        <script src="js/threats.js?v=20261213c"></script>
+        <script src="js/threats.js?v=20261213d"></script>
         <script src="js/laundry.js?v=20261212d"></script>
         <script src="js/notifications.js?v=20261210b"></script>
         <script src="js/server.js?v=20261213e"></script>

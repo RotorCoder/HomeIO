@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""homeio-geoblock-update - Only US visitors reach HomeIO and the websites (ports 443 and 8443) from the internet.
+
+The user's choice (2026-12-13): the USG's own Region Blocking does nothing while its threat detection is on (that
+turns its hardware offload off, and the country filter only runs there), so the server does it. A table of its own,
+inet homeio_geo, separate from the main firewall (/etc/nftables.conf, which must never be reloaded live: Frigate's
+Docker rules sit in it), drops new connections to 443 and 8443 from addresses outside the US and its territories.
+Home and private addresses are always let in. Port 80 stays open to all: Let's Encrypt checks certificates from
+abroad on it, and it only redirects to HTTPS.
+
+The US address ranges come from DB-IP's free country database (CC BY 4.0, https://db-ip.com), the one the Internet
+Threats page uses, /var/lib/homeio-geoip/country.mmdb: homeio-geoip-update downloads it monthly and then runs this. The rules are written to
+/var/lib/homeio-geoblock/geoblock.nft and loaded in one step (the old table goes in the same transaction), and
+homeio-geoblock.service loads that file at boot. A list that looks wrong (too few ranges) is never loaded, so a bad
+download can't lock everyone out.
+"""
+import ipaddress, os, subprocess, sys
+
+DIR = '/var/lib/homeio-geoblock'
+MMDB = '/var/lib/homeio-geoip/country.mmdb'
+RULES = f'{DIR}/geoblock.nft'
+ALLOWED = {'US', 'PR', 'GU', 'VI', 'AS', 'MP', 'UM'}  # the US and its territories
+PORTS = '443, 8443'
+PRIVATE = '10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16'
+MIN_RANGES = 5000  # the US has tens of thousands; far fewer means a broken list
+
+
+def build():
+    import maxminddb
+    nets = []
+    with maxminddb.open_database(MMDB) as reader:
+        for network, record in reader:  # every range in the database with its country
+            if network.version == 4 and ((record or {}).get('country') or {}).get('iso_code') in ALLOWED:
+                nets.append(network)
+    nets = list(ipaddress.collapse_addresses(nets))
+    if len(nets) < MIN_RANGES:
+        raise SystemExit(f'only {len(nets)} US ranges: not loading a list that looks broken')
+    lines = ',\n            '.join(', '.join(str(n) for n in nets[i:i + 8]) for i in range(0, len(nets), 8))
+    rules = f"""# Made by /usr/local/sbin/homeio-geoblock-update: only US addresses reach ports {PORTS} from the internet
+table inet homeio_geo
+delete table inet homeio_geo
+table inet homeio_geo {{
+    set allowed_v4 {{
+        type ipv4_addr
+        flags interval
+        elements = {{ {PRIVATE},
+            {lines} }}
+    }}
+    chain input {{
+        type filter hook input priority filter - 10; policy accept;
+        tcp dport {{ {PORTS} }} ct state new ip saddr != @allowed_v4 counter name blocked drop
+    }}
+    counter blocked {{ }}
+}}
+"""
+    tmp = RULES + '.tmp'
+    with open(tmp, 'w') as f:
+        f.write(rules)
+    check = subprocess.run(['nft', '-c', '-f', tmp], capture_output=True, text=True)
+    if check.returncode != 0:
+        raise SystemExit('nft rejected the rules: ' + check.stderr[-500:])
+    os.replace(tmp, RULES)
+    return len(nets)
+
+
+def main():
+    if not os.path.exists(MMDB):
+        raise SystemExit('no country database yet (homeio-geoip-update)')
+    os.makedirs(DIR, exist_ok=True)
+    count = build()
+    load = subprocess.run(['nft', '-f', RULES], capture_output=True, text=True)
+    if load.returncode != 0:
+        raise SystemExit('loading failed: ' + load.stderr[-500:])
+    version = open('/var/lib/homeio-geoip/version').read().strip() if os.path.exists('/var/lib/homeio-geoip/version') else '?'
+    print(f'geoblock: {count} US address ranges loaded (DB-IP {version})')
+
+
+if __name__ == '__main__':
+    main()

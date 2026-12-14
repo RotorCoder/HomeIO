@@ -1,6 +1,6 @@
 #!/bin/sh
 # homeio-geoip-update - DB-IP's free IP-to-country database (CC BY 4.0, https://db-ip.com), for the Internet Threats
-# page's countries (homeio-web-probes). Monthly from /etc/cron.d/homeio-geoip-update; keeps the last good copy if a
+# page's countries (homeio-web-probes) and the server's US-only filter (homeio-geoblock-update, run after it). Monthly from /etc/cron.d/homeio-geoip-update; keeps the last good copy if a
 # download fails. Added 2026-12-13.
 set -e
 DIR=/var/lib/homeio-geoip
@@ -13,6 +13,7 @@ for month in "$(date +%Y-%m)" "$(date -d '-1 month' +%Y-%m)"; do  # this month's
         echo "$month" > "$DIR/version"
         rm -f "$TMP"
         echo "DB-IP country database $month installed"
+        /usr/local/sbin/homeio-geoblock-update || echo "geoblock list not rebuilt (kept the old one)" >&2
         exit 0
     fi
 done

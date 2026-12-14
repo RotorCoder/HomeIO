@@ -91,6 +91,10 @@ function threatWebHtml() {
     const status = s => ({ 403: 'refused', 401: 'refused', 404: 'not found', 400: 'bad request', 405: 'not allowed', 408: 'timed out' }[s] || s);
     return `
         <h3 class="threat-section">Web requests to this server</h3>
+        ${threatWebData.geoblock ? `<p class="tstat-note threat-geoblock"><i class="fas fa-earth-americas"></i> US-only filter on:
+            <strong>${threatWebData.geoblock.packets.toLocaleString()}</strong> connection attempt${threatWebData.geoblock.packets === 1 ? '' : 's'} from outside the US blocked since
+            ${new Date(threatWebData.geoblock.since * 1000).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+            (HomeIO and the websites; never reach the server, so they aren't in the figures below).</p>` : ''}
         <p class="tstat-note">Everything that reached HomeIO and the websites from the internet, except you (anyone logged in) and
             certificate renewals. Refused and not-found requests are attempts at things that aren't public.</p>
         <div class="threat-tiles">
