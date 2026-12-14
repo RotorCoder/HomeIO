@@ -6456,6 +6456,23 @@ html[data-theme="dark"] .button-bridge-note {
 	box-shadow: none;
 }
 
+/* Device settings on a large screen: the tabs and the history tabs (Activity, Power, Automations) use up to 1200px,
+   so the charts and tables get room; the form tabs stay a readable width in the middle */
+@media (min-width: 1024px) {
+	#config-popup .config-tabs,
+	#device-config-form {
+		max-width: 1200px;
+		margin-left: auto;
+		margin-right: auto;
+	}
+
+	#device-config-form .config-tab-panel:is([data-tab="general"], [data-tab="rooms"], [data-tab="alerts"]) {
+		max-width: 720px;
+		margin-left: auto;
+		margin-right: auto;
+	}
+}
+
 /* Inside a settings tab the panel already has its padding */
 .config-tab-panel .activity-wrap {
 	padding: 0;
