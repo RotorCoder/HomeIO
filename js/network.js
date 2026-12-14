@@ -61,9 +61,10 @@ function networkStatus(c) {
     return c.online ? 'online' : (networkAgo(c.last_seen) || 'offline');
 }
 
-// Configuration > Network: one page with two tabs, Clients (below) and Threats (js/threats.js). Each loads the first
-// time its tab is shown and then refreshes every minute while the page is open. The last tab used opens next time.
-const NETWORK_TABS = { clients: ['fa-network-wired', 'Clients'], threats: ['fa-shield-virus', 'Threats'] };
+// Configuration > Network: one page with three tabs, Clients (below), Threats (js/threats.js) and Zigbee
+// (js/zigbee-map.js). Each loads the first time its tab is shown and then refreshes every minute while the page is
+// open. The last tab used opens next time.
+const NETWORK_TABS = { clients: ['fa-network-wired', 'Clients'], threats: ['fa-shield-virus', 'Threats'], zigbee: ['fa-diagram-project', 'Zigbee'] };
 
 function showNetwork(tab) {
     let saved = null;
@@ -86,6 +87,7 @@ function showNetwork(tab) {
                 </div>
                 <div id="network-clients-panel" class="network-panel" hidden>${networkClientsHtml()}</div>
                 <div id="network-threats-panel" class="network-panel" hidden>${threatsPanelHtml()}</div>
+                <div id="network-zigbee-panel" class="network-panel" hidden>${zigbeeMapPanelHtml()}</div>
             </div>
         </div>`;
     popup.addEventListener('click', event => { if (event.target === popup) hideNetwork(); });
@@ -108,12 +110,14 @@ function setNetworkTab(tab) {
     if (!panel || panel.dataset.loaded) return;
     panel.dataset.loaded = '1';
     if (tab === 'clients') startNetworkClients();
-    else startInternetThreats();
+    else if (tab === 'threats') startInternetThreats();
+    else startZigbeeMap();
 }
 
 function hideNetwork() {
     hideNetworkClients();
     hideInternetThreats();
+    hideZigbeeMap();
     document.getElementById('network-popup')?.remove();
 }
 

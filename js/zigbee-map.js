@@ -1,41 +1,48 @@
-// js/zigbee-map.js - Configuration > Zigbee Map (administrators): the Zigbee network as Zigbee2MQTT sees it. The
+// js/zigbee-map.js - Configuration > Network, Zigbee tab (administrators): the Zigbee network as Zigbee2MQTT sees it. The
 // dongle in the middle, every device around it, and a line for each pair that can hear each other: coloured by the
 // weaker direction, labelled with both (LQI, 0-255: above about 100 is solid, under 50 is weak). Then a list: each
 // device's link with the dongle both ways and its best route. From the last scan (shared/zigbee_map.php); Scan asks
-// Zigbee2MQTT for a fresh one (some seconds).
+// Zigbee2MQTT for a fresh one (some seconds). The server rescans every 10 minutes (scripts/zigbee_map_scan.php), so
+// while the tab is open the newest scan is fetched every minute.
 
 let zigbeeMap = null;
+let zigbeeMapTimer = null;
+let zigbeeMapScanning = false;
 
+// Old name (menu actions elsewhere): open the Zigbee tab of Network
 function showZigbeeMap() {
-    document.getElementById('zigbee-map-popup')?.remove();
-    const popup = document.createElement('div');
-    popup.className = 'popup-overlay';
-    popup.id = 'zigbee-map-popup';
-    popup.innerHTML = `
-        <div class="popup-container">
-            <div class="popup-header">
-                <h3><i class="fas fa-diagram-project"></i> Zigbee Map</h3>
-                <button onclick="document.getElementById('zigbee-map-popup').remove()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
-            </div>
-            <div class="popup-content">
+    showNetwork('zigbee');
+}
+
+function zigbeeMapPanelHtml() {
+    return `
                 <div class="zigbee-map-bar">
                     <small class="tstat-note" id="zigbee-map-when"></small>
                     <button type="button" class="config-icon-reset" id="zigbee-map-scan" onclick="scanZigbeeMap()"><i class="fas fa-satellite-dish"></i> Scan</button>
                 </div>
                 <div id="zigbee-map-note"></div>
-                <div id="zigbee-map-body"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
-            </div>
-        </div>`;
-    popup.addEventListener('click', event => { if (event.target === popup) popup.remove(); });
-    document.body.appendChild(popup);
-    popup.style.display = 'block';
-    loadZigbeeMap();
+                <div id="zigbee-map-body"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>`;
 }
 
-async function loadZigbeeMap() {
+function startZigbeeMap() {
+    loadZigbeeMap();
+    clearInterval(zigbeeMapTimer);
+    zigbeeMapTimer = setInterval(() => {
+        if (!document.getElementById('zigbee-map-body')) return clearInterval(zigbeeMapTimer);
+        if (!document.hidden && !zigbeeMapScanning) loadZigbeeMap(true);
+    }, 60000);
+}
+
+function hideZigbeeMap() {
+    clearInterval(zigbeeMapTimer);
+}
+
+// quiet: a background refresh, redrawn only when there's a newer scan
+async function loadZigbeeMap(quiet = false) {
     try {
         const response = await apiFetch('zigbee-map');
         if (!response.success) throw new Error(response.error || 'Failed to load');
+        if (quiet && (!response.map || response.map.scanned === zigbeeMap?.scanned)) return;
         zigbeeMap = response.map;
         if (!zigbeeMap) return scanZigbeeMap();  // never scanned: do it now
         renderZigbeeMap();
@@ -46,6 +53,7 @@ async function loadZigbeeMap() {
 
 async function scanZigbeeMap() {
     const button = document.getElementById('zigbee-map-scan');
+    zigbeeMapScanning = true;
     if (button) {
         button.disabled = true;
         button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Scanning…';
@@ -63,6 +71,7 @@ async function scanZigbeeMap() {
         zigbeeMapNote(`<div class="error-message"><i class="fas fa-exclamation-circle"></i> Scan failed: ${escapeHtml(error.message)}${
             zigbeeMap ? '. Showing the last scan.' : ''}${/did not send|timed out/i.test(error.message) ? ' A device that isn\'t answering can hold a scan up: try again in a while.' : ''}</div>`);
     } finally {
+        zigbeeMapScanning = false;
         if (button) {
             button.disabled = false;
             button.innerHTML = '<i class="fas fa-satellite-dish"></i> Scan';
