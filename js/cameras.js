@@ -1011,6 +1011,15 @@ function showCameraSettings() {
                         Footage is still recorded as usual.</p>
                     <div id="camera-privacy-list"></div>
                 </div>
+                ${window.homeioUser?.is_admin ? `
+                <div class="camera-settings-section">
+                    <h4>Dashboards</h4>
+                    <p class="camera-settings-note">Show a camera's live view on another screen (a wall tablet, a TV browser) without a
+                        HomeIO login. Make a one-time code, then open the link on that screen, or go to camera-view.php there and type
+                        the code. That screen can then watch only the cameras chosen, until you remove it here.</p>
+                    <div id="camera-viewer-list"></div>
+                    <div class="camera-viewer-new" id="camera-viewer-new"></div>
+                </div>` : ''}
                 <div class="camera-settings-section">
                     <h4>Recordings drive</h4>
                     <div id="camera-footage"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
@@ -1024,6 +1033,7 @@ function showCameraSettings() {
         </div>`;
     document.body.appendChild(popup);
     drawCameraPrivacy();
+    loadCameraViewers();
     drawCameraOrder();
     loadCameraFootage();
 }
@@ -1083,6 +1093,102 @@ function footageHtml(report) {
             down to ${c.target_pct ?? 85}% (checked hourly).</small></div>`;
 }
 
+
+// Camera Settings > Dashboards: paired screens (camera-view.php, shared/camera_viewers.php) and making a code
+let cameraViewers = [];
+let cameraViewerMade = null;  // {code, expires, name, cameras} just made, shown until the popup closes
+
+async function loadCameraViewers() {
+    if (!document.getElementById('camera-viewer-list')) return;
+    try {
+        const response = await apiFetch('camera-viewers');
+        if (!response.success) throw new Error(response.error || 'Failed to load');
+        cameraViewers = response.viewers;
+        drawCameraViewers();
+    } catch (error) {
+        document.getElementById('camera-viewer-list').innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
+    }
+}
+
+function cameraViewerLink(params) {
+    return `${location.origin}${location.pathname.replace(/[^/]*$/, '')}camera-view.php${params ? `?${new URLSearchParams(params)}` : ''}`;
+}
+
+function drawCameraViewers() {
+    const list = document.getElementById('camera-viewer-list');
+    const box = document.getElementById('camera-viewer-new');
+    if (!list || !box) return;
+    const cams = cameraList.filter(c => !c.view);
+    const camName = id => cams.find(c => c.id === id)?.name || id;
+    const time = t => new Date(t * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    list.innerHTML = cameraViewers.map(v => `
+        <div class="camera-viewer-item">
+            <div>
+                <strong><i class="fas fa-tv"></i> ${escapeHtml(v.name)}</strong>
+                <small>${v.cameras.map(id => escapeHtml(camName(id))).join(', ')}</small>
+                <small>${v.paired ? `Paired ${time(v.paired)}${v.last_used ? ` · last watched ${time(v.last_used)}` : ''}${v.last_ip ? ` · ${escapeHtml(v.last_ip)}` : ''}`
+                    : `Code waiting to be used · expires ${new Date(v.code_expires * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`}</small>
+            </div>
+            <button type="button" class="camera-privacy-btn" onclick="revokeCameraViewer(${v.id})">
+                <i class="fas fa-trash"></i> ${v.paired ? 'Remove' : 'Cancel'}</button>
+        </div>`).join('') || '<p class="camera-settings-note">No screens paired yet.</p>';
+
+    const made = cameraViewerMade;
+    box.innerHTML = made ? `
+        <div class="camera-viewer-code">
+            <div class="camera-viewer-code-value">${escapeHtml(made.code.replace(/(.{4})/, '$1 '))}</div>
+            <small>Works once, until ${new Date(made.expires * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.
+                Open this link on the screen (or go to camera-view.php there and type the code):</small>
+            <div class="camera-viewer-link">
+                <input type="text" readonly value="${escapeHtml(cameraViewerLink({ code: made.code, ...(made.cameras.length === 1 ? { camera: made.cameras[0] } : {}) }))}" onclick="this.select()">
+                <button type="button" class="camera-privacy-btn" onclick="copyCameraViewerLink(this)"><i class="fas fa-copy"></i> Copy</button>
+            </div>
+            <small>Later, on that screen: <code>camera-view.php?camera=driveway</code> shows one camera, <code>&amp;quality=sub</code>
+                uses the small stream, <code>&amp;label=0</code> hides the name.</small>
+            <button type="button" class="camera-privacy-btn" onclick="cameraViewerMade = null; drawCameraViewers()">Done</button>
+        </div>` : `
+        <div class="camera-viewer-form">
+            <input type="text" id="camera-viewer-name" maxlength="64" placeholder="Screen name, e.g. Kitchen tablet">
+            <div class="camera-viewer-cams">${cams.map(c => `
+                <label><input type="checkbox" value="${escapeHtml(c.id)}" checked> ${escapeHtml(c.name)}</label>`).join('')}</div>
+            <button type="button" class="camera-privacy-btn show" onclick="makeCameraViewerCode()"><i class="fas fa-key"></i> Make a code</button>
+        </div>`;
+}
+
+async function makeCameraViewerCode() {
+    const name = document.getElementById('camera-viewer-name').value.trim();
+    const cameras = [...document.querySelectorAll('.camera-viewer-cams input:checked')].map(cb => cb.value);
+    try {
+        const response = await apiFetch('camera-viewers', { method: 'POST', body: JSON.stringify({ name, cameras }) });
+        if (!response.success) throw new Error(response.error || 'Failed');
+        cameraViewerMade = { code: response.code, expires: response.expires, name, cameras };
+        cameraViewers = response.viewers;
+        drawCameraViewers();
+    } catch (error) {
+        showError('Dashboard code: ' + error.message);
+    }
+}
+
+async function revokeCameraViewer(id) {
+    const name = cameraViewers.find(v => v.id === id)?.name || 'this screen';
+    if (!confirm(`Remove ${name}? That screen stops showing cameras straight away.`)) return;
+    try {
+        const response = await apiFetch('camera-viewers', { method: 'POST', body: JSON.stringify({ revoke: id }) });
+        if (!response.success) throw new Error(response.error || 'Failed');
+        cameraViewers = response.viewers;
+        drawCameraViewers();
+    } catch (error) {
+        showError('Dashboard: ' + error.message);
+    }
+}
+
+function copyCameraViewerLink(button) {
+    const input = button.previousElementSibling;
+    navigator.clipboard?.writeText(input.value).then(() => {
+        button.innerHTML = '<i class="fas fa-check"></i> Copied';
+        setTimeout(() => { button.innerHTML = '<i class="fas fa-copy"></i> Copy'; }, 1500);
+    }).catch(() => { input.select(); document.execCommand?.('copy'); });
+}
 
 const CAMERA_PRIVACY_CHOICES = [[15, '15 min'], [60, '1 hour'], [240, '4 hours'], [0, 'Until off']];
 

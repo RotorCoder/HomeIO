@@ -4,8 +4,9 @@
 // a <video>. go2rtc (a service on this server, listening on 127.0.0.1:1984 only) reads the camera's RTSP
 // stream once and shares it, without re-encoding. The camera's RTSP address, login included, is handed to
 // go2rtc here from config.php, so the login never reaches the browser or go2rtc's config file.
-require_once __DIR__ . '/auth.php';
-authRequireApi();
+require_once __DIR__ . '/shared/camera_viewers.php';
+// A logged-in user, or a paired dashboard allowed this camera (camera-view.php)
+cameraAccessRequire((string)($_GET['id'] ?? ''), true);
 session_write_close();  // a stream can run for a long time; don't hold the session lock
 
 $r = include __DIR__ . '/config/config.php';

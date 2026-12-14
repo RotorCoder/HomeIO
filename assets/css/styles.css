@@ -9707,3 +9707,66 @@ html[data-theme="dark"] .footage-stretch {
 .devices-table-wrap[hidden] {
 	display: none;
 }
+
+/* Camera Settings > Dashboards (js/cameras.js drawCameraViewers) */
+.camera-viewer-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: .75rem;
+	padding: .6rem 0;
+	border-bottom: 1px solid #2a2a2a;
+}
+
+.camera-viewer-item small,
+.camera-viewer-code small {
+	display: block;
+	color: #9ca3af;
+}
+
+.camera-viewer-form,
+.camera-viewer-code {
+	display: flex;
+	flex-direction: column;
+	gap: .6rem;
+	margin-top: .75rem;
+}
+
+.camera-viewer-form input[type="text"],
+.camera-viewer-link input {
+	padding: .5rem .6rem;
+	border: 1px solid #3a3a3a;
+	border-radius: 6px;
+	background: #1a1a1a;
+	color: inherit;
+}
+
+.camera-viewer-cams {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .4rem 1rem;
+}
+
+.camera-viewer-code-value {
+	font-family: ui-monospace, monospace;
+	font-size: 2rem;
+	font-weight: 700;
+	letter-spacing: .15em;
+	text-align: center;
+	color: #f59e0b;
+}
+
+.camera-viewer-link {
+	display: flex;
+	gap: .4rem;
+}
+
+.camera-viewer-link input {
+	flex: 1;
+	min-width: 0;
+	font-size: .85rem;
+}
+
+.camera-viewer-code .camera-privacy-btn {
+	align-self: flex-start;
+}

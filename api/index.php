@@ -32,6 +32,7 @@ require __DIR__ . '/../shared/certs.php';
 require __DIR__ . '/../shared/device_network.php';
 require __DIR__ . '/../shared/zigbee_map.php';
 require __DIR__ . '/../shared/camera_privacy.php';
+require __DIR__ . '/../shared/camera_viewers.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 require __DIR__ . '/sensi.php';
@@ -1177,6 +1178,35 @@ $app->post('/camera-privacy', function (Request $request, Response $response) us
         }
         $log->logInfoMsg("Camera privacy: $id " . (isset($privacy[$id]) ? ($privacy[$id]['until'] ? 'on until ' . date('Y-m-d H:i', $privacy[$id]['until']) : 'on until turned off') : 'off'));
         return sendSuccessResponse($response, ['privacy' => (object)$privacy]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+// Camera Settings > Dashboards (administrators): screens paired to show camera live views without a login
+// (camera-view.php, shared/camera_viewers.php). GET lists them; POST {name, cameras}: a one-time pairing code;
+// POST {revoke: id}: unpair that screen (or cancel its code).
+$app->get('/camera-viewers', function (Request $request, Response $response) use ($config) {
+    try {
+        return sendSuccessResponse($response, ['viewers' => cameraViewerList(getDatabaseConnection($config)),
+                                               'code_minutes' => CAMERA_VIEWER_CODE_MINUTES]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+$app->post('/camera-viewers', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        $pdo = getDatabaseConnection($config);
+        if (isset($data['revoke'])) {
+            cameraViewerRevoke($pdo, (int)$data['revoke']);
+            $log->logInfoMsg('Camera dashboard ' . (int)$data['revoke'] . ' unpaired');
+            return sendSuccessResponse($response, ['viewers' => cameraViewerList($pdo)]);
+        }
+        $made = cameraViewerCreateCode($pdo, $config, (string)($data['name'] ?? ''), (array)($data['cameras'] ?? []));
+        $log->logInfoMsg('Camera dashboard code made for "' . trim((string)$data['name']) . '"');
+        return sendSuccessResponse($response, $made + ['viewers' => cameraViewerList($pdo)]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }

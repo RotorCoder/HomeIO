@@ -11,8 +11,9 @@
 //                                                   viewers never ask the camera itself); 503 when none is newer
 //                                                   than SNAPSHOT_FRESH_SECONDS (capture stopped: ask the camera)
 // Logged-in users only, like camera-recordings.php; files are read from that camera's snapshot folder only.
-require_once __DIR__ . '/auth.php';
-authRequireApi();
+require_once __DIR__ . '/shared/camera_viewers.php';
+// A logged-in user; a paired dashboard (camera-view.php) only for the newest picture
+$access = cameraAccessRequire((string)($_GET['id'] ?? ''), !empty($_GET['latest']));
 session_write_close();
 
 $r = include __DIR__ . '/config/config.php';
@@ -70,6 +71,12 @@ if (!empty($_GET['latest'])) {
         snapshotsReply(['success' => false, 'error' => 'No recent snapshot'], 503);
     }
     header('Cache-Control: no-store');
+    if ($access === 'dashboard') {  // a dashboard may not open saved snapshots by name: the picture itself
+        header('Content-Type: image/jpeg');
+        header('Content-Length: ' . filesize("$base/$d/$h/$newest"));
+        readfile("$base/$d/$h/$newest");
+        exit;
+    }
     header('Location: camera-snapshots.php?' . http_build_query(['id' => $id, 'day' => $d, 'hour' => $h, 'frame' => substr($newest, 0, -4)]), true, 302);
     exit;
 }

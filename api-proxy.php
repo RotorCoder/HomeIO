@@ -6,10 +6,10 @@ require_once __DIR__ . '/auth.php';
 // Endpoints that change users or system services
 const ADMIN_ENDPOINTS = ['users', 'update-user', 'delete-user', 'control-service', 'reboot-host', 'login-history', 'admin-links',
                          'notify-recipients', 'server-security', 'server-security-scan', 'server-upgrade', 'camera-alerts',
-                         'network-clients', 'internet-threats', 'zigbee-map', 'zigbee-map-scan'];
+                         'network-clients', 'internet-threats', 'zigbee-map', 'zigbee-map-scan', 'camera-viewers'];
 // Of those, the ones that only read: a view-only admin (auth.php) may GET these, nothing else
 const ADMIN_VIEW_ENDPOINTS = ['users', 'login-history', 'admin-links', 'notify-recipients', 'server-security', 'camera-alerts',
-                              'network-clients', 'internet-threats', 'zigbee-map'];
+                              'network-clients', 'internet-threats', 'zigbee-map', 'camera-viewers'];
 
 header('Content-Type: application/json');
 
@@ -82,4 +82,4 @@ curl_close($ch);
 
 // Return the response with the same status code
 http_response_code($httpCode);
-echo $response;
+echo $response;

@@ -3,8 +3,9 @@
 // A fresh JPEG from a Reolink camera in $config['cameras'], for logged-in users only. The camera is asked
 // from the server (its Snap API over HTTPS), so the camera login never reaches the browser and the
 // Cameras page works away from home without the camera being reachable from outside.
-require_once __DIR__ . '/auth.php';
-authRequireApi();
+require_once __DIR__ . '/shared/camera_viewers.php';
+// A logged-in user, or a paired dashboard allowed this camera (camera-view.php)
+cameraAccessRequire((string)($_GET['id'] ?? ''), true);
 session_write_close();  // don't hold the session lock while waiting on the camera
 
 $r = include __DIR__ . '/config/config.php';
