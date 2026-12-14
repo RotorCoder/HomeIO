@@ -9770,3 +9770,16 @@ html[data-theme="dark"] .footage-stretch {
 .camera-viewer-code .camera-privacy-btn {
 	align-self: flex-start;
 }
+
+.camera-viewer-paired {
+	font-size: 1.2rem;
+	font-weight: 600;
+	color: #22c55e;
+}
+
+/* Camera Settings on a wide screen: a readable column, not stretched edge to edge */
+#camera-settings-popup .popup-content {
+	max-width: 900px;
+	margin-left: auto;
+	margin-right: auto;
+}

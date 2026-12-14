@@ -1096,17 +1096,34 @@ function footageHtml(report) {
 
 // Camera Settings > Dashboards: paired screens (camera-view.php, shared/camera_viewers.php) and making a code
 let cameraViewers = [];
-let cameraViewerMade = null;  // {code, expires, name, cameras} just made, shown until the popup closes
+let cameraViewerMade = null;  // {id, code, expires, name, cameras} just made, shown until it's used or Done
+let cameraViewerTimer = null;
+const CAMERA_VIEWER_CHECK_MS = 5000;  // while Camera Settings is open: a code being used, screens watching
 
 async function loadCameraViewers() {
     if (!document.getElementById('camera-viewer-list')) return;
+    clearInterval(cameraViewerTimer);
+    cameraViewerTimer = setInterval(() => {
+        if (!document.getElementById('camera-viewer-list')) return clearInterval(cameraViewerTimer);
+        if (!document.hidden) refreshCameraViewers();
+    }, CAMERA_VIEWER_CHECK_MS);
+    await refreshCameraViewers(true);
+}
+
+async function refreshCameraViewers(showErrors = false) {
     try {
         const response = await apiFetch('camera-viewers');
         if (!response.success) throw new Error(response.error || 'Failed to load');
+        const before = JSON.stringify(cameraViewers);
         cameraViewers = response.viewers;
+        // The code just made was used: say so in place of the code
+        const made = cameraViewerMade && cameraViewers.find(v => v.id === cameraViewerMade.id);
+        if (made?.paired && !cameraViewerMade.paired) cameraViewerMade.paired = made.paired;
+        if (!cameraViewerMade?.paired && before === JSON.stringify(cameraViewers)) return;
         drawCameraViewers();
     } catch (error) {
-        document.getElementById('camera-viewer-list').innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
+        const list = document.getElementById('camera-viewer-list');
+        if (list && showErrors) list.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
     }
 }
 
@@ -1134,7 +1151,12 @@ function drawCameraViewers() {
         </div>`).join('') || '<p class="camera-settings-note">No screens paired yet.</p>';
 
     const made = cameraViewerMade;
-    box.innerHTML = made ? `
+    box.innerHTML = made?.paired ? `
+        <div class="camera-viewer-code">
+            <div class="camera-viewer-paired"><i class="fas fa-circle-check"></i> ${escapeHtml(made.name)} is paired</div>
+            <small>The code is used up. That screen now shows ${made.cameras.length === 1 ? 'the camera' : 'the cameras'} on its own.</small>
+            <button type="button" class="camera-privacy-btn" onclick="cameraViewerMade = null; drawCameraViewers()">Done</button>
+        </div>` : made ? `
         <div class="camera-viewer-code">
             <div class="camera-viewer-code-value">${escapeHtml(made.code.replace(/(.{4})/, '$1 '))}</div>
             <small>Works once, until ${new Date(made.expires * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.
@@ -1161,7 +1183,7 @@ async function makeCameraViewerCode() {
     try {
         const response = await apiFetch('camera-viewers', { method: 'POST', body: JSON.stringify({ name, cameras }) });
         if (!response.success) throw new Error(response.error || 'Failed');
-        cameraViewerMade = { code: response.code, expires: response.expires, name, cameras };
+        cameraViewerMade = { id: response.id, code: response.code, expires: response.expires, name, cameras };
         cameraViewers = response.viewers;
         drawCameraViewers();
     } catch (error) {
