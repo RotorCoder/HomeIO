@@ -1,0 +1,2 @@
+# HomeIO: rescan the Zigbee network map every 10 minutes (scripts/zigbee_map_scan.php)
+*/10 * * * * www-data /usr/bin/php /var/www/html/homeio/scripts/zigbee_map_scan.php >/dev/null 2>&1
