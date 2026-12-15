@@ -405,7 +405,7 @@ function renderSensorTable() {
                      rooms: (t.rooms || []).map(roomName).filter(Boolean).join(', '),
                      model: ac ? (t.model === 'LG AC' ? 'LG air conditioner' : 'Air conditioner') : t.mac.startsWith('HUE') ? `Hue ${t.model}` : t.model,
                      temp: num(t.temp), humidity: num(t.humidity), battery: ac ? null : num(t.battery), rssi, age: minutesSince(t.updated),
-                     address: ac || t.mac.startsWith('HUE') ? '' : t.mac };
+                     address: ac ? (t.address || '').toUpperCase() : t.mac.startsWith('HUE') ? '' : t.mac };  // an AC's: its Wi-Fi MAC
         }),
         ...(window.thermostats || []).map(t => ({ mac: `thermostat:${t.id}`, name: t.name || 'Thermostat', rooms: '', model: /sensi/i.test(t.model || '') ? t.model : `Sensi ${t.model || 'thermostat'}`,
                                                   temp: num(t.temp), humidity: num(t.humidity), battery: null, rssi: null,

@@ -2152,7 +2152,12 @@ $app->get('/thermometer-list', function (Request $request, Response $response) u
         $muted = json_decode(getSetting($pdo, 'sensor_alert_muted') ?? '[]', true) ?: [];
         $hidden = hiddenSensorMacs($pdo);
         $hueExtras = hueSensorExtras($pdo);  // Hue motion sensors: motion and light level too
+        // Air conditioners' sensors (shared/lg.php): the unit's Wi-Fi MAC as their address
+        $acAddresses = [];
+        foreach ($pdo->query("SELECT d.device, n.mac FROM devices d JOIN device_network n ON n.device = d.device
+                              WHERE d.brand IN ('lg', 'midea')") as $row) $acAddresses[acSensorKey($row['device'])] = $row['mac'];
         foreach ($thermometers as &$thermometer) {
+            if (isset($acAddresses[$thermometer['mac']])) $thermometer['address'] = $acAddresses[$thermometer['mac']];
             if (isset($hueExtras[$thermometer['mac']])) $thermometer['hue'] = $hueExtras[$thermometer['mac']];
             $thermometer['alert_muted'] = in_array($thermometer['mac'], $muted, true);
             $thermometer['hidden'] = in_array($thermometer['mac'], $hidden, true);

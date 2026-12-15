@@ -9928,3 +9928,21 @@ html[data-theme="dark"] .footage-stretch {
 .sensor-table th {
 	white-space: nowrap;
 }
+
+/* The sensor's name stays in view while the table scrolls sideways */
+.sensor-table th:first-child,
+.sensor-table td:first-child {
+	position: sticky;
+	left: 0;
+	z-index: 1;
+	background: #1c1c1c;
+}
+
+.sensor-table th:first-child {
+	z-index: 2;
+	background: #262626;
+}
+
+.sensor-table tbody tr:hover td:first-child {
+	background: #262626;
+}
