@@ -9882,7 +9882,7 @@ html[data-theme="dark"] .footage-stretch {
 	}
 }
 
-/* Sensor history: the Temperature & Humidity / Battery & Signal tabs, and signal and battery now at the top */
+/* Sensor history: the Temperature & Humidity / Battery & Signal tabs, and the battery level at the top */
 .history-tabs {
 	margin-top: .5rem;
 }
@@ -9898,39 +9898,3 @@ html[data-theme="dark"] .footage-stretch {
 	gap: .9rem;
 }
 
-.history-now-signal {
-	display: inline-flex;
-	align-items: center;
-	gap: .35rem;
-	color: #9ca3af;
-}
-
-.signal-bars {
-	display: inline-flex;
-	align-items: flex-end;
-	gap: 2px;
-	height: .9em;
-}
-
-.signal-bars i {
-	width: 3px;
-	background: #4b5563;
-	border-radius: 1px;
-}
-
-.signal-bars i:nth-child(1) { height: 25%; }
-.signal-bars i:nth-child(2) { height: 50%; }
-.signal-bars i:nth-child(3) { height: 75%; }
-.signal-bars i:nth-child(4) { height: 100%; }
-
-.signal-bars[data-bars="1"] i:nth-child(-n+1),
-.signal-bars[data-bars="2"] i:nth-child(-n+2),
-.signal-bars[data-bars="3"] i:nth-child(-n+3),
-.signal-bars[data-bars="4"] i:nth-child(-n+4) {
-	background: #22c55e;
-}
-
-.signal-bars[data-bars="1"] i:nth-child(-n+1),
-.signal-bars[data-bars="2"] i:nth-child(-n+2) {
-	background: #f59e0b;
-}

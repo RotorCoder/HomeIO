@@ -160,7 +160,7 @@ async function loadTempHistory() {
             throw new Error(data.error || 'Failed to load temperature history');
         }
 
-        // Now, at the top: the battery, and the signal strength the server last received (Bluetooth sensors)
+        // The battery level at the top
         const thermResponse = await apiFetch('thermometer-list');
         const therm = thermResponse.success ? thermResponse.thermometers.find(t => t.mac === mac) : null;
         let nowEl = document.getElementById('history-battery');
@@ -171,10 +171,8 @@ async function loadTempHistory() {
             popup.querySelector('.history-controls').appendChild(nowEl);
         }
         const acSensor = therm && /^AC/.test(therm.mac) && / AC$/.test(therm.model || '');  // an air conditioner's own sensor
-        const rssiNow = therm && Number(therm.rssi) < 0 ? Number(therm.rssi) : null;
         nowEl.innerHTML = !therm ? '' : acSensor ? '<span><i class="fas fa-plug"></i> Air conditioner sensor</span>'
-            : `${rssiNow !== null ? `<span class="history-now-signal" title="Signal strength the server last received">${signalBarsHtml(rssiNow)} ${rssiNow} dBm</span>` : ''}
-               <span style="color: ${getBatteryColor(therm.battery)}">${therm.battery}% <i class="fas ${getBatteryIcon(therm.battery)}"></i></span>`;
+            : `<span style="color: ${getBatteryColor(therm.battery)}">${therm.battery}% <i class="fas ${getBatteryIcon(therm.battery)}"></i></span>`;
 
         renderHistoryStats(data.history, hours, data.stats);
         const hourlyData = calculateHourlyAverages(data.history, hours);
@@ -309,12 +307,6 @@ function toggleHistorySeries(index) {
     try { localStorage.setItem('historyHiddenSeries', JSON.stringify([...historyHiddenSeries])); } catch (e) { /* not remembered */ }
     applyHistoryHiddenSeries();
     renderHistorySeriesToggles();
-}
-
-// Signal bars for a dBm value (-60 or better: 4; -70: 3; -80: 2; -90: 1; below: 0)
-function signalBarsHtml(dbm) {
-    const bars = dbm >= -60 ? 4 : dbm >= -70 ? 3 : dbm >= -80 ? 2 : dbm >= -90 ? 1 : 0;
-    return `<span class="signal-bars" data-bars="${bars}" aria-hidden="true"><i></i><i></i><i></i><i></i></span>`;
 }
 
 // High and low for the selected period, from the raw readings rather than the averaged chart points
