@@ -9909,3 +9909,22 @@ html[data-theme="dark"] .footage-stretch {
 .signal-level.good { color: #22c55e; }
 .signal-level.fair { color: #f59e0b; }
 .signal-level.weak { color: #ef4444; }
+
+/* Configuration > Sensors: the Cards / Table switch only on the Sensors tab; the table (js/temperature.js renderSensorTable) */
+#all-temps-popup[data-tab="data"] .sensors-view-toggle {
+	display: none;
+}
+
+#thermometer-list[hidden],
+#sensor-table[hidden] {
+	display: none;
+}
+
+.sensor-table td.sensor-table-stale {
+	color: #ef4444;
+}
+
+.sensor-table td,
+.sensor-table th {
+	white-space: nowrap;
+}

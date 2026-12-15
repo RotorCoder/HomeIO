@@ -55,6 +55,7 @@ function setSensorsTab(tab) {
         b.setAttribute('aria-selected', b.dataset.tab === tab);
     });
     ['data', 'list'].forEach(key => { document.getElementById(`sensors-${key}-panel`).hidden = key !== tab; });
+    if (tab === 'list' && typeof setSensorsView === 'function') setSensorsView(sensorsView);
     const panel = document.getElementById(`sensors-${tab}-panel`);
     if (panel.dataset.loaded) return;
     panel.dataset.loaded = '1';

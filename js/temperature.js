@@ -351,6 +351,84 @@ const signalZonesPlugin = {
     }
 };
 
+// ---- Configuration > Sensors, Sensors tab: cards (to name, place and set up each sensor) or a table of them all:
+// readings, battery, signal and when each last reported. Rows sort by any column; a row opens the sensor's history.
+let sensorsView = 'cards';
+try { sensorsView = localStorage.getItem('sensorsView') === 'table' ? 'table' : 'cards'; } catch (e) { /* storage blocked */ }
+let sensorTableData = null;
+let sensorTableSort = { key: 'name', dir: 1 };
+
+function setSensorsView(view) {
+    sensorsView = view;
+    try { localStorage.setItem('sensorsView', view); } catch (e) { /* not remembered */ }
+    document.querySelectorAll('.sensors-view-toggle button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+    const cards = document.getElementById('thermometer-list');
+    const table = document.getElementById('sensor-table');
+    if (!cards || !table) return;
+    cards.hidden = view !== 'cards';
+    table.hidden = view !== 'table';
+    renderSensorTable();
+}
+
+function sortSensorTable(key) {
+    sensorTableSort = sensorTableSort.key === key ? { key, dir: -sensorTableSort.dir } : { key, dir: 1 };
+    renderSensorTable();
+}
+
+function renderSensorTable() {
+    const box = document.getElementById('sensor-table');
+    if (!box || box.hidden || !sensorTableData) return;
+    const roomName = id => (sensorTableData.rooms.find(r => Number(r.id) === Number(id)) || (window.rooms || []).find(r => Number(r.id) === Number(id)))?.room_name;
+    const num = v => v === null || v === undefined || v === '' || isNaN(v) ? null : Number(v);
+    const rows = [
+        ...sensorTableData.thermometers.map(t => {
+            const ac = /^AC/.test(t.mac) && / AC$/.test(t.model || '');
+            const rssi = num(t.rssi) < 0 ? num(t.rssi) : null;
+            return { mac: t.mac, name: t.display_name || t.name, hidden: t.hidden,
+                     rooms: (t.rooms || []).map(roomName).filter(Boolean).join(', '),
+                     model: ac ? (t.model === 'LG AC' ? 'LG air conditioner' : 'Air conditioner') : t.mac.startsWith('HUE') ? `Hue ${t.model}` : t.model,
+                     temp: num(t.temp), humidity: num(t.humidity), battery: ac ? null : num(t.battery), rssi, age: minutesSince(t.updated),
+                     address: ac || t.mac.startsWith('HUE') ? '' : t.mac };
+        }),
+        ...(window.thermostats || []).map(t => ({ mac: `thermostat:${t.id}`, name: t.name || 'Thermostat', rooms: '', model: /sensi/i.test(t.model || '') ? t.model : `Sensi ${t.model || 'thermostat'}`,
+                                                  temp: num(t.temp), humidity: num(t.humidity), battery: null, rssi: null,
+                                                  age: minutesSince(t.updated), address: '' }))
+    ];
+    const keys = { name: r => r.name.toLowerCase(), rooms: r => r.rooms.toLowerCase(), model: r => (r.model || '').toLowerCase(),
+                   temp: r => r.temp ?? -999, humidity: r => r.humidity ?? -1, battery: r => r.battery ?? 999, rssi: r => r.rssi ?? -999,
+                   age: r => r.age ?? 1e9, address: r => r.address };
+    const key = keys[sensorTableSort.key] || keys.name;
+    rows.sort((a, b) => (key(a) > key(b) ? 1 : key(a) < key(b) ? -1 : 0) * sensorTableSort.dir);
+    const muted = text => `<span class="devices-muted">${text}</span>`;
+    // The readings first (on a phone they're in view; the rest scrolls sideways)
+    const head = [['name', 'Sensor'], ['temp', 'Temp'], ['humidity', 'Humidity'], ['battery', 'Battery'], ['rssi', 'Signal'],
+                  ['age', 'Updated'], ['rooms', 'Room'], ['model', 'Type'], ['address', 'Address']]
+        .map(([k, label]) => `<th><button type="button" onclick="sortSensorTable('${k}')">${label}${sensorTableSort.key === k
+            ? ` <i class="fas fa-caret-${sensorTableSort.dir > 0 ? 'up' : 'down'}"></i>` : ''}</button></th>`).join('');
+    box.innerHTML = `
+        <table class="devices-table sensor-table">
+            <thead><tr>${head}</tr></thead>
+            <tbody>${rows.map(r => {
+                const stale = r.age === null || r.age >= SENSOR_STALE_MINUTES;
+                return `
+                <tr tabindex="0" data-mac="${escapeHtml(r.mac)}" data-name="${escapeHtml(r.name)}" title="History"
+                    onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"
+                    onkeydown="if (event.key === 'Enter') showRoomReadingHistory(this.dataset.mac, this.dataset.name)">
+                    <td class="devices-name"><i class="fas fa-temperature-half"></i><span>${escapeHtml(r.name)}</span>${r.hidden ? ' <small class="sensor-hidden-tag">Hidden</small>' : ''}</td>
+                    <td><span${r.temp !== null ? comfortColorStyle(r.temp) : ''}>${r.temp !== null ? `${Math.round(r.temp)}°F` : muted('—')}</span></td>
+                    <td>${r.humidity !== null ? `<span${humidityColorStyle(r.humidity)}>${Math.round(r.humidity)}%</span>` : muted('—')}</td>
+                    <td>${r.battery !== null ? `<span style="color: ${getBatteryColor(r.battery)}">${r.battery}% <i class="fas ${getBatteryIcon(r.battery)}"></i></span>` : muted('<i class="fas fa-plug"></i>')}</td>
+                    <td>${r.rssi !== null ? `<span class="signal-level ${signalLevel(r.rssi)}">${r.rssi} dBm</span>` : muted('—')}</td>
+                    <td class="${stale ? 'sensor-table-stale' : ''}">${r.age === null ? 'never' : r.age < 1 ? 'just now' : `${formatAge(r.age)} ago`}</td>
+                    <td>${escapeHtml(r.rooms) || muted('—')}</td>
+                    <td>${escapeHtml(r.model || '') || muted('—')}</td>
+                    <td class="devices-ip">${escapeHtml(r.address) || muted('—')}</td>
+                </tr>`;
+            }).join('')}
+            </tbody>
+        </table>`;
+}
+
 // High and low for the selected period, from the raw readings rather than the averaged chart points
 // stats (7 and 30 days, whose history comes averaged): the exact highs and lows, worked out on the server
 function renderHistoryStats(history, hours, stats = null) {
@@ -549,6 +627,8 @@ async function loadThermometerList() {
                 </div>
             ` };
         });
+        sensorTableData = { thermometers: sortedThermometers, rooms: data.rooms || [] };
+        renderSensorTable();
         // The thermostat reads temperature and humidity too, so it's listed among the sensors (by name)
         const thermostatCards = (window.thermostats || []).map(t => ({ name: t.name || 'Thermostat', html: thermostatSensorCardHtml(t, data.rooms) }));
         const thermometerCardsHtml = [...thermometerCards, ...thermostatCards]
