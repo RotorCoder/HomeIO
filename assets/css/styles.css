@@ -9817,3 +9817,51 @@ html[data-theme="dark"] .footage-stretch {
 #sensors-list-panel[hidden] {
 	display: none;
 }
+
+/* Sensor history: a chip per line under the chart, to show or hide it (js/temperature.js renderHistorySeriesToggles) */
+.history-series {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: .5rem;
+	margin: .6rem 0 .25rem;
+}
+
+.history-series[hidden] {
+	display: none;
+}
+
+.history-series-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: .5rem;
+	padding: .4rem .85rem;
+	border: 1px solid var(--series-color);
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--series-color) 14%, transparent);
+	color: inherit;
+	font-size: .9rem;
+	cursor: pointer;
+	transition: opacity .15s ease, background-color .15s ease;
+}
+
+.history-series-chip.off {
+	border-color: #4b5563;
+	background: transparent;
+	opacity: .55;
+}
+
+.history-series-swatch {
+	width: 1.4rem;
+	height: 0;
+	border-top: 3px solid var(--series-color);
+	border-radius: 2px;
+}
+
+.history-series-swatch.dashed {
+	border-top-style: dashed;
+}
+
+.history-series-chip.off .history-series-swatch {
+	border-top-color: #6b7280;
+}

@@ -294,25 +294,70 @@ async function loadTempHistory() {
                             }
                         }
                     },
-                    legend: {
-                        position: 'bottom',
-                        // Signal is switched with its button, so it's only in the legend while shown
-                        labels: { boxWidth: 12, filter: item => item.text !== 'Signal' || historyShowSignal },
-                        onClick: (event, item, legend) => {
-                            if (item.text === 'Signal') return toggleHistorySignal();
-                            Chart.defaults.plugins.legend.onClick.call(legend, event, item, legend);
-                        }
-                    }
+                    legend: { display: false }  // toggle chips under the chart instead (renderHistorySeriesToggles)
                 }
             }
         });
 
+        applyHistoryHiddenSeries();
+        renderHistorySeriesToggles();
         updateHistoryTable(hourlyData);
         
     } catch (error) {
         console.error('Error loading temperature history:', error);
         showError('Failed to load temperature history: ' + error.message);
     }
+}
+
+// ---- Show / hide each line (Temperature, Humidity) with a chip under the chart: its colour and line style, dimmed
+// and struck out while hidden. Only when there's more than one line to choose from. The choice is remembered.
+// (Signal has its own button above.)
+let historyHiddenSeries = new Set();
+try { historyHiddenSeries = new Set(JSON.parse(localStorage.getItem('historyHiddenSeries') || '[]')); } catch (e) { /* none */ }
+
+function applyHistoryHiddenSeries() {
+    const chart = window.tempHistoryChart;
+    if (!chart) return;
+    chart.data.datasets.forEach((set, i) => {
+        if (set.label !== 'Signal') chart.setDatasetVisibility(i, !historyHiddenSeries.has(set.label));
+    });
+    // The axis names what's shown
+    const shown = label => chart.data.datasets.some((set, i) => set.label === label && chart.isDatasetVisible(i));
+    chart.options.scales.y.title.text = [shown('Temperature') && 'Temperature (°F)', shown('Humidity') && 'Humidity (%)'].filter(Boolean).join(' / ') || 'Temperature (°F)';
+    chart.update('none');
+}
+
+function renderHistorySeriesToggles() {
+    const chart = window.tempHistoryChart;
+    let box = document.getElementById('history-series');
+    if (!box) {
+        box = document.createElement('div');
+        box.id = 'history-series';
+        box.className = 'history-series';
+        box.setAttribute('role', 'group');
+        box.setAttribute('aria-label', 'Lines shown');
+        document.querySelector('#history-popup .tstat-history-chart').after(box);
+    }
+    const sets = chart ? chart.data.datasets.map((set, i) => ({ set, i })).filter(({ set }) => set.label !== 'Signal') : [];
+    box.hidden = sets.length < 2;
+    box.innerHTML = sets.map(({ set, i }) => {
+        const shown = chart.isDatasetVisible(i);
+        return `<button type="button" class="history-series-chip${shown ? '' : ' off'}" aria-pressed="${shown}" onclick="toggleHistorySeries(${i})"
+                    style="--series-color: ${set.borderColor}" title="${shown ? 'Hide' : 'Show'} ${escapeHtml(set.label)}">
+                    <span class="history-series-swatch${set.borderDash ? ' dashed' : ''}"></span>${escapeHtml(set.label)}</button>`;
+    }).join('');
+}
+
+function toggleHistorySeries(index) {
+    const chart = window.tempHistoryChart;
+    if (!chart) return;
+    const label = chart.data.datasets[index].label;
+    const visibleOthers = chart.data.datasets.filter((set, i) => i !== index && set.label !== 'Signal' && chart.isDatasetVisible(i)).length;
+    if (chart.isDatasetVisible(index) && !visibleOthers) return;  // keep at least one line
+    if (historyHiddenSeries.has(label)) historyHiddenSeries.delete(label); else historyHiddenSeries.add(label);
+    try { localStorage.setItem('historyHiddenSeries', JSON.stringify([...historyHiddenSeries])); } catch (e) { /* not remembered */ }
+    applyHistoryHiddenSeries();
+    renderHistorySeriesToggles();
 }
 
 // High and low for the selected period, from the raw readings rather than the averaged chart points
