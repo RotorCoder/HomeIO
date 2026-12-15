@@ -150,15 +150,32 @@ function acSensorKey(string $device) {
     return 'AC' . strtoupper(substr(md5($device), 0, 15));
 }
 
+// The unit's Wi-Fi signal (dBm) as the UniFi controller last saw it (its client matched in device_network), or null
+function acWifiSignal(PDO $pdo, string $device) {
+    static $clients = null, $readAt = 0;
+    if (time() - $readAt > 30) {  // /usr/local/sbin/homeio-unifi-clients rewrites it every minute
+        $report = json_decode(@file_get_contents('/var/lib/homeio-unifi/clients.json') ?: 'null', true);
+        $clients = [];
+        foreach ($report['clients'] ?? [] as $c) $clients[strtolower(str_replace('-', ':', $c['mac'] ?? ''))] = $c;
+        $readAt = time();
+    }
+    $stmt = $pdo->prepare("SELECT mac FROM device_network WHERE device = ?");
+    $stmt->execute([$device]);
+    $mac = strtolower((string)$stmt->fetchColumn());
+    $c = $clients[$mac] ?? null;
+    return $c && !empty($c['online']) && isset($c['signal']) && (int)$c['signal'] < 0 ? (int)$c['signal'] : null;
+}
+
 function acSensorReading(PDO $pdo, string $device, int $f) {
     $mac = acSensorKey($device);
+    $rssi = acWifiSignal($pdo, $device);  // the sensor's signal: the unit's Wi-Fi
     $stmt = $pdo->prepare("SELECT brand, COALESCE(NULLIF(preferredName, ''), device_name) FROM devices WHERE device = ?");
     $stmt->execute([$device]);
     [$brand, $name] = $stmt->fetch(PDO::FETCH_NUM) ?: ['', 'Air conditioner'];
     $pdo->prepare("INSERT INTO thermometers (mac, model, name, display_name, rssi, temp, battery, added, rooms)
-                   VALUES (?, ?, ?, '', 0, ?, 100, NOW(), '[]')
-                   ON DUPLICATE KEY UPDATE name = VALUES(name), temp = VALUES(temp), updated = NOW()")
-        ->execute([$mac, $brand === 'lg' ? 'LG AC' : 'Midea AC', $name, $f]);
+                   VALUES (?, ?, ?, '', ?, ?, 100, NOW(), '[]')
+                   ON DUPLICATE KEY UPDATE name = VALUES(name), rssi = VALUES(rssi), temp = VALUES(temp), updated = NOW()")
+        ->execute([$mac, $brand === 'lg' ? 'LG AC' : 'Midea AC', $name, $rssi ?? 0, $f]);
     homeioPublish("homeio/reading/$mac", json_encode(['temp' => $f, 'humidity' => null]));
     $stmt = $pdo->prepare("SELECT TIMESTAMPDIFF(SECOND, MAX(timestamp), NOW()) FROM thermometer_history WHERE mac = ?");
     $stmt->execute([$mac]);
@@ -167,7 +184,7 @@ function acSensorReading(PDO $pdo, string $device, int $f) {
         $stmt = $pdo->prepare("SELECT COALESCE(NULLIF(display_name, ''), name) FROM thermometers WHERE mac = ?");
         $stmt->execute([$mac]);
         $pdo->prepare("INSERT INTO thermometer_history (mac, name, rssi, temperature, humidity, battery, timestamp)
-                       VALUES (?, ?, NULL, ?, NULL, 100, NOW())")->execute([$mac, mb_substr($stmt->fetchColumn() ?: $name, 0, 50), $f]);
+                       VALUES (?, ?, ?, ?, NULL, NULL, NOW())")->execute([$mac, mb_substr($stmt->fetchColumn() ?: $name, 0, 50), $rssi, $f]);
     }
 }
 
