@@ -76,12 +76,12 @@ curl_close($curl);
         <script src="js/api-secure.js?v=20261214a"></script>
         <script src="js/ui.js?v=20261214j"></script>
         <script src="js/custom-icons.js?v=20261205j"></script>
-        <script src="js/devices.js?v=20261215e"></script>
+        <script src="js/devices.js?v=20261215g"></script>
         <script src="js/groups.js?v=20261101j"></script>
         <script src="js/config.js?v=20261213a"></script>
         <script src="js/timer-popup.js?v=20261204t"></script>
         <script src="js/comfort-zones.js?v=20261203d"></script>
-        <script src="js/temperature.js?v=20261214a"></script>
+        <script src="js/temperature.js?v=20261215b"></script>
         <script src="js/all-temps.js?v=20261214a"></script>
         <script src="js/house-map.js?v=20261212b"></script>
         <script src="js/live-video.js?v=20261209b"></script>

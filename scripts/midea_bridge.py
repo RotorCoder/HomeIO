@@ -17,6 +17,7 @@ import logging
 from msmart.device import AirConditioner as AC
 
 LISTEN = ('127.0.0.1', 47831)
+OFFLINE_AFTER_SECONDS = 30  # the unit drops idle connections every couple of minutes: only this long without an answer is offline
 DEVICES_FILE = '/var/lib/homeio-midea/devices.json'
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(message)s')
@@ -52,6 +53,8 @@ class Unit:
         self.entry = entry
         self.ac = None
         self.lock = asyncio.Lock()
+        self.last_good = None   # (time, state) of the last answer, shown through a brief reconnect
+
 
     async def connect(self):
         e = self.entry
@@ -61,20 +64,24 @@ class Unit:
 
     async def refresh(self):
         async with self.lock:
-            try:
-                if self.ac is None:
-                    await self.connect()
-                await self.ac.refresh()
-            except Exception as ex:  # lost connection or a new session needed: once more from scratch
-                log.info('%s: %s; reconnecting', self.entry['name'], ex)
-                self.ac = None
+            for attempt in (1, 2):  # a dropped connection (or no answer): once more on a fresh one
                 try:
-                    await self.connect()
+                    if self.ac is None:
+                        await self.connect()
                     await self.ac.refresh()
-                except Exception as ex2:
-                    log.info('%s: not answering (%s)', self.entry['name'], ex2)
-                    self.ac = None
-            return self.state()
+                    if self.ac.online:
+                        break
+                except Exception as ex:
+                    if attempt == 2:
+                        log.info('%s: not answering (%s)', self.entry['name'], ex)
+                self.ac = None
+            state = self.state()
+            loop = asyncio.get_running_loop()
+            if state['online']:
+                self.last_good = (loop.time(), state)
+            elif self.last_good and loop.time() - self.last_good[0] < OFFLINE_AFTER_SECONDS:
+                return self.last_good[1]  # a moment without an answer is not offline yet
+            return state
 
     def state(self):
         ac = self.ac

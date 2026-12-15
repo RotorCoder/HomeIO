@@ -8,6 +8,8 @@
 // with mode COOL | FAN | AIR_DRY | ENERGY_SAVING, target in °F (60-86), fan LOW | MID | HIGH. LG only takes a
 // temperature or fan speed while the unit is on.
 
+require_once __DIR__ . '/mqtt.php';
+
 const LG_API_KEY = 'v6GFvkweNo7DK7yD3ylIZ9w52aKBU0eJ7wLXkSR3';  // the public key LG's own SDK (thinqconnect) sends
 const LG_POLL_SECONDS = 15;
 const LG_AC_MODES = ['COOL' => 'Cool', 'FAN' => 'Fan', 'AIR_DRY' => 'Dry', 'ENERGY_SAVING' => 'Eco'];
@@ -132,9 +134,41 @@ function lgSync(PDO $pdo, $config, ?string $only = null) {
                            filter_life = VALUES(filter_life), updated = NOW()")
                 ->execute([$id, $parsed['mode'], $parsed['target_f'], $parsed['current_f'], $parsed['fan'], $parsed['filter_used'], $parsed['filter_life']]);
             foreach (['mode', 'target_f', 'current_f', 'fan'] as $k) if ((string)($old[$k] ?? '') !== (string)$parsed[$k]) $changed = true;
+            if ($parsed['current_f'] !== null) acSensorReading($pdo, $id, $parsed['current_f']);
         }
     }
     return $changed;
+}
+
+// ---- Each AC's room temperature as a sensor, like a thermometer (the way Hue motion sensors join them,
+// shared/hue_sensors.php): a thermometers row "AC" + 15 characters (the card's reading opens its history), the current
+// value, and history at most every AC_SENSOR_HISTORY_SECONDS, so it's in Sensor Data, its rooms and the 15-minute
+// summary. The unit measures at its air intake: near the unit, and pulled toward its output while it runs.
+const AC_SENSOR_HISTORY_SECONDS = 60;
+
+function acSensorKey(string $device) {
+    return 'AC' . strtoupper(substr(md5($device), 0, 15));
+}
+
+function acSensorReading(PDO $pdo, string $device, int $f) {
+    $mac = acSensorKey($device);
+    $stmt = $pdo->prepare("SELECT brand, COALESCE(NULLIF(preferredName, ''), device_name) FROM devices WHERE device = ?");
+    $stmt->execute([$device]);
+    [$brand, $name] = $stmt->fetch(PDO::FETCH_NUM) ?: ['', 'Air conditioner'];
+    $pdo->prepare("INSERT INTO thermometers (mac, model, name, display_name, rssi, temp, battery, added, rooms)
+                   VALUES (?, ?, ?, '', 0, ?, 100, NOW(), '[]')
+                   ON DUPLICATE KEY UPDATE name = VALUES(name), temp = VALUES(temp), updated = NOW()")
+        ->execute([$mac, $brand === 'lg' ? 'LG AC' : 'Midea AC', $name, $f]);
+    homeioPublish("homeio/reading/$mac", json_encode(['temp' => $f, 'humidity' => null]));
+    $stmt = $pdo->prepare("SELECT TIMESTAMPDIFF(SECOND, MAX(timestamp), NOW()) FROM thermometer_history WHERE mac = ?");
+    $stmt->execute([$mac]);
+    $since = $stmt->fetchColumn();
+    if ($since === null || $since === false || (int)$since >= AC_SENSOR_HISTORY_SECONDS) {
+        $stmt = $pdo->prepare("SELECT COALESCE(NULLIF(display_name, ''), name) FROM thermometers WHERE mac = ?");
+        $stmt->execute([$mac]);
+        $pdo->prepare("INSERT INTO thermometer_history (mac, name, rssi, temperature, humidity, battery, timestamp)
+                       VALUES (?, ?, NULL, ?, NULL, 100, NOW())")->execute([$mac, mb_substr($stmt->fetchColumn() ?: $name, 0, 50), $f]);
+    }
 }
 
 // For the dashboard: {device: {mode, target_f, current_f, fan, filter_used, filter_life}} of every AC (LG and Midea)
@@ -145,7 +179,7 @@ function lgAcStates(PDO $pdo) {
         $out[$r['device']] = ['mode' => $r['mode'], 'target_f' => $r['target_f'] !== null ? (int)$r['target_f'] : null,
             'current_f' => $r['current_f'] !== null ? (int)$r['current_f'] : null, 'fan' => $r['fan'],
             'filter_used' => $r['filter_used'] !== null ? (int)$r['filter_used'] : null,
-            'filter_life' => $r['filter_life'] !== null ? (int)$r['filter_life'] : null];
+            'filter_life' => $r['filter_life'] !== null ? (int)$r['filter_life'] : null, 'sensor' => acSensorKey($r['device'])];
     }
     return $out;
 }

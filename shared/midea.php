@@ -49,6 +49,7 @@ function mideaStore(PDO $pdo, array $s) {
                        fan = VALUES(fan), updated = NOW()")
             ->execute([$id, $s['mode'], $s['target_f'], $s['current_f'], $s['fan']]);
         foreach (['mode', 'target_f', 'current_f', 'fan'] as $k) if ((string)($old[$k] ?? '') !== (string)$s[$k]) $changed = true;
+        if ($s['current_f'] !== null) acSensorReading($pdo, $id, (int)$s['current_f']);
     } else {
         $pdo->prepare("UPDATE devices SET online = 0 WHERE device = ?")->execute([$id]);
         if ((int)$row['online']) $changed = true;

@@ -805,7 +805,9 @@ function acStatusText(device) {
 function acReadingHtml(device) {
     const t = device.ac?.current_f;
     if (t === null || t === undefined || !device.online) return '';
-    return `<span class="card-climate-reading" title="Room temperature at the unit"><span${comfortColorStyle(t)}>${Math.round(t)}°</span></span>`;
+    const name = `${device.preferredName || device.device_name || 'Air conditioner'}`;
+    return `<button type="button" class="card-climate-reading" data-mac="${escapeHtml(device.ac.sensor || '')}" data-name="${escapeHtml(name)}"
+                title="Room temperature at the unit: history" onclick="event.stopPropagation(); showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span${comfortColorStyle(t)}>${Math.round(t)}°</span></button>`;
 }
 
 function acControlsHtml(device) {

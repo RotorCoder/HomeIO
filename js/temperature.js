@@ -169,8 +169,10 @@ async function loadTempHistory() {
                     batteryEl.className = 'history-battery';
                     popup.querySelector('.history-controls').appendChild(batteryEl);
                 }
-                batteryEl.style.color = getBatteryColor(therm.battery);
-                batteryEl.innerHTML = `Battery: ${therm.battery}% <i class="fas ${getBatteryIcon(therm.battery)}"></i>`;
+                const acSensor = /^AC/.test(therm.mac) && / AC$/.test(therm.model || '');  // an air conditioner's own sensor
+                batteryEl.style.color = acSensor ? '' : getBatteryColor(therm.battery);
+                batteryEl.innerHTML = acSensor ? '<i class="fas fa-plug"></i> Air conditioner sensor'
+                    : `Battery: ${therm.battery}% <i class="fas ${getBatteryIcon(therm.battery)}"></i>`;
             }
         }
 
@@ -459,7 +461,8 @@ async function loadThermometerList() {
                             <span class="temperature">${therm.temp}°F</span>
                             ${therm.humidity !== null ? `<span class="humidity">${therm.humidity}%</span>` : ''}
                             ${therm.hue ? hueSensorReadingsHtml(therm.hue) : ''}
-                            <span class="battery" style="color:${getBatteryColor(therm.battery)}">${therm.battery}%<i class="fas ${getBatteryIcon(therm.battery)}" style="margin-left:3px"></i></span>
+                            ${/^AC/.test(therm.mac) && / AC$/.test(therm.model || '') ? '<span class="battery thermostat-wired" title="An air conditioner\'s own sensor: no battery"><i class="fas fa-plug"></i></span>'
+                                : `<span class="battery" style="color:${getBatteryColor(therm.battery)}">${therm.battery}%<i class="fas ${getBatteryIcon(therm.battery)}" style="margin-left:3px"></i></span>`}
                         </div>
                     </div>
                     ${stale ? `
