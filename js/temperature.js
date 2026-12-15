@@ -251,7 +251,7 @@ async function loadTempHistory() {
     }
 }
 
-// ---- Show / hide each line of the tab with a chip under the chart: its colour and line style, dimmed while hidden.
+// ---- Show / hide each line of the tab with a chip above the chart: its colour and line style, dimmed while hidden.
 // Only when the tab has more than one line. The choices are remembered.
 let historyHiddenSeries = new Set();
 try { historyHiddenSeries = new Set(JSON.parse(localStorage.getItem('historyHiddenSeries') || '[]')); } catch (e) { /* none */ }
@@ -282,7 +282,7 @@ function renderHistorySeriesToggles() {
         box.className = 'history-series';
         box.setAttribute('role', 'group');
         box.setAttribute('aria-label', 'Lines shown');
-        document.querySelector('#history-popup .tstat-history-chart').after(box);
+        document.querySelector('#history-popup .tstat-history-chart').before(box);  // above the chart: in view without scrolling
     }
     const inTab = HISTORY_TAB_SERIES[historyTab];
     const sets = chart ? chart.data.datasets.map((set, i) => ({ set, i })).filter(({ set }) => inTab.includes(set.label)) : [];
