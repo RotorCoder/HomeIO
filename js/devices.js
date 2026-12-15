@@ -788,7 +788,7 @@ function createDeviceCard(device, roomName = null) {
 
 // ---- Air conditioners (LG ThinQ, shared/lg.php): mode buttons (Off, Cool, Eco, Dry, Fan), then the temperature it
 // cools to and the fan speed. Changes go to the unit through the command queue ('ac'); the card shows them at once.
-const AC_MODES = [['COOL', 'Cool'], ['ENERGY_SAVING', 'Eco'], ['AIR_DRY', 'Dry'], ['FAN', 'Fan']];
+const AC_MODES = [['COOL', 'Cool'], ['ENERGY_SAVING', 'Eco'], ['AIR_DRY', 'Dry'], ['FAN', 'Fan']];  // the Arctic King has no Eco
 const AC_FANS = [['LOW', 'Low'], ['MID', 'Med'], ['HIGH', 'High']];
 const acPending = {};   // device -> {target, timer}: + and − presses gathered before sending
 
@@ -815,7 +815,7 @@ function acControlsHtml(device) {
     return `
         <div class="device-controls ac-modes">
             <button onclick="sendCommand('device', '${id}', 'turn', 'off')" class="btn ${on ? '' : 'active'}" data-power="off">Off</button>
-            ${AC_MODES.map(([key, label]) => `
+            ${AC_MODES.filter(([key]) => !(device.brand === 'midea' && key === 'ENERGY_SAVING')).map(([key, label]) => `
             <button onclick="sendAcCommand('${id}', { mode: '${key}' })" class="btn ${on && ac.mode === key ? 'active' : ''}">${label}</button>`).join('')}
         </div>
         <div class="device-controls ac-settings${on ? '' : ' ac-off'}">
