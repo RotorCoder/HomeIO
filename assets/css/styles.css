@@ -20,7 +20,7 @@ body {
 	/* Room for the fixed room bar along the bottom on phones, so the last items (like Logout) can scroll
 	   clear of it. --tabbar-height is the bar's measured height (ui.js), including the phone's navigation
 	   area; the fallback is close to it. Desktop sets its own padding. */
-	padding-bottom: var(--tabbar-height, calc(4.4rem + env(safe-area-inset-bottom, 0px)));
+	padding-bottom: calc(var(--tabbar-height, calc(4.4rem + env(safe-area-inset-bottom, 0px))) + .75rem);  /* + a gap above the bar */
 }
 
 /* The room bar's height above already covers the phone's navigation area */
