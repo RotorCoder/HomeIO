@@ -45,11 +45,11 @@ function saveDeviceNetwork($pdo, $device, $mac, $ip) {
 function homeioNetworkDevices($pdo, $config) {
     ensureDeviceNetworkTable($pdo);
     $out = [];
-    $kinds = ['kasa' => 'Kasa plug', 'vesync' => 'VeSync outlet', 'govee' => 'Govee light'];
+    $kinds = ['kasa' => 'Kasa plug', 'vesync' => 'VeSync outlet', 'govee' => 'Govee light', 'lg' => 'LG air conditioner', 'midea' => 'Air conditioner'];
     foreach ($pdo->query("SELECT d.device, d.brand, COALESCE(NULLIF(d.preferredName, ''), d.device_name) AS name, n.mac, n.ip, g.ip AS lan_ip
                           FROM devices d LEFT JOIN device_network n ON n.device = d.device
                           LEFT JOIN govee_lan g ON g.device = d.device
-                          WHERE d.brand IN ('kasa', 'vesync', 'govee')") as $row) {
+                          WHERE d.brand IN ('kasa', 'vesync', 'govee', 'lg', 'midea')") as $row) {
         $mac = $row['mac'];
         if (!$mac && $row['brand'] === 'govee') {
             // A Govee id is 8 bytes; for most models the last 6 are the light's Wi-Fi MAC
@@ -151,7 +151,7 @@ function deviceConnection($pdo, $config, $deviceId) {
         if (($mine['mac'] && normalizeMac($c['mac']) === $mine['mac']) || ($mine['ip'] && $c['ip'] === $mine['ip'])) { $client = $c; break; }
     }
     if (!$client) {
-        return ['type' => in_array($brand, ['kasa', 'vesync', 'govee', 'lg'], true) ? 'Wi-Fi' : 'Unknown',
+        return ['type' => in_array($brand, ['kasa', 'vesync', 'govee', 'lg', 'midea'], true) ? 'Wi-Fi' : 'Unknown',
                 'note' => 'Not found among the network clients' . ($brand === 'govee' ? ' (some Govee lights hide their network address)' : '')];
     }
     $band = ['ng' => '2.4 GHz', 'na' => '5 GHz', '6e' => '6 GHz'][$client['radio'] ?? ''] ?? null;

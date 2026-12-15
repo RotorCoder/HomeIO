@@ -1,0 +1,15 @@
+[Unit]
+Description=HomeIO Midea air conditioner bridge (local control, scripts/midea_bridge.py)
+After=network-online.target mariadb.service mosquitto.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+ExecStart=/opt/homeio-midea/venv/bin/python -I /var/www/html/homeio/scripts/midea_bridge.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

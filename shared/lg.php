@@ -2,7 +2,7 @@
 // lg.php - LG ThinQ appliances (air conditioners) through LG's official ThinQ Connect API (cloud; config.php
 // $config['lg_thinq']: a personal access token from connect-pat.lgthinq.com, the country, and this client's id).
 // scripts/lg_service.php keeps them in the devices table (brand 'lg', supportCmds ["turn","ac"]) and their AC state in
-// lg_ac, checking every LG_POLL_SECONDS, and runs queued commands straight away (woken like the other brands).
+// ac_state, checking every LG_POLL_SECONDS, and runs queued commands straight away (woken like the other brands).
 //
 // Commands (command_queue, brand 'lg'): {name: 'turn', value: 'on'|'off'} or {name: 'ac', value: {mode?, target?, fan?}}
 // with mode COOL | FAN | AIR_DRY | ENERGY_SAVING, target in °F (60-86), fan LOW | MID | HIGH. LG only takes a
@@ -53,10 +53,14 @@ function lgRequest($config, $path, $method = 'GET', $body = null) {
     return $data['response'] ?? null;
 }
 
+// ac_state: every air conditioner's settings and room temperature, LG's and Midea's (shared/midea.php) alike
 function lgEnsureTable(PDO $pdo) {
     static $done = false;
     if ($done) return;
-    $pdo->exec("CREATE TABLE IF NOT EXISTS lg_ac (
+    if ($pdo->query("SHOW TABLES LIKE 'lg_ac'")->fetchColumn() && !$pdo->query("SHOW TABLES LIKE 'ac_state'")->fetchColumn()) {
+        $pdo->exec("RENAME TABLE lg_ac TO ac_state");  // its first name, when only LG units used it
+    }
+    $pdo->exec("CREATE TABLE IF NOT EXISTS ac_state (
         device VARCHAR(80) PRIMARY KEY,
         mode VARCHAR(20) NULL,
         target_f INT NULL,
@@ -71,7 +75,7 @@ function lgEnsureTable(PDO $pdo) {
     $done = true;
 }
 
-// One AC's state from LG, as stored: [online, power, lg_ac fields]
+// One AC's state from LG, as stored: [online, power, ac_state fields]
 function lgParseState(array $state) {
     $f = null;
     foreach ($state['temperatureInUnits'] ?? [] as $t) if (($t['unit'] ?? '') === 'F') $f = $t;
@@ -86,7 +90,7 @@ function lgParseState(array $state) {
     ];
 }
 
-// Every LG AC from the account into devices / lg_ac; returns whether anything the dashboard shows changed
+// Every LG AC from the account into devices / ac_state; returns whether anything the dashboard shows changed
 function lgSync(PDO $pdo, $config, ?string $only = null) {
     lgEnsureTable($pdo);
     $changed = false;
@@ -119,10 +123,10 @@ function lgSync(PDO $pdo, $config, ?string $only = null) {
             if ((int)$row['online'] !== $online || ($parsed && $row['powerState'] !== $parsed['power'])) $changed = true;
         }
         if ($parsed) {
-            $before = $pdo->prepare("SELECT mode, target_f, current_f, fan FROM lg_ac WHERE device = ?");
+            $before = $pdo->prepare("SELECT mode, target_f, current_f, fan FROM ac_state WHERE device = ?");
             $before->execute([$id]);
             $old = $before->fetch(PDO::FETCH_ASSOC) ?: [];
-            $pdo->prepare("INSERT INTO lg_ac (device, mode, target_f, current_f, fan, filter_used, filter_life, updated)
+            $pdo->prepare("INSERT INTO ac_state (device, mode, target_f, current_f, fan, filter_used, filter_life, updated)
                            VALUES (?, ?, ?, ?, ?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE mode = VALUES(mode), target_f = VALUES(target_f),
                            current_f = VALUES(current_f), fan = VALUES(fan), filter_used = VALUES(filter_used),
                            filter_life = VALUES(filter_life), updated = NOW()")
@@ -133,11 +137,11 @@ function lgSync(PDO $pdo, $config, ?string $only = null) {
     return $changed;
 }
 
-// For the dashboard: {device: {mode, target_f, current_f, fan, filter_used, filter_life, modes, fans}} of every LG AC
+// For the dashboard: {device: {mode, target_f, current_f, fan, filter_used, filter_life}} of every AC (LG and Midea)
 function lgAcStates(PDO $pdo) {
     lgEnsureTable($pdo);
     $out = [];
-    foreach ($pdo->query("SELECT device, mode, target_f, current_f, fan, filter_used, filter_life FROM lg_ac")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+    foreach ($pdo->query("SELECT device, mode, target_f, current_f, fan, filter_used, filter_life FROM ac_state")->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $out[$r['device']] = ['mode' => $r['mode'], 'target_f' => $r['target_f'] !== null ? (int)$r['target_f'] : null,
             'current_f' => $r['current_f'] !== null ? (int)$r['current_f'] : null, 'fan' => $r['fan'],
             'filter_used' => $r['filter_used'] !== null ? (int)$r['filter_used'] : null,

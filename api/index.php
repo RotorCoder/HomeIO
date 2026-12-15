@@ -2545,7 +2545,7 @@ function queryAllDevices($pdo) {
     // shows changes. Appliances get their status (running/idle, since when, last cycle) instead.
     ensurePowerTables($pdo);
     ensurePowerLock($pdo);
-    $acs = in_array('lg', array_column($devices, 'brand'), true) ? lgAcStates($pdo) : [];
+    $acs = array_intersect(['lg', 'midea'], array_column($devices, 'brand')) ? lgAcStates($pdo) : [];
     foreach ($devices as &$device) {
         if (isset($acs[$device['device']])) $device['ac'] = $acs[$device['device']];  // air conditioners (shared/lg.php)
         $device['appliance'] = applianceStatus($pdo, $device);
@@ -3588,7 +3588,9 @@ function homeioServices() {
         'homeio-events' => 'Live Update Hub',
         'homeio-events-ws' => 'Live Update Relay',
         'homeio-ups' => 'UPS Monitor',
-        'homeio-lg' => 'LG Air Conditioners'
+        'homeio-lg' => 'LG Air Conditioners',
+        'homeio-midea' => 'Midea Air Conditioners',
+        'homeio-midea-bridge' => 'Midea Local Bridge'
     ];
 }
 
@@ -3893,7 +3895,9 @@ $app->get('/service-logs', function (Request $request, Response $response) use (
             'homeio-events',
             'homeio-events-ws',
             'homeio-ups',
-            'homeio-lg'
+            'homeio-lg',
+            'homeio-midea',
+            'homeio-midea-bridge'
         ];
 
         // Validate service name
@@ -3946,7 +3950,9 @@ $app->post('/control-service', function (Request $request, Response $response) u
             'homeio-events',
             'homeio-events-ws',
             'homeio-ups',
-            'homeio-lg'
+            'homeio-lg',
+            'homeio-midea',
+            'homeio-midea-bridge'
         ];
 
         // Validate service name

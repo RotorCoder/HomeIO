@@ -1,0 +1,3 @@
+# Lets the HomeIO Services page start, stop and check the Midea air conditioner services
+www-data ALL=(ALL) NOPASSWD: /bin/systemctl start homeio-midea.service, /bin/systemctl stop homeio-midea.service, /bin/systemctl restart homeio-midea.service, /bin/systemctl status homeio-midea.service, /bin/systemctl is-active homeio-midea.service
+www-data ALL=(ALL) NOPASSWD: /bin/systemctl start homeio-midea-bridge.service, /bin/systemctl stop homeio-midea-bridge.service, /bin/systemctl restart homeio-midea-bridge.service, /bin/systemctl status homeio-midea-bridge.service, /bin/systemctl is-active homeio-midea-bridge.service
