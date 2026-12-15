@@ -33,7 +33,7 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=20261215q">
+        <link rel="stylesheet" href="assets/css/styles.css?v=20261215r">
         <link rel="stylesheet" href="assets/css/dark.css?v=20261203a">
         <script src="assets/vendor/chartjs/chart.min.js" integrity="sha384-7NrRHqlWUj2hJl3a/dZj/a1GxuQc56mJ3aYsEnydBYrY1jR+RSt6SBvK3sHfj+mJ"></script>
         <script src="assets/vendor/chartjs/chartjs-adapter-date-fns.bundle.min.js" integrity="sha384-cVMg8E3QFwTvGCDuK+ET4PD341jF3W8nO1auiXfuZNQkzbUUiBGLsIQUE+b1mxws"></script>
@@ -74,8 +74,8 @@ curl_close($curl);
             window.homeioStart = <?= json_encode($pageStart, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
         </script>
         <script src="js/api-secure.js?v=20261214a"></script>
-        <script src="js/ui.js?v=20261214j"></script>
-        <script src="js/custom-icons.js?v=20261205j"></script>
+        <script src="js/ui.js?v=20261215a"></script>
+        <script src="js/custom-icons.js?v=20261215a"></script>
         <script src="js/devices.js?v=20261215g"></script>
         <script src="js/groups.js?v=20261101j"></script>
         <script src="js/config.js?v=20261213a"></script>
@@ -92,7 +92,7 @@ curl_close($curl);
         <script src="js/thermostat.js?v=20261204t"></script>
         <script src="js/main.js?v=20261212a"></script>
         <script src="js/rooms.js?v=20261205a"></script>
-        <script src="js/icon-picker.js?v=20261203a"></script>
+        <script src="js/icon-picker.js?v=20261215a"></script>
         <script src="js/remote.js?v=20261130d"></script>
         <script src="js/users.js?v=20261214b"></script>
         <script src="js/activity.js?v=20261212a"></script>

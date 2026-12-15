@@ -81,7 +81,14 @@ function renderIconPicker() {
 
     document.getElementById('icon-picker-count').textContent =
         `${total} icon${total === 1 ? '' : 's'}`;
-    document.getElementById('icon-picker-grid').innerHTML = custom.map(([name]) => `
+    // Rooms may have no icon (a room sharing a tab then leaves it to the other room's icon)
+    const forRoom = iconPickerTarget && (iconPickerTarget.classList.contains('room-icon') || iconPickerTarget.id === 'new-room-icon');
+    const noIcon = forRoom && !query && category === '' ? `
+        <button type="button" class="icon-picker-item${current === 'none' ? ' selected' : ''}" data-icon="none" title="No icon">
+            <i class="fa-solid fa-ban icon-none"></i>
+            <span>No icon</span>
+        </button>` : '';
+    document.getElementById('icon-picker-grid').innerHTML = noIcon + custom.map(([name]) => `
         <button type="button" class="icon-picker-item${name === `fa-${current}` ? ' selected' : ''}" data-icon="${name}" title="${CUSTOM_ICONS[name].label}">
             ${customIconHtml(name, true)}
             <span>${CUSTOM_ICONS[name].label}</span>

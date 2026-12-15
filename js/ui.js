@@ -62,7 +62,7 @@ async function createTabs() {
         return `
                     <h2 class="room-header">
                         <button type="button" class="room-title" onclick="openRoomSettings(${Number(room.id)})" title="Edit ${escapeHtml(room.room_name)}">
-                            <i class="fa-solid ${room_icon}"></i> ${room.room_name}
+                            ${room_icon === 'none' ? '' : `<i class="fa-solid ${room_icon}"></i> `}${room.room_name}
                         </button>
                         <span class="room-header-right">
                             <span class="room-temp-info">${tempInfo}</span>
@@ -80,10 +80,12 @@ async function createTabs() {
         const active = selectedTab && selectedTab === room.id.toString() ? 'active' : '';
         const guests = shown.filter(other => hostOf(other) && Number(hostOf(other).id) === Number(room.id));
 
-        // A tab holding two rooms shows both rooms' icons, stacked and a little smaller
-        const tabIcon = guests.length
-            ? `<span class="tab-icon-stack">${[room, ...guests].map(r => `<i class="fa-solid ${r.icon || 'fa-house'}"></i>`).join('')}</span>`
-            : `<i class="fa-solid fa-xl ${room.icon || 'fa-house'}"></i>`;
+        // A tab holding two rooms shows both rooms' icons, stacked and a little smaller. A room set to no icon
+        // ('none', Rooms) adds none: with one icon left it's shown full size; with none, the house
+        const tabIcons = [room, ...guests].map(r => r.icon || 'fa-house').filter(icon => icon !== 'none');
+        const tabIcon = tabIcons.length > 1
+            ? `<span class="tab-icon-stack">${tabIcons.map(icon => `<i class="fa-solid ${icon}"></i>`).join('')}</span>`
+            : `<i class="fa-solid fa-xl ${tabIcons[0] || 'fa-house'}"></i>`;
         tabsHtml += `
                 <button class="tab ${active}" data-room="${room.id}" title="${escapeHtml([room, ...guests].map(r => r.room_name).join(' & '))}">
                     ${tabIcon}

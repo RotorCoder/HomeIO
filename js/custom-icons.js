@@ -268,7 +268,10 @@ function customIconHtml(name, on, color = '') {
 // Show an icon (Font Awesome or custom) in a preview element such as the settings' icon button
 function setIconPreview(element, name) {
     if (!element) return;
-    if (isCustomIcon(name)) {
+    if (name === 'none') {  // a room with no icon (Rooms): a faint "none" mark in its preview button
+        element.innerHTML = '';
+        element.className = 'fa-solid fa-ban icon-none';
+    } else if (isCustomIcon(name)) {
         element.className = 'custom-icon-preview';
         element.innerHTML = customIconHtml(name, true);
     } else {

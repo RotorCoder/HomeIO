@@ -10009,3 +10009,8 @@ html[data-theme="dark"] .footage-stretch {
 		font-size: .85rem;
 	}
 }
+
+/* A room set to no icon: a faint mark in its icon button and in the icon picker */
+.icon-none {
+	opacity: .35;
+}
