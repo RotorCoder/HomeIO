@@ -2,7 +2,7 @@
 
 async function showTempHistory(mac, deviceName) {
     const popup = document.getElementById('history-popup');
-    document.getElementById('history-device-title').textContent = `${deviceName} History`;
+    document.getElementById('history-device-title').textContent = deviceName;  // the sensor's one menu: history, battery & signal, settings
     popup.dataset.mac = mac;
     setTempHistoryRange(24, false);
     popup.style.display = 'block';
@@ -30,10 +30,10 @@ function hideHistoryPopup() {
 // battery level, and the Bluetooth signal strength the server received, in dBm), for sensors that report either.
 // One chart: each tab shows its own lines and axes; the table shows that tab's columns. The tab is remembered.
 let historyTab = 'climate';
-try { historyTab = localStorage.getItem('historyTab') === 'device' ? 'device' : 'climate'; } catch (e) { /* not remembered */ }
+try { historyTab = ['device', 'settings'].includes(localStorage.getItem('historyTab')) ? localStorage.getItem('historyTab') : 'climate'; } catch (e) { /* not remembered */ }
 let historyTableData = null;
 let historyWifiSignal = false;  // the sensor's signal is Wi-Fi (an air conditioner's), rated on that scale
-const HISTORY_TAB_SERIES = { climate: ['Temperature', 'Humidity'], device: ['Battery', 'Signal'] };
+const HISTORY_TAB_SERIES = { climate: ['Temperature', 'Humidity'], device: ['Battery', 'Signal'], settings: [] };
 
 function setHistoryTab(tab) {
     historyTab = tab;
@@ -44,6 +44,13 @@ function setHistoryTab(tab) {
     });
     const stats = document.getElementById('history-stats');
     if (stats) stats.hidden = tab !== 'climate';
+    // Settings: the sensor's settings instead of the chart and table
+    const settings = tab === 'settings';
+    const popup = document.getElementById('history-popup');
+    popup.querySelectorAll('.tstat-history-chart, .history-table-container, #history-series, #history-range').forEach(el => el.classList.toggle('history-off', settings));
+    const panel = document.getElementById('history-settings');
+    if (panel) panel.hidden = !settings;
+    if (settings) return;
     applyHistoryHiddenSeries();
     renderHistorySeriesToggles();
     if (historyTableData) updateHistoryTable(historyTableData);
@@ -187,9 +194,21 @@ async function loadTempHistory() {
         const deviceTab = document.querySelector('#history-tabs [data-tab="device"]');
         if (deviceTab) deviceTab.innerHTML = acSensor || !has('battery') ? '<i class="fas fa-wifi"></i> Signal'
             : '<i class="fas fa-battery-three-quarters"></i> Battery &amp; Signal';
+        // Settings for any sensor (not the thermostat: its settings are on its own card)
+        const settingsPanel = document.getElementById('history-settings');
+        const settingsTab = document.querySelector('#history-tabs [data-tab="settings"]');
+        const hasSettings = Boolean(therm);
+        settingsTab.hidden = !hasSettings;
+        if (hasSettings) {
+            settingsPanel.innerHTML = `<div class="sensor-settings-panel" data-mac="${escapeHtml(therm.mac)}">${sensorSettingsHtml(therm, thermResponse.rooms || [])}</div>`;
+            if (typeof renderWindowSensorSetting === 'function') renderWindowSensorSetting();
+        } else {
+            settingsPanel.innerHTML = '';
+        }
+        document.querySelector('#history-tabs [data-tab="device"]').hidden = !hasDevice;
         const tabs = document.getElementById('history-tabs');
-        tabs.hidden = !hasDevice;
-        if (!hasDevice) historyTab = 'climate';
+        tabs.hidden = !hasDevice && !hasSettings;
+        if (historyTab === 'device' && !hasDevice || historyTab === 'settings' && !hasSettings) historyTab = 'climate';
 
         if (hourlyData.length === 0) {
             document.getElementById('temp-history-chart').innerHTML =
@@ -603,43 +622,7 @@ async function loadThermometerList() {
                     <div class="sensor-stale-strip" onclick="toggleThermometerCard('${therm.mac}')" title="No update in over ${SENSOR_STALE_MINUTES} minutes">
                         <i class="fas fa-triangle-exclamation"></i> ${age === null ? 'No data received yet' : 'No update for ' + formatAge(age)}${therm.alert_muted ? ' · muted on the menu' : ''}
                     </div>` : ''}
-                    <div class="room-card-content">
-                        <div class="group-rooms-field">
-                            <label>Name</label>
-                            <div class="room-input-group">
-                                <input type="text" class="room-input thermometer-name" value="${escapeHtml(displayName)}"
-                                       data-saved="${escapeHtml(displayName)}" placeholder="Display Name"
-                                       onkeydown="if (event.key === 'Enter') this.blur()">
-                                <span class="room-saved" aria-live="polite"></span>
-                            </div>
-                        </div>
-                        ${sensorRoomsPickerHtml(data.rooms, therm.rooms || [])}
-                        ${isOutsideSensor(displayName) || therm.hidden ? '' : `
-                        <label class="window-inside-toggle" title="Compared with the Outside sensor and the forecast to suggest when to open windows. Tick another sensor to switch.">
-                            <input type="checkbox" class="window-inside-check" data-mac="${escapeHtml(therm.mac)}" onchange="toggleWindowSensor(this)">
-                            <i class="fas fa-wind"></i> Use for window indicator
-                        </label>`}
-                        <label class="window-inside-toggle" title="Stops this sensor turning on the warning on the Sensors menu. The warning on this card stays.">
-                            <input type="checkbox" class="sensor-mute-check" ${therm.alert_muted ? 'checked' : ''}
-                                   onchange="muteSensorAlert('${escapeHtml(therm.mac)}', this.checked)">
-                            <i class="fas fa-bell-slash"></i> Mute menu warning
-                        </label>
-                        <div class="sensor-details">
-                            ${therm.hue ? `<small>Motion: ${therm.hue.motion ? 'now' : therm.hue.motion_at ? `last seen ${escapeHtml(formatAge(minutesSince(therm.hue.motion_at)))} ago` : 'none seen yet'}</small>
-                            <small>Light: ${therm.hue.light_lux !== null ? `${therm.hue.light_lux} lux` : 'no reading yet'}</small>` : ''}
-                            <small>Model: ${escapeHtml(therm.model || 'Unknown')}</small>
-                            <small>MAC: ${escapeHtml(therm.mac)}</small>
-                            <small>Last Update: ${age === null ? 'Never' : new Date(String(therm.updated).replace(' ', 'T')).toLocaleString() + ' (' + formatAge(age) + ' ago)'}</small>
-                        </div>
-                        <div class="room-actions">
-                            <button onclick="showTempHistory('${therm.mac}', '${safeName}')" class="history-btn">
-                                <i class="fas fa-chart-line"></i> History
-                            </button>
-                            <button class="remote-hide-btn" onclick="setSensorHidden('${escapeHtml(therm.mac)}', ${therm.hidden ? 'false' : 'true'})"
-                                    title="${therm.hidden ? 'Show this sensor again everywhere' : 'Leave this sensor out of this list and the rest of HomeIO'}">
-                                <i class="fas ${therm.hidden ? 'fa-eye' : 'fa-eye-slash'}"></i> ${therm.hidden ? 'Unhide' : 'Hide'}
-                            </button>
-                        </div>
+                    <div class="room-card-content">${sensorSettingsHtml(therm, data.rooms)}
                     </div>
                 </div>
             ` };
@@ -780,6 +763,47 @@ function thermostatSensorCardHtml(t, rooms = []) {
 
 // A sensor card's Rooms: a dropdown (closed, one line naming them) with a checkbox per room; its reading shows in
 // every room ticked
+// A sensor's settings: name, rooms, window indicator, menu warning, its details, Hide. In its card (Cards view) and on
+// the Settings tab of its history popup (the one menu a sensor opens; js/temperature.js setHistoryTab).
+function sensorSettingsHtml(therm, rooms) {
+    const displayName = therm.display_name || therm.name;
+    const age = minutesSince(therm.updated);
+    return `
+                        <div class="group-rooms-field">
+                            <label>Name</label>
+                            <div class="room-input-group">
+                                <input type="text" class="room-input thermometer-name" value="${escapeHtml(displayName)}"
+                                       data-saved="${escapeHtml(displayName)}" placeholder="Display Name"
+                                       onkeydown="if (event.key === 'Enter') this.blur()">
+                                <span class="room-saved" aria-live="polite"></span>
+                            </div>
+                        </div>
+                        ${sensorRoomsPickerHtml(rooms, therm.rooms || [])}
+                        ${isOutsideSensor(displayName) || therm.hidden ? '' : `
+                        <label class="window-inside-toggle" title="Compared with the Outside sensor and the forecast to suggest when to open windows. Tick another sensor to switch.">
+                            <input type="checkbox" class="window-inside-check" data-mac="${escapeHtml(therm.mac)}" onchange="toggleWindowSensor(this)">
+                            <i class="fas fa-wind"></i> Use for window indicator
+                        </label>`}
+                        <label class="window-inside-toggle" title="Stops this sensor turning on the warning on the Sensors menu. The warning on this card stays.">
+                            <input type="checkbox" class="sensor-mute-check" ${therm.alert_muted ? 'checked' : ''}
+                                   onchange="muteSensorAlert('${escapeHtml(therm.mac)}', this.checked)">
+                            <i class="fas fa-bell-slash"></i> Mute menu warning
+                        </label>
+                        <div class="sensor-details">
+                            ${therm.hue ? `<small>Motion: ${therm.hue.motion ? 'now' : therm.hue.motion_at ? `last seen ${escapeHtml(formatAge(minutesSince(therm.hue.motion_at)))} ago` : 'none seen yet'}</small>
+                            <small>Light: ${therm.hue.light_lux !== null ? `${therm.hue.light_lux} lux` : 'no reading yet'}</small>` : ''}
+                            <small>Model: ${escapeHtml(therm.model || 'Unknown')}</small>
+                            <small>MAC: ${escapeHtml(therm.mac)}</small>
+                            <small>Last Update: ${age === null ? 'Never' : new Date(String(therm.updated).replace(' ', 'T')).toLocaleString() + ' (' + formatAge(age) + ' ago)'}</small>
+                        </div>
+                        <div class="room-actions">
+                            <button class="remote-hide-btn" onclick="setSensorHidden('${escapeHtml(therm.mac)}', ${therm.hidden ? 'false' : 'true'})"
+                                    title="${therm.hidden ? 'Show this sensor again everywhere' : 'Leave this sensor out of this list and the rest of HomeIO'}">
+                                <i class="fas ${therm.hidden ? 'fa-eye' : 'fa-eye-slash'}"></i> ${therm.hidden ? 'Unhide' : 'Hide'}
+                            </button>
+    `;
+}
+
 function sensorRoomsPickerHtml(rooms, selected) {
     const ids = (selected || []).map(Number);
     const names = rooms.filter(room => ids.includes(Number(room.id))).map(room => room.room_name);
@@ -826,6 +850,11 @@ async function saveThermostatSensorRooms(card) {
 }
 
 function toggleThermometerCard(mac) {
+    // A sensor opens its one menu (history, battery & signal, settings); the thermostat's card still opens in place
+    if (!String(mac).startsWith('thermostat:')) {
+        const therm = sensorTableData?.thermometers.find(t => t.mac === mac);
+        return showTempHistory(mac, therm ? (therm.display_name || therm.name) : 'Sensor');
+    }
     // Collapse the other thermometer cards only (forms and other popups' cards are .room-card too)
     document.querySelectorAll('.room-card[data-mac]').forEach(card => {
         if (card.dataset.mac !== mac) {
@@ -846,8 +875,8 @@ function toggleThermometerCard(mac) {
 
 // Name and room save as soon as they change, keeping the card open
 // nameChangedOnly: the name was what changed, so "Saved" shows by the name (else by the rooms)
-async function saveThermometer(mac, nameChangedOnly = false) {
-    const card = document.querySelector(`div[data-mac="${mac}"]`);
+async function saveThermometer(mac, nameChangedOnly = false, card = null) {
+    card = card || document.querySelector(`div[data-mac="${mac}"]`);
     if (!card) return;
 
     const nameInput = card.querySelector('.thermometer-name');
@@ -873,7 +902,12 @@ async function saveThermometer(mac, nameChangedOnly = false) {
         }
 
         nameInput.value = nameInput.dataset.saved = displayName;
-        card.querySelector('.thermometer-title').textContent = displayName;
+        const title = card.querySelector('.thermometer-title');
+        if (title) title.textContent = displayName;
+        if (card.closest('#history-popup')) {  // the history popup's Settings tab: its title, and the list behind it
+            document.getElementById('history-device-title').textContent = displayName;
+            if (document.getElementById('thermometer-list')?.offsetParent) loadThermometerList();
+        }
         const saved = card.querySelector(nameChangedOnly ? '.room-input-group .room-saved' : '.sensor-rooms-picker .room-saved')
             || card.querySelector('.room-saved');
         saved.textContent = 'Saved';
@@ -899,8 +933,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const nameChanged = e.target.matches('.thermometer-name') && e.target.value.trim() !== e.target.dataset.saved;
         if (nameChanged || e.target.matches('.sensor-room-check')) {
-            saveThermometer(card.dataset.mac, nameChanged);
+            saveThermometer(card.dataset.mac, nameChanged, card);
         }
+    });
+    // ...and the same on the history popup's Settings tab
+    document.getElementById('history-settings')?.addEventListener('change', e => {
+        const panel = e.target.closest('[data-mac]');
+        if (!panel) return;
+        const nameChanged = e.target.matches('.thermometer-name') && e.target.value.trim() !== e.target.dataset.saved;
+        if (nameChanged || e.target.matches('.sensor-room-check')) saveThermometer(panel.dataset.mac, nameChanged, panel);
     });
 });
 
@@ -962,7 +1003,8 @@ async function setSensorHidden(mac, hidden) {
             body: JSON.stringify({ mac, hidden })
         });
         if (!response.success) throw new Error(response.error || 'Failed to save');
-        await loadThermometerList();
+        if (document.getElementById('thermometer-list')) await loadThermometerList();
+        if (document.getElementById('history-popup')?.style.display === 'block') loadTempHistory();  // its Settings tab
         loadInitialData();      // room headers
         loadWindowAdvice();     // window indicator
     } catch (error) {

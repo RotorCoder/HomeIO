@@ -9946,3 +9946,24 @@ html[data-theme="dark"] .footage-stretch {
 .sensor-table tbody tr:hover td:first-child {
 	background: #262626;
 }
+
+/* Sensor history's Settings tab: the settings in place of the chart and table */
+.history-off,
+.history-settings[hidden],
+#history-tabs button[hidden] {
+	display: none !important;
+}
+
+.sensor-settings-panel {
+	display: flex;
+	flex-direction: column;
+	gap: .75rem;
+	padding: .75rem;
+	border-radius: 8px;
+	background: #222;
+}
+
+.sensor-settings-panel .room-actions {
+	display: flex;
+	gap: .5rem;
+}
