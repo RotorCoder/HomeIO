@@ -56,7 +56,9 @@ function updateHistoryTable(historyData) {
     const fmt = (value, unit, digits = 1) => value !== null && value !== undefined && !isNaN(value) ? `${Number(value).toFixed(digits)}${unit}` : '-';
     // Each tab its own columns; a sensor that reads no humidity (an AC's, the Hue motion sensor) gets no Humidity column
     const columns = historyTab === 'device'
-        ? [has('battery') && ['Battery', r => fmt(r.battery, '%', 0)], has('rssi') && ['Signal', r => fmt(r.rssi, ' dBm', 0)]]
+        ? [has('battery') && ['Battery', r => fmt(r.battery, '%', 0)],
+           has('rssi') && ['Signal', r => r.rssi === null || isNaN(r.rssi) ? '-'
+               : `<span class="signal-level ${signalLevel(r.rssi)}">${Math.round(r.rssi)} dBm</span>`]]
         : [['Temperature', r => fmt(r.temperature, '°F')], has('humidity') && ['Humidity', r => fmt(r.humidity, '%')]];
     const shown = columns.filter(Boolean);
     thead.innerHTML = `<th>Time</th>${shown.map(([label]) => `<th>${label}</th>`).join('')}`;
@@ -208,7 +210,7 @@ async function loadTempHistory() {
 
         window.tempHistoryChart = new Chart(ctx, {
             type: 'line',
-            plugins: [comfortZonesPlugin],  // temperature comfort bands behind the lines (Temperature & Humidity tab)
+            plugins: [comfortZonesPlugin, signalZonesPlugin],  // comfort bands (Temperature & Humidity tab), signal levels (Battery & Signal)
             data: { datasets },
             options: {
                 responsive: true,
@@ -308,6 +310,46 @@ function toggleHistorySeries(index) {
     applyHistoryHiddenSeries();
     renderHistorySeriesToggles();
 }
+
+// ---- Signal strength levels (Bluetooth, as the server receives it): strong, OK, weak. Coloured in the table and as
+// bands behind the Signal line, so good and bad readings stand out.
+const SIGNAL_LEVELS = [
+    { name: 'Strong', cls: 'good', min: -75, rgb: '34, 197, 94' },
+    { name: 'OK', cls: 'fair', min: -88, rgb: '245, 158, 11' },
+    { name: 'Weak', cls: 'weak', min: -200, rgb: '239, 68, 68' }
+];
+
+function signalLevel(dbm) {
+    return SIGNAL_LEVELS.find(level => dbm >= level.min).cls;
+}
+
+const signalZonesPlugin = {
+    id: 'signalZones',
+    beforeDatasetsDraw(chart) {
+        const scale = chart.scales.rssi;
+        if (!scale || !scale.options.display) return;
+        const { ctx, chartArea: area } = chart;
+        ctx.save();
+        ctx.font = '600 10px sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'top';
+        let upper = scale.max;
+        SIGNAL_LEVELS.forEach(level => {
+            const lower = Math.max(level.min, scale.min);
+            const top = Math.max(area.top, scale.getPixelForValue(upper));
+            const bottom = Math.min(area.bottom, scale.getPixelForValue(lower));
+            upper = level.min;
+            if (bottom <= top) return;
+            ctx.fillStyle = `rgba(${level.rgb}, .10)`;
+            ctx.fillRect(area.left, top, area.right - area.left, bottom - top);
+            if (bottom - top >= 14) {
+                ctx.fillStyle = `rgba(${level.rgb}, .85)`;
+                ctx.fillText(`Signal ${level.name.toLowerCase()}`, area.right - 4, top + 2);
+            }
+        });
+        ctx.restore();
+    }
+};
 
 // High and low for the selected period, from the raw readings rather than the averaged chart points
 // stats (7 and 30 days, whose history comes averaged): the exact highs and lows, worked out on the server

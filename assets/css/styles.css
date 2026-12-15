@@ -9904,3 +9904,8 @@ html[data-theme="dark"] .footage-stretch {
 	gap: .9rem;
 }
 
+
+/* Signal strength levels (js/temperature.js signalLevel) */
+.signal-level.good { color: #22c55e; }
+.signal-level.fair { color: #f59e0b; }
+.signal-level.weak { color: #ef4444; }
