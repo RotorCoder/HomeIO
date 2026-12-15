@@ -58,13 +58,15 @@ function updateHistoryTable(historyData) {
     const tbody = document.querySelector('#history-table tbody');
     const thead = document.querySelector('#history-table thead tr');
     const signal = historyShowSignal && historyData.some(record => record.rssi !== null);
-    thead.innerHTML = `<th>Time</th><th>Temperature</th><th>Humidity</th>${signal ? '<th>Signal</th>' : ''}`;
+    // A sensor that reads no humidity (an air conditioner's, the Hue motion sensor) gets no Humidity column
+    const hasHumidity = historyData.some(record => record.humidity !== null && !isNaN(record.humidity));
+    thead.innerHTML = `<th>Time</th><th>Temperature</th>${hasHumidity ? '<th>Humidity</th>' : ''}${signal ? '<th>Signal</th>' : ''}`;
     tbody.innerHTML = [...historyData].reverse().map(record => {
         const when = record.timestamp.toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
         const temp = record.temperature !== null && !isNaN(record.temperature) ? `${record.temperature.toFixed(1)}°F` : '-';
         const humidity = record.humidity !== null && !isNaN(record.humidity) ? `${record.humidity.toFixed(1)}%` : '-';
         const rssi = record.rssi !== null && !isNaN(record.rssi) ? `${Math.round(record.rssi)} dBm` : '-';
-        return `<tr><td>${when}</td><td>${temp}</td><td>${humidity}</td>${signal ? `<td>${rssi}</td>` : ''}</tr>`;
+        return `<tr><td>${when}</td><td>${temp}</td>${hasHumidity ? `<td>${humidity}</td>` : ''}${signal ? `<td>${rssi}</td>` : ''}</tr>`;
     }).join('');
 }
 
@@ -180,6 +182,7 @@ async function loadTempHistory() {
         const hourlyData = calculateHourlyAverages(data.history, hours);
         // The Signal button only for sensors that report their signal (Bluetooth ones)
         const hasSignal = hourlyData.some(record => record.rssi !== null);
+        const hasHumidity = hourlyData.some(record => record.humidity !== null && !isNaN(record.humidity));  // else no humidity line, legend or axis words
         const signalButton = document.getElementById('history-signal-btn');
         if (signalButton) signalButton.hidden = !hasSignal;
         setHistorySignalButton();
@@ -217,7 +220,7 @@ async function loadTempHistory() {
                         pointRadius: 2,
                         spanGaps: true
                     },
-                    {
+                    ...(hasHumidity ? [{
                         label: 'Humidity',
                         data: hourlyData.map(record => ({
                             x: record.timestamp,
@@ -228,7 +231,7 @@ async function loadTempHistory() {
                         tension: 0.3,
                         pointRadius: 2,
                         spanGaps: true
-                    },
+                    }] : []),
                     {
                         label: 'Signal',
                         yAxisID: 'rssi',
@@ -262,7 +265,7 @@ async function loadTempHistory() {
                         display: true,
                         title: {
                             display: true,
-                            text: 'Temperature (°F) / Humidity (%)'
+                            text: hasHumidity ? 'Temperature (°F) / Humidity (%)' : 'Temperature (°F)'
                         }
                     },
                     // Signal strength in dBm: about -60 is strong, -90 weak, near -100 at the edge of reception
