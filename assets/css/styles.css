@@ -9986,3 +9986,26 @@ html[data-theme="dark"] .footage-stretch {
 .at-table tbody tr.at-row:hover {
 	background: rgba(255, 255, 255, .04);
 }
+
+/* Sensor Data's five time ranges on one row: they share it evenly */
+#all-temps-history-range {
+	display: flex;
+	flex-wrap: nowrap;
+	gap: .3rem;
+	width: 100%;
+	flex: 1 1 100%;
+}
+
+#all-temps-history-range button {
+	flex: 1 1 0;
+	min-width: 0;
+	padding-left: .25rem;
+	padding-right: .25rem;
+	white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+	#all-temps-history-range button {
+		font-size: .85rem;
+	}
+}
