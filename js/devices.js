@@ -786,16 +786,17 @@ function createDeviceCard(device, roomName = null) {
     `;
 }
 
-// ---- Air conditioners (LG ThinQ, shared/lg.php): mode buttons (Off, Cool, Eco, Dry, Fan), then the temperature it
+// ---- Air conditioners (LG ThinQ, shared/lg.php; Midea, shared/midea.php): mode buttons (Off, Cool, Dry, Fan), then the temperature it
 // cools to and the fan speed. Changes go to the unit through the command queue ('ac'); the card shows them at once.
-const AC_MODES = [['COOL', 'Cool'], ['ENERGY_SAVING', 'Eco'], ['AIR_DRY', 'Dry'], ['FAN', 'Fan']];  // the Arctic King has no Eco
+const AC_MODES = [['COOL', 'Cool'], ['AIR_DRY', 'Dry'], ['FAN', 'Fan']];
+const AC_MODE_NAMES = { ENERGY_SAVING: 'Eco' };  // a mode set elsewhere (the LG app) still reads right on the card
 const AC_FANS = [['LOW', 'Low'], ['MID', 'Med'], ['HIGH', 'High']];
 const acPending = {};   // device -> {target, timer}: + and − presses gathered before sending
 
 function acStatusText(device) {
     const ac = device.ac;
     if ((device.preferredPowerState || device.powerState) !== 'on') return 'Off';
-    const mode = AC_MODES.find(([key]) => key === ac.mode)?.[1] || 'On';
+    const mode = AC_MODES.find(([key]) => key === ac.mode)?.[1] || AC_MODE_NAMES[ac.mode] || 'On';
     const fan = AC_FANS.find(([key]) => key === ac.fan)?.[1]?.toLowerCase();
     return `${mode}${ac.mode !== 'FAN' && ac.target_f ? ` to ${ac.target_f}°` : ''}${fan ? ` · fan ${fan}` : ''}`;
 }
@@ -815,7 +816,7 @@ function acControlsHtml(device) {
     return `
         <div class="device-controls ac-modes">
             <button onclick="sendCommand('device', '${id}', 'turn', 'off')" class="btn ${on ? '' : 'active'}" data-power="off">Off</button>
-            ${AC_MODES.filter(([key]) => !(device.brand === 'midea' && key === 'ENERGY_SAVING')).map(([key, label]) => `
+            ${AC_MODES.map(([key, label]) => `
             <button onclick="sendAcCommand('${id}', { mode: '${key}' })" class="btn ${on && ac.mode === key ? 'active' : ''}">${label}</button>`).join('')}
         </div>
         <div class="device-controls ac-settings${on ? '' : ' ac-off'}">
