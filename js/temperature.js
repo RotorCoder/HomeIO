@@ -33,10 +33,7 @@ try { historyShowSignal = localStorage.getItem('historyShowSignal') === '1'; } c
 let historyTableData = null;
 
 function setHistorySignalButton() {
-    const button = document.getElementById('history-signal-btn');
-    if (!button) return;
-    button.classList.toggle('active', historyShowSignal);
-    button.setAttribute('aria-pressed', String(historyShowSignal));
+    renderHistorySeriesToggles();  // Signal is a chip beside Temperature and Humidity
 }
 
 function toggleHistorySignal() {
@@ -183,8 +180,6 @@ async function loadTempHistory() {
         // The Signal button only for sensors that report their signal (Bluetooth ones)
         const hasSignal = hourlyData.some(record => record.rssi !== null);
         const hasHumidity = hourlyData.some(record => record.humidity !== null && !isNaN(record.humidity));  // else no humidity line, legend or axis words
-        const signalButton = document.getElementById('history-signal-btn');
-        if (signalButton) signalButton.hidden = !hasSignal;
         setHistorySignalButton();
 
         if (hourlyData.length === 0) {
@@ -310,8 +305,8 @@ async function loadTempHistory() {
 }
 
 // ---- Show / hide each line (Temperature, Humidity) with a chip under the chart: its colour and line style, dimmed
-// and struck out while hidden. Only when there's more than one line to choose from. The choice is remembered.
-// (Signal has its own button above.)
+// while hidden. Signal (the Bluetooth signal strength, on its own scale) is one too, for sensors that report it.
+// Only when there's more than one line to choose from. The choices are remembered.
 let historyHiddenSeries = new Set();
 try { historyHiddenSeries = new Set(JSON.parse(localStorage.getItem('historyHiddenSeries') || '[]')); } catch (e) { /* none */ }
 
@@ -338,13 +333,16 @@ function renderHistorySeriesToggles() {
         box.setAttribute('aria-label', 'Lines shown');
         document.querySelector('#history-popup .tstat-history-chart').after(box);
     }
-    const sets = chart ? chart.data.datasets.map((set, i) => ({ set, i })).filter(({ set }) => set.label !== 'Signal') : [];
+    const sets = chart ? chart.data.datasets.map((set, i) => ({ set, i }))
+        .filter(({ set }) => set.label !== 'Signal' || set.data.some(point => point.y !== null && point.y !== undefined)) : [];
     box.hidden = sets.length < 2;
     box.innerHTML = sets.map(({ set, i }) => {
-        const shown = chart.isDatasetVisible(i);
-        return `<button type="button" class="history-series-chip${shown ? '' : ' off'}" aria-pressed="${shown}" onclick="toggleHistorySeries(${i})"
-                    style="--series-color: ${set.borderColor}" title="${shown ? 'Hide' : 'Show'} ${escapeHtml(set.label)}">
-                    <span class="history-series-swatch${set.borderDash ? ' dashed' : ''}"></span>${escapeHtml(set.label)}</button>`;
+        const signal = set.label === 'Signal';
+        const shown = signal ? historyShowSignal : chart.isDatasetVisible(i);
+        return `<button type="button" class="history-series-chip${shown ? '' : ' off'}" aria-pressed="${shown}"
+                    onclick="${signal ? 'toggleHistorySignal()' : `toggleHistorySeries(${i})`}"
+                    style="--series-color: ${set.borderColor}" title="${shown ? 'Hide' : 'Show'} ${escapeHtml(set.label)}${signal ? ' (Bluetooth signal strength)' : ''}">
+                    <span class="history-series-swatch${set.borderDash ? ' dashed' : ''}"></span>${signal ? '<i class="fas fa-signal"></i> ' : ''}${escapeHtml(set.label)}</button>`;
     }).join('');
 }
 

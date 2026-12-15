@@ -9865,3 +9865,19 @@ html[data-theme="dark"] .footage-stretch {
 .history-series-chip.off .history-series-swatch {
 	border-top-color: #6b7280;
 }
+
+@media (max-width: 600px) {
+	.history-series {
+		gap: .35rem;
+	}
+
+	.history-series-chip {
+		gap: .35rem;
+		padding: .35rem .6rem;
+		font-size: .82rem;
+	}
+
+	.history-series-swatch {
+		width: 1rem;
+	}
+}
