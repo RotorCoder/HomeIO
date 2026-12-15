@@ -431,7 +431,7 @@ function renderSensorTable() {
                 <tr tabindex="0" data-mac="${escapeHtml(r.mac)}" data-name="${escapeHtml(r.name)}" title="History"
                     onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"
                     onkeydown="if (event.key === 'Enter') showRoomReadingHistory(this.dataset.mac, this.dataset.name)">
-                    <td class="devices-name"><i class="fas fa-temperature-half"></i><span>${escapeHtml(r.name)}</span>${r.hidden ? ' <small class="sensor-hidden-tag">Hidden</small>' : ''}</td>
+                    <td class="devices-name"><span>${escapeHtml(r.name)}</span>${r.hidden ? ' <small class="sensor-hidden-tag">Hidden</small>' : ''}</td>
                     <td><span${r.temp !== null ? comfortColorStyle(r.temp) : ''}>${r.temp !== null ? `${Math.round(r.temp)}°F` : muted('—')}</span></td>
                     <td>${r.humidity !== null ? `<span${humidityColorStyle(r.humidity)}>${Math.round(r.humidity)}%</span>` : muted('—')}</td>
                     <td>${r.battery !== null ? `<span style="color: ${getBatteryColor(r.battery)}">${r.battery}% <i class="fas ${getBatteryIcon(r.battery)}"></i></span>` : muted('<i class="fas fa-plug"></i>')}</td>
