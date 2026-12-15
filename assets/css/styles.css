@@ -9967,3 +9967,9 @@ html[data-theme="dark"] .footage-stretch {
 	display: flex;
 	gap: .5rem;
 }
+
+/* The time ranges keep their space while hidden (Settings tab), so the tabs below never move */
+#history-range.history-off {
+	display: flex !important;
+	visibility: hidden;
+}
