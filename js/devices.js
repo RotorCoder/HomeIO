@@ -786,10 +786,10 @@ function createDeviceCard(device, roomName = null) {
     `;
 }
 
-// ---- Air conditioners (LG ThinQ, shared/lg.php; Midea, shared/midea.php): mode buttons (Off, Cool, Dry, Fan), then the temperature it
+// ---- Air conditioners (LG ThinQ, shared/lg.php; Midea, shared/midea.php): mode buttons (Off, Cool, Fan), then the temperature it
 // cools to and the fan speed. Changes go to the unit through the command queue ('ac'); the card shows them at once.
-const AC_MODES = [['COOL', 'Cool'], ['AIR_DRY', 'Dry'], ['FAN', 'Fan']];
-const AC_MODE_NAMES = { ENERGY_SAVING: 'Eco' };  // a mode set elsewhere (the LG app) still reads right on the card
+const AC_MODES = [['COOL', 'Cool'], ['FAN', 'Fan']];
+const AC_MODE_NAMES = { ENERGY_SAVING: 'Eco', AIR_DRY: 'Dry', AUTO: 'Auto' };  // modes set elsewhere (an app, the remote) still read right on the card
 const AC_FANS = [['LOW', 'Low'], ['MID', 'Med'], ['HIGH', 'High']];
 const acPending = {};   // device -> {target, timer}: + and − presses gathered before sending
 
