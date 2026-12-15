@@ -9811,3 +9811,9 @@ html[data-theme="dark"] .footage-stretch {
 	height: auto;
 	flex: 1 1 0;
 }
+
+/* Configuration > Sensors: only the chosen tab's panel shows (.at-wrap is a flex column, which beat [hidden]) */
+#sensors-data-panel[hidden],
+#sensors-list-panel[hidden] {
+	display: none;
+}

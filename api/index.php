@@ -2375,7 +2375,7 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
         $stmt = $pdo->prepare("
             SELECT
                 b.mac,
-                COALESCE(t.display_name, t.name, d.device_name, b.mac) as device_name,
+                COALESCE(NULLIF(t.display_name, ''), t.name, d.device_name, b.mac) as device_name,
                 DATE_FORMAT(FROM_UNIXTIME(b.bucket * ?), '%Y-%m-%d %H:%i') as timestamp,
                 b.temperature,
                 b.humidity,
@@ -2437,7 +2437,8 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
         // Latest reading per sensor for the summary cards
         $hiddenSensors = hiddenSensorMacs($pdo);
         $sensors = array_values(array_filter($pdo->query("
-            SELECT mac, COALESCE(display_name, name) as name, temp, humidity, battery,
+            SELECT mac, COALESCE(NULLIF(display_name, ''), name) as name, temp, humidity,
+                   IF(mac LIKE 'AC%' AND model LIKE '% AC', NULL, battery) AS battery,  -- an air conditioner's sensor has none
                    DATE_FORMAT(updated, '%Y-%m-%d %H:%i') as updated
             FROM thermometers
         ")->fetchAll(PDO::FETCH_ASSOC), fn($sensor) => !in_array($sensor['mac'], $hiddenSensors, true)));
