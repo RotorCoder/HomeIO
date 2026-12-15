@@ -786,11 +786,11 @@ function createDeviceCard(device, roomName = null) {
     `;
 }
 
-// ---- Air conditioners (LG ThinQ, shared/lg.php; Midea, shared/midea.php): mode buttons (Off, Cool, Fan), then the temperature it
-// cools to and the fan speed. Changes go to the unit through the command queue ('ac'); the card shows them at once.
-const AC_MODES = [['COOL', 'Cool'], ['FAN', 'Fan']];
-const AC_MODE_NAMES = { ENERGY_SAVING: 'Eco', AIR_DRY: 'Dry', AUTO: 'Auto' };  // modes set elsewhere (an app, the remote) still read right on the card
-const AC_FANS = [['LOW', 'Low'], ['MID', 'Med'], ['HIGH', 'High']];
+// ---- Air conditioners (LG ThinQ, shared/lg.php; Midea, shared/midea.php): mode buttons (Off, Cool), then the temperature it
+// cools to and the fan speed (Low, Med, High, and Auto where the unit has it). Changes go to the unit through the command queue ('ac'); the card shows them at once.
+const AC_MODES = [['COOL', 'Cool']];
+const AC_MODE_NAMES = { ENERGY_SAVING: 'Eco', AIR_DRY: 'Dry', AUTO: 'Auto', FAN: 'Fan' };  // modes set elsewhere (an app, the remote) still read right on the card
+const AC_FANS = [['LOW', 'Low'], ['MID', 'Med'], ['HIGH', 'High'], ['AUTO', 'Auto']];  // LG's window unit has no Auto fan
 const acPending = {};   // device -> {target, timer}: + and − presses gathered before sending
 
 function acStatusText(device) {
@@ -823,7 +823,7 @@ function acControlsHtml(device) {
             <button onclick="stepAcTarget('${id}', -1)" class="btn" ${on && ac.mode !== 'FAN' ? '' : 'disabled'} aria-label="Cooler">−</button>
             <span class="ac-target" data-ac-target="${id}">${target ? `${target}°` : '—'}</span>
             <button onclick="stepAcTarget('${id}', 1)" class="btn" ${on && ac.mode !== 'FAN' ? '' : 'disabled'} aria-label="Warmer">+</button>
-            ${AC_FANS.map(([key, label]) => `
+            ${AC_FANS.filter(([key]) => !(key === 'AUTO' && device.brand === 'lg')).map(([key, label]) => `
             <button onclick="sendAcCommand('${id}', { fan: '${key}' })" class="btn ${on && ac.fan === key ? 'active' : ''}" ${on ? '' : 'disabled'}>${label}</button>`).join('')}
         </div>`;
 }

@@ -11,7 +11,7 @@
 const LG_API_KEY = 'v6GFvkweNo7DK7yD3ylIZ9w52aKBU0eJ7wLXkSR3';  // the public key LG's own SDK (thinqconnect) sends
 const LG_POLL_SECONDS = 15;
 const LG_AC_MODES = ['COOL' => 'Cool', 'FAN' => 'Fan', 'AIR_DRY' => 'Dry', 'ENERGY_SAVING' => 'Eco'];
-const LG_AC_FANS = ['LOW' => 'Low', 'MID' => 'Medium', 'HIGH' => 'High'];
+const LG_AC_FANS = ['LOW' => 'Low', 'MID' => 'Medium', 'HIGH' => 'High'];  // this window unit has no AUTO fan
 
 class LgException extends Exception {
     public $lgCode = null;

@@ -8,7 +8,7 @@ scripts/midea_service.php asks over a loopback TCP connection, one JSON request 
   {"op": "state"}                                           -> {"ok": true, "devices": [state, ...]}
   {"op": "set", "id": ..., "power"?, "mode"?, "target_f"?, "fan"?}  -> {"ok": true, "device": state}
 A state is {id, name, online, power, mode, target_f, current_f, fan, eco}; modes and fans use the LG card's names
-(COOL, AIR_DRY, FAN, ENERGY_SAVING; LOW, MID, HIGH) so both kinds of AC share one card.
+(COOL, AIR_DRY, FAN, ENERGY_SAVING; LOW, MID, HIGH, AUTO) so both kinds of AC share one card.
 """
 import asyncio
 import json
@@ -27,7 +27,7 @@ MODES = {AC.OperationalMode.COOL: 'COOL', AC.OperationalMode.DRY: 'AIR_DRY', AC.
          AC.OperationalMode.FAN_ONLY: 'FAN', AC.OperationalMode.AUTO: 'AUTO', AC.OperationalMode.HEAT: 'HEAT'}
 TO_MODE = {'COOL': AC.OperationalMode.COOL, 'ENERGY_SAVING': AC.OperationalMode.COOL, 'AIR_DRY': AC.OperationalMode.DRY,
            'FAN': AC.OperationalMode.FAN_ONLY}
-TO_FAN = {'LOW': AC.FanSpeed.LOW, 'MID': AC.FanSpeed.MEDIUM, 'HIGH': AC.FanSpeed.HIGH}
+TO_FAN = {'LOW': AC.FanSpeed.LOW, 'MID': AC.FanSpeed.MEDIUM, 'HIGH': AC.FanSpeed.HIGH, 'AUTO': AC.FanSpeed.AUTO}
 
 
 def f_from_c(c):
@@ -42,6 +42,8 @@ def fan_name(speed):
     value = speed.value if hasattr(speed, 'value') else speed
     if value is None:
         return None
+    if value > 100:
+        return 'AUTO'  # 102
     return 'LOW' if value <= 40 else 'MID' if value <= 60 else 'HIGH'
 
 

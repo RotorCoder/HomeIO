@@ -71,7 +71,7 @@ function describeActivityCommand($command) {
             $modes = ['COOL' => 'Cool', 'FAN' => 'Fan', 'AIR_DRY' => 'Dry', 'ENERGY_SAVING' => 'Eco'];
             if (isset($value['mode'])) $parts[] = 'switched to ' . ($modes[$value['mode']] ?? $value['mode']);
             if (isset($value['target'])) $parts[] = "set to {$value['target']}°";
-            if (isset($value['fan'])) $parts[] = 'fan ' . (['LOW' => 'low', 'MID' => 'medium', 'HIGH' => 'high'][$value['fan']] ?? $value['fan']);
+            if (isset($value['fan'])) $parts[] = 'fan ' . (['LOW' => 'low', 'MID' => 'medium', 'HIGH' => 'high', 'AUTO' => 'auto'][$value['fan']] ?? $value['fan']);
             return $parts ? implode(', ', $parts) : 'changed';
         case 'auto':  // a plug put in Auto: thermostat mode (shared/climate.php)
             return 'set to Auto';
