@@ -10077,10 +10077,3 @@ html[data-theme="dark"] .footage-stretch {
 #timer-popup .timer-setting {
 	padding-bottom: .75rem;
 }
-
-/* An app, not a document: taps never zoom the page (a quick second tap on + or a button double-tap zoomed it in,
-   leaving cards cut off and the tab bar behind the phone's buttons). The camera viewer handles its own pinch. */
-html,
-body {
-	touch-action: manipulation;
-}
