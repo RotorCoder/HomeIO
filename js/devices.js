@@ -562,12 +562,23 @@ function applianceDayStatsHtml(appliance) {
         return span + item(formatApplianceMinutes(stats.drying_minutes), 'drying')
             + item(Math.round(stats.drying_minutes / stats.hours), 'min/h');
     }
-    // A sump pump: average runs per 24 hours, at the pace of the last hour, and over the last 24 hours, 7 and 30 days
+    // A sump pump: its runs in the last hour, then average runs per 24 hours over the last 24 hours, 7 and 30 days; each
+    // with an arrow for how it compares with the period before (up: running more often; down: less; level: about the same)
     const rate = value => Number(value) >= 10 ? Math.round(value) : Number(value).toFixed(1);
     const perDay = key => stats.per_day?.[key] ?? (stats.per_hour?.[key] ?? 0) * 24;  // per_hour: before per_day
-    return `<span class="day-stats-span">runs/day</span>`
-        + [['1', '1 h'], ['24', '24 h'], ['168', '7 d'], ['720', '30 d']]
-            .map(([key, label]) => item(rate(perDay(key)), `<small>${label}</small>`)).join('');
+    const arrow = key => {
+        const trend = stats.trend?.[key];
+        if (!trend) return '';
+        const [icon, title] = { up: ['fa-arrow-trend-up', 'More often than the period before'],
+                                down: ['fa-arrow-trend-down', 'Less often than the period before'],
+                                steady: ['fa-arrow-right', 'About the same as the period before'] }[trend];
+        return ` <i class="fas ${icon} pump-trend ${trend}" title="${title}"></i>`;
+    };
+    const lastHour = stats.last_hour ?? Math.round((stats.per_hour?.['1'] ?? 0));
+    return `<span class="day-stats-span">runs</span>`
+        + item(`${lastHour}${arrow('1')}`, '<small>last h</small>')
+        + [['24', '/day 24 h'], ['168', '/day 7 d'], ['720', '/day 30 d']]
+            .map(([key, label]) => item(`${rate(perDay(key))}${arrow(key)}`, `<small>${label}</small>`)).join('');
 }
 
 // { state: 'running' | 'door' | 'done' | 'idle' | 'plug-off' | 'offline', text, detail, left }: a word and a short second

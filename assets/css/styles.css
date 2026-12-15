@@ -10014,3 +10014,13 @@ html[data-theme="dark"] .footage-stretch {
 .icon-none {
 	opacity: .35;
 }
+
+/* Sump pump stats: trend arrows (up: running more often than the period before) */
+.pump-trend {
+	font-size: .75em;
+	margin-left: .1rem;
+}
+
+.pump-trend.up { color: #f59e0b; }
+.pump-trend.down { color: #22c55e; }
+.pump-trend.steady { color: #6b7280; }

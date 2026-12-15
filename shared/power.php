@@ -479,18 +479,34 @@ function applianceDayStats($pdo, $deviceId, $type) {
         return ['hours' => $hours, 'drying_minutes' => (int)round($stmt->fetchColumn() / 60)];
     }
     // A sump pump: its average runs per hour and per 24 hours over the last hour, day, week and month (each over the
-    // hours it was watched, if that's less), to one decimal. The card shows runs per 24 hours.
+    // hours it was watched, if that's less), to one decimal; the runs in the last hour; and each window's trend against
+    // the window before it (up / down when the pace differs by 10% or more, else steady; null before there's a whole
+    // earlier window to compare). The card shows the last hour's runs, then runs per 24 hours.
     $watched = $first ? (time() - strtotime($first)) / 3600 : 0;
-    $perHour = $perDay = [];
+    $perHour = $perDay = $trend = [];
+    $lastHour = 0;
     $stmt = $pdo->prepare("SELECT COUNT(*) FROM appliance_cycles WHERE device = ? AND started_at > NOW() - INTERVAL ? HOUR");
+    $before = $pdo->prepare("SELECT COUNT(*) FROM appliance_cycles WHERE device = ?
+                             AND started_at > NOW() - INTERVAL ? HOUR AND started_at <= NOW() - INTERVAL ? HOUR");
     foreach ([1, 24, 168, 720] as $window) {
         $stmt->execute([$deviceId, $window]);
         $runs = (int)$stmt->fetchColumn();
+        if ($window === 1) $lastHour = $runs;
         $span = max(1, min($window, $watched));
         $perHour[$window] = round($runs / $span, 1);
         $perDay[$window] = round($runs / $span * 24, 1);
+        $trend[$window] = null;
+        if ($watched >= 2 * $window) {
+            $before->execute([$deviceId, 2 * $window, $window]);
+            $previous = (int)$before->fetchColumn();
+            // a difference of a single run in an hour is noise, not a trend
+            if ($window === 1 && abs($runs - $previous) <= 1) $trend[$window] = 'steady';
+            elseif ($runs > $previous * 1.1 && $runs > $previous) $trend[$window] = 'up';
+            elseif ($runs < $previous * 0.9 && $runs < $previous) $trend[$window] = 'down';
+            else $trend[$window] = 'steady';
+        }
     }
-    return ['hours' => $hours, 'per_hour' => $perHour, 'per_day' => $perDay];
+    return ['hours' => $hours, 'per_hour' => $perHour, 'per_day' => $perDay, 'last_hour' => $lastHour, 'trend' => $trend];
 }
 
 function lastDrying($pdo, $deviceId) {
