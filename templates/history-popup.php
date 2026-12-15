@@ -17,9 +17,9 @@
                         <button type="button" class="login-range-btn" data-hours="720" onclick="setTempHistoryRange(720)">30 days</button>
                     </div>
                 </div>
-                <!-- Temperature & Humidity / Battery & Signal / Settings (js/temperature.js setHistoryTab) -->
+                <!-- Temp & Humidity / Battery & Signal / Settings (js/temperature.js setHistoryTab) -->
                 <div class="config-tabs history-tabs" id="history-tabs" role="tablist" aria-label="History" hidden>
-                    <button type="button" role="tab" data-tab="climate" onclick="setHistoryTab('climate')"><i class="fas fa-temperature-half"></i> Temperature &amp; Humidity</button>
+                    <button type="button" role="tab" data-tab="climate" onclick="setHistoryTab('climate')"><i class="fas fa-temperature-half"></i> Temp &amp; Humidity</button>
                     <button type="button" role="tab" data-tab="device" onclick="setHistoryTab('device')"><i class="fas fa-battery-three-quarters"></i> Battery &amp; Signal</button>
                     <button type="button" role="tab" data-tab="settings" onclick="setHistoryTab('settings')"><i class="fas fa-gear"></i> Settings</button>
                 </div>
