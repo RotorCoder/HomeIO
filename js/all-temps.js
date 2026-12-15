@@ -94,7 +94,22 @@ document.addEventListener('DOMContentLoaded', () => {
         loadAllTempHistory();
     });
 
-    document.getElementById('all-temps-table').addEventListener('click', event => {
+    const table = document.getElementById('all-temps-table');
+    // A row shows or hides that sensor on the charts (the sensor cards above are gone); hovering one brings it forward
+    table.addEventListener('click', event => {
+        const row = event.target.closest('tr[data-mac]');
+        if (row) toggleAllTempsSensor(row);
+    });
+    table.addEventListener('keydown', event => {
+        const row = event.target.closest('tr[data-mac]');
+        if (row && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); toggleAllTempsSensor(row); }
+    });
+    table.addEventListener('mouseover', event => {
+        const row = event.target.closest('tr[data-mac]');
+        if (row && !row.classList.contains('off')) highlightAllTempsSensor(row.dataset.mac);
+    });
+    table.addEventListener('mouseleave', () => highlightAllTempsSensor(null));
+    table.addEventListener('click', event => {
         const th = event.target.closest('th[data-sort]');
         if (!th) return;
         allTempsSort = { key: th.dataset.sort, dir: allTempsSort.key === th.dataset.sort ? -allTempsSort.dir : 1 };
@@ -272,6 +287,7 @@ function renderAllTempsSensors() {
     });
 }
 
+// card: a sensor card or a table row (data-mac)
 function toggleAllTempsSensor(card) {
     const mac = card.dataset.mac;
     const show = allTempsView.hidden.has(mac);
@@ -351,7 +367,8 @@ function renderAllTempsTable() {
             <tr>${ALL_TEMPS_COLUMNS.map(c => `<th data-sort="${c.key}">${c.label}${sortMark(c)}</th>`).join('')}</tr>
         </thead>
         <tbody>
-            ${rows.map(s => `<tr class="${allTempsView.hidden.has(s.mac) ? 'off' : ''}">${ALL_TEMPS_COLUMNS.map(c => cell(c, s)).join('')}</tr>`).join('')}
+            ${rows.map(s => `<tr class="at-row${allTempsView.hidden.has(s.mac) ? ' off' : ''}" data-mac="${escapeHtml(s.mac)}" tabindex="0"
+                aria-pressed="${!allTempsView.hidden.has(s.mac)}" title="Show or hide on the charts">${ALL_TEMPS_COLUMNS.map(c => cell(c, s)).join('')}</tr>`).join('')}
         </tbody>`;
 }
 

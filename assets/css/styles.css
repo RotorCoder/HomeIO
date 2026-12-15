@@ -9973,3 +9973,16 @@ html[data-theme="dark"] .footage-stretch {
 	display: flex !important;
 	visibility: hidden;
 }
+
+/* Sensor Data: no sensor cards; the table's rows show or hide each sensor on the charts */
+#all-temps-sensors {
+	display: none;
+}
+
+.at-table tbody tr.at-row {
+	cursor: pointer;
+}
+
+.at-table tbody tr.at-row:hover {
+	background: rgba(255, 255, 255, .04);
+}

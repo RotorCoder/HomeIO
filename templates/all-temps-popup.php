@@ -37,7 +37,7 @@
                         <button type="button" data-hours="168" aria-pressed="false">7 days</button>
                         <button type="button" data-hours="720" aria-pressed="false">30 days</button>
                     </div>
-                    <p class="at-hint">Tap a sensor to hide or show it on the charts.</p>
+                    <p class="at-hint">Tap a sensor in the table below to hide or show it on the charts.</p>
                 </div>
 
                 <div id="all-temps-sensors" class="at-sensors"></div>
