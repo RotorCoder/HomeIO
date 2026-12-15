@@ -2379,7 +2379,7 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
                 DATE_FORMAT(FROM_UNIXTIME(b.bucket * ?), '%Y-%m-%d %H:%i') as timestamp,
                 b.temperature,
                 b.humidity,
-                b.temp_min, b.temp_max, b.humidity_min, b.humidity_max, b.temp_sum, b.humidity_sum, b.readings
+                b.temp_min, b.temp_max, b.humidity_min, b.humidity_max, b.temp_sum, b.humidity_sum, b.readings, b.temp_n, b.humidity_n
             FROM (
                 SELECT
                     mac,
@@ -2388,7 +2388,8 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
                     ROUND(SUM(humidity_sum) / NULLIF(SUM(humidity_n), 0), 1) as humidity,
                     MIN(temp_min) as temp_min, MAX(temp_max) as temp_max,
                     MIN(humidity_min) as humidity_min, MAX(humidity_max) as humidity_max,
-                    SUM(temp_sum) as temp_sum, SUM(humidity_sum) as humidity_sum, SUM(readings) as readings
+                    SUM(temp_sum) as temp_sum, SUM(humidity_sum) as humidity_sum, SUM(readings) as readings,
+                    SUM(temp_n) as temp_n, SUM(humidity_n) as humidity_n
                 FROM thermometer_history_15min
                 WHERE mac IN ($placeholders)
                   AND timestamp >= FROM_UNIXTIME(FLOOR(? / 900) * 900)
@@ -2413,7 +2414,7 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
                 'timestamp' => $record['timestamp']
             ];
             $s = &$stats[$record['mac']];
-            $s = $s ?? ['temp_sum' => 0, 'humidity_sum' => 0, 'readings' => 0];
+            $s = $s ?? ['temp_sum' => 0, 'humidity_sum' => 0, 'temp_n' => 0, 'humidity_n' => 0];
             foreach (['temp_min' => -1, 'temp_max' => 1, 'humidity_min' => -1, 'humidity_max' => 1] as $key => $direction) {
                 if ($record[$key] === null) continue;
                 $value = (float)$record[$key];
@@ -2424,13 +2425,14 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
             }
             $s['temp_sum'] += (float)$record['temp_sum'];
             $s['humidity_sum'] += (float)$record['humidity_sum'];
-            $s['readings'] += (int)$record['readings'];
+            $s['temp_n'] += (int)$record['temp_n'];          // averages over the readings that had that value:
+            $s['humidity_n'] += (int)$record['humidity_n'];  // a sensor with no humidity has no humidity average (not 0)
             unset($s);
         }
         foreach ($stats as &$s) {
-            $s['temp_avg'] = $s['readings'] ? round($s['temp_sum'] / $s['readings'], 1) : null;
-            $s['humidity_avg'] = $s['readings'] ? round($s['humidity_sum'] / $s['readings'], 1) : null;
-            unset($s['temp_sum'], $s['humidity_sum'], $s['readings']);
+            $s['temp_avg'] = $s['temp_n'] ? round($s['temp_sum'] / $s['temp_n'], 1) : null;
+            $s['humidity_avg'] = $s['humidity_n'] ? round($s['humidity_sum'] / $s['humidity_n'], 1) : null;
+            unset($s['temp_sum'], $s['humidity_sum'], $s['temp_n'], $s['humidity_n']);
         }
         unset($s);
 
