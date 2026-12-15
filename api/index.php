@@ -2273,7 +2273,8 @@ $app->get('/thermometer-history', function (Request $request, Response $response
                 SELECT $bucket AS bucket,
                        ROUND(SUM(temp_sum) / NULLIF(SUM(temp_n), 0), 2) AS temperature,
                        ROUND(SUM(humidity_sum) / NULLIF(SUM(humidity_n), 0), 2) AS humidity,
-                       ROUND(SUM(rssi_sum) / NULLIF(SUM(rssi_n), 0), 1) AS rssi
+                       ROUND(SUM(rssi_sum) / NULLIF(SUM(rssi_n), 0), 1) AS rssi,
+                       ROUND(SUM(battery_sum) / NULLIF(SUM(battery_n), 0), 1) AS battery
                 FROM thermometer_history_15min
                 WHERE mac = ? AND timestamp >= $since
                 GROUP BY 1
@@ -2281,7 +2282,7 @@ $app->get('/thermometer-history', function (Request $request, Response $response
             ");
             $stmt->execute([$mac, $hours]);
             $history = array_map(fn($row) => ['temperature' => $row['temperature'], 'humidity' => $row['humidity'],
-                'battery' => null, 'rssi' => $row['rssi'], 'timestamp' => $row['bucket']], $stmt->fetchAll(PDO::FETCH_ASSOC));
+                'battery' => $row['battery'], 'rssi' => $row['rssi'], 'timestamp' => $row['bucket']], $stmt->fetchAll(PDO::FETCH_ASSOC));
 
             $stats = [];
             foreach (['temperature' => ['temp_max', 'temp_min'], 'humidity' => ['humidity_max', 'humidity_min']] as $field => [$maxCol, $minCol]) {

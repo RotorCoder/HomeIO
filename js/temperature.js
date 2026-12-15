@@ -26,27 +26,25 @@ function hideHistoryPopup() {
     if (batteryEl) batteryEl.remove();
 }
 
-// Signal: the Bluetooth signal strength (dBm) the server received from the sensor, as a line on its own scale on the
-// right, and a column in the table. Remembered on this browser.
-let historyShowSignal = false;
-try { historyShowSignal = localStorage.getItem('historyShowSignal') === '1'; } catch (e) { /* not remembered */ }
+// The history popup has two tabs (templates/history-popup.php): Temperature & Humidity, and Battery & Signal (the
+// battery level, and the Bluetooth signal strength the server received, in dBm), for sensors that report either.
+// One chart: each tab shows its own lines and axes; the table shows that tab's columns. The tab is remembered.
+let historyTab = 'climate';
+try { historyTab = localStorage.getItem('historyTab') === 'device' ? 'device' : 'climate'; } catch (e) { /* not remembered */ }
 let historyTableData = null;
+const HISTORY_TAB_SERIES = { climate: ['Temperature', 'Humidity'], device: ['Battery', 'Signal'] };
 
-function setHistorySignalButton() {
-    renderHistorySeriesToggles();  // Signal is a chip beside Temperature and Humidity
-}
-
-function toggleHistorySignal() {
-    historyShowSignal = !historyShowSignal;
-    try { localStorage.setItem('historyShowSignal', historyShowSignal ? '1' : '0'); } catch (e) { /* not remembered */ }
-    setHistorySignalButton();
-    const chart = window.tempHistoryChart;
-    if (chart) {
-        const signal = chart.data.datasets.find(set => set.yAxisID === 'rssi');
-        if (signal) signal.hidden = !historyShowSignal;
-        chart.options.scales.rssi.display = historyShowSignal;
-        chart.update();
-    }
+function setHistoryTab(tab) {
+    historyTab = tab;
+    try { localStorage.setItem('historyTab', tab); } catch (e) { /* not remembered */ }
+    document.querySelectorAll('#history-tabs button').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === tab);
+        b.setAttribute('aria-selected', b.dataset.tab === tab);
+    });
+    const stats = document.getElementById('history-stats');
+    if (stats) stats.hidden = tab !== 'climate';
+    applyHistoryHiddenSeries();
+    renderHistorySeriesToggles();
     if (historyTableData) updateHistoryTable(historyTableData);
 }
 
@@ -54,16 +52,17 @@ function updateHistoryTable(historyData) {
     historyTableData = historyData;
     const tbody = document.querySelector('#history-table tbody');
     const thead = document.querySelector('#history-table thead tr');
-    const signal = historyShowSignal && historyData.some(record => record.rssi !== null);
-    // A sensor that reads no humidity (an air conditioner's, the Hue motion sensor) gets no Humidity column
-    const hasHumidity = historyData.some(record => record.humidity !== null && !isNaN(record.humidity));
-    thead.innerHTML = `<th>Time</th><th>Temperature</th>${hasHumidity ? '<th>Humidity</th>' : ''}${signal ? '<th>Signal</th>' : ''}`;
+    const has = field => historyData.some(record => record[field] !== null && record[field] !== undefined && !isNaN(record[field]));
+    const fmt = (value, unit, digits = 1) => value !== null && value !== undefined && !isNaN(value) ? `${Number(value).toFixed(digits)}${unit}` : '-';
+    // Each tab its own columns; a sensor that reads no humidity (an AC's, the Hue motion sensor) gets no Humidity column
+    const columns = historyTab === 'device'
+        ? [has('battery') && ['Battery', r => fmt(r.battery, '%', 0)], has('rssi') && ['Signal', r => fmt(r.rssi, ' dBm', 0)]]
+        : [['Temperature', r => fmt(r.temperature, '°F')], has('humidity') && ['Humidity', r => fmt(r.humidity, '%')]];
+    const shown = columns.filter(Boolean);
+    thead.innerHTML = `<th>Time</th>${shown.map(([label]) => `<th>${label}</th>`).join('')}`;
     tbody.innerHTML = [...historyData].reverse().map(record => {
         const when = record.timestamp.toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-        const temp = record.temperature !== null && !isNaN(record.temperature) ? `${record.temperature.toFixed(1)}°F` : '-';
-        const humidity = record.humidity !== null && !isNaN(record.humidity) ? `${record.humidity.toFixed(1)}%` : '-';
-        const rssi = record.rssi !== null && !isNaN(record.rssi) ? `${Math.round(record.rssi)} dBm` : '-';
-        return `<tr><td>${when}</td><td>${temp}</td>${hasHumidity ? `<td>${humidity}</td>` : ''}${signal ? `<td>${rssi}</td>` : ''}</tr>`;
+        return `<tr><td>${when}</td>${shown.map(([, cell]) => `<td>${cell(record)}</td>`).join('')}</tr>`;
     }).join('');
 }
 
@@ -91,6 +90,7 @@ function calculateHourlyAverages(data, hours = 24) {
                 temps: [],
                 humidities: [],
                 rssis: [],
+                batteries: [],
                 timestamp: date
             };
         }
@@ -100,13 +100,16 @@ function calculateHourlyAverages(data, hours = 24) {
         // signal strength: 0 or missing means none was recorded (e.g. a Hue sensor)
         const rssi = parseFloat(record.rssi);
         if (!isNaN(rssi) && rssi < 0) timeGroups[timeKey].rssis.push(rssi);
+        const battery = parseFloat(record.battery);
+        if (!isNaN(battery)) timeGroups[timeKey].batteries.push(battery);
     });
     
     const averagedData = Object.entries(timeGroups).map(([timestamp, data]) => ({
         timestamp: new Date(parseInt(timestamp)),
         temperature: data.temps.reduce((a, b) => a + b, 0) / data.temps.length,
         humidity: data.humidities.reduce((a, b) => a + b, 0) / data.humidities.length,
-        rssi: data.rssis.length ? data.rssis.reduce((a, b) => a + b, 0) / data.rssis.length : null
+        rssi: data.rssis.length ? data.rssis.reduce((a, b) => a + b, 0) / data.rssis.length : null,
+        battery: data.batteries.length ? data.batteries.reduce((a, b) => a + b, 0) / data.batteries.length : null
     }));
 
     averagedData.sort((a, b) => a.timestamp - b.timestamp);
@@ -125,7 +128,8 @@ function calculateHourlyAverages(data, hours = 24) {
                     timestamp: new Date(time),
                     temperature: null,
                     humidity: null,
-                    rssi: null
+                    rssi: null,
+                    battery: null
                 });
             }
             
@@ -156,169 +160,118 @@ async function loadTempHistory() {
             throw new Error(data.error || 'Failed to load temperature history');
         }
 
-        // Update battery display
+        // Now, at the top: the battery, and the signal strength the server last received (Bluetooth sensors)
         const thermResponse = await apiFetch('thermometer-list');
-        if (thermResponse.success) {
-            const therm = thermResponse.thermometers.find(t => t.mac === mac);
-            if (therm) {
-                let batteryEl = document.getElementById('history-battery');
-                if (!batteryEl) {
-                    batteryEl = document.createElement('div');
-                    batteryEl.id = 'history-battery';
-                    batteryEl.className = 'history-battery';
-                    popup.querySelector('.history-controls').appendChild(batteryEl);
-                }
-                const acSensor = /^AC/.test(therm.mac) && / AC$/.test(therm.model || '');  // an air conditioner's own sensor
-                batteryEl.style.color = acSensor ? '' : getBatteryColor(therm.battery);
-                batteryEl.innerHTML = acSensor ? '<i class="fas fa-plug"></i> Air conditioner sensor'
-                    : `Battery: ${therm.battery}% <i class="fas ${getBatteryIcon(therm.battery)}"></i>`;
-            }
+        const therm = thermResponse.success ? thermResponse.thermometers.find(t => t.mac === mac) : null;
+        let nowEl = document.getElementById('history-battery');
+        if (!nowEl) {
+            nowEl = document.createElement('div');
+            nowEl.id = 'history-battery';
+            nowEl.className = 'history-battery';
+            popup.querySelector('.history-controls').appendChild(nowEl);
         }
+        const acSensor = therm && /^AC/.test(therm.mac) && / AC$/.test(therm.model || '');  // an air conditioner's own sensor
+        const rssiNow = therm && Number(therm.rssi) < 0 ? Number(therm.rssi) : null;
+        nowEl.innerHTML = !therm ? '' : acSensor ? '<span><i class="fas fa-plug"></i> Air conditioner sensor</span>'
+            : `${rssiNow !== null ? `<span class="history-now-signal" title="Signal strength the server last received">${signalBarsHtml(rssiNow)} ${rssiNow} dBm</span>` : ''}
+               <span style="color: ${getBatteryColor(therm.battery)}">${therm.battery}% <i class="fas ${getBatteryIcon(therm.battery)}"></i></span>`;
 
         renderHistoryStats(data.history, hours, data.stats);
         const hourlyData = calculateHourlyAverages(data.history, hours);
-        // The Signal button only for sensors that report their signal (Bluetooth ones)
-        const hasSignal = hourlyData.some(record => record.rssi !== null);
-        const hasHumidity = hourlyData.some(record => record.humidity !== null && !isNaN(record.humidity));  // else no humidity line, legend or axis words
-        setHistorySignalButton();
+        const has = field => hourlyData.some(record => record[field] !== null && !isNaN(record[field]));
+        const hasHumidity = has('humidity');
+        // The Battery & Signal tab only for sensors that report either (not an AC's or the thermostat's)
+        const hasDevice = !acSensor && (has('battery') || has('rssi'));
+        const tabs = document.getElementById('history-tabs');
+        tabs.hidden = !hasDevice;
+        if (!hasDevice) historyTab = 'climate';
 
         if (hourlyData.length === 0) {
-            document.getElementById('temp-history-chart').innerHTML = 
+            document.getElementById('temp-history-chart').innerHTML =
                 '<div style="text-align: center; padding: 20px;">No data available for selected time period</div>';
             return;
         }
 
         const canvas = document.getElementById('temp-history-chart');
         const ctx = canvas.getContext('2d');
-
-        if (window.tempHistoryChart) {
-            window.tempHistoryChart.destroy();
-        }
+        if (window.tempHistoryChart) window.tempHistoryChart.destroy();
 
         const hue = Math.floor(Math.random() * 360);
-        const tempColor = `hsl(${hue}, 70%, 50%)`;
-        const humidityColor = `hsl(${(hue + 120) % 360}, 70%, 50%)`;
+        const line = (label, field, color, extra = {}) => ({
+            label, data: hourlyData.map(record => ({ x: record.timestamp, y: record[field] })),
+            borderColor: color, tension: 0.3, pointRadius: 2, spanGaps: true, ...extra
+        });
+        const datasets = [
+            line('Temperature', 'temperature', `hsl(${hue}, 70%, 50%)`),
+            ...(hasHumidity ? [line('Humidity', 'humidity', `hsl(${(hue + 120) % 360}, 70%, 50%)`, { borderDash: [5, 5] })] : []),
+            ...(has('battery') && hasDevice ? [line('Battery', 'battery', '#22c55e', { yAxisID: 'pct', stepped: true, tension: 0, pointRadius: 0 })] : []),
+            ...(has('rssi') && hasDevice ? [line('Signal', 'rssi', '#94a3b8', { yAxisID: 'rssi', borderDash: [2, 3], pointRadius: 1.5 })] : [])
+        ];
 
         window.tempHistoryChart = new Chart(ctx, {
             type: 'line',
-            plugins: [comfortZonesPlugin],  // temperature comfort bands behind the lines
-            data: {
-                datasets: [
-                    {
-                        label: 'Temperature',
-                        data: hourlyData.map(record => ({
-                            x: record.timestamp,
-                            y: record.temperature
-                        })),
-                        borderColor: tempColor,
-                        tension: 0.3,
-                        pointRadius: 2,
-                        spanGaps: true
-                    },
-                    ...(hasHumidity ? [{
-                        label: 'Humidity',
-                        data: hourlyData.map(record => ({
-                            x: record.timestamp,
-                            y: record.humidity
-                        })),
-                        borderColor: humidityColor,
-                        borderDash: [5, 5],
-                        tension: 0.3,
-                        pointRadius: 2,
-                        spanGaps: true
-                    }] : []),
-                    {
-                        label: 'Signal',
-                        yAxisID: 'rssi',
-                        data: hourlyData.map(record => ({ x: record.timestamp, y: record.rssi })),
-                        borderColor: '#94a3b8',
-                        backgroundColor: 'rgba(148, 163, 184, .15)',
-                        borderDash: [2, 3],
-                        tension: 0.3,
-                        pointRadius: 1.5,
-                        spanGaps: true,
-                        hidden: !historyShowSignal || !hasSignal
-                    }
-                ]
-            },
+            plugins: [comfortZonesPlugin],  // temperature comfort bands behind the lines (Temperature & Humidity tab)
+            data: { datasets },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                interaction: {
-                    mode: 'nearest',
-                    intersect: false
-                },
+                interaction: { mode: 'nearest', intersect: false },
                 scales: {
-                    x: {
-                        type: 'time',
-                        time: {
-                            unit: hours === '24' ? 'hour' : 'day'
-                        },
-                        display: true
-                    },
-                    y: {
-                        display: true,
-                        title: {
-                            display: true,
-                            text: hasHumidity ? 'Temperature (°F) / Humidity (%)' : 'Temperature (°F)'
-                        }
-                    },
+                    x: { type: 'time', time: { unit: hours === '24' ? 'hour' : 'day' }, display: true },
+                    y: { display: true, title: { display: true, text: 'Temperature (°F)' } },
+                    // Battery, 0-100 %
+                    pct: { position: 'left', display: false, suggestedMin: 0, suggestedMax: 100, title: { display: true, text: 'Battery (%)' } },
                     // Signal strength in dBm: about -60 is strong, -90 weak, near -100 at the edge of reception
-                    rssi: {
-                        position: 'right',
-                        display: historyShowSignal && hasSignal,
-                        suggestedMin: -105,
-                        suggestedMax: -55,
-                        grid: { drawOnChartArea: false },
-                        title: { display: true, text: 'Signal (dBm)' }
-                    }
+                    rssi: { position: 'right', display: false, suggestedMin: -105, suggestedMax: -55,
+                            grid: { drawOnChartArea: false }, title: { display: true, text: 'Signal (dBm)' } }
                 },
                 plugins: {
                     tooltip: {
                         mode: 'index',
                         intersect: false,
                         callbacks: {
-                            label: function(context) {
-                                let label = context.dataset.label || '';
-                                if (label) label += ': ';
-                                if (context.parsed.y !== null) {
-                                    label += context.dataset.label === 'Signal' ? `${Math.round(context.parsed.y)} dBm`
-                                        : context.parsed.y.toFixed(1) + (context.dataset.label === 'Temperature' ? '°F' : '%');
-                                }
-                                return label;
+                            label: context => {
+                                const label = context.dataset.label;
+                                const y = context.parsed.y;
+                                if (y === null) return `${label}: -`;
+                                return `${label}: ${label === 'Signal' ? `${Math.round(y)} dBm` : label === 'Battery' ? `${Math.round(y)}%`
+                                    : y.toFixed(1) + (label === 'Temperature' ? '°F' : '%')}`;
                             }
                         }
                     },
-                    legend: { display: false }  // toggle chips under the chart instead (renderHistorySeriesToggles)
+                    legend: { display: false }  // chips under the chart instead (renderHistorySeriesToggles)
                 }
             }
         });
 
-        applyHistoryHiddenSeries();
-        renderHistorySeriesToggles();
-        updateHistoryTable(hourlyData);
-        
+        historyTableData = hourlyData;
+        setHistoryTab(historyTab);  // shows the tab's lines, axes, chips and table
+
     } catch (error) {
         console.error('Error loading temperature history:', error);
         showError('Failed to load temperature history: ' + error.message);
     }
 }
 
-// ---- Show / hide each line (Temperature, Humidity) with a chip under the chart: its colour and line style, dimmed
-// while hidden. Signal (the Bluetooth signal strength, on its own scale) is one too, for sensors that report it.
-// Only when there's more than one line to choose from. The choices are remembered.
+// ---- Show / hide each line of the tab with a chip under the chart: its colour and line style, dimmed while hidden.
+// Only when the tab has more than one line. The choices are remembered.
 let historyHiddenSeries = new Set();
 try { historyHiddenSeries = new Set(JSON.parse(localStorage.getItem('historyHiddenSeries') || '[]')); } catch (e) { /* none */ }
 
 function applyHistoryHiddenSeries() {
     const chart = window.tempHistoryChart;
     if (!chart) return;
-    chart.data.datasets.forEach((set, i) => {
-        if (set.label !== 'Signal') chart.setDatasetVisibility(i, !historyHiddenSeries.has(set.label));
-    });
-    // The axis names what's shown
+    const inTab = HISTORY_TAB_SERIES[historyTab];
+    chart.data.datasets.forEach((set, i) => chart.setDatasetVisibility(i, inTab.includes(set.label) && !historyHiddenSeries.has(set.label)));
     const shown = label => chart.data.datasets.some((set, i) => set.label === label && chart.isDatasetVisible(i));
+    const climate = historyTab === 'climate';
+    // The axes name what's shown; the comfort bands only behind temperature
+    chart.options.scales.y.display = climate;
     chart.options.scales.y.title.text = [shown('Temperature') && 'Temperature (°F)', shown('Humidity') && 'Humidity (%)'].filter(Boolean).join(' / ') || 'Temperature (°F)';
+    chart.options.scales.pct.display = !climate && shown('Battery');
+    chart.options.scales.rssi.display = !climate && shown('Signal');
+    chart.options.scales.rssi.position = shown('Battery') ? 'right' : 'left';
+    chart.$noComfort = !climate;
     chart.update('none');
 }
 
@@ -333,16 +286,15 @@ function renderHistorySeriesToggles() {
         box.setAttribute('aria-label', 'Lines shown');
         document.querySelector('#history-popup .tstat-history-chart').after(box);
     }
-    const sets = chart ? chart.data.datasets.map((set, i) => ({ set, i }))
-        .filter(({ set }) => set.label !== 'Signal' || set.data.some(point => point.y !== null && point.y !== undefined)) : [];
+    const inTab = HISTORY_TAB_SERIES[historyTab];
+    const sets = chart ? chart.data.datasets.map((set, i) => ({ set, i })).filter(({ set }) => inTab.includes(set.label)) : [];
     box.hidden = sets.length < 2;
+    const icons = { Signal: 'fa-signal', Battery: 'fa-battery-three-quarters' };
     box.innerHTML = sets.map(({ set, i }) => {
-        const signal = set.label === 'Signal';
-        const shown = signal ? historyShowSignal : chart.isDatasetVisible(i);
-        return `<button type="button" class="history-series-chip${shown ? '' : ' off'}" aria-pressed="${shown}"
-                    onclick="${signal ? 'toggleHistorySignal()' : `toggleHistorySeries(${i})`}"
-                    style="--series-color: ${set.borderColor}" title="${shown ? 'Hide' : 'Show'} ${escapeHtml(set.label)}${signal ? ' (Bluetooth signal strength)' : ''}">
-                    <span class="history-series-swatch${set.borderDash ? ' dashed' : ''}"></span>${signal ? '<i class="fas fa-signal"></i> ' : ''}${escapeHtml(set.label)}</button>`;
+        const shown = chart.isDatasetVisible(i);
+        return `<button type="button" class="history-series-chip${shown ? '' : ' off'}" aria-pressed="${shown}" onclick="toggleHistorySeries(${i})"
+                    style="--series-color: ${set.borderColor}" title="${shown ? 'Hide' : 'Show'} ${escapeHtml(set.label)}">
+                    <span class="history-series-swatch${set.borderDash ? ' dashed' : ''}"></span>${icons[set.label] ? `<i class="fas ${icons[set.label]}"></i> ` : ''}${escapeHtml(set.label)}</button>`;
     }).join('');
 }
 
@@ -350,12 +302,19 @@ function toggleHistorySeries(index) {
     const chart = window.tempHistoryChart;
     if (!chart) return;
     const label = chart.data.datasets[index].label;
-    const visibleOthers = chart.data.datasets.filter((set, i) => i !== index && set.label !== 'Signal' && chart.isDatasetVisible(i)).length;
+    const inTab = HISTORY_TAB_SERIES[historyTab];
+    const visibleOthers = chart.data.datasets.filter((set, i) => i !== index && inTab.includes(set.label) && chart.isDatasetVisible(i)).length;
     if (chart.isDatasetVisible(index) && !visibleOthers) return;  // keep at least one line
     if (historyHiddenSeries.has(label)) historyHiddenSeries.delete(label); else historyHiddenSeries.add(label);
     try { localStorage.setItem('historyHiddenSeries', JSON.stringify([...historyHiddenSeries])); } catch (e) { /* not remembered */ }
     applyHistoryHiddenSeries();
     renderHistorySeriesToggles();
+}
+
+// Signal bars for a dBm value (-60 or better: 4; -70: 3; -80: 2; -90: 1; below: 0)
+function signalBarsHtml(dbm) {
+    const bars = dbm >= -60 ? 4 : dbm >= -70 ? 3 : dbm >= -80 ? 2 : dbm >= -90 ? 1 : 0;
+    return `<span class="signal-bars" data-bars="${bars}" aria-hidden="true"><i></i><i></i><i></i><i></i></span>`;
 }
 
 // High and low for the selected period, from the raw readings rather than the averaged chart points

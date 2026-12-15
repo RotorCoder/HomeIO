@@ -72,6 +72,7 @@ function drawComfortZones(chart, scaleId = 'y', options = {}) {
 const comfortZonesPlugin = {
     id: 'comfortZones',
     beforeDatasetsDraw(chart) {
+        if (chart.$noComfort) return;  // a chart showing something else on y for now (a sensor's Battery & Signal tab)
         drawComfortZones(chart, 'y');
     }
 };

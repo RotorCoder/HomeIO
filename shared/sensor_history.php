@@ -43,6 +43,9 @@ function ensureSensorSummary($pdo) {
     // for existing rows by the next refresh of their buckets
     $pdo->exec("ALTER TABLE thermometer_history_15min ADD COLUMN IF NOT EXISTS rssi_sum DOUBLE NULL AFTER humidity_n,
                 ADD COLUMN IF NOT EXISTS rssi_n INT NOT NULL DEFAULT 0 AFTER rssi_sum");
+    // ...and before the battery level was (2026-12-15: the history's Battery & Signal tab)
+    $pdo->exec("ALTER TABLE thermometer_history_15min ADD COLUMN IF NOT EXISTS battery_sum DOUBLE NULL AFTER rssi_n,
+                ADD COLUMN IF NOT EXISTS battery_n INT NOT NULL DEFAULT 0 AFTER battery_sum");
     // Empty (just made): all of history now
     if (!$pdo->query("SELECT 1 FROM thermometer_history_15min LIMIT 1")->fetchColumn()) rebuildSensorSummary($pdo);
     $done = true;
@@ -56,12 +59,13 @@ function refreshSensorSummary($pdo, $since, $until = null, $mac = null) {
     $sql = "
         INSERT INTO thermometer_history_15min (mac, timestamp, temperature, humidity, temp_min, temp_max, humidity_min,
                                                humidity_max, temp_sum, temp_n, humidity_sum, humidity_n, rssi_sum, rssi_n,
-                                               readings)
+                                               battery_sum, battery_n, readings)
         SELECT mac, FROM_UNIXTIME(FLOOR(UNIX_TIMESTAMP(timestamp) / $b) * $b) AS bucket,
                ROUND(AVG(temperature), 1), ROUND(AVG(humidity), 1),
                MIN(temperature), MAX(temperature), MIN(humidity), MAX(humidity),
                SUM(temperature), COUNT(temperature), SUM(humidity), COUNT(humidity),
-               SUM(CASE WHEN rssi < 0 THEN rssi END), COUNT(CASE WHEN rssi < 0 THEN 1 END), COUNT(*)
+               SUM(CASE WHEN rssi < 0 THEN rssi END), COUNT(CASE WHEN rssi < 0 THEN 1 END),
+               SUM(battery), COUNT(battery), COUNT(*)
         FROM thermometer_history
         WHERE timestamp >= FROM_UNIXTIME(FLOOR(UNIX_TIMESTAMP(?) / $b) * $b)"
         . ($until !== null ? " AND timestamp < ?" : '') . ($mac !== null ? " AND mac = ?" : '') . "
@@ -70,7 +74,7 @@ function refreshSensorSummary($pdo, $since, $until = null, $mac = null) {
             temp_min = VALUES(temp_min), temp_max = VALUES(temp_max), humidity_min = VALUES(humidity_min),
             humidity_max = VALUES(humidity_max), temp_sum = VALUES(temp_sum), temp_n = VALUES(temp_n),
             humidity_sum = VALUES(humidity_sum), humidity_n = VALUES(humidity_n), rssi_sum = VALUES(rssi_sum),
-            rssi_n = VALUES(rssi_n), readings = VALUES(readings)";
+            rssi_n = VALUES(rssi_n), battery_sum = VALUES(battery_sum), battery_n = VALUES(battery_n), readings = VALUES(readings)";
     $args = [$since];
     if ($until !== null) $args[] = $until;
     if ($mac !== null) $args[] = $mac;
