@@ -1,0 +1,15 @@
+[Unit]
+Description=HomeIO LG ThinQ air conditioners (scripts/lg_service.php)
+After=network-online.target mariadb.service mosquitto.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+ExecStart=/usr/bin/php /var/www/html/homeio/scripts/lg_service.php
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

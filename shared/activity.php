@@ -66,6 +66,13 @@ function describeActivityCommand($command) {
             return $command['label'] ?? 'color changed';
         case 'toggle':
             return 'toggled';
+        case 'ac':  // an air conditioner (shared/lg.php): {mode?, target?, fan?}
+            $parts = [];
+            $modes = ['COOL' => 'Cool', 'FAN' => 'Fan', 'AIR_DRY' => 'Dry', 'ENERGY_SAVING' => 'Eco'];
+            if (isset($value['mode'])) $parts[] = 'switched to ' . ($modes[$value['mode']] ?? $value['mode']);
+            if (isset($value['target'])) $parts[] = "set to {$value['target']}°";
+            if (isset($value['fan'])) $parts[] = 'fan ' . (['LOW' => 'low', 'MID' => 'medium', 'HIGH' => 'high'][$value['fan']] ?? $value['fan']);
+            return $parts ? implode(', ', $parts) : 'changed';
         case 'auto':  // a plug put in Auto: thermostat mode (shared/climate.php)
             return 'set to Auto';
         case 'motion':  // a Hue motion sensor (shared/hue_sensors.php)

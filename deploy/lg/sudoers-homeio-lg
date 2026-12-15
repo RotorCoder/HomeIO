@@ -1,0 +1,6 @@
+# Lets the HomeIO Services page start, stop and check the LG air conditioner service
+www-data ALL=(ALL) NOPASSWD: /bin/systemctl start homeio-lg.service
+www-data ALL=(ALL) NOPASSWD: /bin/systemctl stop homeio-lg.service
+www-data ALL=(ALL) NOPASSWD: /bin/systemctl restart homeio-lg.service
+www-data ALL=(ALL) NOPASSWD: /bin/systemctl status homeio-lg.service
+www-data ALL=(ALL) NOPASSWD: /bin/systemctl is-active homeio-lg.service

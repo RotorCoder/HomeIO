@@ -9783,3 +9783,31 @@ html[data-theme="dark"] .footage-stretch {
 	margin-left: auto;
 	margin-right: auto;
 }
+
+/* Air conditioner cards (js/devices.js acControlsHtml): mode buttons, then temperature and fan */
+.device-controls.ac-settings {
+	align-items: center;
+}
+
+.device-controls.ac-settings .ac-target {
+	flex: 0 0 3.2rem;
+	text-align: center;
+	font-size: 1.05rem;
+	font-weight: 600;
+}
+
+.device-controls.ac-settings .btn:disabled,
+.device-controls.ac-off .ac-target {
+	opacity: .35;
+	cursor: default;
+}
+
+/* Two rows of buttons: the card is taller, each row as tall as other cards' one */
+.device-card.device-card-ac {
+	height: 148px;
+}
+
+.device-card-ac .device-controls {
+	height: auto;
+	flex: 1 1 0;
+}

@@ -1,0 +1,195 @@
+<?php
+// lg.php - LG ThinQ appliances (air conditioners) through LG's official ThinQ Connect API (cloud; config.php
+// $config['lg_thinq']: a personal access token from connect-pat.lgthinq.com, the country, and this client's id).
+// scripts/lg_service.php keeps them in the devices table (brand 'lg', supportCmds ["turn","ac"]) and their AC state in
+// lg_ac, checking every LG_POLL_SECONDS, and runs queued commands straight away (woken like the other brands).
+//
+// Commands (command_queue, brand 'lg'): {name: 'turn', value: 'on'|'off'} or {name: 'ac', value: {mode?, target?, fan?}}
+// with mode COOL | FAN | AIR_DRY | ENERGY_SAVING, target in °F (60-86), fan LOW | MID | HIGH. LG only takes a
+// temperature or fan speed while the unit is on.
+
+const LG_API_KEY = 'v6GFvkweNo7DK7yD3ylIZ9w52aKBU0eJ7wLXkSR3';  // the public key LG's own SDK (thinqconnect) sends
+const LG_POLL_SECONDS = 15;
+const LG_AC_MODES = ['COOL' => 'Cool', 'FAN' => 'Fan', 'AIR_DRY' => 'Dry', 'ENERGY_SAVING' => 'Eco'];
+const LG_AC_FANS = ['LOW' => 'Low', 'MID' => 'Medium', 'HIGH' => 'High'];
+
+class LgException extends Exception {
+    public $lgCode = null;
+}
+
+function lgRegion($country) {
+    // ThinQ regions: the Americas are AIC; Europe/Africa/Middle East EIC; Asia/Pacific KIC
+    return in_array($country, ['US', 'CA', 'MX', 'BR', 'AR', 'CL', 'CO', 'PE'], true) ? 'aic' : 'eic';
+}
+
+function lgRequest($config, $path, $method = 'GET', $body = null) {
+    $lg = $config['lg_thinq'] ?? null;
+    if (empty($lg['token'])) throw new Exception('LG ThinQ is not set up in config.php');
+    $curl = curl_init('https://api-' . lgRegion($lg['country'] ?? 'US') . '.lgthinq.com/' . $path);
+    $headers = [
+        'Authorization: Bearer ' . $lg['token'],
+        'x-country: ' . ($lg['country'] ?? 'US'),
+        'x-message-id: ' . rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '='),
+        'x-client-id: ' . $lg['client_id'],
+        'x-api-key: ' . LG_API_KEY,
+        'x-service-phase: OP',
+        'Content-Type: application/json',
+    ];
+    if ($method === 'POST') $headers[] = 'x-conditional-control: true';
+    curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 15,
+                              CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => $headers]);
+    if ($body !== null) curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($body));
+    $raw = curl_exec($curl);
+    $code = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    $error = curl_error($curl);
+    curl_close($curl);
+    $data = json_decode((string)$raw, true);
+    if ($raw === false) throw new Exception("LG ThinQ not reachable: $error");
+    if ($code >= 400 || isset($data['error'])) {
+        $e = new LgException('LG: ' . ($data['error']['message'] ?? "HTTP $code"));
+        $e->lgCode = $data['error']['code'] ?? null;
+        throw $e;
+    }
+    return $data['response'] ?? null;
+}
+
+function lgEnsureTable(PDO $pdo) {
+    static $done = false;
+    if ($done) return;
+    $pdo->exec("CREATE TABLE IF NOT EXISTS lg_ac (
+        device VARCHAR(80) PRIMARY KEY,
+        mode VARCHAR(20) NULL,
+        target_f INT NULL,
+        current_f INT NULL,
+        target_min_f INT NULL,
+        target_max_f INT NULL,
+        fan VARCHAR(10) NULL,
+        filter_used INT NULL,
+        filter_life INT NULL,
+        updated DATETIME NULL
+    )");
+    $done = true;
+}
+
+// One AC's state from LG, as stored: [online, power, lg_ac fields]
+function lgParseState(array $state) {
+    $f = null;
+    foreach ($state['temperatureInUnits'] ?? [] as $t) if (($t['unit'] ?? '') === 'F') $f = $t;
+    return [
+        'power' => ($state['operation']['airConOperationMode'] ?? '') === 'POWER_ON' ? 'on' : 'off',
+        'mode' => $state['airConJobMode']['currentJobMode'] ?? null,
+        'target_f' => isset($f['targetTemperature']) ? (int)round($f['targetTemperature']) : null,
+        'current_f' => isset($f['currentTemperature']) ? (int)round($f['currentTemperature']) : null,
+        'fan' => $state['airFlow']['windStrength'] ?? null,
+        'filter_used' => $state['filterInfo']['usedTime'] ?? null,
+        'filter_life' => $state['filterInfo']['filterLifetime'] ?? null,
+    ];
+}
+
+// Every LG AC from the account into devices / lg_ac; returns whether anything the dashboard shows changed
+function lgSync(PDO $pdo, $config, ?string $only = null) {
+    lgEnsureTable($pdo);
+    $changed = false;
+    $list = lgRequest($config, 'devices') ?: [];
+    foreach ($list as $dev) {
+        $id = $dev['deviceId'];
+        if ($only && $id !== $only) continue;
+        if (($dev['deviceInfo']['deviceType'] ?? '') !== 'DEVICE_AIR_CONDITIONER') continue;
+        $online = 1;
+        $parsed = null;
+        try {
+            $parsed = lgParseState(lgRequest($config, "devices/$id/state") ?: []);
+        } catch (Exception $e) {
+            if (!($e instanceof LgException) || $e->lgCode !== '1222') throw $e;  // 1222: "Not connected device" (offline)
+            $online = 0;
+        }
+        $exists = $pdo->prepare("SELECT online, powerState FROM devices WHERE device = ?");
+        $exists->execute([$id]);
+        $row = $exists->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            $pdo->prepare("INSERT INTO devices (device, brand, model, device_name, controllable, retrievable, supportCmds, online,
+                           powerState, preferredPowerState, added) VALUES (?, 'lg', ?, ?, 1, 1, '[\"turn\",\"ac\"]', ?, ?, ?, NOW())")
+                ->execute([$id, $dev['deviceInfo']['modelName'] ?? null, $dev['deviceInfo']['alias'] ?? 'LG air conditioner',
+                           $online, $parsed['power'] ?? 'off', $parsed['power'] ?? 'off']);
+            $changed = true;
+        } else {
+            $pdo->prepare("UPDATE devices SET online = ?, model = ?" . ($parsed ? ", powerState = ?, preferredPowerState = ?" : '') . " WHERE device = ?")
+                ->execute($parsed ? [$online, $dev['deviceInfo']['modelName'] ?? null, $parsed['power'], $parsed['power'], $id]
+                                  : [$online, $dev['deviceInfo']['modelName'] ?? null, $id]);
+            if ((int)$row['online'] !== $online || ($parsed && $row['powerState'] !== $parsed['power'])) $changed = true;
+        }
+        if ($parsed) {
+            $before = $pdo->prepare("SELECT mode, target_f, current_f, fan FROM lg_ac WHERE device = ?");
+            $before->execute([$id]);
+            $old = $before->fetch(PDO::FETCH_ASSOC) ?: [];
+            $pdo->prepare("INSERT INTO lg_ac (device, mode, target_f, current_f, fan, filter_used, filter_life, updated)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE mode = VALUES(mode), target_f = VALUES(target_f),
+                           current_f = VALUES(current_f), fan = VALUES(fan), filter_used = VALUES(filter_used),
+                           filter_life = VALUES(filter_life), updated = NOW()")
+                ->execute([$id, $parsed['mode'], $parsed['target_f'], $parsed['current_f'], $parsed['fan'], $parsed['filter_used'], $parsed['filter_life']]);
+            foreach (['mode', 'target_f', 'current_f', 'fan'] as $k) if ((string)($old[$k] ?? '') !== (string)$parsed[$k]) $changed = true;
+        }
+    }
+    return $changed;
+}
+
+// For the dashboard: {device: {mode, target_f, current_f, fan, filter_used, filter_life, modes, fans}} of every LG AC
+function lgAcStates(PDO $pdo) {
+    lgEnsureTable($pdo);
+    $out = [];
+    foreach ($pdo->query("SELECT device, mode, target_f, current_f, fan, filter_used, filter_life FROM lg_ac")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $out[$r['device']] = ['mode' => $r['mode'], 'target_f' => $r['target_f'] !== null ? (int)$r['target_f'] : null,
+            'current_f' => $r['current_f'] !== null ? (int)$r['current_f'] : null, 'fan' => $r['fan'],
+            'filter_used' => $r['filter_used'] !== null ? (int)$r['filter_used'] : null,
+            'filter_life' => $r['filter_life'] !== null ? (int)$r['filter_life'] : null];
+    }
+    return $out;
+}
+
+// One queued command to LG's control API
+function lgSendCommand($config, string $device, array $cmd) {
+    if (($cmd['name'] ?? '') === 'turn') {
+        return lgRequest($config, "devices/$device/control", 'POST',
+            ['operation' => ['airConOperationMode' => $cmd['value'] === 'on' ? 'POWER_ON' : 'POWER_OFF']]);
+    }
+    if (($cmd['name'] ?? '') !== 'ac' || !is_array($cmd['value'] ?? null)) throw new Exception('Unknown LG command');
+    $v = $cmd['value'];
+    if (isset($v['power'])) lgSendCommand($config, $device, ['name' => 'turn', 'value' => $v['power']]);
+    if (isset($v['mode'])) {
+        if (!isset(LG_AC_MODES[$v['mode']])) throw new Exception('Unknown mode');
+        lgRequest($config, "devices/$device/control", 'POST', ['airConJobMode' => ['currentJobMode' => $v['mode']]]);
+    }
+    if (isset($v['target'])) {
+        $t = max(60, min(86, (int)$v['target']));
+        lgRequest($config, "devices/$device/control", 'POST', ['temperatureInUnits' => ['coolTargetTemperature' => $t, 'unit' => 'F']]);
+    }
+    if (isset($v['fan'])) {
+        if (!isset(LG_AC_FANS[$v['fan']])) throw new Exception('Unknown fan speed');
+        lgRequest($config, "devices/$device/control", 'POST', ['airFlow' => ['windStrength' => $v['fan']]]);
+    }
+    return true;
+}
+
+// Every pending LG command, oldest first (a newer command for the same device replaces older ones of the same kind);
+// returns how many ran
+function lgProcessCommands(PDO $pdo, $config, $log) {
+    $pdo->exec("UPDATE command_queue SET status = 'pending', processed_at = NULL
+                WHERE status = 'processing' AND brand = 'lg' AND processed_at < NOW() - INTERVAL 5 MINUTE");
+    $rows = $pdo->query("SELECT id, device, command FROM command_queue WHERE status = 'pending' AND brand = 'lg' ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+    if (!$rows) return [];
+    $done = [];
+    foreach ($rows as $row) {
+        $pdo->prepare("UPDATE command_queue SET status = 'processing', processed_at = NOW() WHERE id = ?")->execute([$row['id']]);
+        $cmd = json_decode($row['command'], true) ?: [];
+        try {
+            lgSendCommand($config, $row['device'], $cmd);
+            $pdo->prepare("UPDATE command_queue SET status = 'completed', processed_at = NOW(), error_message = NULL WHERE id = ?")->execute([$row['id']]);
+        } catch (Exception $e) {
+            $pdo->prepare("UPDATE command_queue SET status = 'failed', processed_at = NOW(), error_message = ? WHERE id = ?")
+                ->execute([mb_substr($e->getMessage(), 0, 250), $row['id']]);
+            $log->logErrorMsg("LG command for {$row['device']} failed: " . $e->getMessage());
+        }
+        $done[$row['device']] = true;
+    }
+    return array_keys($done);
+}

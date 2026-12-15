@@ -725,8 +725,12 @@ function createDeviceCard(device, roomName = null) {
             </div>`;
     }
 
+    if (device.ac && !device.isGroup && isOnline) controlButtons = acControlsHtml(device);  // an air conditioner (LG)
+
     let statusText = '';
-    if (device.appliance?.type === 'pump' && !device.isGroup) {
+    if (device.ac && !device.isGroup) {
+        statusText = isOnline ? acStatusText(device) : 'Offline';
+    } else if (device.appliance?.type === 'pump' && !device.isGroup) {
         // A sump pump plug says what the pump is doing, not just that the plug is on
         const status = pumpStatus(device.appliance, isOnline);
         statusText = status.detail ? `${status.text} · ${status.detail}` : status.text;
@@ -751,7 +755,7 @@ function createDeviceCard(device, roomName = null) {
     const deviceId = device.device;
     return `
         <div id="device-${deviceId}" 
-            class="device-card ${deviceClass}" 
+            class="device-card ${deviceClass}${device.ac && !device.isGroup && isOnline ? ' device-card-ac' : ''}" 
             data-supported-cmds='${device.supportCmds}'
             data-spin="${iconSpinsWhenOn(device) ? 1 : 0}"
             data-model="${device.model}"
@@ -770,7 +774,7 @@ function createDeviceCard(device, roomName = null) {
                 <div class="device-details">
                     <h3>${displayName}</h3>
                     <p class="device-status">
-                        ${statusText}${preferredPowerState !== 'off' && isOnline ? deviceTimerHtml(device.isGroup ? 'group' : 'device', device.device) : ''}${device.isGroup ? '' : deviceClimateHtml(device.device) + climateReadingHtml(device.device)}
+                        ${statusText}${preferredPowerState !== 'off' && isOnline ? deviceTimerHtml(device.isGroup ? 'group' : 'device', device.device) : ''}${device.isGroup ? '' : deviceClimateHtml(device.device) + (device.ac ? acReadingHtml(device) : climateReadingHtml(device.device))}
                     </p>
                 </div>
                 <button onclick="showConfigMenu('${deviceId}')" class="config-btn">
@@ -780,6 +784,82 @@ function createDeviceCard(device, roomName = null) {
             ${controlButtons}
         </div>
     `;
+}
+
+// ---- Air conditioners (LG ThinQ, shared/lg.php): mode buttons (Off, Cool, Eco, Dry, Fan), then the temperature it
+// cools to and the fan speed. Changes go to the unit through the command queue ('ac'); the card shows them at once.
+const AC_MODES = [['COOL', 'Cool'], ['ENERGY_SAVING', 'Eco'], ['AIR_DRY', 'Dry'], ['FAN', 'Fan']];
+const AC_FANS = [['LOW', 'Low'], ['MID', 'Med'], ['HIGH', 'High']];
+const acPending = {};   // device -> {target, timer}: + and − presses gathered before sending
+
+function acStatusText(device) {
+    const ac = device.ac;
+    if ((device.preferredPowerState || device.powerState) !== 'on') return 'Off';
+    const mode = AC_MODES.find(([key]) => key === ac.mode)?.[1] || 'On';
+    const fan = AC_FANS.find(([key]) => key === ac.fan)?.[1]?.toLowerCase();
+    return `${mode}${ac.mode !== 'FAN' && ac.target_f ? ` to ${ac.target_f}°` : ''}${fan ? ` · fan ${fan}` : ''}`;
+}
+
+// The room temperature the unit measures, on the right like a heater's sensor reading
+function acReadingHtml(device) {
+    const t = device.ac?.current_f;
+    if (t === null || t === undefined || !device.online) return '';
+    return `<span class="card-climate-reading" title="Room temperature at the unit"><span${comfortColorStyle(t)}>${Math.round(t)}°</span></span>`;
+}
+
+function acControlsHtml(device) {
+    const id = escapeHtml(device.device);
+    const on = (device.preferredPowerState || device.powerState) === 'on';
+    const ac = device.ac;
+    const target = acPending[device.device]?.target ?? ac.target_f;
+    return `
+        <div class="device-controls ac-modes">
+            <button onclick="sendCommand('device', '${id}', 'turn', 'off')" class="btn ${on ? '' : 'active'}" data-power="off">Off</button>
+            ${AC_MODES.map(([key, label]) => `
+            <button onclick="sendAcCommand('${id}', { mode: '${key}' })" class="btn ${on && ac.mode === key ? 'active' : ''}">${label}</button>`).join('')}
+        </div>
+        <div class="device-controls ac-settings${on ? '' : ' ac-off'}">
+            <button onclick="stepAcTarget('${id}', -1)" class="btn" ${on && ac.mode !== 'FAN' ? '' : 'disabled'} aria-label="Cooler">−</button>
+            <span class="ac-target" data-ac-target="${id}">${target ? `${target}°` : '—'}</span>
+            <button onclick="stepAcTarget('${id}', 1)" class="btn" ${on && ac.mode !== 'FAN' ? '' : 'disabled'} aria-label="Warmer">+</button>
+            ${AC_FANS.map(([key, label]) => `
+            <button onclick="sendAcCommand('${id}', { fan: '${key}' })" class="btn ${on && ac.fan === key ? 'active' : ''}" ${on ? '' : 'disabled'}>${label}</button>`).join('')}
+        </div>`;
+}
+
+async function sendAcCommand(id, change) {
+    const device = deviceStates.get(id);
+    try {
+        const response = await apiFetch('queue-command', { method: 'POST', body: JSON.stringify({ type: 'device', id, command: 'ac', value: change }) });
+        if (!response.success) throw new Error(response.error || 'Not sent');
+        // Shown straight away; the unit's own report follows within a couple of seconds
+        document.querySelectorAll(`#device-${CSS.escape(id)}`).forEach(card => {
+            if (change.mode) {
+                card.querySelectorAll('.ac-modes .btn').forEach(b => b.classList.toggle('active', b.getAttribute('onclick')?.includes(`'${change.mode}'`)));
+                card.querySelectorAll('.ac-settings .btn').forEach(b => { b.disabled = false; });
+            }
+            if (change.fan) card.querySelectorAll('.ac-settings .btn').forEach(b => {
+                if (b.getAttribute('onclick')?.includes('fan:')) b.classList.toggle('active', b.getAttribute('onclick').includes(`'${change.fan}'`));
+            });
+        });
+        if (device && change.mode) deviceStates.set(id, { ...device, preferredPowerState: 'on' });
+    } catch (error) {
+        showError('Air conditioner: ' + error.message);
+    }
+}
+
+// − and + change the shown temperature at once; the new temperature is sent once the presses stop
+function stepAcTarget(id, step) {
+    const span = document.querySelector(`[data-ac-target="${CSS.escape(id)}"]`);
+    const now = acPending[id]?.target ?? parseInt(span?.textContent, 10);
+    if (!Number.isFinite(now)) return;
+    const target = Math.max(60, Math.min(86, now + step));
+    clearTimeout(acPending[id]?.timer);
+    acPending[id] = { target, timer: setTimeout(() => {
+        sendAcCommand(id, { target });
+        setTimeout(() => { if (acPending[id]?.target === target) delete acPending[id]; }, 8000);  // until the unit reports it
+    }, 700) };
+    document.querySelectorAll(`[data-ac-target="${CSS.escape(id)}"]`).forEach(el => { el.textContent = `${target}°`; });
 }
 
 function updateDeviceUI(deviceId, state, targetElement = null) {

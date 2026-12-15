@@ -33,6 +33,7 @@ require __DIR__ . '/../shared/device_network.php';
 require __DIR__ . '/../shared/zigbee_map.php';
 require __DIR__ . '/../shared/camera_privacy.php';
 require __DIR__ . '/../shared/camera_viewers.php';
+require __DIR__ . '/../shared/lg.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 require __DIR__ . '/sensi.php';
@@ -2544,7 +2545,9 @@ function queryAllDevices($pdo) {
     // shows changes. Appliances get their status (running/idle, since when, last cycle) instead.
     ensurePowerTables($pdo);
     ensurePowerLock($pdo);
+    $acs = in_array('lg', array_column($devices, 'brand'), true) ? lgAcStates($pdo) : [];
     foreach ($devices as &$device) {
+        if (isset($acs[$device['device']])) $device['ac'] = $acs[$device['device']];  // air conditioners (shared/lg.php)
         $device['appliance'] = applianceStatus($pdo, $device);
         $device['measures_power'] = deviceMeasuresPower($device);
         unset($device['power'], $device['voltage'], $device['energy_today'], $device['power_updated'],
@@ -3584,7 +3587,8 @@ function homeioServices() {
         'frigate-monitor' => 'Camera Alert Listener',
         'homeio-events' => 'Live Update Hub',
         'homeio-events-ws' => 'Live Update Relay',
-        'homeio-ups' => 'UPS Monitor'
+        'homeio-ups' => 'UPS Monitor',
+        'homeio-lg' => 'LG Air Conditioners'
     ];
 }
 
@@ -3888,7 +3892,8 @@ $app->get('/service-logs', function (Request $request, Response $response) use (
             'frigate-monitor',
             'homeio-events',
             'homeio-events-ws',
-            'homeio-ups'
+            'homeio-ups',
+            'homeio-lg'
         ];
 
         // Validate service name
@@ -3940,7 +3945,8 @@ $app->post('/control-service', function (Request $request, Response $response) u
             'frigate-monitor',
             'homeio-events',
             'homeio-events-ws',
-            'homeio-ups'
+            'homeio-ups',
+            'homeio-lg'
         ];
 
         // Validate service name

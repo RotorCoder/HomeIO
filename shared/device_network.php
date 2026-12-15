@@ -151,7 +151,7 @@ function deviceConnection($pdo, $config, $deviceId) {
         if (($mine['mac'] && normalizeMac($c['mac']) === $mine['mac']) || ($mine['ip'] && $c['ip'] === $mine['ip'])) { $client = $c; break; }
     }
     if (!$client) {
-        return ['type' => in_array($brand, ['kasa', 'vesync', 'govee'], true) ? 'Wi-Fi' : 'Unknown',
+        return ['type' => in_array($brand, ['kasa', 'vesync', 'govee', 'lg'], true) ? 'Wi-Fi' : 'Unknown',
                 'note' => 'Not found among the network clients' . ($brand === 'govee' ? ' (some Govee lights hide their network address)' : '')];
     }
     $band = ['ng' => '2.4 GHz', 'na' => '5 GHz', '6e' => '6 GHz'][$client['radio'] ?? ''] ?? null;

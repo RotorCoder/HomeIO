@@ -141,6 +141,13 @@ function queueDeviceCommand($pdo, $type, $id, $name, $value) {
                 $pdo->prepare("UPDATE devices SET preferredPowerState = ? WHERE device = ?")
                     ->execute([$value, $deviceId]);
                 break;
+            case 'ac':  // an air conditioner's mode, temperature (°F) or fan (shared/lg.php); a mode also switches it on
+                if (!is_array($value) || array_diff(array_keys($value), ['power', 'mode', 'target', 'fan'])) throw new Exception('Invalid AC settings');
+                if (isset($value['mode']) || ($value['power'] ?? null) === 'on') {
+                    $value['power'] = 'on';
+                    $pdo->prepare("UPDATE devices SET preferredPowerState = 'on' WHERE device = ?")->execute([$deviceId]);
+                }
+                break;
             default:
                 throw new Exception('Invalid command type');
         }

@@ -294,7 +294,7 @@ function sortDevicesTable(key) {
     renderDevicesTable();
 }
 
-const DEVICE_BRAND_NAMES = { govee: 'Govee', hue: 'Philips Hue', kasa: 'Kasa', vesync: 'VeSync', zigbee: 'Zigbee' };
+const DEVICE_BRAND_NAMES = { govee: 'Govee', hue: 'Philips Hue', kasa: 'Kasa', vesync: 'VeSync', zigbee: 'Zigbee', lg: 'LG' };
 
 function deviceStateText(device) {
     if (!device.online) return { text: 'Offline', cls: 'off' };
