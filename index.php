@@ -84,7 +84,7 @@ curl_close($curl);
         <script src="js/temperature.js?v=20261215q"></script>
         <script src="js/all-temps.js?v=20261215b"></script>
         <script src="js/house-map.js?v=20261212b"></script>
-        <script src="js/live-video.js?v=20261209b"></script>
+        <script src="js/live-video.js?v=20261216a"></script>
         <script src="js/cameras.js?v=20261214d"></script>
         <script src="js/frigate.js?v=20261211a"></script>
         <script src="js/weather.js?v=20261101j"></script>

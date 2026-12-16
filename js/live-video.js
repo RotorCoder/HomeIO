@@ -9,8 +9,8 @@ const LIVE_CODECS = ['avc1.640029', 'avc1.64002A', 'avc1.640033', 'hvc1.1.6.L153
 // video runs dry (a mobile connection delivers in bursts) it allows more cushion, up to LIVE_TARGET_MAX; after a
 // stretch of smooth playback it creeps back toward live. On home Wi-Fi that stays well under a second.
 const LIVE_TARGET_MIN = 0.3;
-const LIVE_TARGET_MAX = 3;
-const LIVE_SMOOTH_SECONDS = 20;  // this long without running dry: aim a little closer to live again
+const LIVE_TARGET_MAX = 1.5;   // never more cushion than this: a baby monitor must stay close to live (it was 3)
+const LIVE_SMOOTH_SECONDS = 8;   // this long without running dry: aim a little closer to live again (was 20)
 const LIVE_KEEP_SECONDS = 6;     // video kept behind the playing point (older is dropped, so memory stays flat)
 const LIVE_RECONNECT_MS = 1000;  // a connection that drops mid-stream (a mobile hiccup) is reopened after this
 
@@ -68,8 +68,8 @@ function attachLiveVideo(video, cameraId, quality) {
             live.smoothSince = Date.now();
         }
         video._liveTarget = live.target;
-        if (lag > live.target + 1.5) video.currentTime = end - live.target;  // far behind: jump to the target
-        video.playbackRate = lag > live.target + 0.3 ? 1.1 : 1;              // a little behind: catch up gently
+        if (lag > live.target + 0.75) video.currentTime = end - live.target;  // behind: jump to the target (was +1.5 s)
+        video.playbackRate = lag > live.target + 0.2 ? 1.15 : 1;              // a little behind: catch up gently
         if (video.paused && video.readyState >= 2) video.play().catch(() => {});
     };
     // Ran dry: the connection is burstier than the cushion allows, so allow more
