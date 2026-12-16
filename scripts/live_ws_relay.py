@@ -25,6 +25,13 @@ GO2RTC_WS = 'ws://127.0.0.1:1984/api/ws?src={}'
 # cut off within PRIVACY_CHECK_SECONDS, for every viewer (new streams are refused by camera-live.php)
 PRIVACY_FILE = '/tmp/homeio-camera-privacy.json'
 PRIVACY_CHECK_SECONDS = 0.5
+# A viewer whose connection can't keep up (a phone on weak Wi-Fi or mobile data, or a full-quality stream bigger than
+# its link) used to fall further and further behind: sending waits while the viewer's link is full, so the camera's
+# video queued up before the relay and the picture ran seconds late, drifting further. The relay now keeps a running
+# estimate of how far behind it is: time spent waiting to send adds to it, time spent waiting for the camera's next
+# piece (nothing queued: caught up) takes it away. Past BEHIND_SECONDS the stream is closed so the page reconnects at
+# once and starts again from the newest frame (js/live-video.js reconnects a dropped stream in 1 s).
+BEHIND_SECONDS = 2.0
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(message)s')
 log = logging.getLogger('live-ws')
@@ -76,9 +83,23 @@ async def relay(client):
     try:
         async with websockets.connect(GO2RTC_WS.format(urllib.parse.quote(stream)), max_size=None,
                                       ping_interval=None) as upstream:
+            behind = asyncio.Event()
+
             async def down():
-                async for message in upstream:
+                loop = asyncio.get_running_loop()
+                backlog = 0.0
+                started = loop.time()
+                while True:
+                    t0 = loop.time()
+                    message = await upstream.recv()
+                    t1 = loop.time()
                     await client.send(message)
+                    t2 = loop.time()
+                    backlog = max(0.0, backlog + (t2 - t1) - (t1 - t0))
+                    # (the first seconds burst in from the stream's starting keyframe: not a sign of falling behind)
+                    if backlog > BEHIND_SECONDS and t2 - started > 5:
+                        behind.set()  # the viewer is falling behind: start it again at the live edge
+                        return
 
             async def up():
                 async for message in client:
@@ -92,6 +113,11 @@ async def relay(client):
             if watch.done():
                 log.info('%s %s: privacy on, stream closed', camera, quality)
                 await client.close(4423, 'Privacy is on for this camera')
+            elif behind.is_set():
+                peer = request.headers.get('X-Forwarded-For', '?').split(',')[0]
+                log.info('%s %s: viewer %s fell over %.0f s behind, restarted at the live edge',
+                         camera, quality, peer, BEHIND_SECONDS)
+                await client.close(1011, 'Behind: reconnect')
     except Exception as e:
         log.info('%s %s ended: %s', camera, quality, e)
 
