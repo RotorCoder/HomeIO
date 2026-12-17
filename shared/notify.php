@@ -43,6 +43,77 @@ const NOTIFY_CATEGORIES = [
 ];
 const NOTIFY_DEFAULT_SERVER = 'https://ntfy.sh';
 
+// ---- Startup quiet. For STARTUP_QUIET_SECONDS after the server boots, alerts are held (table held_alerts) instead of
+// sent: devices haven't reported yet, so readings from before the restart look stale (the sump pump plug "offline"
+// right after every reboot). Once the quiet ends, the first sendNotification or flushHeldAlerts call (the UPS monitor
+// runs it every loop) sends what's left, each marked with when it happened; a "... offline"/"... switched off" alert
+// followed by its "... back" during the quiet cancels out, so a reboot blip says nothing. Power alerts (the UPS) are
+// never held: a power cut at startup is real and time-critical.
+const STARTUP_QUIET_SECONDS = 300;
+
+function homeioStartingUp() {
+    $test = getenv('HOMEIO_TEST_UPTIME');  // tests only: pretend the server has been up this many seconds
+    $up = $test !== false ? (float)$test : (float)@file_get_contents('/proc/uptime');
+    return $up > 0 && $up < STARTUP_QUIET_SECONDS;
+}
+
+function heldAlertsTable($pdo) {
+    static $done = false;
+    if ($done) return;
+    $pdo->exec("CREATE TABLE IF NOT EXISTS held_alerts (id INT AUTO_INCREMENT PRIMARY KEY, held_at DATETIME NOT NULL,
+                title VARCHAR(255) NOT NULL, message TEXT NOT NULL, priority TINYINT NOT NULL, tags VARCHAR(255) NOT NULL,
+                category VARCHAR(40) NULL, only_to VARCHAR(80) NULL, click VARCHAR(500) NULL, actions TEXT NULL)");
+    $done = true;
+}
+
+// "Sump Pump plug offline" -> ['problem', 'sump pump plug']; "Sump Pump plug back online" -> ['back', 'sump pump plug']
+function heldAlertKind($title) {
+    $t = strtolower(trim($title));
+    if (preg_match('/^(.*?)\s+(?:is\s+)?(?:offline|switched off)$/', $t, $m)) return ['problem', $m[1]];
+    if (preg_match('/^(.*?)\s+(?:is\s+)?back(?:\s+online|\s+on)?$/', $t, $m)) return ['back', $m[1]];
+    return [null, null];
+}
+
+function flushHeldAlerts() {
+    static $done = false, $flushing = false;
+    if ($done || $flushing || homeioStartingUp()) return;
+    $flushing = true;
+    try {
+        $pdo = notifyPdo();
+        heldAlertsTable($pdo);
+        $pdo->beginTransaction();
+        $rows = $pdo->query("SELECT * FROM held_alerts ORDER BY id FOR UPDATE")->fetchAll(PDO::FETCH_ASSOC);
+        if ($rows) $pdo->exec("DELETE FROM held_alerts WHERE id <= " . (int)end($rows)['id']);
+        $pdo->commit();
+        // A problem and its "back" both during the quiet: neither is worth saying
+        $drop = [];
+        foreach ($rows as $i => $r) {
+            [$kind, $key] = heldAlertKind($r['title']);
+            if ($kind !== 'back') continue;
+            for ($j = $i - 1; $j >= 0; $j--) {
+                [$k2, $key2] = heldAlertKind($rows[$j]['title']);
+                if ($k2 === 'problem' && $key2 === $key && !isset($drop[$j])) {
+                    $drop[$j] = $drop[$i] = true;
+                    break;
+                }
+            }
+        }
+        foreach ($rows as $i => $r) {
+            if (isset($drop[$i])) continue;
+            sendNotification($r['title'], $r['message'] . "\n(At " . date('g:i A', strtotime($r['held_at'])) . ', while HomeIO was starting up.)',
+                (int)$r['priority'], json_decode($r['tags'], true) ?: [], $r['category'], $r['only_to'], null, $r['click'],
+                json_decode($r['actions'] ?? '[]', true) ?: []);
+        }
+        if ($rows) error_log('HomeIO startup quiet over: ' . (count($rows) - count($drop)) . ' held alert(s) sent, ' . count($drop) . ' cancelled out');
+        $done = true;
+    } catch (Throwable $e) {
+        if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
+        error_log('Held alerts: ' . $e->getMessage());
+    } finally {
+        $flushing = false;
+    }
+}
+
 function notifyPdo() {
     global $config;
     static $pdo = null;
@@ -106,6 +177,20 @@ function notifyConfigured($category = null) {
 // actions: ntfy buttons on the alert, as ntfy's Actions header writes them ("http, Snooze 4 h, https://..., method=POST")
 function sendNotification($title, $message, $priority = 3, array $tags = [], $category = null, $only = null,
                           $attachment = null, $click = null, array $actions = []) {
+    if ($category !== 'power' && homeioStartingUp()) {  // startup quiet: held, sent (or cancelled) once it's over
+        try {
+            $pdo = notifyPdo();
+            heldAlertsTable($pdo);
+            $pdo->prepare("INSERT INTO held_alerts (held_at, title, message, priority, tags, category, only_to, click, actions)
+                           VALUES (NOW(), ?, ?, ?, ?, ?, ?, ?, ?)")
+                ->execute([mb_substr($title, 0, 255), $message, max(1, min(5, (int)$priority)), json_encode($tags), $category,
+                           $only, $click, $actions ? json_encode($actions) : null]);
+            return true;  // the caller treats it as sent; the quiet's end decides
+        } catch (Throwable $e) {
+            error_log('Holding alert failed, sending now: ' . $e->getMessage());
+        }
+    }
+    flushHeldAlerts();
     $headers = ['Title: ' . str_replace(["\r", "\n"], ' ', $title), 'Priority: ' . max(1, min(5, (int)$priority))];
     if ($tags) $headers[] = 'Tags: ' . implode(',', $tags);
     if ($click) $headers[] = 'Click: ' . $click;

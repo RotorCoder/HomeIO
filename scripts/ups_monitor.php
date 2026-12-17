@@ -7,17 +7,22 @@
 // - low battery: an urgent alert (NUT's upsmon is about to shut the server down cleanly)
 // - "replace battery" from the UPS: an alert once a day; the UPS unreadable for UPS_LOST_SECONDS: an alert once
 // The UPS is published on MQTT too (homeio/state/ups, retained) for anything that wants it live.
+// It also watches the generator's Mobile Link Wi-Fi module (shared/generator.php): off the network for
+// GENERATOR_ALERT_SECONDS, a Power alert once; back on, another.
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
 require_once __DIR__ . '/../shared/notify.php';
 require_once __DIR__ . '/../shared/activity.php';
 require_once __DIR__ . '/../shared/mqtt.php';
 require_once __DIR__ . '/../shared/ups.php';
+require_once __DIR__ . '/../shared/generator.php';
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
 const UPS_CHECK_SECONDS = 2;
 const UPS_ALERT_SECONDS = 5;    // on battery this long before the phone is told
 const UPS_LOST_SECONDS = 60;    // unreadable this long: told once
+const GENERATOR_CHECK_SECONDS = 30;
+const GENERATOR_ALERT_SECONDS = 600;  // the generator's Wi-Fi gone this long before the phone is told
 
 $log->logInfoMsg('Starting UPS monitor');
 $pdo = notifyPdo();
@@ -33,11 +38,56 @@ $lostAlerted = false;
 $replaceAlertedDay = null;
 $published = null;
 
+// The generator's Wi-Fi module: told once when it has been off the network for GENERATOR_ALERT_SECONDS, and again when
+// it's back. The "offline since" time is kept in settings so a restart neither forgets nor repeats an alert.
+$nextGeneratorCheck = 0;
+function generatorWatch($pdo, $outage, $log) {
+    $wifi = generatorWifi();
+    if (!$wifi || !$wifi['known'] || !$wifi['fresh']) return;  // no evidence either way
+    $state = notifySetting($pdo, 'generator_wifi') ?: ['offline_since' => null, 'alerted' => false];
+    $now = time();
+    if ($wifi['online']) {
+        if (!empty($state['alerted'])) {
+            $gone = powerDurationText($now - (int)$state['offline_since']);
+            $log->logInfoMsg("Generator Wi-Fi back after $gone");
+            powerActivity($pdo, "generator's Wi-Fi is back (gone $gone)");
+            sendNotification('Generator back online', "The generator's Mobile Link Wi-Fi is back on the network after $gone.",
+                2, ['white_check_mark'], 'power');
+        }
+        if ($state['offline_since'] !== null || !empty($state['alerted'])) notifySaveSetting($pdo, 'generator_wifi', ['offline_since' => null, 'alerted' => false]);
+        return;
+    }
+    if ($state['offline_since'] === null) {
+        $state['offline_since'] = $now;
+        notifySaveSetting($pdo, 'generator_wifi', $state);
+    }
+    if (empty($state['alerted']) && $now - (int)$state['offline_since'] >= GENERATOR_ALERT_SECONDS) {
+        $state['alerted'] = true;
+        notifySaveSetting($pdo, 'generator_wifi', $state);
+        $gone = powerDurationText($now - (int)$state['offline_since']);
+        $log->logErrorMsg("Generator Wi-Fi gone for $gone");
+        powerActivity($pdo, "generator's Wi-Fi has been off the network for $gone");
+        sendNotification('Generator offline', "The generator's Mobile Link Wi-Fi has been off the network for $gone. "
+            . ($outage ? 'Power is out right now: check that the generator is running. ' : '')
+            . 'If the Mobile Link app shows it offline too, the generator\'s controller or Wi-Fi module may have lost power '
+            . '(check its breaker), or Wi-Fi in the garage may be down.', $outage ? 4 : 3, ['warning', 'zap'], 'power');
+    }
+}
+
 function powerActivity($pdo, $label) {
     logActivity($pdo, 'auto', 'Power', 'power', 'ups', 'Power', ['name' => 'power', 'label' => $label]);
 }
 
 while (true) {
+    flushHeldAlerts();  // alerts held during the startup quiet (shared/notify.php) go out as soon as it's over
+    if (time() >= $nextGeneratorCheck) {
+        $nextGeneratorCheck = time() + GENERATOR_CHECK_SECONDS;
+        try {
+            generatorWatch($pdo, $outage, $log);
+        } catch (Throwable $e) {
+            $log->logErrorMsg('Generator watch: ' . $e->getMessage());
+        }
+    }
     try {
         $ups = upsSummary(upsQuery());
         $now = time();

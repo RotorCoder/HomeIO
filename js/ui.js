@@ -806,7 +806,8 @@ function renderUps() {
     const card = document.getElementById('ups-card');
     const ups = systemStats?.ups;
     if (!card) return;
-    card.hidden = !ups && !(systemStats?.outages || []).length;
+    const gen = systemStats?.generator;
+    card.hidden = !ups && !(systemStats?.outages || []).length && !gen?.known;
     if (card.hidden) return;
     const summary = document.getElementById('ups-summary');
     const detail = document.getElementById('ups-detail');
@@ -833,7 +834,18 @@ function renderUps() {
             <div class="server-meter-bar ${ups.load >= 90 ? 'high' : ups.load >= 70 ? 'warn' : 'ok'}"><span style="width: ${Math.min(100, ups.load ?? 0)}%"></span></div>
             <small>${ups.input_voltage ? `${ups.input_voltage} V in` : ''}</small>
         </div>
+        ${generatorLine(gen)}
         <small class="ups-outages">${outages ? `Recent power cuts:<ul>${outages}</ul>` : 'No power cuts recorded yet.'}</small>`;
+}
+
+// The generator's Mobile Link Wi-Fi module, from the router (shared/generator.php). Its running, exercise and alarm
+// alerts come from the Mobile Link app; HomeIO alerts if the module drops off Wi-Fi.
+function generatorLine(gen) {
+    if (!gen?.known) return '';
+    const state = !gen.fresh ? 'status unknown (the router list is out of date)'
+        : gen.online ? `Wi-Fi connected${gen.signal ? ` · signal ${gen.signal} dBm` : ''}${gen.ap ? ` · ${escapeHtml(gen.ap)}` : ''}`
+        : '<strong>off the network</strong>';
+    return `<small class="ups-generator"><i class="fas fa-bolt"></i> Generator (Mobile Link): ${state}</small>`;
 }
 
 function formatBytes(bytes) {

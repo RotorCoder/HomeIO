@@ -9188,6 +9188,17 @@ html[data-theme="dark"] .footage-stretch {
 	padding: 0;
 }
 
+/* The generator's Mobile Link Wi-Fi line (js/ui.js generatorLine) */
+.ups-generator {
+	display: block;
+	grid-column: 1 / -1;
+	margin: .35rem 0 .5rem;
+}
+.ups-generator i {
+	color: #f5b301;
+	margin-right: .25rem;
+}
+
 /* Server page: updates waiting for a restart (js/server.js), one line each with what clears it */
 .server-pending {
 	align-items: flex-start;

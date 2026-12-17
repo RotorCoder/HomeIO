@@ -27,6 +27,7 @@ require __DIR__ . '/../shared/remote_actions.php';
 require __DIR__ . '/../shared/power.php';
 require __DIR__ . '/../shared/sensor_history.php';
 require __DIR__ . '/../shared/ups.php';
+require __DIR__ . '/../shared/generator.php';
 require __DIR__ . '/../shared/threats.php';
 require __DIR__ . '/../shared/certs.php';
 require __DIR__ . '/../shared/device_network.php';
@@ -3868,6 +3869,7 @@ $app->get('/system-stats', function (Request $request, Response $response) use (
             // The server's UPS and its last few power cuts (shared/ups.php)
             'ups' => upsSummary(upsQuery()),
             'outages' => recentPowerOutages(getDatabaseConnection($config)),
+            'generator' => generatorWifi(),  // the generator's Mobile Link Wi-Fi module (shared/generator.php)
             'services' => (object)$services,
             'sampled' => microtime(true)
         ]);
