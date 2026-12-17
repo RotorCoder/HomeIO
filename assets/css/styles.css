@@ -10088,3 +10088,19 @@ html[data-theme="dark"] .footage-stretch {
 #timer-popup .timer-setting {
 	padding-bottom: .75rem;
 }
+
+/* Desktop: every menu fills the screen. The Server, Electricity and Footage pages were narrow panels on the left, and
+   Automations, Activity, device settings and Camera Settings kept their content in a middle column */
+@media (min-width: 1024px) {
+	.popup-overlay > .popup-container:is(.server-container, .electricity-container, .footage-container) {
+		max-width: none;
+	}
+
+	.schedule-manager,
+	.activity-wrap,
+	#config-popup .config-tabs,
+	#device-config-form,
+	#camera-settings-popup .popup-content {
+		max-width: none;
+	}
+}
