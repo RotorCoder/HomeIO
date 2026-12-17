@@ -8,7 +8,8 @@
 // - "replace battery" from the UPS: an alert once a day; the UPS unreadable for UPS_LOST_SECONDS: an alert once
 // The UPS is published on MQTT too (homeio/state/ups, retained) for anything that wants it live.
 // It also watches the generator's Mobile Link Wi-Fi module (shared/generator.php): off the network for
-// GENERATOR_ALERT_SECONDS, a Power alert once; back on, another.
+// GENERATOR_ALERT_SECONDS, a Power alert once; back on, another. And the Bluetooth adapters (shared/bluetooth.php): one
+// not working for a few minutes is a System alert.
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
 require_once __DIR__ . '/../shared/notify.php';
@@ -16,6 +17,7 @@ require_once __DIR__ . '/../shared/activity.php';
 require_once __DIR__ . '/../shared/mqtt.php';
 require_once __DIR__ . '/../shared/ups.php';
 require_once __DIR__ . '/../shared/generator.php';
+require_once __DIR__ . '/../shared/bluetooth.php';
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
 const UPS_CHECK_SECONDS = 2;
@@ -41,6 +43,7 @@ $published = null;
 // The generator's Wi-Fi module: told once when it has been off the network for GENERATOR_ALERT_SECONDS, and again when
 // it's back. The "offline since" time is kept in settings so a restart neither forgets nor repeats an alert.
 $nextGeneratorCheck = 0;
+$nextBluetoothCheck = 0;
 function generatorWatch($pdo, $outage, $log) {
     $wifi = generatorWifi();
     if (!$wifi || !$wifi['known'] || !$wifi['fresh']) return;  // no evidence either way
@@ -80,6 +83,14 @@ function powerActivity($pdo, $label) {
 
 while (true) {
     flushHeldAlerts();  // alerts held during the startup quiet (shared/notify.php) go out as soon as it's over
+    if (time() >= $nextBluetoothCheck) {
+        $nextBluetoothCheck = time() + 60;
+        try {
+            bluetoothWatch($pdo, $log);
+        } catch (Throwable $e) {
+            $log->logErrorMsg('Bluetooth watch: ' . $e->getMessage());
+        }
+    }
     if (time() >= $nextGeneratorCheck) {
         $nextGeneratorCheck = time() + GENERATOR_CHECK_SECONDS;
         try {
