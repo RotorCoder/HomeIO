@@ -48,9 +48,15 @@ $lastHeard = [];    // Zigbee2MQTT name => unix time of its last message
 $asked = [];        // Zigbee2MQTT name => unix time it was asked for its state and hasn't answered since
 const CHECK_SECONDS = 3;      // every plug is asked for its on/off state this often (a tiny read)
 const ANSWER_SECONDS = 12;    // no answer within this long: it's offline (Zigbee2MQTT gives up on a read after 10 s)
-const OFFLINE_ASK_SECONDS = 15;  // an offline plug is asked this often: each unanswered read takes Zigbee2MQTT 10 s,
-                                 // so asking faster would only queue them up
+const OFFLINE_ASK_SECONDS = 15;      // an offline plug is first asked again after this long, then each wait doubles
+const OFFLINE_ASK_MAX_SECONDS = 300; // up to 5 minutes: each unanswered read takes Zigbee2MQTT 10 s and shows an error
+                                     // in its web page, and asking faster only queued them up (2026-12-18)
 $offlineAsked = [];  // Zigbee2MQTT name => unix time an offline plug was last asked
+$offlineWait = [];   // Zigbee2MQTT name => seconds until it's asked again (doubling while it stays offline)
+const FLAKY_SECONDS = 600;      // a plug that dropped out twice this recently is flaky: an answer brings it back online, but
+const FLAKY_ASK_SECONDS = 30;   // it's only asked for its on/off this often (no power reads) and keeps its back-off,
+$flakyUntil = [];               // so one that comes and goes at the edge of range doesn't fill Zigbee2MQTT with errors
+$lastDrop = [];                 // Zigbee2MQTT name => unix time it last stopped answering
 $holdQueued = [];   // remote => true once its current hold has been queued (Zigbee2MQTT repeats *_hold)
 
 function db() {
@@ -158,7 +164,8 @@ function handleState($dev, $data, $name = null) {
         $lastHeard[$name] = time();
         unset($asked[$name]);
         if (isset($offline[$name])) {
-            unset($offline[$name]);  // it answered: online again (set below)
+            unset($offline[$name]);  // it answered: online again (set below); its back-off stays while it's flaky
+            if (time() >= ($GLOBALS['flakyUntil'][$name] ?? 0)) unset($GLOBALS['offlineWait'][$name]);
             $GLOBALS['log']->logInfoMsg("Zigbee: $name is answering again; online");
         }
     }
@@ -214,12 +221,15 @@ function handleAvailability($dev, $payload, $name = null) {
 $lastCheck = 0;
 $lastPoll = 0;
 function pollPower() {
-    global $byName, $lastCheck, $lastPoll, $offline, $asked, $offlineAsked, $log;
+    global $byName, $lastCheck, $lastPoll, $offline, $asked, $offlineAsked, $offlineWait, $flakyUntil, $lastDrop, $log;
     $now = time();
     foreach ($asked as $name => $at) {
         if ($now - $at >= ANSWER_SECONDS && !isset($offline[$name]) && isset($byName[$name])) {
             $log->logInfoMsg("Zigbee: $name isn't answering; offline");
             handleAvailability($byName[$name], '{"state":"offline"}', $name);
+            if ($now - ($lastDrop[$name] ?? 0) < FLAKY_SECONDS) $flakyUntil[$name] = $now + FLAKY_SECONDS;  // the second time
+            $lastDrop[$name] = $now;
+            $offlineAsked[$name] = $now;
         }
     }
     if ($now - $lastCheck < CHECK_SECONDS) return;
@@ -227,9 +237,20 @@ function pollPower() {
     $withPower = $now - $lastPoll >= POWER_POLL_SECONDS;
     if ($withPower) $lastPoll = $now;
     foreach ($byName as $name => $dev) {
+        // Still waiting on the last ask: don't queue another behind it (Zigbee2MQTT reads one at a time)
+        if (isset($asked[$name]) && $now - $asked[$name] < ANSWER_SECONDS) continue;
         if (isset($offline[$name])) {
-            if ($now - ($offlineAsked[$name] ?? 0) < OFFLINE_ASK_SECONDS) continue;
+            $wait = $offlineWait[$name] ?? OFFLINE_ASK_SECONDS;
+            if ($now - ($offlineAsked[$name] ?? 0) < $wait) continue;
             $offlineAsked[$name] = $now;
+            $offlineWait[$name] = min(OFFLINE_ASK_MAX_SECONDS, $wait * 2);
+            unset($asked[$name]);  // this ask starts its own wait
+        } elseif ($now < ($flakyUntil[$name] ?? 0)) {
+            if ($now - ($offlineAsked[$name] ?? 0) < FLAKY_ASK_SECONDS) continue;
+            $offlineAsked[$name] = $now;
+            homeioPublish(BASE_TOPIC . '/' . $name . '/get', json_encode(['state' => '']));
+            if (!isset($asked[$name])) $asked[$name] = $now;
+            continue;
         }
         $request = $withPower && $dev['power'] && !isset($offline[$name])
             ? ['state' => '', 'power' => '', 'voltage' => '', 'energy' => ''] : ['state' => ''];
