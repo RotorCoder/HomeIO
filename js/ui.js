@@ -102,12 +102,12 @@ async function createTabs() {
     
     // The House Map and Cameras, opened from the tab bar (phones; the desktop sidebar has them too), then the config tab
     tabsHtml += `
-        ${userRoomsLimited() ? '' : `<button type="button" class="tab tab-action" data-page="map" onclick="openTabPage('map')" title="House Map" aria-label="House Map">
+        ${userPageHidden('map') ? '' : `<button type="button" class="tab tab-action" data-page="map" onclick="openTabPage('map')" title="House Map" aria-label="House Map">
             <i class="fas fa-xl fa-map"></i>
         </button>`}
-        <button type="button" class="tab tab-action" data-page="cameras" onclick="openTabPage('cameras')" title="Cameras" aria-label="Cameras">
+        ${userPageHidden('cameras') ? '' : `<button type="button" class="tab tab-action" data-page="cameras" onclick="openTabPage('cameras')" title="Cameras" aria-label="Cameras">
             <i class="fas fa-xl fa-video"></i>
-        </button>`;
+        </button>`}`;
 
     // Keep the config tab for mobile view only
     tabsHtml += `
@@ -142,7 +142,7 @@ async function createTabs() {
     // Reloaded on the House Map or Cameras tab (phones, where the tab bar shows): open it again
     let savedPage = null;
     try { savedPage = localStorage.getItem('selectedPage'); } catch (e) { /* storage blocked */ }
-    if (savedPage === 'map' && userRoomsLimited()) savedPage = null;
+    if (savedPage && userPageHidden(savedPage)) savedPage = null;
     if (savedPage && TAB_PAGES[savedPage] && getComputedStyle(tabsContainer).display !== 'none') openTabPage(savedPage);  // (fixed: offsetParent is always null)
 }
 
@@ -955,10 +955,10 @@ const SETTINGS_ITEMS = [
     { group: 'home', icon: 'fa-home', label: 'Rooms', action: 'showRoomManagement()' },
     { group: 'home', icon: 'fa-layer-group', label: 'Groups', action: 'showGroupManagement()' },
     { group: 'home', icon: 'fa-gamepad', label: 'Remotes', action: 'showRemoteManagement()' },
-    { group: 'home', icon: 'fa-video', label: 'Cameras', action: 'showCameras()', tabBar: true, rooms: true },
+    { group: 'home', icon: 'fa-video', label: 'Cameras', action: 'showCameras()', tabBar: true, rooms: true, page: 'cameras' },
     { group: 'home', icon: 'fa-clock', label: 'Automations', action: 'showScheduleManager()' },
     { group: 'home', icon: 'fa-bolt', label: 'Electricity', action: 'showElectricitySettings()' },
-    { group: 'climate', icon: 'fa-map', label: 'House Map', action: 'showHouseMap()', tabBar: true },
+    { group: 'climate', icon: 'fa-map', label: 'House Map', action: 'showHouseMap()', tabBar: true, page: 'map' },
     { group: 'climate', icon: 'fa-cloud-sun', label: 'Weather', action: 'showWeather()', rooms: true },
     { group: 'climate', icon: 'fa-temperature-half', label: 'Sensors', action: 'showSensors()', alert: 'sensors' },  // Sensor Data and Sensors tabs
     { group: 'system', icon: 'fa-clock-rotate-left', label: 'Activity', action: 'showActivity()' },
@@ -973,10 +973,16 @@ function userRoomsLimited() {
     return Array.isArray(window.homeioUser?.rooms);
 }
 
+// A page hidden from this user (Users > a user > Pages: 'cameras', 'map'; the server refuses it too)
+function userPageHidden(page) {
+    return (window.homeioUser?.hidden_pages || []).includes(page);
+}
+
 function visibleSettingsItems() {
     const isAdmin = !!(window.homeioUser && window.homeioUser.is_admin);
-    if (userRoomsLimited()) return SETTINGS_ITEMS.filter(item => item.rooms);
-    return SETTINGS_ITEMS.filter(item => !item.admin || isAdmin);
+    const items = SETTINGS_ITEMS.filter(item => !item.page || !userPageHidden(item.page));
+    if (userRoomsLimited()) return items.filter(item => item.rooms);
+    return items.filter(item => !item.admin || isAdmin);
 }
 
 // Calls render(items, groupKey, title) per group, in order, and joins the results

@@ -4,7 +4,7 @@
 require_once __DIR__ . '/auth.php';
 
 // Endpoints that change users or system services
-const ADMIN_ENDPOINTS = ['users', 'update-user', 'user-rooms', 'user-cameras', 'delete-user', 'control-service', 'reboot-host', 'login-history', 'admin-links',
+const ADMIN_ENDPOINTS = ['users', 'update-user', 'user-rooms', 'user-cameras', 'user-pages', 'delete-user', 'control-service', 'reboot-host', 'login-history', 'admin-links',
                          'notify-recipients', 'server-security', 'server-security-scan', 'server-upgrade', 'camera-alerts',
                          'network-clients', 'internet-threats', 'zigbee-map', 'zigbee-map-scan', 'camera-viewers', 'camera-views'];
 // Of those, the ones that only read: a view-only admin (auth.php) may GET these, nothing else
@@ -32,6 +32,9 @@ if ($endpointName === false || !preg_match('#^[a-z0-9-]+$#', $endpointName)) {
 $user = authRequireApi(in_array($endpointName, ADMIN_ENDPOINTS, true),
     $_SERVER['REQUEST_METHOD'] === 'GET' && in_array($endpointName, ADMIN_VIEW_ENDPOINTS, true));
 session_write_close(); // don't hold the session lock while waiting on the API
+
+// Users > a user > Pages: the House Map's data isn't served to someone it's hidden from
+if (in_array($endpointName, ['house-map-layout', 'save-house-map-layout'], true)) authRequireVisiblePage($user, 'map');
 
 // Construct the full API URL 
 $baseApiUrl = $config['internal_api_url'] ?? $config['api_url'];

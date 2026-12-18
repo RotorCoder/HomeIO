@@ -10264,3 +10264,20 @@ html:not([data-theme="dark"]) .camera-activity-auto:not(.active) {
 	background: #fff;
 	color: #4b5563;
 }
+
+/* Users > a user > Pages */
+.user-pages-field .checkbox-item i {
+	width: 1.2rem;
+	margin-right: .35rem;
+	text-align: center;
+	opacity: .7;
+}
+
+.user-pages-field .checkbox-item small {
+	margin-left: .35rem;
+	color: #9ca3af;
+}
+
+.user-page-locked {
+	opacity: .55;
+}

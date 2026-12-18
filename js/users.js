@@ -357,6 +357,47 @@ async function saveUserCameras(userId) {
     }
 }
 
+// Pages a regular user can open (api user-pages): the Cameras page and the House Map. Room cameras still show in
+// their rooms; the House Map is always off for someone who sees only some rooms (it shows the whole house)
+function userPagesFieldHtml(user) {
+    const hidden = new Set(user.hidden_pages || []);
+    const limited = Array.isArray(user.rooms);
+    return `
+        <div class="group-rooms-field user-pages-field" ${Number(user.is_admin) === 1 ? 'hidden' : ''}>
+            <label>Pages <span class="room-saved user-pages-saved" aria-live="polite"></span></label>
+            <div class="checkbox-list group-rooms">
+                <label class="checkbox-item">
+                    <input type="checkbox" class="user-page-check" value="cameras" ${hidden.has('cameras') ? '' : 'checked'}>
+                    <i class="fas fa-video"></i> Cameras page
+                </label>
+                <label class="checkbox-item ${limited ? 'user-page-locked' : ''}" ${limited ? 'title="Off for someone who sees only some rooms"' : ''}>
+                    <input type="checkbox" class="user-page-check" value="map" ${!limited && !hidden.has('map') ? 'checked' : ''} ${limited ? 'disabled' : ''}>
+                    <i class="fas fa-map"></i> House Map${limited ? ' <small>(off: they see only some rooms)</small>' : ''}
+                </label>
+            </div>
+        </div>`;
+}
+
+async function saveUserPages(userId) {
+    const card = document.querySelector(`div[data-user-id="${userId}"]`);
+    const user = usersById.get(String(userId));
+    if (!card || !user) return;
+    const hidden = [...card.querySelectorAll('.user-page-check')].filter(box => !box.checked && !box.disabled).map(box => box.value);
+    if ((user.hidden_pages || []).includes('map') && card.querySelector('.user-page-check[value="map"]').disabled) hidden.push('map');
+    try {
+        const response = await apiFetch('user-pages', { method: 'POST', body: JSON.stringify({ id: user.id, hidden }) });
+        if (!response.success) throw new Error(response.error || 'Failed to save pages');
+        user.hidden_pages = response.hidden_pages;
+        const saved = card.querySelector('.user-pages-saved');
+        saved.textContent = 'Saved';
+        clearTimeout(saved.hideTimer);
+        saved.hideTimer = setTimeout(() => { saved.textContent = ''; }, 1500);
+    } catch (error) {
+        console.error('Error saving pages:', error);
+        showError('Failed to save pages: ' + error.message);
+    }
+}
+
 async function saveUserRooms(userId) {
     const card = document.querySelector(`div[data-user-id="${userId}"]`);
     const user = usersById.get(String(userId));
@@ -374,6 +415,7 @@ async function saveUserRooms(userId) {
         const response = await apiFetch('user-rooms', { method: 'POST', body: JSON.stringify({ id: user.id, rooms: roomsValue }) });
         if (!response.success) throw new Error(response.error || 'Failed to save rooms');
         user.rooms = response.rooms;
+        card.querySelector('.user-pages-field').outerHTML = userPagesFieldHtml(user);  // the House Map follows the rooms
         card.querySelector('.user-cameras-default').textContent = userCamerasDefaultLabel(user);
         card.querySelector('.user-cameras-note').textContent = userCamerasNote(user);
         card.querySelector('.user-rooms-note').textContent = Array.isArray(user.rooms)
@@ -433,6 +475,7 @@ async function loadUserList() {
                         </div>
                         ${userRoomsFieldHtml(user)}
                         ${userCamerasFieldHtml(user)}
+                        ${userPagesFieldHtml(user)}
                         <div class="group-rooms-field">
                             <label>New password</label>
                             <div class="room-input-group">
@@ -490,7 +533,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (e.target.matches('.user-role-select')) {
             card.querySelector('.user-rooms-field').hidden = e.target.value === '1';  // admins see every room
             card.querySelector('.user-cameras-field').hidden = e.target.value === '1';  // and watch every camera
+            card.querySelector('.user-pages-field').hidden = e.target.value === '1';  // and open every page
         }
+        if (e.target.matches('.user-page-check')) saveUserPages(card.dataset.userId);
         if (e.target.matches('.user-cameras-all, .user-camera-check')) {
             if (e.target.matches('.user-cameras-all') && !e.target.checked) {
                 // Start the list from what they can watch now, so unticking changes nothing until a camera is changed

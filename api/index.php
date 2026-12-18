@@ -4177,7 +4177,7 @@ $app->get('/users', function (Request $request, Response $response) use ($config
     try {
         $pdo = getDatabaseConnection($config);
         $stmt = $pdo->query("
-            SELECT id, username, is_admin, rooms, cameras, created_at, last_login
+            SELECT id, username, is_admin, rooms, cameras, hidden_pages, created_at, last_login
             FROM users
             ORDER BY username
         ");
@@ -4187,6 +4187,7 @@ $app->get('/users', function (Request $request, Response $response) use ($config
             $user['rooms'] = is_array($rooms) ? array_map('intval', $rooms) : null;  // null = every room
             $cameras = json_decode((string)$user['cameras'], true);
             $user['cameras'] = is_array($cameras) ? array_map('strval', $cameras) : null;  // null = their rooms' cameras
+            $user['hidden_pages'] = json_decode((string)$user['hidden_pages'], true) ?: [];  // 'cameras', 'map'
         }
         unset($user);
 
@@ -4297,6 +4298,21 @@ $app->post('/user-cameras', function (Request $request, Response $response) use 
         $pdo->prepare("UPDATE users SET cameras = ? WHERE id = ?")->execute([$cameras === null ? null : json_encode($cameras), (int)$data['id']]);
         $log->logInfoMsg('User ' . (int)$data['id'] . ' cameras: ' . ($cameras === null ? 'by rooms' : json_encode($cameras)));
         return sendSuccessResponse($response, ['cameras' => $cameras]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+// Pages hidden from a user (auth.php authUserHiddenPages): {id, hidden: ['cameras', 'map']}
+$app->post('/user-pages', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        validateRequiredParams($data, ['id']);
+        $hidden = array_values(array_intersect(['cameras', 'map'], (array)($data['hidden'] ?? [])));
+        getDatabaseConnection($config)->prepare("UPDATE users SET hidden_pages = ? WHERE id = ?")
+            ->execute([$hidden ? json_encode($hidden) : null, (int)$data['id']]);
+        $log->logInfoMsg('User ' . (int)$data['id'] . ' hidden pages: ' . ($hidden ? implode(', ', $hidden) : 'none'));
+        return sendSuccessResponse($response, ['hidden_pages' => $hidden]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }
