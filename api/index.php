@@ -271,9 +271,33 @@ $app->add(function (Request $request, $handler) use ($config) {
     }
     return $response;
 });
+// A user's own room order (auth.php authUserRoomOrder, sent by api-proxy.php / index.php): the room lists sent to
+// them get tab_order by it - rooms it lists first, in its order; any others (new rooms) after, in the shared order
+const ROOM_ORDER_ROUTES = ['page-start', 'rooms', 'dashboard-update', 'all-devices'];
+$app->add(function (Request $request, $handler) {
+    $response = $handler->handle($request);
+    $header = $request->getHeaderLine('X-HomeIO-Room-Order');
+    if ($header === '' || !in_array(basename($request->getUri()->getPath()), ROOM_ORDER_ROUTES, true)) return $response;
+    $order = json_decode($header, true);
+    $data = json_decode((string)$response->getBody(), true);
+    if (!is_array($order) || !is_array($data) || !isset($data['rooms']) || !is_array($data['rooms'])) return $response;
+    $rank = array_flip(array_map('intval', $order));
+    $sorted = $data['rooms'];
+    usort($sorted, fn($a, $b) => [$rank[(int)$a['id']] ?? PHP_INT_MAX, (int)($a['tab_order'] ?? 0)]
+                             <=> [$rank[(int)$b['id']] ?? PHP_INT_MAX, (int)($b['tab_order'] ?? 0)]);
+    if (array_key_exists('tab_order', $data['rooms'][0] ?? [])) {
+        foreach ($sorted as $i => &$room) $room['tab_order'] = $i + 1;
+        unset($room);
+        $data['rooms'] = $sorted;  // (the all-devices room list is alphabetical, for pickers: left as it is)
+    }
+    $fresh = new \Slim\Psr7\Response($response->getStatusCode());
+    $fresh->getBody()->write(json_encode($data));
+    return $fresh->withHeader('Content-Type', 'application/json');
+});
+
 // A change to the rooms (their tabs, order, names, icons, what's in them, who sees which) tells every open page to
 // redraw its room tabs at once (js/api-secure.js liveHandlers.rooms), not only the page that made it
-const ROOM_LAYOUT_ROUTES = ['room-tab', 'update-room', 'add-room', 'delete-room', 'update-room-order', 'camera-rooms', 'user-rooms'];
+const ROOM_LAYOUT_ROUTES = ['room-tab', 'update-room', 'add-room', 'delete-room', 'update-room-order', 'camera-rooms', 'user-rooms', 'user-room-order'];
 $app->add(function (Request $request, $handler) {
     $response = $handler->handle($request);
     if ($request->getMethod() === 'POST' && $response->getStatusCode() === 200
@@ -4201,7 +4225,7 @@ $app->get('/users', function (Request $request, Response $response) use ($config
     try {
         $pdo = getDatabaseConnection($config);
         $stmt = $pdo->query("
-            SELECT id, username, is_admin, rooms, cameras, hidden_pages, temp_unit, created_at, last_login
+            SELECT id, username, is_admin, rooms, cameras, hidden_pages, temp_unit, room_order, created_at, last_login
             FROM users
             ORDER BY username
         ");
@@ -4212,12 +4236,16 @@ $app->get('/users', function (Request $request, Response $response) use ($config
             $cameras = json_decode((string)$user['cameras'], true);
             $user['cameras'] = is_array($cameras) ? array_map('strval', $cameras) : null;  // null = their rooms' cameras
             $user['temp_unit'] = $user['temp_unit'] === 'C' ? 'C' : 'F';
+            $order = json_decode((string)$user['room_order'], true);
+            $user['room_order'] = is_array($order) ? array_map('intval', $order) : null;  // null: the shared order
             $pages = json_decode((string)$user['hidden_pages'], true);
             $user['hidden_pages'] = is_array($pages) ? $pages : null;  // null: never set; else 'cameras', 'map', 'map-<view>'
         }
         unset($user);
 
-        return sendSuccessResponse($response, ['users' => $users]);
+        // The shared room order (rooms.tab_order), for users who have no order of their own (Users > Room order)
+        $shared = array_map('intval', $pdo->query("SELECT id FROM rooms ORDER BY tab_order, id")->fetchAll(PDO::FETCH_COLUMN));
+        return sendSuccessResponse($response, ['users' => $users, 'shared_room_order' => $shared]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }
@@ -4355,6 +4383,24 @@ $app->post('/user-temp-unit', function (Request $request, Response $response) us
             ->execute([$unit === 'C' ? 'C' : null, (int)$data['id']]);
         $log->logInfoMsg('User ' . (int)$data['id'] . " temperatures in °$unit");
         return sendSuccessResponse($response, ['unit' => $unit]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+// A user's own room order (auth.php authUserRoomOrder): {id, order: [room ids] or null for the shared order}
+$app->post('/user-room-order', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        validateRequiredParams($data, ['id']);
+        $pdo = getDatabaseConnection($config);
+        $order = null;
+        if (isset($data['order']) && is_array($data['order'])) {
+            $known = array_map('intval', $pdo->query("SELECT id FROM rooms")->fetchAll(PDO::FETCH_COLUMN));
+            $order = array_values(array_intersect(array_unique(array_map('intval', $data['order'])), $known));
+        }
+        $pdo->prepare("UPDATE users SET room_order = ? WHERE id = ?")->execute([$order === null ? null : json_encode($order), (int)$data['id']]);
+        return sendSuccessResponse($response, ['order' => $order]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }

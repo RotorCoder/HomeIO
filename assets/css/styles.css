@@ -10332,3 +10332,20 @@ html:not([data-theme="dark"]) .camera-activity-auto:not(.active) {
 .tabs .tab[data-room="config"]:not(.active) {
 	background-color: #333;
 }
+
+/* Users > a user > Room order */
+.user-order-list .room-order-item i.fa-solid {
+	width: 1.3rem;
+	text-align: center;
+	opacity: .75;
+}
+
+.link-btn {
+	border: 0;
+	padding: 0;
+	background: none;
+	color: #60a5fa;
+	font: inherit;
+	text-decoration: underline;
+	cursor: pointer;
+}

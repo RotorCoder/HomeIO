@@ -1,5 +1,6 @@
 <?php
-// my-rooms.php - Rooms > a room > "Show in my tabs": rooms the logged-in user leaves off their own tab bar (an admin
+// my-rooms.php - The logged-in user's own room tabs: {"order": [...]} their tab order (Rooms > the arrows), and
+// Rooms > a room > "Show in my tabs": rooms the logged-in user leaves off their own tab bar (an admin
 // setting up a room for someone else, say). Only what they see: the room stays in Rooms, and everyone else's tabs
 // are unchanged. POST {"room": id, "show": true|false} -> {"hidden_rooms": [...]}. Not during View as (it would
 // change the other user's list).
@@ -25,8 +26,21 @@ if (isset($user['real_user'])) myRoomsReply(403, ['success' => false, 'error' =>
 session_write_close();
 
 $data = json_decode((string)file_get_contents('php://input'), true) ?: [];
-$room = (int)($data['room'] ?? 0);
 $pdo = authDb();
+
+// {"order": [room ids]}: their own tab order (Rooms > the arrows); null goes back to the shared order
+if (array_key_exists('order', $data)) {
+    $order = null;
+    if (is_array($data['order'])) {
+        $known = array_map('intval', $pdo->query("SELECT id FROM rooms")->fetchAll(PDO::FETCH_COLUMN));
+        $order = array_values(array_intersect(array_unique(array_map('intval', $data['order'])), $known));
+    }
+    $pdo->prepare("UPDATE users SET room_order = ? WHERE id = ?")->execute([$order === null ? null : json_encode($order), (int)$user['id']]);
+    homeioPublish('homeio/live/my-rooms', json_encode(['user' => $user['username'], 'hidden_rooms' => authUserMyHiddenRooms($user), 'at' => microtime(true)]));
+    myRoomsReply(200, ['success' => true, 'order' => $order]);
+}
+
+$room = (int)($data['room'] ?? 0);
 $exists = $pdo->prepare("SELECT 1 FROM rooms WHERE id = ?");
 $exists->execute([$room]);
 if (!$room || !$exists->fetchColumn()) myRoomsReply(404, ['success' => false, 'error' => 'No such room']);

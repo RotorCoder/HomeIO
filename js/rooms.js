@@ -166,31 +166,13 @@ async function moveRoom(roomId, direction) {
 
     movingRoom = true;
     try {
-        // Update both rooms' orders simultaneously
-        const results = await Promise.all([
-            apiFetch('update-room', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    id: roomId,
-                    room_name: currentCard.querySelector('.room-name').value,
-                    icon: currentCard.querySelector('.room-icon').value,
-                    tab_order: parseInt(targetCard.dataset.tabOrder)
-                })
-            }),
-            apiFetch('update-room', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    id: targetId,
-                    room_name: targetCard.querySelector('.room-name').value,
-                    icon: targetCard.querySelector('.room-icon').value,
-                    tab_order: parseInt(currentCard.dataset.tabOrder)
-                })
-            })
-        ]);
-        const failed = results.find(result => !result.success);
-        if (failed) throw new Error(failed.error || 'Failed to save the order');
+        // Your own tab order (my-rooms.php; the shared order stays as it is for everyone else)
+        const order = allCards.map(card => Number(card.dataset.roomId));
+        [order[currentIndex], order[targetIndex]] = [order[targetIndex], order[currentIndex]];
+        const response = await fetch('my-rooms.php', { method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order }) });
+        const result = await response.json();
+        if (!result.success) throw new Error(result.error || 'Failed to save the order');
 
         // Reload room list and main UI
         await reloadRooms();

@@ -103,7 +103,7 @@ function authTryRememberCookie() {
         ADD COLUMN IF NOT EXISTS rotated_at DATETIME NULL");
     $stmt = $pdo->prepare("
         SELECT us.id AS session_id, us.refresh_token, us.prev_refresh_token,
-               us.rotated_at > NOW() - INTERVAL ? SECOND AS in_grace, u.id, u.username, u.is_admin, u.rooms, u.cameras, u.hidden_pages, u.my_hidden_rooms, u.temp_unit
+               us.rotated_at > NOW() - INTERVAL ? SECOND AS in_grace, u.id, u.username, u.is_admin, u.rooms, u.cameras, u.hidden_pages, u.my_hidden_rooms, u.temp_unit, u.room_order
         FROM user_sessions us
         JOIN users u ON u.id = us.user_id
         WHERE us.token = ? AND us.is_active = 1 AND us.expires_at > NOW()
@@ -148,7 +148,7 @@ function authCurrentUser() {
 
     if (($_SESSION['auth_version'] ?? null) === AUTH_VERSION && isset($_SESSION['user_id'])) {
         // Re-check the account so deleted users and demoted admins lose access immediately
-        $stmt = authDb()->prepare("SELECT id, username, is_admin, rooms, cameras, hidden_pages, my_hidden_rooms, temp_unit FROM users WHERE id = ?");
+        $stmt = authDb()->prepare("SELECT id, username, is_admin, rooms, cameras, hidden_pages, my_hidden_rooms, temp_unit, room_order FROM users WHERE id = ?");
         $stmt->execute([$_SESSION['user_id']]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($user) {
@@ -178,9 +178,17 @@ function authUserCameras($user) {
     return is_array($cameras) ? array_values(array_unique(array_map('strval', $cameras))) : null;
 }
 
-// The headers that tell the API a request is limited to some rooms and/or cameras (none for someone unlimited)
+// The user's own room order (Rooms arrows, or Users > a user > Room order): room ids, or null for the shared order
+function authUserRoomOrder($user) {
+    $order = json_decode((string)($user['room_order'] ?? ''), true);
+    return is_array($order) ? array_values(array_map('intval', $order)) : null;
+}
+
+// The headers that tell the API a request is limited to some rooms and/or cameras (none for someone unlimited), and
+// the user's own room order (X-HomeIO-Room-Order: the API sorts the room lists it sends by it)
 function authRoomsHeader($user) {
     $headers = [];
+    if (($order = authUserRoomOrder($user)) !== null) $headers[] = 'X-HomeIO-Room-Order: ' . json_encode($order);
     if (($rooms = authUserRooms($user)) !== null) $headers[] = 'X-HomeIO-Rooms: ' . json_encode($rooms);
     if (($cameras = authUserCameras($user)) !== null) $headers[] = 'X-HomeIO-Cameras: ' . json_encode($cameras);
     return $headers;
@@ -218,7 +226,7 @@ function authViewAsTarget(array $user) {
         unset($_SESSION['view_as']);
         return $user;
     }
-    $stmt = authDb()->prepare("SELECT id, username, is_admin, rooms, cameras, hidden_pages, my_hidden_rooms, temp_unit FROM users WHERE id = ?");
+    $stmt = authDb()->prepare("SELECT id, username, is_admin, rooms, cameras, hidden_pages, my_hidden_rooms, temp_unit, room_order FROM users WHERE id = ?");
     $stmt->execute([$targetId]);
     $target = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$target) {

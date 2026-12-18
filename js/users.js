@@ -396,6 +396,68 @@ function userPagesFieldHtml(user) {
         </div>`;
 }
 
+let usersSharedRoomOrder = [];  // room ids in the shared order (api users)
+
+// The order of a user's room tabs (api user-room-order): their own order if they have one, else the shared order.
+// Only the rooms they see are listed; "Shared order" clears theirs.
+function userRoomOrderList(user) {
+    const all = (typeof rooms !== 'undefined' ? rooms : []).filter(room => Number(room.id) !== 1);
+    const seen = Array.isArray(user.rooms) ? all.filter(room => user.rooms.includes(Number(room.id))) : all;
+    const rank = new Map((user.room_order || []).map((id, i) => [Number(id), i]));
+    const shared = new Map(usersSharedRoomOrder.map((id, i) => [Number(id), i]));  // the API's shared order
+    return [...seen].sort((a, b) => ((rank.get(Number(a.id)) ?? 1e6) - (rank.get(Number(b.id)) ?? 1e6))
+        || ((shared.get(Number(a.id)) ?? 1e6) - (shared.get(Number(b.id)) ?? 1e6)));
+}
+
+function userRoomOrderFieldHtml(user) {
+    const list = userRoomOrderList(user);
+    return `
+        <div class="group-rooms-field user-order-field">
+            <label>Room order <span class="room-saved user-order-saved" aria-live="polite"></span></label>
+            <div class="room-order-list user-order-list">
+                ${list.map((room, i) => `
+                <div class="room-order-item" data-room-id="${room.id}">
+                    <i class="fa-solid room-order-icon ${escapeHtml(room.icon || 'fa-house')}"></i>
+                    <span class="room-order-name">${escapeHtml(room.room_name)}</span>
+                    <button type="button" class="order-btn" onclick="moveUserRoom(${user.id}, ${room.id}, -1)" ${i === 0 ? 'disabled' : ''} aria-label="Up"><i class="fas fa-arrow-up"></i></button>
+                    <button type="button" class="order-btn" onclick="moveUserRoom(${user.id}, ${room.id}, 1)" ${i === list.length - 1 ? 'disabled' : ''} aria-label="Down"><i class="fas fa-arrow-down"></i></button>
+                </div>`).join('')}
+            </div>
+            <small class="user-rooms-note">${Array.isArray(user.room_order) ? `Their own order. <button type="button" class="link-btn" onclick="saveUserRoomOrder(${user.id}, null)">Use the shared order</button>`
+                : 'The shared order. Moving a room gives them their own.'}</small>
+        </div>`;
+}
+
+async function moveUserRoom(userId, roomId, step) {
+    const user = usersById.get(String(userId));
+    if (!user) return;
+    const order = userRoomOrderList(user).map(room => Number(room.id));
+    const i = order.indexOf(Number(roomId));
+    if (i < 0 || i + step < 0 || i + step >= order.length) return;
+    [order[i], order[i + step]] = [order[i + step], order[i]];
+    // Rooms they don't see now keep their place after these, so a room added to their list later has one
+    const rest = (user.room_order || []).filter(id => !order.includes(Number(id)));
+    await saveUserRoomOrder(userId, [...order, ...rest]);
+}
+
+async function saveUserRoomOrder(userId, order) {
+    const card = document.querySelector(`div[data-user-id="${userId}"]`);
+    const user = usersById.get(String(userId));
+    if (!card || !user) return;
+    try {
+        const response = await apiFetch('user-room-order', { method: 'POST', body: JSON.stringify({ id: user.id, order }) });
+        if (!response.success) throw new Error(response.error || 'Failed to save the order');
+        user.room_order = response.order;
+        card.querySelector('.user-order-field').outerHTML = userRoomOrderFieldHtml(user);
+        const saved = card.querySelector('.user-order-saved');
+        saved.textContent = 'Saved';
+        setTimeout(() => { saved.textContent = ''; }, 1500);
+        if (user.username === window.homeioUser?.username && typeof fetchRooms === 'function') await fetchRooms();  // your own tabs
+    } catch (error) {
+        showError('Failed to save the order: ' + error.message);
+    }
+}
+
 // How a user's temperatures are shown (api user-temp-unit; js/units.js). Your own takes effect when the page reloads.
 async function saveUserTempUnit(userId, select) {
     const card = document.querySelector(`div[data-user-id="${userId}"]`);
@@ -458,6 +520,7 @@ async function saveUserRooms(userId) {
         if (!response.success) throw new Error(response.error || 'Failed to save rooms');
         user.rooms = response.rooms;
         card.querySelector('.user-pages-field').outerHTML = userPagesFieldHtml(user);  // the House Map follows the rooms
+        card.querySelector('.user-order-field').outerHTML = userRoomOrderFieldHtml(user);  // and the rooms to order
         card.querySelector('.user-cameras-default').textContent = userCamerasDefaultLabel(user);
         card.querySelector('.user-cameras-note').textContent = userCamerasNote(user);
         card.querySelector('.user-rooms-note').textContent = Array.isArray(user.rooms)
@@ -485,6 +548,7 @@ async function loadUserList() {
             throw new Error(response.error || 'Failed to load users');
         }
 
+        usersSharedRoomOrder = response.shared_room_order || [];
         const sortedUsers = response.users.sort((a, b) => a.username.localeCompare(b.username));
         usersById = new Map(sortedUsers.map(user => [String(user.id), user]));
 
@@ -525,6 +589,7 @@ async function loadUserList() {
                         ${userRoomsFieldHtml(user)}
                         ${userCamerasFieldHtml(user)}
                         ${userPagesFieldHtml(user)}
+                        ${userRoomOrderFieldHtml(user)}
                         <div class="group-rooms-field">
                             <label>New password</label>
                             <div class="room-input-group">
