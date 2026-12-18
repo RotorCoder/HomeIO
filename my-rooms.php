@@ -4,6 +4,7 @@
 // are unchanged. POST {"room": id, "show": true|false} -> {"hidden_rooms": [...]}. Not during View as (it would
 // change the other user's list).
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/shared/mqtt.php';
 
 header('Content-Type: application/json');
 header('Cache-Control: no-store');
@@ -34,4 +35,6 @@ $hidden = authUserMyHiddenRooms($user);
 $hidden = empty($data['show']) ? array_values(array_unique(array_merge($hidden, [$room])))
                                : array_values(array_diff($hidden, [$room]));
 $pdo->prepare("UPDATE users SET my_hidden_rooms = ? WHERE id = ?")->execute([$hidden ? json_encode($hidden) : null, (int)$user['id']]);
+// That person's other open pages (another phone, a desktop) redraw their tabs at once (js/api-secure.js)
+homeioPublish('homeio/live/my-rooms', json_encode(['user' => $user['username'], 'hidden_rooms' => $hidden, 'at' => microtime(true)]));
 myRoomsReply(200, ['success' => true, 'hidden_rooms' => $hidden]);

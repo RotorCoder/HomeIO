@@ -252,7 +252,30 @@ function startAutoUpdate() {
 let liveSocket = null;
 let liveRetryMs = 1000;
 let liveRetryTimer = null;
+// Rooms changed (api ROOM_LAYOUT_ROUTES, my-rooms.php): redraw the room tabs. The hub repeats each topic's last
+// message to a page that connects, so ones from before this page loaded are skipped.
+const PAGE_LOADED_AT = window.homeioUser?.page_time || Date.now() / 1000;  // the server's clock, like the messages'
+let roomsRedrawTimer = null;
+
+function redrawRoomsSoon() {
+    clearTimeout(roomsRedrawTimer);
+    roomsRedrawTimer = setTimeout(async () => {
+        try {
+            await fetchRooms();
+            await loadInitialData();
+        } catch (e) { /* shown by fetchRooms */ }
+    }, 300);
+}
+
 const liveHandlers = {
+    rooms: body => {
+        if ((body?.at || 0) > PAGE_LOADED_AT) redrawRoomsSoon();
+    },
+    'my-rooms': body => {
+        if ((body?.at || 0) <= PAGE_LOADED_AT || body.user !== window.homeioUser?.username || window.homeioUser?.viewing_as_by) return;
+        window.homeioUser.hidden_rooms = body.hidden_rooms || [];
+        redrawRoomsSoon();
+    },
     dashboard: body => {
         if (body.version === dashboardVersion) return;
         dashboardVersion = body.version;
@@ -367,4 +390,4 @@ function applyDashboardUpdate(update) {
 document.addEventListener('DOMContentLoaded', () => {
     // Start auto-update after a 3 second delay to allow initial load to complete
     setTimeout(startAutoUpdate, 3000);
-});
+});

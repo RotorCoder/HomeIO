@@ -49,7 +49,8 @@ curl_close($curl);
                 'viewing_as_by' => $homeioUser['real_user']['username'] ?? null,  // an admin's View as (auth.php)
                 'hidden_pages' => authUserHiddenPages($homeioUser),  // Users > Pages: 'cameras', 'map', 'map-<view>'
                 'hidden_rooms' => authUserMyHiddenRooms($homeioUser),  // Rooms > Show in my tabs (my-rooms.php)
-                'temp_unit' => ($homeioUser['temp_unit'] ?? null) === 'C' ? 'C' : 'F']) ?>;  // Users > Temperature (js/units.js)
+                'temp_unit' => ($homeioUser['temp_unit'] ?? null) === 'C' ? 'C' : 'F',
+                'page_time' => microtime(true)]) ?>;  // the server's clock when this page was made (live room updates)  // Users > Temperature (js/units.js)
         </script>
     </head>
     <body>
@@ -88,7 +89,7 @@ curl_close($curl);
             window.homeioStart = <?= json_encode($pageStart, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
         </script>
         <script src="js/units.js?v=20261217a"></script>
-        <script src="js/api-secure.js?v=20261214a"></script>
+        <script src="js/api-secure.js?v=20261217l"></script>
         <script src="js/ui.js?v=20261217s"></script>
         <script src="js/custom-icons.js?v=20261215a"></script>
         <script src="js/devices.js?v=20261217u"></script>

@@ -271,6 +271,17 @@ $app->add(function (Request $request, $handler) use ($config) {
     }
     return $response;
 });
+// A change to the rooms (their tabs, order, names, icons, what's in them, who sees which) tells every open page to
+// redraw its room tabs at once (js/api-secure.js liveHandlers.rooms), not only the page that made it
+const ROOM_LAYOUT_ROUTES = ['room-tab', 'update-room', 'add-room', 'delete-room', 'update-room-order', 'camera-rooms', 'user-rooms'];
+$app->add(function (Request $request, $handler) {
+    $response = $handler->handle($request);
+    if ($request->getMethod() === 'POST' && $response->getStatusCode() === 200
+        && in_array(basename($request->getUri()->getPath()), ROOM_LAYOUT_ROUTES, true)) {
+        homeioPublish('homeio/live/rooms', json_encode(['at' => microtime(true)]));
+    }
+    return $response;
+});
 // Live updates (scripts/event_hub.php): a request that may have changed what the dashboard shows tells the hub to
 // look now: any change, and the command processors' process-* and the Refresh button's refresh-* calls. The device
 // updaters' update-* calls run every second or so and usually change nothing, so they only do when the devices'
