@@ -505,7 +505,7 @@ $app->get('/rooms', function (Request $request, Response $response) use ($config
 // The rooms for the tabs (the rooms API)
 function roomTabsData($pdo) {
     ensureRoomTabWith($pdo);
-    return $pdo->query("SELECT id, room_name, tab_order, icon, card_order, tab_with FROM rooms ORDER BY tab_order")
+    return $pdo->query("SELECT id, room_name, tab_order, icon, card_order, tab_with, tab_icon FROM rooms ORDER BY tab_order")
         ->fetchAll(PDO::FETCH_ASSOC);
 }
 
@@ -533,6 +533,8 @@ function ensureRoomTabWith($pdo) {
         return;
     }
     $pdo->exec("ALTER TABLE rooms ADD COLUMN IF NOT EXISTS tab_with INT NULL");
+    // tab_icon 0: a room shown on another's tab leaves its icon off the tab button (still on its room page)
+    $pdo->exec("ALTER TABLE rooms ADD COLUMN IF NOT EXISTS tab_icon TINYINT(1) NOT NULL DEFAULT 1");
     $done = true;
     schemaMarkReady(__FUNCTION__, __FILE__);
 }
@@ -544,6 +546,11 @@ $app->post('/room-tab', function (Request $request, Response $response) use ($co
         $pdo = getDatabaseConnection($config);
         ensureRoomTabWith($pdo);
         $id = (int)$data['id'];
+        if (array_key_exists('tab_icon', $data) && !array_key_exists('tab_with', $data)) {
+            // Only whether its icon shows on the tab button it shares
+            $pdo->prepare("UPDATE rooms SET tab_icon = ? WHERE id = ?")->execute([$data['tab_icon'] ? 1 : 0, $id]);
+            return sendSuccessResponse($response, ['tab_icon' => (bool)$data['tab_icon']]);
+        }
         $with = isset($data['tab_with']) && $data['tab_with'] !== '' && $data['tab_with'] !== null ? (int)$data['tab_with'] : null;
         $rooms = [];
         foreach ($pdo->query("SELECT id, tab_with FROM rooms") as $row) $rooms[(int)$row['id']] = $row['tab_with'];

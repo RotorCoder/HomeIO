@@ -1016,7 +1016,27 @@ function roomTabSettingHtml(room) {
                     Second half of ${escapeHtml(host.room_name)}</option>`).join('')}
             </select>
             <span class="room-saved" aria-live="polite"></span>
+            ${room.tab_with ? `<label class="checkbox-item room-tab-icon">
+                <input type="checkbox" ${Number(room.tab_icon ?? 1) !== 0 ? 'checked' : ''} onchange="saveRoomTabIcon(${room.id}, this)">
+                Show its icon on the tab button</label>` : ''}
         </div>`;
+}
+
+// A room on another room's tab: whether its icon is stacked on the tab button too (its room page keeps it either way)
+async function saveRoomTabIcon(roomId, box) {
+    try {
+        const response = await apiFetch('room-tab', { method: 'POST', body: JSON.stringify({ id: roomId, tab_icon: box.checked }) });
+        if (!response.success) throw new Error(response.error || 'Failed to save');
+        const saved = box.closest('.room-tab-setting').querySelector('.room-saved');
+        saved.textContent = 'Saved';
+        clearTimeout(saved.hideTimer);
+        saved.hideTimer = setTimeout(() => { saved.textContent = ''; }, 1500);
+        await fetchRooms();  // redraws the tabs
+        await loadInitialData();
+    } catch (error) {
+        box.checked = !box.checked;
+        showError(error.message);
+    }
 }
 
 async function saveRoomTab(roomId, select) {

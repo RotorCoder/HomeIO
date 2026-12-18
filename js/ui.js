@@ -81,8 +81,10 @@ async function createTabs() {
         const guests = shown.filter(other => hostOf(other) && Number(hostOf(other).id) === Number(room.id));
 
         // A tab holding two rooms shows both rooms' icons, stacked and a little smaller. A room set to no icon
-        // ('none', Rooms) adds none: with one icon left it's shown full size; with none, the house
-        const tabIcons = [room, ...guests].map(r => r.icon || 'fa-house').filter(icon => icon !== 'none');
+        // ('none', Rooms), or a second room whose icon is turned off for the tab (Rooms > Tab > Icon on the tab
+        // button, rooms.tab_icon), adds none: with one icon left it's shown full size; with none, the house
+        const tabIcons = [room, ...guests.filter(g => Number(g.tab_icon ?? 1) !== 0)]
+            .map(r => r.icon || 'fa-house').filter(icon => icon !== 'none');
         const tabIcon = tabIcons.length > 1
             ? `<span class="tab-icon-stack">${tabIcons.map(icon => `<i class="fa-solid ${icon}"></i>`).join('')}</span>`
             : `<i class="fa-solid fa-xl ${tabIcons[0] || 'fa-house'}"></i>`;

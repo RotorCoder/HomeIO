@@ -10233,3 +10233,9 @@ html[data-theme="dark"] .footage-stretch {
 		gap: .2rem .75rem;
 	}
 }
+
+/* Rooms > Tab: "Show its icon on the tab button", on its own line under the tab choice */
+.room-tab-icon {
+	flex-basis: 100%;
+	font-size: .9rem;
+}
