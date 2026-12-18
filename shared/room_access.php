@@ -9,7 +9,7 @@
 const ROOM_ACCESS_ROUTES = ['page-start', 'rooms', 'dashboard-update', 'dashboard-version', 'all-devices', 'cameras',
     'room-temperature', 'queue-command', 'refresh-device', 'update-device-state', 'timer', 'device-config',
     'device-schedules', 'device-state-history', 'power-history', 'thermometer-history', 'thermostat-history',
-    'thermostat-command', 'plug-climate', 'weather', 'window-advice', 'thermometer-list'];
+    'thermostat-command', 'plug-climate', 'weather', 'window-advice', 'thermometer-list', 'house-map-layout'];
 // Of those, the ones that only read (plug-climate and timer also save on POST: only for their own devices, below)
 const ROOM_ACCESS_FILTERED = ['page-start', 'rooms', 'dashboard-update', 'all-devices', 'cameras', 'thermometer-list'];
 
@@ -87,7 +87,7 @@ function roomAccessFilter(array $data, array $scope) {
     if (isset($data['devices']) && is_array($data['devices'])) {
         $data['devices'] = array_values(array_filter($data['devices'], fn($d) => isset($scope['devices'][(string)($d['device'] ?? '')])));
     }
-    if (isset($data['thermometers']) && is_array($data['thermometers'])) {
+    if (isset($data['thermometers']) && is_array($data['thermometers']) && empty($scope['all_sensors'])) {
         $data['thermometers'] = array_values(array_filter($data['thermometers'], fn($t) => isset($scope['macs'][(string)($t['mac'] ?? '')])));
     }
     if (isset($data['groups']) && is_array($data['groups'])) {
@@ -105,7 +105,8 @@ function roomAccessFilter(array $data, array $scope) {
     if (isset($data['thermostats']) && is_array($data['thermostats'])) {
         $thermostats = [];
         foreach ($data['thermostats'] as $thermostat) {
-            if (!isset($scope['thermostats'][(string)($thermostat['id'] ?? '')])) continue;
+            $id = (string)($thermostat['id'] ?? '');
+            if (!isset($scope['thermostats'][$id]) && !isset($scope['sensor_thermostats'][$id])) continue;
             $thermostat['rooms'] = $inRooms($thermostat['rooms'] ?? []);
             $thermostat['sensor_rooms'] = $inRooms($thermostat['sensor_rooms'] ?? []);
             $thermostats[] = $thermostat;
@@ -142,4 +143,15 @@ function roomAccessCameraNoFootage(array $camera) {
     $camera['footage'] = false;
     $camera['frigate_ui'] = null;
     return $camera;
+}
+
+// The House Map's Temps view (Users > Pages) shows every sensor: a room-limited user who has it gets every sensor's
+// readings and history, and the thermostat's reading (not its controls: its rooms are left out, so no card)
+function roomAccessAllSensors(PDO $pdo, array $scope) {
+    foreach ($pdo->query("SELECT mac FROM thermometers") as $row) $scope['macs'][(string)$row['mac']] = true;
+    foreach (queryThermostats($pdo) as $thermostat) {
+        $scope['macs']['thermostat:' . $thermostat['id']] = true;
+        $scope['sensor_thermostats'][(string)$thermostat['id']] = true;
+    }
+    return $scope;
 }

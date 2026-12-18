@@ -221,6 +221,13 @@ $app->add(function (Request $request, $handler) use ($config) {
     if (!is_array($rooms)) return $refuse('Bad room list');
     if (!in_array($route, ROOM_ACCESS_ROUTES, true)) return $refuse('Not available for your account');
     $scope = roomAccessScope(getDatabaseConnection($config), $rooms);
+    $hiddenPages = json_decode($request->getHeaderLine('X-HomeIO-Hidden-Pages') ?: '[]', true) ?: [];
+    if (!in_array('map-temps', $hiddenPages, true)) {  // the House Map's Temps view shows every sensor
+        $scope = roomAccessAllSensors(getDatabaseConnection($config), $scope);
+        $scope['all_sensors'] = true;
+    } elseif ($route === 'house-map-layout') {
+        return $refuse('Not available for your account');
+    }
     if ($cameras !== null) $scope['cameras'] = array_fill_keys(array_map('strval', $cameras), true);  // chosen one by one
     $body = (string)$request->getBody();
     $request->getBody()->rewind();
@@ -1362,10 +1369,13 @@ $app->get('/house-map-layout', function (Request $request, Response $response) u
     try {
         $pdo = getDatabaseConnection($config);
         $layers = [];
+        $hidden = json_decode($request->getHeaderLine('X-HomeIO-Hidden-Pages') ?: '[]', true) ?: [];  // Users > Pages
         foreach (HOUSE_MAP_LAYERS as $layer => $setting) {
+            if (in_array("map-$layer", $hidden, true)) continue;
             $layout = json_decode(getSetting($pdo, $setting) ?? '', true);
             $layers[$layer] = (object)(is_array($layout) ? $layout : []);
         }
+        $layers += ['temps' => (object)[]];
         // 'layout' (the temps layer) for a page that hasn't reloaded since layers came in
         return sendSuccessResponse($response, ['layers' => $layers, 'layout' => $layers['temps']]);
     } catch (Exception $e) {
@@ -1382,6 +1392,9 @@ $app->post('/save-house-map-layout', function (Request $request, Response $respo
         $layer = $data['layer'] ?? 'temps';
         if (!isset(HOUSE_MAP_LAYERS[$layer])) {
             throw new Exception('Invalid layer');
+        }
+        if (in_array("map-$layer", json_decode($request->getHeaderLine('X-HomeIO-Hidden-Pages') ?: '[]', true) ?: [], true)) {
+            throw new Exception('Not available for your account');
         }
         $layout = [];
         foreach ($data['layout'] as $id => $spot) {
@@ -4187,7 +4200,8 @@ $app->get('/users', function (Request $request, Response $response) use ($config
             $user['rooms'] = is_array($rooms) ? array_map('intval', $rooms) : null;  // null = every room
             $cameras = json_decode((string)$user['cameras'], true);
             $user['cameras'] = is_array($cameras) ? array_map('strval', $cameras) : null;  // null = their rooms' cameras
-            $user['hidden_pages'] = json_decode((string)$user['hidden_pages'], true) ?: [];  // 'cameras', 'map'
+            $pages = json_decode((string)$user['hidden_pages'], true);
+            $user['hidden_pages'] = is_array($pages) ? $pages : null;  // null: never set; else 'cameras', 'map', 'map-<view>'
         }
         unset($user);
 
@@ -4308,9 +4322,10 @@ $app->post('/user-pages', function (Request $request, Response $response) use ($
     try {
         $data = json_decode($request->getBody()->getContents(), true) ?: [];
         validateRequiredParams($data, ['id']);
-        $hidden = array_values(array_intersect(['cameras', 'map'], (array)($data['hidden'] ?? [])));
+        $hidden = array_values(array_intersect(['cameras', 'map', 'map-temps', 'map-cameras', 'map-devices'], (array)($data['hidden'] ?? [])));
+        // Saved even when empty ([]): for a room-limited user, set-but-empty means "the House Map's Temps view on"
         getDatabaseConnection($config)->prepare("UPDATE users SET hidden_pages = ? WHERE id = ?")
-            ->execute([$hidden ? json_encode($hidden) : null, (int)$data['id']]);
+            ->execute([json_encode($hidden), (int)$data['id']]);
         $log->logInfoMsg('User ' . (int)$data['id'] . ' hidden pages: ' . ($hidden ? implode(', ', $hidden) : 'none'));
         return sendSuccessResponse($response, ['hidden_pages' => $hidden]);
     } catch (Exception $e) {

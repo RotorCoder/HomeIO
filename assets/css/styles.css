@@ -10281,3 +10281,8 @@ html:not([data-theme="dark"]) .camera-activity-auto:not(.active) {
 .user-page-locked {
 	opacity: .55;
 }
+
+/* Users > Pages: the House Map's views, set in under it */
+.user-map-view {
+	padding-left: 1.6rem;
+}

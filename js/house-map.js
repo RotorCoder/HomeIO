@@ -75,12 +75,22 @@ function houseMapOpen() {
 }
 
 // Temps / Cameras / Devices: show that layer (leaving Arrange without saving)
+// Views hidden from this user (Users > Pages: map-temps / map-cameras / map-devices) aren't offered
+function houseMapLayerAllowed(layer) {
+    return !!HOUSE_MAP_LAYERS[layer] && !(typeof userPageHidden === 'function' && userPageHidden(`map-${layer}`));
+}
+
 function setHouseMapLayer(layer, render = true) {
-    if (!HOUSE_MAP_LAYERS[layer]) return;
+    if (!houseMapLayerAllowed(layer)) layer = Object.keys(HOUSE_MAP_LAYERS).find(houseMapLayerAllowed);
+    if (!layer) return;
     if (houseMapEditing && layer !== houseMapLayer) cancelHouseMapEdit();
     houseMapLayer = layer;
     try { localStorage.setItem('houseMapLayer', layer); } catch (e) { /* not remembered */ }
+    const allowed = Object.keys(HOUSE_MAP_LAYERS).filter(houseMapLayerAllowed);
+    const switcher = document.getElementById('house-map-layers');
+    if (switcher) switcher.style.display = allowed.length < 2 ? 'none' : '';  // one view: nothing to switch between
     document.querySelectorAll('#house-map-layers button').forEach(button => {
+        button.style.display = allowed.includes(button.dataset.layer) ? '' : 'none';
         const on = button.dataset.layer === layer;
         button.classList.toggle('active', on);
         button.setAttribute('aria-selected', String(on));

@@ -357,11 +357,28 @@ async function saveUserCameras(userId) {
     }
 }
 
-// Pages a regular user can open (api user-pages): the Cameras page and the House Map. Room cameras still show in
-// their rooms; the House Map is always off for someone who sees only some rooms (it shows the whole house)
+// Pages a regular user can open (api user-pages): the Cameras page, and the House Map with each of its views (Temps,
+// Cameras, Devices). Room cameras still show in their rooms. The map's Cameras and Devices views show the whole house,
+// so they're always off for someone who sees only some rooms; its Temps view shows every sensor's reading.
+const USER_MAP_VIEWS = [
+    { page: 'map-temps', icon: 'fa-temperature-half', label: 'Temps (every sensor)' },
+    { page: 'map-cameras', icon: 'fa-video', label: 'Cameras', whole: true },
+    { page: 'map-devices', icon: 'fa-plug', label: 'Devices', whole: true }
+];
+
 function userPagesFieldHtml(user) {
-    const hidden = new Set(user.hidden_pages || []);
+    const saved = user.hidden_pages;
     const limited = Array.isArray(user.rooms);
+    // A room-limited user whose pages were never set has no House Map (auth.php authUserHiddenPages)
+    const hidden = new Set(limited && !Array.isArray(saved) ? ['map'] : (saved || []));
+    const mapOn = !hidden.has('map');
+    const viewHtml = view => {
+        const locked = limited && view.whole;
+        return `<label class="checkbox-item user-map-view ${locked ? 'user-page-locked' : ''}" ${locked ? 'title="Off for someone who sees only some rooms: it shows the whole house"' : ''}>
+            <input type="checkbox" class="user-page-check" value="${view.page}" ${!locked && !hidden.has(view.page) ? 'checked' : ''} ${locked || !mapOn ? 'disabled' : ''}>
+            <i class="fas ${view.icon}"></i> ${view.label}${locked ? ' <small>(off: they see only some rooms)</small>' : ''}
+        </label>`;
+    };
     return `
         <div class="group-rooms-field user-pages-field" ${Number(user.is_admin) === 1 ? 'hidden' : ''}>
             <label>Pages <span class="room-saved user-pages-saved" aria-live="polite"></span></label>
@@ -370,10 +387,11 @@ function userPagesFieldHtml(user) {
                     <input type="checkbox" class="user-page-check" value="cameras" ${hidden.has('cameras') ? '' : 'checked'}>
                     <i class="fas fa-video"></i> Cameras page
                 </label>
-                <label class="checkbox-item ${limited ? 'user-page-locked' : ''}" ${limited ? 'title="Off for someone who sees only some rooms"' : ''}>
-                    <input type="checkbox" class="user-page-check" value="map" ${!limited && !hidden.has('map') ? 'checked' : ''} ${limited ? 'disabled' : ''}>
-                    <i class="fas fa-map"></i> House Map${limited ? ' <small>(off: they see only some rooms)</small>' : ''}
+                <label class="checkbox-item">
+                    <input type="checkbox" class="user-page-check" value="map" ${mapOn ? 'checked' : ''}>
+                    <i class="fas fa-map"></i> House Map
                 </label>
+                ${USER_MAP_VIEWS.map(viewHtml).join('')}
             </div>
         </div>`;
 }
@@ -382,8 +400,13 @@ async function saveUserPages(userId) {
     const card = document.querySelector(`div[data-user-id="${userId}"]`);
     const user = usersById.get(String(userId));
     if (!card || !user) return;
-    const hidden = [...card.querySelectorAll('.user-page-check')].filter(box => !box.checked && !box.disabled).map(box => box.value);
-    if ((user.hidden_pages || []).includes('map') && card.querySelector('.user-page-check[value="map"]').disabled) hidden.push('map');
+    const mapOn = card.querySelector('.user-page-check[value="map"]').checked;
+    card.querySelectorAll('.user-map-view input').forEach(box => {
+        box.disabled = !mapOn || box.closest('.user-page-locked') !== null;
+    });
+    // Views keep their ticks while the whole map is off, so turning it back on restores them
+    const hidden = [...card.querySelectorAll('.user-page-check')]
+        .filter(box => !box.checked && !box.closest('.user-page-locked')).map(box => box.value);
     try {
         const response = await apiFetch('user-pages', { method: 'POST', body: JSON.stringify({ id: user.id, hidden }) });
         if (!response.success) throw new Error(response.error || 'Failed to save pages');

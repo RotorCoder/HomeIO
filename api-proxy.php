@@ -60,7 +60,8 @@ curl_setopt_array($ch, [
         'Content-Type: application/json',
         'X-API-Key: ' . $config['homeio_api_key'], // Add API key from server-side config
         'X-HomeIO-User: ' . str_replace(["\r", "\n"], '', authActingName($user))  // for the Activity log
-    ], authRoomsHeader($user))  // a user who sees only some rooms (shared/room_access.php)
+    ], authRoomsHeader($user),  // a user who sees only some rooms (shared/room_access.php)
+       ($hiddenPages = authUserHiddenPages($user)) ? ['X-HomeIO-Hidden-Pages: ' . json_encode($hiddenPages)] : [])  // Users > Pages
 ]);
 
 // Add data for POST or PUT requests

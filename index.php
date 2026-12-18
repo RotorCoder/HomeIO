@@ -13,7 +13,8 @@ header("X-Frame-Options: SAMEORIGIN");
 $pageStart = null;
 $curl = curl_init($config['internal_api_url'] . 'page-start');
 curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 2, CURLOPT_TIMEOUT => 5,
-                          CURLOPT_HTTPHEADER => array_merge(['X-API-Key: ' . $config['homeio_api_key']], authRoomsHeader($homeioUser))]);
+                          CURLOPT_HTTPHEADER => array_merge(['X-API-Key: ' . $config['homeio_api_key']], authRoomsHeader($homeioUser),
+                              ($hiddenPages = authUserHiddenPages($homeioUser)) ? ['X-HomeIO-Hidden-Pages: ' . json_encode($hiddenPages)] : [])]);
 $body = curl_exec($curl);
 if ($body !== false && curl_getinfo($curl, CURLINFO_HTTP_CODE) === 200) {
     $decoded = json_decode($body, true);
@@ -33,7 +34,7 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=20261217q">
+        <link rel="stylesheet" href="assets/css/styles.css?v=20261217m">
         <link rel="stylesheet" href="assets/css/dark.css?v=20261203a">
         <script src="assets/vendor/chartjs/chart.min.js" integrity="sha384-7NrRHqlWUj2hJl3a/dZj/a1GxuQc56mJ3aYsEnydBYrY1jR+RSt6SBvK3sHfj+mJ"></script>
         <script src="assets/vendor/chartjs/chartjs-adapter-date-fns.bundle.min.js" integrity="sha384-cVMg8E3QFwTvGCDuK+ET4PD341jF3W8nO1auiXfuZNQkzbUUiBGLsIQUE+b1mxws"></script>
@@ -94,7 +95,7 @@ curl_close($curl);
         <script src="js/comfort-zones.js?v=20261215a"></script>
         <script src="js/temperature.js?v=20261215q"></script>
         <script src="js/all-temps.js?v=20261215b"></script>
-        <script src="js/house-map.js?v=20261212b"></script>
+        <script src="js/house-map.js?v=20261217n"></script>
         <script src="js/live-video.js?v=20261216a"></script>
         <script src="js/cameras.js?v=20261217y"></script>
         <script src="js/frigate.js?v=20261211a"></script>
@@ -105,7 +106,7 @@ curl_close($curl);
         <script src="js/rooms.js?v=20261217t"></script>
         <script src="js/icon-picker.js?v=20261215a"></script>
         <script src="js/remote.js?v=20261130d"></script>
-        <script src="js/users.js?v=20261217p"></script>
+        <script src="js/users.js?v=20261217m"></script>
         <script src="js/activity.js?v=20261212a"></script>
         <script src="js/power.js?v=20261206c"></script>
         <script src="js/network.js?v=20261214b"></script>

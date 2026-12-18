@@ -235,15 +235,24 @@ function authActingName($user) {
     return isset($user['real_user']) ? $user['real_user']['username'] . " (as $name)" : $name;
 }
 
-// Pages hidden from a user (Users > a user > Pages): 'cameras' (the Cameras page) and/or 'map' (the House Map).
-// The House Map shows the whole house, so it's always hidden from someone who sees only some rooms. Never for admins.
-const AUTH_PAGES = ['cameras', 'map'];
+// Pages hidden from a user (Users > a user > Pages): 'cameras' (the Cameras page), 'map' (the whole House Map) and
+// the House Map's views 'map-temps', 'map-cameras', 'map-devices'. Its Cameras and Devices views show the whole
+// house, so they're always hidden from someone who sees only some rooms; such a user gets no House Map at all until
+// an admin sets their pages (then the Temps view is theirs if ticked). With every view hidden, the map is too.
+// Never anything for admins.
+const AUTH_PAGES = ['cameras', 'map', 'map-temps', 'map-cameras', 'map-devices'];
+const AUTH_MAP_VIEWS = ['map-temps', 'map-cameras', 'map-devices'];
 function authUserHiddenPages($user) {
     if (!$user || $user['is_admin'] || authViewOnlyAdmin($user)) return [];
-    $pages = json_decode((string)($user['hidden_pages'] ?? ''), true);
-    $pages = array_values(array_intersect(is_array($pages) ? $pages : [], AUTH_PAGES));
-    if (authUserRooms($user) !== null && !in_array('map', $pages, true)) $pages[] = 'map';
-    return $pages;
+    $saved = json_decode((string)($user['hidden_pages'] ?? ''), true);
+    $pages = array_values(array_intersect(is_array($saved) ? $saved : [], AUTH_PAGES));
+    if (authUserRooms($user) !== null) {
+        $pages = array_merge($pages, ['map-cameras', 'map-devices']);
+        if (!is_array($saved)) $pages[] = 'map';  // never set: no House Map
+    }
+    if (!array_diff(AUTH_MAP_VIEWS, $pages)) $pages[] = 'map';
+    if (in_array('map', $pages, true)) $pages = array_merge($pages, AUTH_MAP_VIEWS);
+    return array_values(array_unique($pages));
 }
 
 // For a page's own files (house-map-image.php): a 403 when it's hidden from this user
