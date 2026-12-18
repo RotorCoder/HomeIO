@@ -5,8 +5,21 @@
 // stream once and shares it, without re-encoding. The camera's RTSP address, login included, is handed to
 // go2rtc here from config.php, so the login never reaches the browser or go2rtc's config file.
 require_once __DIR__ . '/shared/camera_viewers.php';
+require_once __DIR__ . '/shared/camera_view_log.php';
+
+// From the low-latency relay only (scripts/live_ws_relay.py, on the loopback address): ?end=<token> its stream
+// ended; ?relay_started=1 it (re)started, so nothing it relayed before is still being watched
+if (in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true) && (isset($_GET['end']) || isset($_GET['relay_started']))) {
+    header('Content-Type: application/json');
+    if (isset($_GET['end'])) cameraViewEnd(authDb(), null, (string)$_GET['end']);
+    else cameraViewEndAllRelayed(authDb());
+    echo json_encode(['success' => true]);
+    exit;
+}
+
 // A logged-in user, or a paired dashboard allowed this camera (camera-view.php)
-cameraAccessRequire((string)($_GET['id'] ?? ''), true);
+$access = cameraAccessRequire((string)($_GET['id'] ?? ''), true);
+$viewer = cameraViewWho($access);  // for Camera Settings > Activity (shared/camera_view_log.php)
 session_write_close();  // a stream can run for a long time; don't hold the session lock
 
 $r = include __DIR__ . '/config/config.php';
@@ -93,9 +106,10 @@ if (!array_key_exists($stream, $streams)) {
 // ?register=1: only make sure go2rtc has the stream and say its name, for the low-latency live view
 // (scripts/live_ws_relay.py asks this with the viewer's login cookie, then relays go2rtc's WebSocket stream)
 if (!empty($_GET['register'])) {
+    $view = cameraViewStart(authDb(), $viewer, $id, $quality, 'live');  // the relay ends it with the token
     header('Content-Type: application/json');
     header('Cache-Control: no-store');
-    echo json_encode(['success' => true, 'stream' => $stream]);
+    echo json_encode(['success' => true, 'stream' => $stream, 'view_token' => $view['token']]);
     exit;
 }
 
@@ -114,6 +128,9 @@ while (ob_get_level() > 0) {
 }
 
 $started = false;
+// Camera Settings > Activity: watched from now until this script ends (the viewer left, or the stream stopped)
+$view = cameraViewStart(authDb(), $viewer, $id, $quality, 'mp4');
+register_shutdown_function(fn() => cameraViewEnd(authDb(), $view['id']));
 $curl = curl_init(GO2RTC . '/api/stream.mp4?' . http_build_query(['src' => $stream]));
 curl_setopt_array($curl, [
     CURLOPT_CONNECTTIMEOUT => 5,

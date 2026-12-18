@@ -8,7 +8,7 @@
 // camera's folder only.
 require_once __DIR__ . '/auth.php';
 $recordingsUser = authRequireApi();
-if (!authCameraAllowed($recordingsUser, (string)($_GET['id'] ?? ''))) authRequireAllRooms($recordingsUser);  // not one of their rooms' cameras
+if (!authCameraAllowed($recordingsUser, (string)($_GET['id'] ?? ''))) authRequireAllCameras($recordingsUser);  // not one of their cameras
 session_write_close();  // don't hold the session lock while a video streams
 
 $r = include __DIR__ . '/config/config.php';

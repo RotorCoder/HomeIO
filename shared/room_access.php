@@ -98,7 +98,7 @@ function roomAccessFilter(array $data, array $scope) {
         foreach ($data['cameras'] as $camera) {
             if (!isset($scope['cameras'][(string)($camera['id'] ?? '')])) continue;
             $camera['rooms'] = $inRooms($camera['rooms'] ?? []);
-            $cameras[] = $camera;
+            $cameras[] = roomAccessCameraNoFootage($camera);
         }
         $data['cameras'] = $cameras;
     }
@@ -135,4 +135,11 @@ function roomAccessFilter(array $data, array $scope) {
         }
     }
     return $data;
+}
+
+// Footage (frigate.php) covers every camera, so a user limited to some rooms or cameras gets no Footage button
+function roomAccessCameraNoFootage(array $camera) {
+    $camera['footage'] = false;
+    $camera['frigate_ui'] = null;
+    return $camera;
 }

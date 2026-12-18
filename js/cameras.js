@@ -992,9 +992,21 @@ document.addEventListener('keydown', event => {
 // rooms' device order is). Sections for more camera settings go in this popup as they come.
 let cameraOrder = [];
 
-function showCameraSettings() {
+// Camera Settings tabs: Privacy and Order for everyone; Alerts, Dashboards and Activity (who watched which live
+// camera, shared/camera_view_log.php) for admins; the Recordings drive. The last tab used is remembered.
+const CAMERA_SETTINGS_TABS = [
+    { key: 'general', icon: 'fa-sliders', label: 'General' },
+    { key: 'alerts', icon: 'fa-bell', label: 'Alerts', admin: true },
+    { key: 'dashboards', icon: 'fa-tv', label: 'Dashboards', admin: true },
+    { key: 'recordings', icon: 'fa-hard-drive', label: 'Recordings' },
+    { key: 'activity', icon: 'fa-clock-rotate-left', label: 'Activity', admin: true }
+];
+
+function showCameraSettings(tab) {
     document.getElementById('camera-settings-popup')?.remove();
     cameraOrder = cameraList.filter(camera => !camera.view).map(camera => ({ id: camera.id, name: camera.name }));
+    const isAdmin = !!window.homeioUser?.is_admin;
+    const tabs = CAMERA_SETTINGS_TABS.filter(t => !t.admin || isAdmin);
     const popup = document.createElement('div');
     popup.className = 'popup-overlay';
     popup.id = 'camera-settings-popup';
@@ -1007,42 +1019,167 @@ function showCameraSettings() {
                 </button>
             </div>
             <div class="popup-content">
-                <div class="camera-settings-section">
-                    <h4>Privacy</h4>
-                    <p class="camera-settings-note">Hides a camera's live picture from everyone, on every device, for a while.
-                        Footage is still recorded as usual.</p>
-                    <div id="camera-privacy-list"></div>
+                <div class="config-tabs" id="camera-settings-tabs" role="tablist" aria-label="Camera Settings">
+                    ${tabs.map(t => `<button type="button" role="tab" data-tab="${t.key}" onclick="setCameraSettingsTab('${t.key}')"><i class="fas ${t.icon}"></i> ${t.label}</button>`).join('')}
                 </div>
-                ${window.homeioUser?.is_admin ? `
-                <div class="camera-settings-section">
-                    <div class="camera-alerts-box" data-where="cameras"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
+                <div class="camera-settings-panel" data-panel="general" hidden>
+                    <div class="camera-settings-section">
+                        <h4>Privacy</h4>
+                        <p class="camera-settings-note">Hides a camera's live picture from everyone, on every device, for a while.
+                            Footage is still recorded as usual.</p>
+                        <div id="camera-privacy-list"></div>
+                    </div>
+                    <div class="camera-settings-section">
+                        <h4>Order</h4>
+                        <p class="camera-settings-note">The order cameras are listed in. Each move is saved straight away.</p>
+                        <div class="room-order-list" id="camera-order-list"></div>
+                    </div>
+                </div>
+                ${isAdmin ? `
+                <div class="camera-settings-panel" data-panel="alerts" hidden>
+                    <div class="camera-settings-section">
+                        <div class="camera-alerts-box" data-where="cameras"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
+                    </div>
+                </div>
+                <div class="camera-settings-panel" data-panel="dashboards" hidden>
+                    <div class="camera-settings-section">
+                        <h4>Dashboards</h4>
+                        <p class="camera-settings-note">Show a camera's live view on another screen (a wall tablet, a TV browser) without a
+                            HomeIO login. Make a one-time code, then open the link on that screen, or go to camera-view.php there and type
+                            the code. That screen can then watch only the cameras chosen, until you remove it here.</p>
+                        <div id="camera-viewer-list"></div>
+                        <div class="camera-viewer-new" id="camera-viewer-new"></div>
+                    </div>
                 </div>` : ''}
-                ${window.homeioUser?.is_admin ? `
-                <div class="camera-settings-section">
-                    <h4>Dashboards</h4>
-                    <p class="camera-settings-note">Show a camera's live view on another screen (a wall tablet, a TV browser) without a
-                        HomeIO login. Make a one-time code, then open the link on that screen, or go to camera-view.php there and type
-                        the code. That screen can then watch only the cameras chosen, until you remove it here.</p>
-                    <div id="camera-viewer-list"></div>
-                    <div class="camera-viewer-new" id="camera-viewer-new"></div>
+                <div class="camera-settings-panel" data-panel="recordings" hidden>
+                    <div class="camera-settings-section">
+                        <h4>Recordings drive</h4>
+                        <div id="camera-footage"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
+                    </div>
+                </div>
+                ${isAdmin ? `
+                <div class="camera-settings-panel" data-panel="activity" hidden>
+                    <div class="camera-settings-section">
+                        <div class="camera-activity-head">
+                            <h4>Who watched live</h4>
+                            <div class="at-range camera-activity-range" role="group" aria-label="Time range">
+                                ${[1, 7, 30, 90].map(d => `<button type="button" data-days="${d}" onclick="setCameraActivityDays(${d})">${d === 1 ? '24 h' : d + ' days'}</button>`).join('')}
+                            </div>
+                        </div>
+                        <p class="camera-settings-note">Every live view, in the app or on a paired dashboard: room cards and the Cameras page
+                            play live too, so opening HomeIO counts. Updates as it happens. Footage (recordings) isn't listed.</p>
+                        <div id="camera-activity"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
+                    </div>
                 </div>` : ''}
-                <div class="camera-settings-section">
-                    <h4>Recordings drive</h4>
-                    <div id="camera-footage"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
-                </div>
-                <div class="camera-settings-section">
-                    <h4>Order</h4>
-                    <p class="camera-settings-note">The order cameras are listed in. Each move is saved straight away.</p>
-                    <div class="room-order-list" id="camera-order-list"></div>
-                </div>
             </div>
         </div>`;
     document.body.appendChild(popup);
     drawCameraPrivacy();
-    loadCameraAlerts();  // the same settings as Users > Notifications (js/notifications.js)
-    loadCameraViewers();
     drawCameraOrder();
-    loadCameraFootage();
+    let saved = null;
+    try { saved = localStorage.getItem('cameraSettingsTab'); } catch (e) { /* storage blocked */ }
+    const keys = tabs.map(t => t.key);
+    setCameraSettingsTab(keys.includes(tab) ? tab : (keys.includes(saved) ? saved : 'general'));
+}
+
+// Each tab loads when first shown
+function setCameraSettingsTab(tab) {
+    const popup = document.getElementById('camera-settings-popup');
+    if (!popup) return;
+    try { localStorage.setItem('cameraSettingsTab', tab); } catch (e) { /* not remembered */ }
+    popup.querySelectorAll('#camera-settings-tabs button').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === tab);
+        b.setAttribute('aria-selected', b.dataset.tab === tab);
+    });
+    popup.querySelectorAll('.camera-settings-panel').forEach(panel => { panel.hidden = panel.dataset.panel !== tab; });
+    const panel = popup.querySelector(`.camera-settings-panel[data-panel="${tab}"]`);
+    if (!panel || panel.dataset.loaded) return;
+    panel.dataset.loaded = '1';
+    if (tab === 'alerts') loadCameraAlerts();  // the same settings as Users > Notifications (js/notifications.js)
+    if (tab === 'dashboards') loadCameraViewers();
+    if (tab === 'recordings') loadCameraFootage();
+    if (tab === 'activity') loadCameraActivity();
+}
+
+// Camera Settings > Activity: live views (api camera-views), redrawn when one starts or ends (homeio/live/camera-views)
+// and every 15 s so "watching now" durations keep counting
+let cameraActivityDays = 7;
+let cameraActivityTimer = null;
+
+function setCameraActivityDays(days) {
+    cameraActivityDays = days;
+    loadCameraActivity();
+}
+
+function cameraActivityOpen() {
+    const panel = document.querySelector('#camera-settings-popup .camera-settings-panel[data-panel="activity"]');
+    return !!panel && !panel.hidden;
+}
+
+function cameraActivityDuration(seconds) {
+    seconds = Math.max(0, Math.round(seconds));
+    if (seconds < 60) return `${seconds} s`;
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes} min`;
+    const hours = Math.floor(minutes / 60);
+    return `${hours} h ${minutes % 60} min`;
+}
+
+function cameraActivityDevice(agent) {
+    if (!agent) return '';
+    const os = /Android/.test(agent) ? 'Android' : /iPhone|iPad/.test(agent) ? 'iPhone/iPad' : /Windows/.test(agent) ? 'Windows'
+        : /Mac OS X/.test(agent) ? 'Mac' : /Linux/.test(agent) ? 'Linux' : '';
+    const browser = /Edg\//.test(agent) ? 'Edge' : /SamsungBrowser/.test(agent) ? 'Samsung Internet' : /Chrome\//.test(agent) ? 'Chrome'
+        : /Firefox\//.test(agent) ? 'Firefox' : /Safari\//.test(agent) ? 'Safari' : '';
+    return [browser, os].filter(Boolean).join(' on ');
+}
+
+async function loadCameraActivity() {
+    clearTimeout(cameraActivityTimer);
+    const box = document.getElementById('camera-activity');
+    if (!box) return;
+    document.querySelectorAll('.camera-activity-range button').forEach(b => b.classList.toggle('active', Number(b.dataset.days) === cameraActivityDays));
+    try {
+        const response = await apiFetch(`camera-views?days=${cameraActivityDays}`);
+        if (!response.success) throw new Error(response.error || 'Failed to load');
+        const offset = Date.now() / 1000 - response.now;  // the server's clock against this one
+        const now = Date.now() / 1000 - offset;
+        const name = id => cameraList.find(c => c.id === id)?.name || id;
+        const views = response.views;
+        const watching = views.filter(v => v.ended === null);
+        const day = ts => new Date(ts * 1000).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+        const time = ts => new Date(ts * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        let lastDay = '';
+        const rows = views.map(v => {
+            const live = v.ended === null;
+            const heading = !live && day(v.started) !== lastDay ? `<div class="camera-activity-day">${escapeHtml(lastDay = day(v.started))}</div>` : '';
+            return `${heading}
+                <div class="camera-activity-row ${live ? 'live' : ''}">
+                    <span class="camera-activity-who"><i class="fas ${v.viewer.startsWith('Dashboard:') ? 'fa-tv' : 'fa-user'}"></i> ${escapeHtml(v.viewer)}</span>
+                    <span class="camera-activity-camera"><i class="fas fa-video"></i> ${escapeHtml(name(v.camera))}${v.quality === 'main' ? ' <small>full quality</small>' : ''}</span>
+                    <span class="camera-activity-when">${live ? '<span class="camera-activity-dot"></span> Watching now' : `${time(v.started)} – ${time(v.ended)}`}
+                        <small>${cameraActivityDuration((live ? now : v.ended) - v.started)}</small></span>
+                    <span class="camera-activity-device">${escapeHtml(cameraActivityDevice(v.user_agent))}${v.ip ? ` <small>${escapeHtml(v.ip)}</small>` : ''}</span>
+                </div>`;
+        }).join('');
+        box.innerHTML = `
+            <div class="camera-activity-summary">${watching.length
+                ? `<strong>${watching.length}</strong> live view${watching.length === 1 ? '' : 's'} open now`
+                : 'Nobody is watching right now'}</div>
+            ${views.length ? `<div class="camera-activity-list">${rows}</div>` : '<p class="camera-settings-note">No live views in this time.</p>'}`;
+    } catch (error) {
+        box.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
+    }
+    if (document.getElementById('camera-activity')) cameraActivityTimer = setTimeout(() => { if (cameraActivityOpen()) loadCameraActivity(); }, 15000);
+}
+
+if (typeof liveHandlers !== 'undefined') {
+    let cameraActivityPending = null;
+    liveHandlers['camera-views'] = () => {
+        if (!cameraActivityOpen()) return;
+        clearTimeout(cameraActivityPending);  // several at once (a page opening every camera): one redraw
+        cameraActivityPending = setTimeout(loadCameraActivity, 300);
+    };
 }
 
 // How full the recordings drive is, then what's on it (footageHtml)

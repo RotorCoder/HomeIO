@@ -302,6 +302,61 @@ function userRoomsFieldHtml(user) {
         </div>`;
 }
 
+// Cameras a regular user may watch (api user-cameras). By default they follow the rooms (every camera for someone who
+// sees every room); unticking that picks cameras one by one, in or out of their rooms
+function userCamerasDefaultLabel(user) {
+    return Array.isArray(user.rooms) ? "Their rooms' cameras" : 'Every camera';
+}
+
+function userCamerasNote(user) {
+    if (!Array.isArray(user.cameras)) return Array.isArray(user.rooms) ? 'Watches the cameras in their rooms.' : 'Watches every camera.';
+    return user.cameras.length ? 'Watches only these cameras (live, and their footage when they may see every camera).' : 'Watches no cameras.';
+}
+
+function userCamerasFieldHtml(user) {
+    const limited = Array.isArray(user.cameras);
+    const chosen = new Set(user.cameras || []);
+    const choices = (typeof cameraList !== 'undefined' ? cameraList : []).filter(camera => !camera.view);
+    return `
+        <div class="group-rooms-field user-cameras-field" ${Number(user.is_admin) === 1 ? 'hidden' : ''}>
+            <label>Cameras <span class="room-saved user-cameras-saved" aria-live="polite"></span></label>
+            <label class="checkbox-item user-rooms-every">
+                <input type="checkbox" class="user-cameras-all" ${limited ? '' : 'checked'}> <span class="user-cameras-default">${userCamerasDefaultLabel(user)}</span>
+            </label>
+            <div class="checkbox-list group-rooms user-cameras-list" ${limited ? '' : 'hidden'}>
+                ${choices.map(camera => `
+                <label class="checkbox-item">
+                    <input type="checkbox" class="user-camera-check" value="${escapeHtml(camera.id)}" ${chosen.has(camera.id) ? 'checked' : ''}>
+                    ${escapeHtml(camera.name)}
+                </label>`).join('')}
+            </div>
+            <small class="user-rooms-note user-cameras-note">${userCamerasNote(user)}</small>
+        </div>`;
+}
+
+async function saveUserCameras(userId) {
+    const card = document.querySelector(`div[data-user-id="${userId}"]`);
+    const user = usersById.get(String(userId));
+    if (!card || !user) return;
+    const byRooms = card.querySelector('.user-cameras-all').checked;
+    const chosen = [...card.querySelectorAll('.user-camera-check:checked')].map(box => box.value);
+    card.querySelector('.user-cameras-list').hidden = byRooms;
+    try {
+        const response = await apiFetch('user-cameras', { method: 'POST',
+            body: JSON.stringify({ id: user.id, cameras: byRooms ? null : chosen }) });
+        if (!response.success) throw new Error(response.error || 'Failed to save cameras');
+        user.cameras = response.cameras;
+        card.querySelector('.user-cameras-note').textContent = userCamerasNote(user);
+        const saved = card.querySelector('.user-cameras-saved');
+        saved.textContent = 'Saved';
+        clearTimeout(saved.hideTimer);
+        saved.hideTimer = setTimeout(() => { saved.textContent = ''; }, 1500);
+    } catch (error) {
+        console.error('Error saving cameras:', error);
+        showError('Failed to save cameras: ' + error.message);
+    }
+}
+
 async function saveUserRooms(userId) {
     const card = document.querySelector(`div[data-user-id="${userId}"]`);
     const user = usersById.get(String(userId));
@@ -319,6 +374,8 @@ async function saveUserRooms(userId) {
         const response = await apiFetch('user-rooms', { method: 'POST', body: JSON.stringify({ id: user.id, rooms: roomsValue }) });
         if (!response.success) throw new Error(response.error || 'Failed to save rooms');
         user.rooms = response.rooms;
+        card.querySelector('.user-cameras-default').textContent = userCamerasDefaultLabel(user);
+        card.querySelector('.user-cameras-note').textContent = userCamerasNote(user);
         card.querySelector('.user-rooms-note').textContent = Array.isArray(user.rooms)
             ? 'Sees only these rooms, their cameras and the Weather.' : 'Sees the whole house.';
         const saved = card.querySelector('.user-rooms-saved');
@@ -375,6 +432,7 @@ async function loadUserList() {
                             </select>
                         </div>
                         ${userRoomsFieldHtml(user)}
+                        ${userCamerasFieldHtml(user)}
                         <div class="group-rooms-field">
                             <label>New password</label>
                             <div class="room-input-group">
@@ -431,6 +489,16 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (e.target.matches('.user-role-select')) {
             card.querySelector('.user-rooms-field').hidden = e.target.value === '1';  // admins see every room
+            card.querySelector('.user-cameras-field').hidden = e.target.value === '1';  // and watch every camera
+        }
+        if (e.target.matches('.user-cameras-all, .user-camera-check')) {
+            if (e.target.matches('.user-cameras-all') && !e.target.checked) {
+                // Start the list from what they can watch now, so unticking changes nothing until a camera is changed
+                const now = new Set((cameraList || []).filter(c => !c.view && (!Array.isArray(usersById.get(card.dataset.userId)?.rooms)
+                    || (c.rooms || []).some(r => usersById.get(card.dataset.userId).rooms.includes(Number(r))))).map(c => c.id));
+                card.querySelectorAll('.user-camera-check').forEach(box => { box.checked = now.has(box.value); });
+            }
+            saveUserCameras(card.dataset.userId);
         }
         if (e.target.matches('.user-rooms-all, .user-room-check')) {
             if (e.target.matches('.user-rooms-all') && !e.target.checked) {

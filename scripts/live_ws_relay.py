@@ -51,10 +51,12 @@ async def privacy_watch(camera):
         await asyncio.sleep(PRIVACY_CHECK_SECONDS)
 
 
-def register(camera, quality, cookie):
-    """The go2rtc stream name for this camera, if the cookie belongs to a logged-in HomeIO user (else None)."""
+def register(camera, quality, cookie, client_ip, user_agent):
+    """(go2rtc stream name, view-log token) for this camera, if the cookie belongs to a logged-in HomeIO user (else
+    None). The viewer's address and browser go along for Camera Settings > Activity (shared/camera_view_log.php)."""
     query = urllib.parse.urlencode({'id': camera, 'quality': quality, 'register': 1})
-    request = urllib.request.Request(f'{REGISTER}?{query}', headers={'Cookie': cookie, 'Host': 'localhost'})
+    request = urllib.request.Request(f'{REGISTER}?{query}', headers={
+        'Cookie': cookie, 'Host': 'localhost', 'X-HomeIO-Client-IP': client_ip, 'X-HomeIO-Client-UA': user_agent})
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
             data = json.loads(response.read())
@@ -64,7 +66,16 @@ def register(camera, quality, cookie):
     except Exception as e:
         log.info('%s %s: register failed: %s', camera, quality, e)
         return None
-    return data.get('stream') if data.get('success') else None
+    return (data.get('stream'), data.get('view_token')) if data.get('success') and data.get('stream') else None
+
+
+def view_ended(token=None):
+    """Tells camera-live.php a view ended (token), or that the relay just started (None): Camera Settings > Activity."""
+    query = urllib.parse.urlencode({'end': token} if token else {'relay_started': 1})
+    try:
+        urllib.request.urlopen(urllib.request.Request(f'{REGISTER}?{query}', headers={'Host': 'localhost'}), timeout=10).read()
+    except Exception as e:
+        log.info('view log update failed: %s', e)
 
 
 async def relay(client):
@@ -76,10 +87,13 @@ async def relay(client):
     if not camera or not cookie:
         await client.close(4401, 'Not logged in')
         return
-    stream = await asyncio.to_thread(register, camera, quality, cookie)
-    if not stream:
+    client_ip = request.headers.get('X-Forwarded-For', '').split(',')[0].strip()
+    registered = await asyncio.to_thread(register, camera, quality, cookie, client_ip,
+                                         request.headers.get('User-Agent', '')[:255])
+    if not registered:
         await client.close(4401, 'Not logged in, or no such camera')
         return
+    stream, view_token = registered
     try:
         async with websockets.connect(GO2RTC_WS.format(urllib.parse.quote(stream)), max_size=None,
                                       ping_interval=None) as upstream:
@@ -120,9 +134,13 @@ async def relay(client):
                 await client.close(1011, 'Behind: reconnect')
     except Exception as e:
         log.info('%s %s ended: %s', camera, quality, e)
+    finally:
+        if view_token:
+            await asyncio.to_thread(view_ended, view_token)
 
 
 async def main():
+    await asyncio.to_thread(view_ended)  # nothing from before a restart is still being watched
     async with websockets.serve(relay, *LISTEN, max_size=None, ping_interval=20, ping_timeout=20,
                                 compression=None):
         log.info('listening on %s:%s', *LISTEN)

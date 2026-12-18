@@ -36,6 +36,7 @@ require __DIR__ . '/../shared/camera_privacy.php';
 require __DIR__ . '/../shared/camera_viewers.php';
 require __DIR__ . '/../shared/lg.php';
 require __DIR__ . '/../shared/room_access.php';
+require __DIR__ . '/../shared/camera_view_log.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 require __DIR__ . '/sensi.php';
@@ -187,17 +188,40 @@ $app->add('validateApiKey'); // commant out to disable API key requirement (degu
 // X-HomeIO-Rooms. Only the endpoints a room page needs, only for what's in those rooms, and replies trimmed to them.
 $app->add(function (Request $request, $handler) use ($config) {
     $header = $request->getHeaderLine('X-HomeIO-Rooms');
-    if ($header === '') return $handler->handle($request);
+    $camerasHeader = $request->getHeaderLine('X-HomeIO-Cameras');  // Users > a user > Cameras: only these
+    if ($header === '' && $camerasHeader === '') return $handler->handle($request);
     $refuse = function ($message) {
         $response = new \Slim\Psr7\Response(403);
         $response->getBody()->write(json_encode(['success' => false, 'error' => $message]));
         return $response->withHeader('Content-Type', 'application/json');
     };
-    $rooms = json_decode($header, true);
     $route = basename($request->getUri()->getPath());
+    $cameras = $camerasHeader === '' ? null : json_decode($camerasHeader, true);
+    if ($camerasHeader !== '' && !is_array($cameras)) return $refuse('Bad camera list');
+    if ($header === '') {
+        // Every room, only some cameras: other cameras are left out of replies, and their settings refused
+        $params = array_merge($request->getQueryParams(), json_decode((string)$request->getBody(), true) ?: []);
+        $request->getBody()->rewind();
+        if (str_starts_with($route, 'camera-') && $route !== 'camera-order' && $route !== 'camera-views') {
+            foreach (['camera', 'id'] as $key) {
+                if (isset($params[$key]) && !in_array((string)$params[$key], $cameras, true)) return $refuse('Not one of your cameras');
+            }
+        }
+        $response = $handler->handle($request);
+        if (!in_array($route, ROOM_ACCESS_FILTERED, true)) return $response;
+        $data = json_decode((string)$response->getBody(), true);
+        if (!is_array($data) || !isset($data['cameras']) || !is_array($data['cameras'])) return $response;
+        $data['cameras'] = array_values(array_map('roomAccessCameraNoFootage',
+            array_filter($data['cameras'], fn($c) => in_array((string)($c['id'] ?? ''), $cameras, true))));
+        $fresh = new \Slim\Psr7\Response($response->getStatusCode());
+        $fresh->getBody()->write(json_encode($data));
+        return $fresh->withHeader('Content-Type', 'application/json');
+    }
+    $rooms = json_decode($header, true);
     if (!is_array($rooms)) return $refuse('Bad room list');
     if (!in_array($route, ROOM_ACCESS_ROUTES, true)) return $refuse('Not available for your account');
     $scope = roomAccessScope(getDatabaseConnection($config), $rooms);
+    if ($cameras !== null) $scope['cameras'] = array_fill_keys(array_map('strval', $cameras), true);  // chosen one by one
     $body = (string)$request->getBody();
     $request->getBody()->rewind();
     foreach ([$request->getQueryParams(), json_decode($body, true) ?: []] as $params) {
@@ -1223,6 +1247,16 @@ $app->post('/camera-privacy', function (Request $request, Response $response) us
 // Camera Settings > Dashboards (administrators): screens paired to show camera live views without a login
 // (camera-view.php, shared/camera_viewers.php). GET lists them; POST {name, cameras}: a one-time pairing code;
 // POST {revoke: id}: unpair that screen (or cancel its code).
+// Camera Settings > Activity: who watched which live camera and when (shared/camera_view_log.php), ?days= (1-90)
+$app->get('/camera-views', function (Request $request, Response $response) use ($config) {
+    try {
+        $days = max(1, min(90, (int)($request->getQueryParams()['days'] ?? 7)));
+        return sendSuccessResponse($response, ['views' => cameraViewList(getDatabaseConnection($config), $days), 'now' => time()]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
 $app->get('/camera-viewers', function (Request $request, Response $response) use ($config) {
     try {
         return sendSuccessResponse($response, ['viewers' => cameraViewerList(getDatabaseConnection($config)),
@@ -4132,7 +4166,7 @@ $app->get('/users', function (Request $request, Response $response) use ($config
     try {
         $pdo = getDatabaseConnection($config);
         $stmt = $pdo->query("
-            SELECT id, username, is_admin, rooms, created_at, last_login
+            SELECT id, username, is_admin, rooms, cameras, created_at, last_login
             FROM users
             ORDER BY username
         ");
@@ -4140,6 +4174,8 @@ $app->get('/users', function (Request $request, Response $response) use ($config
         foreach ($users as &$user) {
             $rooms = json_decode((string)$user['rooms'], true);
             $user['rooms'] = is_array($rooms) ? array_map('intval', $rooms) : null;  // null = every room
+            $cameras = json_decode((string)$user['cameras'], true);
+            $user['cameras'] = is_array($cameras) ? array_map('strval', $cameras) : null;  // null = their rooms' cameras
         }
         unset($user);
 
@@ -4231,6 +4267,25 @@ $app->post('/user-rooms', function (Request $request, Response $response) use ($
         $pdo->prepare("UPDATE users SET rooms = ? WHERE id = ?")->execute([$rooms === null ? null : json_encode($rooms), (int)$data['id']]);
         $log->logInfoMsg('User ' . (int)$data['id'] . ' rooms: ' . ($rooms === null ? 'all' : json_encode($rooms)));
         return sendSuccessResponse($response, ['rooms' => $rooms]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+// The cameras a user may watch: {id, cameras: null for the cameras in their rooms, or a list of camera ids}
+$app->post('/user-cameras', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        validateRequiredParams($data, ['id']);
+        $pdo = getDatabaseConnection($config);
+        $cameras = null;
+        if (isset($data['cameras']) && is_array($data['cameras'])) {
+            $known = array_map(fn($c) => (string)$c['id'], $config['cameras'] ?? []);
+            $cameras = array_values(array_intersect(array_unique(array_map('strval', $data['cameras'])), $known));
+        }
+        $pdo->prepare("UPDATE users SET cameras = ? WHERE id = ?")->execute([$cameras === null ? null : json_encode($cameras), (int)$data['id']]);
+        $log->logInfoMsg('User ' . (int)$data['id'] . ' cameras: ' . ($cameras === null ? 'by rooms' : json_encode($cameras)));
+        return sendSuccessResponse($response, ['cameras' => $cameras]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }

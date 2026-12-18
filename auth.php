@@ -103,7 +103,7 @@ function authTryRememberCookie() {
         ADD COLUMN IF NOT EXISTS rotated_at DATETIME NULL");
     $stmt = $pdo->prepare("
         SELECT us.id AS session_id, us.refresh_token, us.prev_refresh_token,
-               us.rotated_at > NOW() - INTERVAL ? SECOND AS in_grace, u.id, u.username, u.is_admin, u.rooms
+               us.rotated_at > NOW() - INTERVAL ? SECOND AS in_grace, u.id, u.username, u.is_admin, u.rooms, u.cameras
         FROM user_sessions us
         JOIN users u ON u.id = us.user_id
         WHERE us.token = ? AND us.is_active = 1 AND us.expires_at > NOW()
@@ -148,7 +148,7 @@ function authCurrentUser() {
 
     if (($_SESSION['auth_version'] ?? null) === AUTH_VERSION && isset($_SESSION['user_id'])) {
         // Re-check the account so deleted users and demoted admins lose access immediately
-        $stmt = authDb()->prepare("SELECT id, username, is_admin, rooms FROM users WHERE id = ?");
+        $stmt = authDb()->prepare("SELECT id, username, is_admin, rooms, cameras FROM users WHERE id = ?");
         $stmt->execute([$_SESSION['user_id']]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($user) {
@@ -170,15 +170,27 @@ function authUserRooms($user) {
     return is_array($rooms) ? array_values(array_unique(array_map('intval', $rooms))) : null;
 }
 
-// The header that tells the API a request is limited to those rooms ([] when they see every room)
-function authRoomsHeader($user) {
-    $rooms = authUserRooms($user);
-    return $rooms === null ? [] : ['X-HomeIO-Rooms: ' . json_encode($rooms)];
+// The cameras a user may watch (Users > a user > Cameras): a list of camera ids, or null for the cameras in the
+// rooms they see (every camera for someone who sees every room). Admins can always watch every camera.
+function authUserCameras($user) {
+    if (!$user || $user['is_admin'] || authViewOnlyAdmin($user)) return null;
+    $cameras = json_decode((string)($user['cameras'] ?? ''), true);
+    return is_array($cameras) ? array_values(array_unique(array_map('strval', $cameras))) : null;
 }
 
-// Is this camera in one of the user's rooms (Rooms > a room's cameras, settings.camera_rooms)? Always for a user
-// who sees every room
+// The headers that tell the API a request is limited to some rooms and/or cameras (none for someone unlimited)
+function authRoomsHeader($user) {
+    $headers = [];
+    if (($rooms = authUserRooms($user)) !== null) $headers[] = 'X-HomeIO-Rooms: ' . json_encode($rooms);
+    if (($cameras = authUserCameras($user)) !== null) $headers[] = 'X-HomeIO-Cameras: ' . json_encode($cameras);
+    return $headers;
+}
+
+// May this user watch this camera? Their chosen cameras (Users > Cameras) if they have a list; else whether it's
+// in one of their rooms (Rooms > a room's cameras, settings.camera_rooms); always for a user who sees every room
 function authCameraAllowed($user, $cameraId) {
+    $cameras = authUserCameras($user);
+    if ($cameras !== null) return in_array((string)$cameraId, $cameras, true);  // chosen one by one
     $rooms = authUserRooms($user);
     if ($rooms === null) return true;
     $stmt = authDb()->prepare("SELECT value FROM settings WHERE name = 'camera_rooms'");
@@ -187,9 +199,9 @@ function authCameraAllowed($user, $cameraId) {
     return (bool)array_intersect(array_map('intval', (array)($cameraRooms[$cameraId] ?? [])), $rooms);
 }
 
-// For pages that show the whole house (footage, the house map): a user who sees only some rooms gets a 403
-function authRequireAllRooms($user) {
-    if (authUserRooms($user) === null) return;
+// For pages that show the whole house (the house map): a user who sees only some rooms gets a 403
+function authRequireAllRooms($user, $cameras = false) {
+    if (authUserRooms($user) === null && (!$cameras || authUserCameras($user) === null)) return;
     http_response_code(403);
     header('Content-Type: application/json');
     echo json_encode(['success' => false, 'error' => 'Not available for your account']);
@@ -206,7 +218,7 @@ function authViewAsTarget(array $user) {
         unset($_SESSION['view_as']);
         return $user;
     }
-    $stmt = authDb()->prepare("SELECT id, username, is_admin, rooms FROM users WHERE id = ?");
+    $stmt = authDb()->prepare("SELECT id, username, is_admin, rooms, cameras FROM users WHERE id = ?");
     $stmt->execute([$targetId]);
     $target = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$target) {
@@ -221,6 +233,11 @@ function authViewAsTarget(array $user) {
 function authActingName($user) {
     $name = $user['username'];
     return isset($user['real_user']) ? $user['real_user']['username'] . " (as $name)" : $name;
+}
+
+// For footage of every camera (frigate.php): also refused to a user who may watch only some cameras
+function authRequireAllCameras($user) {
+    authRequireAllRooms($user, true);
 }
 
 // For pages: send anonymous visitors to the login form
