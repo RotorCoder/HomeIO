@@ -10302,3 +10302,33 @@ html:not([data-theme="dark"]) .camera-activity-auto:not(.active) {
 	opacity: .55;
 	font-size: .85em;
 }
+
+/* Phones: with more rooms than fit, the room bar scrolls sideways (each tab keeps a tappable width) and the
+   Configuration gear stays pinned at the right end, so it's never pushed off the screen */
+.tabs {
+	overflow-x: auto;
+	overflow-y: hidden;
+	scrollbar-width: none;
+	-webkit-overflow-scrolling: touch;
+	overscroll-behavior-x: contain;
+}
+
+.tabs::-webkit-scrollbar {
+	display: none;
+}
+
+.tabs .tab {
+	flex: 1 0 auto;
+	min-width: 3rem;
+}
+
+.tabs .tab[data-room="config"] {
+	position: sticky;
+	right: 0;
+	z-index: 1;
+	box-shadow: -6px 0 8px -4px rgba(0, 0, 0, .55);
+}
+
+.tabs .tab[data-room="config"]:not(.active) {
+	background-color: #333;
+}
