@@ -10437,3 +10437,8 @@ html:not([data-theme="dark"]) .camera-activity-auto:not(.active) {
 .electricity-rate-section {
 	margin-top: 1rem;
 }
+
+/* Electricity: Save shows only while the cost per kWh has been changed */
+#electricity-save[hidden] {
+	display: none;
+}

@@ -127,7 +127,7 @@ async function showElectricitySettings() {
                     <div class="room-input-group electricity-rate-group">
                         <span class="electricity-currency">$</span>
                         <input type="number" id="electricity-rate" class="room-input" min="0" max="5" step="0.01" inputmode="decimal"
-                               onkeydown="if (event.key === 'Enter') saveElectricityRate()">
+                               onkeydown="if (event.key === 'Enter') saveElectricityRate()" oninput="electricityRateChanged()">
                         <span class="room-saved" id="electricity-saved" aria-live="polite"></span>
                     </div>
                     <small class="schedule-hint">Used for the costs in each plug's Power view and on washer and dryer loads.
@@ -136,7 +136,7 @@ async function showElectricitySettings() {
             </div>
             <div class="device-picker-buttons">
                 <button type="button" class="cancel-btn" onclick="this.closest('.popup-overlay').remove()">Close</button>
-                <button type="button" class="save-btn" onclick="saveElectricityRate()">Save</button>
+                <button type="button" class="save-btn" id="electricity-save" onclick="saveElectricityRate()" hidden>Save</button>
             </div>
         </div>`;
     popup.addEventListener('click', event => {
@@ -146,7 +146,11 @@ async function showElectricitySettings() {
     popup.style.display = 'block';
     try {
         const response = await apiFetch('electricity-rate');
-        if (response.success) document.getElementById('electricity-rate').value = response.rate;
+        if (response.success) {
+            const input = document.getElementById('electricity-rate');
+            input.value = response.rate;
+            input.dataset.saved = String(response.rate);
+        }
     } catch (error) {
         showError('Failed to load the electricity rate: ' + error.message);
     }
@@ -297,6 +301,14 @@ async function saveHouseLineAlerts(box) {
     }
 }
 
+// Save shows only while the cost differs from the saved one (alerts above save as they change)
+function electricityRateChanged() {
+    const input = document.getElementById('electricity-rate');
+    const button = document.getElementById('electricity-save');
+    if (!input || !button) return;
+    button.hidden = input.value === '' || Number(input.value) === Number(input.dataset.saved);
+}
+
 async function saveElectricityRate() {
     const input = document.getElementById('electricity-rate');
     const rate = Number(input.value);
@@ -308,6 +320,8 @@ async function saveElectricityRate() {
         const response = await apiFetch('electricity-rate', { method: 'POST', body: JSON.stringify({ rate }) });
         if (!response.success) throw new Error(response.error || 'Failed to save the rate');
         input.value = response.rate;
+        input.dataset.saved = String(response.rate);
+        electricityRateChanged();
         const saved = document.getElementById('electricity-saved');
         saved.textContent = 'Saved';
         setTimeout(() => { saved.textContent = ''; }, 1500);
