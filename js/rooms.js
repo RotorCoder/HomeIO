@@ -526,6 +526,7 @@ async function loadRoomList() {
                         <div class="room-card-header-content">
                             <i class="fa-solid ${room.icon}"></i>
                             <span>${room.room_name}</span>
+                            <i class="fas fa-eye-slash room-my-hidden" title="Not in your tabs" style="${roomHiddenForMe(room.id) ? '' : 'display: none'}"></i>
                         </div>
                         <div class="room-order-buttons">
                             <button onclick="moveRoom(${room.id}, 'up')" class="order-btn" ${isFirst ? 'disabled' : ''}>
@@ -547,6 +548,10 @@ async function loadRoomList() {
                             <span class="room-saved" aria-live="polite"></span>
                         </div>
                         ${roomTabSettingHtml(room)}
+                        ${window.homeioUser?.viewing_as_by ? '' : `<label class="checkbox-item room-my-tabs">
+                            <input type="checkbox" ${roomHiddenForMe(room.id) ? '' : 'checked'} onchange="setRoomInMyTabs(${room.id}, this)">
+                            Show in my tabs <small>(only for you: everyone else's tabs stay the same)</small>
+                        </label>`}
                         <div class="room-buttons">
                             <button data-name="${escapeHtml(room.room_name)}" onclick="showRoomDevicePicker(${room.id}, this.dataset.name)" class="devices-btn">
                                 <i class="fas fa-lightbulb"></i> Devices &amp; Groups
@@ -997,6 +1002,28 @@ async function openRoomSettings(roomId) {
     await loadRoomList();
     toggleRoomCard(Number(roomId));
     document.querySelector(`div[data-room-id="${roomId}"]`)?.scrollIntoView({ block: 'nearest' });
+}
+
+// Rooms > Show in my tabs (my-rooms.php): leave a room off your own tab bar, e.g. one set up for someone else
+function roomHiddenForMe(roomId) {
+    return (window.homeioUser?.hidden_rooms || []).map(Number).includes(Number(roomId));
+}
+
+async function setRoomInMyTabs(roomId, box) {
+    try {
+        const response = await fetch('my-rooms.php', { method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room: roomId, show: box.checked }) });
+        const data = await response.json();
+        if (!data.success) throw new Error(data.error || 'Failed to save');
+        window.homeioUser.hidden_rooms = data.hidden_rooms;
+        const card = box.closest('.room-card');
+        card.querySelector('.room-my-hidden').style.display = box.checked ? 'none' : '';
+        await fetchRooms();  // redraws the tabs
+        await loadInitialData();
+    } catch (error) {
+        box.checked = !box.checked;
+        showError(error.message);
+    }
 }
 
 // A room's Tab setting: its own tab, or shown as the second half of another room's tab (rooms.tab_with). Only one

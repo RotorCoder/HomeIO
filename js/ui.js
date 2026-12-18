@@ -50,7 +50,10 @@ async function createTabs() {
     
     // A room can be shown as the second half of another room's tab (its tab_with, set in Rooms): it gets no tab of
     // its own, and its section (header and devices) follows that room's on the same tab. Only one level deep.
-    const shown = rooms.filter(room => room.id !== 1);
+    // Rooms this user left off their own tabs (Rooms > Show in my tabs) aren't drawn; a room shown on a hidden
+    // room's tab then gets a tab of its own
+    const myHidden = (window.homeioUser?.hidden_rooms || []).map(Number);
+    const shown = rooms.filter(room => room.id !== 1 && !myHidden.includes(Number(room.id)));
     const hostOf = room => {
         const host = room.tab_with ? shown.find(r => Number(r.id) === Number(room.tab_with) && !r.tab_with) : null;
         return host && Number(host.id) !== Number(room.id) ? host : null;
@@ -74,6 +77,7 @@ async function createTabs() {
     let selectedTab = savedTab;
     const savedRoom = shown.find(room => room.id.toString() === savedTab);
     if (savedRoom && hostOf(savedRoom)) selectedTab = hostOf(savedRoom).id.toString();
+    if (savedTab && savedTab !== 'config' && !savedRoom) selectedTab = shown.find(room => !hostOf(room))?.id.toString() ?? null;  // hidden now
 
     for (const room of shown) {
         if (hostOf(room)) continue;  // drawn inside its host's tab below

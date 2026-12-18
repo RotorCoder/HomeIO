@@ -10286,3 +10286,19 @@ html:not([data-theme="dark"]) .camera-activity-auto:not(.active) {
 .user-map-view {
 	padding-left: 1.6rem;
 }
+
+/* Rooms: "Show in my tabs", and the crossed-out eye on a room left off your tabs */
+.room-my-tabs {
+	margin: .25rem 0 .6rem;
+}
+
+.room-my-tabs small {
+	margin-left: .35rem;
+	color: #9ca3af;
+}
+
+.room-my-hidden {
+	margin-left: .5rem;
+	opacity: .55;
+	font-size: .85em;
+}
