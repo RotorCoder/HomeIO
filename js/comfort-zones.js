@@ -54,9 +54,11 @@ function drawComfortZones(chart, scaleId = 'y', options = {}) {
     ctx.font = '600 10px system-ui, sans-serif';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'top';
+    // A chart drawn in °C (chart.$tempC: a °C person's history, js/units.js) has its bands moved to match
+    const at = f => y.getPixelForValue(chart.$tempC ? tempValue(f) : f);
     COMFORT_ZONES.forEach(zone => {
-        const top = Math.max(zone.max === undefined ? area.top : y.getPixelForValue(zone.max), area.top);
-        const bottom = Math.min(zone.min === undefined ? area.bottom : y.getPixelForValue(zone.min), area.bottom);
+        const top = Math.max(zone.max === undefined ? area.top : at(zone.max), area.top);
+        const bottom = Math.min(zone.min === undefined ? area.bottom : at(zone.min), area.bottom);
         if (bottom <= top) return;
         ctx.fillStyle = `rgba(${zone.rgb}, ${fill})`;
         ctx.fillRect(area.left, top, area.right - area.left, bottom - top);

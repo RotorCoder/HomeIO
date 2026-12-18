@@ -65,7 +65,7 @@ function thermostatReadingHtml(t) {
     const humidity = t.humidity === null || t.humidity === undefined ? ''
         : `<small class="card-climate-other"${humidityColorStyle(t.humidity)}>${Math.round(t.humidity)}%</small>`;
     return `<button type="button" class="card-climate-reading" data-mac="thermostat:${escapeHtml(t.id)}" data-name="${escapeHtml(t.name)}"
-                title="${escapeHtml(t.name)} history" onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span${comfortColorStyle(t.temp)}>${Math.round(t.temp)}°</span>${humidity}</button>`;
+                title="${escapeHtml(t.name)} history" onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span${comfortColorStyle(t.temp)}>${tempText(t.temp)}</span>${humidity}</button>`;
 }
 
 // The card's icon: a flickering flame while heating, tiny falling snowflakes while cooling (animated in styles.css,
@@ -84,7 +84,8 @@ function thermostatIconHtml(t, usable, color) {
 function thermostatCardHtml(t) {
     const id = escapeHtml(t.id);
     const setpoint = thermostatSetpoint(t);
-    const setpointLabel = setpoint !== null ? `${setpoint}°` : (t.mode === 'auto' ? `${t.heat_set}–${t.cool_set}°` : '—');
+    const setpointLabel = setpoint !== null ? tempText(setpoint)
+        : (t.mode === 'auto' ? `${Math.round(tempValue(t.heat_set))}–${tempText(t.cool_set)}` : '—');  // js/units.js
     const usable = t.online;
     // Icon red while heating, blue while cooling; white (the dark theme's text color, dark text on the light theme) when
     // set to heat or cool but the temperature doesn't call for it; grey like a device that's off when the system is off
@@ -226,7 +227,7 @@ function showThermostatTempPicker(id) {
     const [low, high] = THERMOSTAT_RANGES[t.mode === 'cool' ? 'cool' : 'heat'];
     const options = [];
     for (let temp = low; temp <= high; temp++) {
-        options.push([temp, `${temp}°`]);
+        options.push([temp, tempUnitC() ? tempText(temp, 1) : `${temp}°`]);  // set in °F; shown in the person's unit
     }
     const verb = t.mode === 'cool' ? 'Cool to' : 'Heat to';
     // While a hold overrides the schedule, offer to end it (sent as Off, then the mode again)
@@ -490,7 +491,7 @@ async function loadThermostatHistory(id, hours) {
             <div class="login-tile"><div class="login-tile-value">${formatRunTime(s.heat_seconds)}</div><div>Heat ran</div></div>
             <div class="login-tile"><div class="login-tile-value">${formatRunTime(s.cool_seconds)}</div><div>Cool ran</div></div>
             <div class="login-tile"><div class="login-tile-value">${formatRunTime(s.fan_seconds)}</div><div>Fan ran</div></div>
-            <div class="login-tile"><div class="login-tile-value">${s.avg_temp !== null ? Math.round(s.avg_temp) + '°' : '—'}</div><div>Avg temp</div></div>`;
+            <div class="login-tile"><div class="login-tile-value">${s.avg_temp !== null ? tempText(s.avg_temp) : '—'}</div><div>Avg temp</div></div>`;
         note.textContent = s.since
             ? `Recorded since ${parseLocalTimestamp(s.since).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.`
             : 'No readings yet.';
@@ -568,7 +569,7 @@ function drawThermostatChart(hours) {
                 y: {
                     grace: 1,
                     grid: { color: 'rgba(158, 158, 158, 0.15)' },
-                    ticks: { color: ink, font: { size: 11 }, callback: value => `${value}°` }
+                    ticks: { color: ink, font: { size: 11 }, callback: value => tempText(value, tempUnitC() ? 1 : 0) }
                 }
             },
             plugins: {
@@ -576,7 +577,7 @@ function drawThermostatChart(hours) {
                 tooltip: {
                     callbacks: {
                         label: context => context.parsed.y === null ? null
-                            : ` ${context.dataset.label}  ${context.parsed.y}°`,
+                            : ` ${context.dataset.label}  ${tempText(context.parsed.y, 1)}`,
                         afterBody: items => {
                             const point = points[items[0].dataIndex];
                             if (!point) return [];

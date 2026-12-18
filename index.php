@@ -48,7 +48,8 @@ curl_close($curl);
                 'rooms' => authUserRooms($homeioUser),  // null = every room; else only these (shared/room_access.php)
                 'viewing_as_by' => $homeioUser['real_user']['username'] ?? null,  // an admin's View as (auth.php)
                 'hidden_pages' => authUserHiddenPages($homeioUser),  // Users > Pages: 'cameras', 'map', 'map-<view>'
-                'hidden_rooms' => authUserMyHiddenRooms($homeioUser)]) ?>;  // Rooms > Show in my tabs (my-rooms.php)
+                'hidden_rooms' => authUserMyHiddenRooms($homeioUser),  // Rooms > Show in my tabs (my-rooms.php)
+                'temp_unit' => ($homeioUser['temp_unit'] ?? null) === 'C' ? 'C' : 'F']) ?>;  // Users > Temperature (js/units.js)
         </script>
     </head>
     <body>
@@ -86,28 +87,29 @@ curl_close($curl);
             };
             window.homeioStart = <?= json_encode($pageStart, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
         </script>
+        <script src="js/units.js?v=20261217a"></script>
         <script src="js/api-secure.js?v=20261214a"></script>
-        <script src="js/ui.js?v=20261217h"></script>
+        <script src="js/ui.js?v=20261217u"></script>
         <script src="js/custom-icons.js?v=20261215a"></script>
-        <script src="js/devices.js?v=20261215h"></script>
+        <script src="js/devices.js?v=20261217u"></script>
         <script src="js/groups.js?v=20261101j"></script>
         <script src="js/config.js?v=20261213a"></script>
         <script src="js/timer-popup.js?v=20261204t"></script>
-        <script src="js/comfort-zones.js?v=20261215a"></script>
-        <script src="js/temperature.js?v=20261215q"></script>
-        <script src="js/all-temps.js?v=20261215b"></script>
-        <script src="js/house-map.js?v=20261217n"></script>
+        <script src="js/comfort-zones.js?v=20261217u"></script>
+        <script src="js/temperature.js?v=20261217u"></script>
+        <script src="js/all-temps.js?v=20261217u"></script>
+        <script src="js/house-map.js?v=20261217u"></script>
         <script src="js/live-video.js?v=20261216a"></script>
         <script src="js/cameras.js?v=20261217y"></script>
         <script src="js/frigate.js?v=20261211a"></script>
-        <script src="js/weather.js?v=20261101j"></script>
-        <script src="js/windows.js?v=20261204t"></script>
-        <script src="js/thermostat.js?v=20261204t"></script>
+        <script src="js/weather.js?v=20261217u"></script>
+        <script src="js/windows.js?v=20261217u"></script>
+        <script src="js/thermostat.js?v=20261217u"></script>
         <script src="js/main.js?v=20261212a"></script>
         <script src="js/rooms.js?v=20261217i"></script>
         <script src="js/icon-picker.js?v=20261215a"></script>
         <script src="js/remote.js?v=20261130d"></script>
-        <script src="js/users.js?v=20261217m"></script>
+        <script src="js/users.js?v=20261217u"></script>
         <script src="js/activity.js?v=20261212a"></script>
         <script src="js/power.js?v=20261206c"></script>
         <script src="js/network.js?v=20261214b"></script>

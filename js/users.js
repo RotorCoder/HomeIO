@@ -396,6 +396,25 @@ function userPagesFieldHtml(user) {
         </div>`;
 }
 
+// How a user's temperatures are shown (api user-temp-unit; js/units.js). Your own takes effect when the page reloads.
+async function saveUserTempUnit(userId, select) {
+    const card = document.querySelector(`div[data-user-id="${userId}"]`);
+    const user = usersById.get(String(userId));
+    if (!card || !user) return;
+    try {
+        const response = await apiFetch('user-temp-unit', { method: 'POST', body: JSON.stringify({ id: user.id, unit: select.value }) });
+        if (!response.success) throw new Error(response.error || 'Failed to save');
+        user.temp_unit = response.unit;
+        const saved = card.querySelector('.user-unit-saved');
+        saved.textContent = 'Saved';
+        clearTimeout(saved.hideTimer);
+        saved.hideTimer = setTimeout(() => { saved.textContent = ''; }, 1500);
+    } catch (error) {
+        select.value = user.temp_unit || 'F';
+        showError('Failed to save: ' + error.message);
+    }
+}
+
 async function saveUserPages(userId) {
     const card = document.querySelector(`div[data-user-id="${userId}"]`);
     const user = usersById.get(String(userId));
@@ -496,6 +515,13 @@ async function loadUserList() {
                                 <option value="1" ${Number(user.is_admin) === 1 ? 'selected' : ''}>Administrator</option>
                             </select>
                         </div>
+                        <div class="group-rooms-field">
+                            <label>Temperatures <span class="room-saved user-unit-saved" aria-live="polite"></span></label>
+                            <select class="room-input user-unit-select">
+                                <option value="F" ${user.temp_unit === 'C' ? '' : 'selected'}>°F (Fahrenheit)</option>
+                                <option value="C" ${user.temp_unit === 'C' ? 'selected' : ''}>°C (Celsius)</option>
+                            </select>
+                        </div>
                         ${userRoomsFieldHtml(user)}
                         ${userCamerasFieldHtml(user)}
                         ${userPagesFieldHtml(user)}
@@ -559,6 +585,7 @@ document.addEventListener('DOMContentLoaded', () => {
             card.querySelector('.user-pages-field').hidden = e.target.value === '1';  // and open every page
         }
         if (e.target.matches('.user-page-check')) saveUserPages(card.dataset.userId);
+        if (e.target.matches('.user-unit-select')) saveUserTempUnit(card.dataset.userId, e.target);
         if (e.target.matches('.user-cameras-all, .user-camera-check')) {
             if (e.target.matches('.user-cameras-all') && !e.target.checked) {
                 // Start the list from what they can watch now, so unticking changes nothing until a camera is changed

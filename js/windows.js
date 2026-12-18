@@ -73,7 +73,7 @@ function renderWindowPopup() {
     const reading = (label, sensor) => sensor ? `
         <div class="window-reading${sensor.stale ? ' stale' : ''}">
             <span class="window-reading-label">${escapeHtml(label)}</span>
-            <span class="window-reading-value">${Math.round(sensor.temp)}° <small>${Math.round(sensor.humidity)}%</small></span>
+            <span class="window-reading-value">${tempText(sensor.temp)} <small>${Math.round(sensor.humidity)}%</small></span>
             ${sensor.stale ? `<small>Last seen ${escapeHtml(formatLastSeen(parseLocalTimestamp(sensor.updated)))}</small>` : ''}
         </div>` : '';
 
@@ -85,7 +85,7 @@ function renderWindowPopup() {
     } else if (a.next_change) {
         const verb = a.next_change.state === 'open' ? 'Open' : 'Close';
         forecast = `<strong>${verb} around ${formatWindowTime(a.next_change.time)}</strong>: ${escapeHtml(a.next_change.reason)}
-            <small>(outside about ${a.next_change.outside_temp}°, ${a.next_change.outside_humidity}%)</small>`;
+            <small>(outside about ${tempText(a.next_change.outside_temp)}, ${a.next_change.outside_humidity}%)</small>`;
     } else if (a.state !== 'unknown') {
         forecast = 'No change expected in the next 24 hours';
     } else {
@@ -125,13 +125,13 @@ function renderWindowPopup() {
             ${a.weather ? `
             <div class="window-reading">
                 <span class="window-reading-label">Forecast now</span>
-                <span class="window-reading-value">${Math.round(a.weather.temp)}° <small>${Math.round(a.weather.humidity)}%</small></span>
+                <span class="window-reading-value">${tempText(a.weather.temp)} <small>${Math.round(a.weather.humidity)}%</small></span>
                 <small><i class="fas fa-cloud-rain"></i> ${a.weather.rain_chance ?? 0}% chance of rain</small>
             </div>` : ''}
         </div>
 
         <p class="window-muted">
-            Target ${s.target}°F. Opens when outside is ${s.margin}° better than inside, or ${s.range_low}-${s.range_high}°F
+            Target ${tempText(s.target)}. Opens when outside is ${tempText(tempDelta(s.margin))} better than inside, or ${Math.round(tempValue(s.range_low))}-${tempText(s.range_high)}
             when inside is near target. Closes when outside humidity is above ${s.humidity_limit}% or rain is likely.
             Changes show after holding for 15 minutes. The inside sensor is set in Sensors (Use for window indicator).
         </p>`;
@@ -244,7 +244,7 @@ function renderWindowChart(hours) {
                     position: 'left',
                     grace: '5%',
                     grid: { color: 'rgba(255, 255, 255, 0.08)', drawBorder: false },
-                    ticks: { color: ink, maxTicksLimit: 6, font: { size: 11 }, callback: value => `${value}°` }
+                    ticks: { color: ink, maxTicksLimit: 6, font: { size: 11 }, callback: value => tempText(value) }
                 },
                 humidity: {
                     position: 'right',
@@ -268,7 +268,7 @@ function renderWindowChart(hours) {
                     boxPadding: 4,
                     callbacks: {
                         label: context => context.parsed.y === null ? null
-                            : ` ${context.dataset.label}  ${Math.round(context.parsed.y)}${context.dataset.yAxisID === 'humidity' ? '%' : '°'}`,
+                            : ` ${context.dataset.label}  ${context.dataset.yAxisID === 'humidity' ? `${Math.round(context.parsed.y)}%` : tempText(context.parsed.y)}`,
                         afterBody: items => {
                             const h = hours[items[0].dataIndex];
                             const lines = [`Windows: ${h.state === 'open' ? 'open' : h.state === 'close' ? 'closed' : 'unknown'}`];

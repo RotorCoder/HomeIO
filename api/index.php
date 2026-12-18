@@ -4190,7 +4190,7 @@ $app->get('/users', function (Request $request, Response $response) use ($config
     try {
         $pdo = getDatabaseConnection($config);
         $stmt = $pdo->query("
-            SELECT id, username, is_admin, rooms, cameras, hidden_pages, created_at, last_login
+            SELECT id, username, is_admin, rooms, cameras, hidden_pages, temp_unit, created_at, last_login
             FROM users
             ORDER BY username
         ");
@@ -4200,6 +4200,7 @@ $app->get('/users', function (Request $request, Response $response) use ($config
             $user['rooms'] = is_array($rooms) ? array_map('intval', $rooms) : null;  // null = every room
             $cameras = json_decode((string)$user['cameras'], true);
             $user['cameras'] = is_array($cameras) ? array_map('strval', $cameras) : null;  // null = their rooms' cameras
+            $user['temp_unit'] = $user['temp_unit'] === 'C' ? 'C' : 'F';
             $pages = json_decode((string)$user['hidden_pages'], true);
             $user['hidden_pages'] = is_array($pages) ? $pages : null;  // null: never set; else 'cameras', 'map', 'map-<view>'
         }
@@ -4328,6 +4329,21 @@ $app->post('/user-pages', function (Request $request, Response $response) use ($
             ->execute([json_encode($hidden), (int)$data['id']]);
         $log->logInfoMsg('User ' . (int)$data['id'] . ' hidden pages: ' . ($hidden ? implode(', ', $hidden) : 'none'));
         return sendSuccessResponse($response, ['hidden_pages' => $hidden]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+// The unit a user's temperatures are shown in (js/units.js): {id, unit: 'F' | 'C'}. Settings stay in °F.
+$app->post('/user-temp-unit', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        validateRequiredParams($data, ['id']);
+        $unit = ($data['unit'] ?? 'F') === 'C' ? 'C' : 'F';
+        getDatabaseConnection($config)->prepare("UPDATE users SET temp_unit = ? WHERE id = ?")
+            ->execute([$unit === 'C' ? 'C' : null, (int)$data['id']]);
+        $log->logInfoMsg('User ' . (int)$data['id'] . " temperatures in °$unit");
+        return sendSuccessResponse($response, ['unit' => $unit]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }

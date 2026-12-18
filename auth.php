@@ -103,7 +103,7 @@ function authTryRememberCookie() {
         ADD COLUMN IF NOT EXISTS rotated_at DATETIME NULL");
     $stmt = $pdo->prepare("
         SELECT us.id AS session_id, us.refresh_token, us.prev_refresh_token,
-               us.rotated_at > NOW() - INTERVAL ? SECOND AS in_grace, u.id, u.username, u.is_admin, u.rooms, u.cameras, u.hidden_pages, u.my_hidden_rooms
+               us.rotated_at > NOW() - INTERVAL ? SECOND AS in_grace, u.id, u.username, u.is_admin, u.rooms, u.cameras, u.hidden_pages, u.my_hidden_rooms, u.temp_unit
         FROM user_sessions us
         JOIN users u ON u.id = us.user_id
         WHERE us.token = ? AND us.is_active = 1 AND us.expires_at > NOW()
@@ -148,7 +148,7 @@ function authCurrentUser() {
 
     if (($_SESSION['auth_version'] ?? null) === AUTH_VERSION && isset($_SESSION['user_id'])) {
         // Re-check the account so deleted users and demoted admins lose access immediately
-        $stmt = authDb()->prepare("SELECT id, username, is_admin, rooms, cameras, hidden_pages, my_hidden_rooms FROM users WHERE id = ?");
+        $stmt = authDb()->prepare("SELECT id, username, is_admin, rooms, cameras, hidden_pages, my_hidden_rooms, temp_unit FROM users WHERE id = ?");
         $stmt->execute([$_SESSION['user_id']]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($user) {
@@ -218,7 +218,7 @@ function authViewAsTarget(array $user) {
         unset($_SESSION['view_as']);
         return $user;
     }
-    $stmt = authDb()->prepare("SELECT id, username, is_admin, rooms, cameras, hidden_pages, my_hidden_rooms FROM users WHERE id = ?");
+    $stmt = authDb()->prepare("SELECT id, username, is_admin, rooms, cameras, hidden_pages, my_hidden_rooms, temp_unit FROM users WHERE id = ?");
     $stmt->execute([$targetId]);
     $target = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$target) {

@@ -197,7 +197,7 @@ function houseMapBadgeHtml(sensor) {
     const minutes = houseMapMinutesOld(sensor.updated);
     const stale = sensor.offline || minutes > HOUSE_MAP_STALE_MINUTES;
     const hasHumidity = sensor.humidity !== null && sensor.humidity !== undefined;
-    const temp = sensor.temp !== null && sensor.temp !== undefined ? `${Math.round(sensor.temp)}°` : '–';
+    const temp = sensor.temp !== null && sensor.temp !== undefined ? tempText(sensor.temp) : '–';
     const title = `${sensor.name}: ${temp}` +
         (hasHumidity ? `, ${Math.round(sensor.humidity)}% humidity` : '') +
         (stale ? (isFinite(minutes) ? ` (no reading for ${Math.round(minutes)} min)` : ' (no reading)') : '');
@@ -288,7 +288,7 @@ function renderHouseMap() {
                 <span class="house-map-missing-item ${temps ? houseMapTempClass(item.temp) : ''}" data-id="${escapeHtml(item.id)}"
                       ${temps && !houseMapEditing ? `role="button" tabindex="0" title="Show history"` : ''}>
                     ${item.group ? '<i class="fas fa-layer-group" title="Group"></i>' : ''}${escapeHtml(item.name)}
-                    ${temps ? `<strong>${item.temp !== null && item.temp !== undefined ? Math.round(item.temp) + '°' : '–'}</strong>` : ''}
+                    ${temps ? `<strong>${item.temp !== null && item.temp !== undefined ? tempText(item.temp) : '–'}</strong>` : ''}
                     ${houseMapEditing ? Object.entries(HOUSE_MAP_FLOORS).map(([floor, label]) => `
                         <button type="button" class="hm-add" data-id="${escapeHtml(item.id)}" data-floor="${floor}"
                             onclick="placeHouseMapItem(this.dataset.id, this.dataset.floor)" title="Add to the ${label.toLowerCase()} plan">

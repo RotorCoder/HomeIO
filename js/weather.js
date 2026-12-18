@@ -93,19 +93,19 @@ function renderWeather() {
         <div class="weather-current">
             ${weatherIcon(c.weather_code, c.is_day, 'weather-current-icon')}
             <div class="weather-current-main">
-                <div class="weather-current-temp">${Math.round(c.temperature_2m)}°</div>
+                <div class="weather-current-temp">${tempText(c.temperature_2m)}</div>
                 <div class="weather-current-text">${now.text}</div>
-                ${today !== null ? `<div class="weather-muted">High ${Math.round(d.daily.temperature_2m_max[0])}° · Low ${Math.round(d.daily.temperature_2m_min[0])}°</div>` : ''}
+                ${today !== null ? `<div class="weather-muted">High ${tempText(d.daily.temperature_2m_max[0])} · Low ${tempText(d.daily.temperature_2m_min[0])}</div>` : ''}
             </div>
             <div class="weather-current-details">
-                <span><i class="fas fa-temperature-half"></i> Feels like ${Math.round(c.apparent_temperature)}°</span>
+                <span><i class="fas fa-temperature-half"></i> Feels like ${tempText(c.apparent_temperature)}</span>
                 <span><i class="fas fa-droplet"></i> Humidity ${Math.round(c.relative_humidity_2m)}%</span>
                 <span><i class="fas fa-wind"></i> ${Math.round(c.wind_speed_10m)} mph ${windDirection(c.wind_direction_10m)}${c.wind_gusts_10m > c.wind_speed_10m + 5 ? `, gusts ${Math.round(c.wind_gusts_10m)}` : ''}</span>
                 ${today !== null ? `
                 <span><i class="fas fa-sun"></i> Sunrise ${weatherTime(d.daily.sunrise[0], { hour: 'numeric', minute: '2-digit' })}</span>
                 <span><i class="fas fa-moon"></i> Sunset ${weatherTime(d.daily.sunset[0], { hour: 'numeric', minute: '2-digit' })}</span>
                 <span><i class="fas fa-sun"></i> UV index ${Math.round(d.daily.uv_index_max[0])}</span>` : ''}
-                ${d.outside ? `<span><i class="fas fa-house-signal"></i> Your Outside sensor ${Math.round(d.outside.temp)}° · ${Math.round(d.outside.humidity)}%</span>` : ''}
+                ${d.outside ? `<span><i class="fas fa-house-signal"></i> Your Outside sensor ${tempText(d.outside.temp)} · ${Math.round(d.outside.humidity)}%</span>` : ''}
             </div>
         </div>`;
 
@@ -114,7 +114,7 @@ function renderWeather() {
         <div class="weather-hour">
             <span class="weather-muted">${i === 0 ? 'Now' : weatherTime(time)}</span>
             ${weatherIcon(h.weather_code[i], h.is_day[i])}
-            <strong>${Math.round(h.temperature_2m[i])}°</strong>
+            <strong>${tempText(h.temperature_2m[i])}</strong>
             <small class="weather-rain">${h.precipitation_probability[i] >= 10 ? `${h.precipitation_probability[i]}%` : '&nbsp;'}</small>
         </div>`).join('');
 
@@ -137,9 +137,9 @@ function renderWeather() {
                     ${weatherIcon(d.daily.weather_code[i])}
                     <span class="weather-day-text">${weatherCode(d.daily.weather_code[i]).text}</span>
                     <span class="weather-rain" title="Chance of rain${amount ? `, ${amount.toFixed(2)} in` : ''}">${rain >= 10 ? `<i class="fas fa-droplet"></i> ${rain}%` : ''}</span>
-                    <span class="weather-day-low">${Math.round(low)}°</span>
+                    <span class="weather-day-low">${tempText(low)}</span>
                     <span class="weather-day-bar"><span style="left: ${(low - weekLow) / span * 100}%; right: ${(weekHigh - high) / span * 100}%"></span></span>
-                    <span class="weather-day-high">${Math.round(high)}°</span>
+                    <span class="weather-day-high">${tempText(high)}</span>
                     <span class="weather-day-wind weather-muted"><i class="fas fa-wind"></i> ${Math.round(d.daily.wind_speed_10m_max[i])} mph</span>
                 </div>`;
         }).join('');
@@ -253,7 +253,7 @@ function renderWeatherChart() {
                     position: 'left',
                     grace: '10%',
                     grid: { color: 'rgba(255, 255, 255, 0.08)', drawBorder: false },
-                    ticks: { color: ink, maxTicksLimit: 6, font: { size: 11 }, callback: value => `${value}°` }
+                    ticks: { color: ink, maxTicksLimit: 6, font: { size: 11 }, callback: value => tempText(value) }
                 },
                 rain: {
                     position: 'right',
@@ -276,7 +276,7 @@ function renderWeatherChart() {
                     boxHeight: 10,
                     boxPadding: 4,
                     callbacks: {
-                        label: context => ` ${context.dataset.label}  ${Math.round(context.parsed.y)}${context.dataset.yAxisID === 'rain' ? '%' : '°'}`,
+                        label: context => ` ${context.dataset.label}  ${context.dataset.yAxisID === 'rain' ? `${Math.round(context.parsed.y)}%` : tempText(context.parsed.y)}`,
                         afterBody: items => {
                             const i = items[0].dataIndex;
                             return [`${weatherCode(h.weather_code[i], h.is_day[i]).text}, wind ${Math.round(h.wind_speed_10m[i])} mph`];

@@ -247,7 +247,7 @@ function allTempsTrendIcon(trend) {
     if (trend === undefined || Math.abs(trend) < 0.5) return '';
     const up = trend > 0;
     return `<i class="fas fa-arrow-trend-${up ? 'up' : 'down'} at-trend ${up ? 'up' : 'down'}"
-               title="${up ? 'Up' : 'Down'} ${Math.abs(trend).toFixed(1)}° in the last hour"></i>`;
+               title="${up ? 'Up' : 'Down'} ${Math.abs(tempDelta(trend)).toFixed(1)}° in the last hour"></i>`;
 }
 
 function renderAllTempsSensors() {
@@ -256,8 +256,8 @@ function renderAllTempsSensors() {
         const hidden = allTempsView.hidden.has(s.mac);
         const st = s.stats;
         const extremes = st.temp_max !== undefined
-            ? `<span title="High"><i class="fas fa-arrow-up"></i> ${Math.round(st.temp_max)}° <small>${formatAllTempsTime(st.temp_max_at)}</small></span>
-               <span title="Low"><i class="fas fa-arrow-down"></i> ${Math.round(st.temp_min)}° <small>${formatAllTempsTime(st.temp_min_at)}</small></span>`
+            ? `<span title="High"><i class="fas fa-arrow-up"></i> ${tempText(st.temp_max)} <small>${formatAllTempsTime(st.temp_max_at)}</small></span>
+               <span title="Low"><i class="fas fa-arrow-down"></i> ${tempText(st.temp_min)} <small>${formatAllTempsTime(st.temp_min_at)}</small></span>`
             : '';
         const details = s.stale
             ? `<span class="at-sensor-stale"><i class="fas fa-circle-exclamation"></i> Last seen ${escapeHtml(formatLastSeen(s.updated))}</span>`
@@ -268,7 +268,7 @@ function renderAllTempsSensors() {
                     data-mac="${escapeHtml(s.mac)}" aria-pressed="${!hidden}" style="--sensor-color: ${s.color}">
                 <span class="at-sensor-name"><span class="at-swatch${s.outside ? ' dashed' : ''}"></span>${escapeHtml(s.name)}</span>
                 <span class="at-sensor-now">
-                    <span class="at-sensor-temp">${Math.round(s.temp)}°</span>
+                    <span class="at-sensor-temp">${tempText(s.temp)}</span>
                     ${allTempsTrendIcon(st.trend)}
                     ${s.humidity !== null && s.humidity !== undefined ? `<span class="at-sensor-humidity"><i class="fas fa-droplet"></i> ${Math.round(s.humidity)}%</span>` : ''}
                 </span>
@@ -352,8 +352,9 @@ function renderAllTempsTable() {
         if (c.key === 'updated') {
             return `<td class="${s.stale ? 'at-cell-stale' : ''}">${escapeHtml(formatLastSeen(s.updated))}</td>`;
         }
-        const v = c.value(s);
-        if (v === undefined || v === null) return '<td>–</td>';
+        const raw = c.value(s);
+        if (raw === undefined || raw === null) return '<td>–</td>';
+        const v = c.unit !== '°' ? raw : c.signed ? tempDelta(raw) : tempValue(raw);  // °F in the person's unit (js/units.js)
         const text = `${c.signed && v > 0 ? '+' : ''}${v.toFixed(c.decimals || 0)}${c.unit}`;
         return `<td>${text}</td>`;
     };
@@ -566,7 +567,7 @@ function renderAllTempsChart(canvasId, existing, field, unit, view) {
                 y: {
                     grace: '5%',
                     grid: { color: 'rgba(255, 255, 255, 0.08)', drawBorder: false },
-                    ticks: { color: ALL_TEMPS_INK, maxTicksLimit: 6, font: { size: 11 }, callback: value => `${value}${unit}` }
+                    ticks: { color: ALL_TEMPS_INK, maxTicksLimit: 6, font: { size: 11 }, callback: value => unit === '°' ? tempText(value) : `${value}${unit}` }
                 }
             },
             plugins: {
@@ -584,7 +585,7 @@ function renderAllTempsChart(canvasId, existing, field, unit, view) {
                     usePointStyle: true,
                     itemSort: (a, b) => b.parsed.y - a.parsed.y,
                     callbacks: {
-                        label: context => ` ${context.dataset.label}  ${context.parsed.y.toFixed(decimals)}${unit}`,
+                        label: context => ` ${context.dataset.label}  ${unit === '°' ? tempText(context.parsed.y, decimals) : `${context.parsed.y.toFixed(decimals)}${unit}`}`,
                         labelColor: context => ({
                             borderColor: context.dataset.baseColor,
                             backgroundColor: context.dataset.baseColor

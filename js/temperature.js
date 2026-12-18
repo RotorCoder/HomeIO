@@ -67,7 +67,7 @@ function updateHistoryTable(historyData) {
         ? [has('battery') && ['Battery', r => fmt(r.battery, '%', 0)],
            has('rssi') && ['Signal', r => r.rssi === null || isNaN(r.rssi) ? '-'
                : `<span class="signal-level ${signalLevel(r.rssi, historyWifiSignal)}">${Math.round(r.rssi)} dBm</span>`]]
-        : [['Temperature', r => fmt(r.temperature, '°F')], has('humidity') && ['Humidity', r => fmt(r.humidity, '%')]];
+        : [['Temperature', r => fmt(tempValue(r.temperature), tempUnitLabel())], has('humidity') && ['Humidity', r => fmt(r.humidity, '%')]];
     const shown = columns.filter(Boolean);
     thead.innerHTML = `<th>Time</th>${shown.map(([label]) => `<th>${label}</th>`).join('')}`;
     tbody.innerHTML = [...historyData].reverse().map(record => {
@@ -222,7 +222,8 @@ async function loadTempHistory() {
 
         const hue = Math.floor(Math.random() * 360);
         const line = (label, field, color, extra = {}) => ({
-            label, data: hourlyData.map(record => ({ x: record.timestamp, y: record[field] })),
+            // temperatures in the person's unit (js/units.js); the comfort bands follow (chart.$tempC)
+            label, data: hourlyData.map(record => ({ x: record.timestamp, y: field === 'temperature' ? tempValue(record[field]) : record[field] })),
             borderColor: color, tension: 0.3, pointRadius: 2, spanGaps: true, ...extra
         });
         const datasets = [
@@ -242,7 +243,7 @@ async function loadTempHistory() {
                 interaction: { mode: 'nearest', intersect: false },
                 scales: {
                     x: { type: 'time', time: { unit: hours === '24' ? 'hour' : 'day' }, display: true },
-                    y: { display: true, title: { display: true, text: 'Temperature (°F)' } },
+                    y: { display: true, title: { display: true, text: `Temperature (${tempUnitLabel()})` } },
                     // Battery, 0-100 %
                     pct: { position: 'left', display: false, suggestedMin: 0, suggestedMax: 100, title: { display: true, text: 'Battery (%)' } },
                     // Signal strength in dBm: about -60 is strong, -90 weak, near -100 at the edge of reception
@@ -259,7 +260,7 @@ async function loadTempHistory() {
                                 const y = context.parsed.y;
                                 if (y === null) return `${label}: -`;
                                 return `${label}: ${label === 'Signal' ? `${Math.round(y)} dBm` : label === 'Battery' ? `${Math.round(y)}%`
-                                    : y.toFixed(1) + (label === 'Temperature' ? '°F' : '%')}`;
+                                    : y.toFixed(1) + (label === 'Temperature' ? tempUnitLabel() : '%')}`;
                             }
                         }
                     },
@@ -269,6 +270,7 @@ async function loadTempHistory() {
         });
 
         window.tempHistoryChart.$wifiSignal = acSensor;
+        window.tempHistoryChart.$tempC = tempUnitC();
         historyTableData = hourlyData;
         setHistoryTab(historyTab);  // shows the tab's lines, axes, chips and table
 
@@ -292,7 +294,8 @@ function applyHistoryHiddenSeries() {
     const climate = historyTab === 'climate';
     // The axes name what's shown; the comfort bands only behind temperature
     chart.options.scales.y.display = climate;
-    chart.options.scales.y.title.text = [shown('Temperature') && 'Temperature (°F)', shown('Humidity') && 'Humidity (%)'].filter(Boolean).join(' / ') || 'Temperature (°F)';
+    const tempTitle = `Temperature (${tempUnitLabel()})`;
+    chart.options.scales.y.title.text = [shown('Temperature') && tempTitle, shown('Humidity') && 'Humidity (%)'].filter(Boolean).join(' / ') || tempTitle;
     chart.options.scales.pct.display = !climate && shown('Battery');
     chart.options.scales.rssi.display = !climate && shown('Signal');
     chart.options.scales.rssi.position = shown('Battery') ? 'right' : 'left';
@@ -451,7 +454,7 @@ function renderSensorTable() {
                     onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"
                     onkeydown="if (event.key === 'Enter') showRoomReadingHistory(this.dataset.mac, this.dataset.name)">
                     <td class="devices-name"><span>${escapeHtml(r.name)}</span>${r.hidden ? ' <small class="sensor-hidden-tag">Hidden</small>' : ''}</td>
-                    <td><span${r.temp !== null ? comfortColorStyle(r.temp) : ''}>${r.temp !== null ? `${Math.round(r.temp)}°F` : muted('—')}</span></td>
+                    <td><span${r.temp !== null ? comfortColorStyle(r.temp) : ''}>${r.temp !== null ? `${Math.round(tempValue(r.temp))}${tempUnitLabel()}` : muted('—')}</span></td>
                     <td>${r.humidity !== null ? `<span${humidityColorStyle(r.humidity)}>${Math.round(r.humidity)}%</span>` : muted('—')}</td>
                     <td>${r.battery !== null ? `<span style="color: ${getBatteryColor(r.battery)}">${r.battery}% <i class="fas ${getBatteryIcon(r.battery)}"></i></span>` : muted('<i class="fas fa-plug"></i>')}</td>
                     <td>${r.rssi !== null ? `<span class="signal-level ${signalLevel(r.rssi, r.wifi)}"${r.wifi ? ' title="Wi-Fi"' : ''}>${r.wifi ? '<i class="fas fa-wifi"></i> ' : ''}${r.rssi} dBm</span>` : muted('—')}</td>
@@ -485,15 +488,16 @@ function renderHistoryStats(history, hours, stats = null) {
             high = readings.reduce((a, b) => value(b) > value(a) ? b : a);
             low = readings.reduce((a, b) => value(b) < value(a) ? b : a);
         }
+        const shownValue = v => (field === 'temperature' ? tempValue(v) : v).toFixed(1);  // js/units.js
         return `
             <div class="history-stat">
                 <span class="history-stat-label">${label}</span>
-                <span><i class="fas fa-arrow-up"></i> ${value(high).toFixed(1)}${unit} <small>${when(high)}</small></span>
-                <span><i class="fas fa-arrow-down"></i> ${value(low).toFixed(1)}${unit} <small>${when(low)}</small></span>
+                <span><i class="fas fa-arrow-up"></i> ${shownValue(value(high))}${unit} <small>${when(high)}</small></span>
+                <span><i class="fas fa-arrow-down"></i> ${shownValue(value(low))}${unit} <small>${when(low)}</small></span>
             </div>`;
     };
 
-    container.innerHTML = stat('temperature', 'Temperature', '°F') + stat('humidity', 'Humidity', '%');
+    container.innerHTML = stat('temperature', 'Temperature', tempUnitLabel()) + stat('humidity', 'Humidity', '%');
 }
 
 function isOutsideSensor(name) {
@@ -611,7 +615,7 @@ async function loadThermometerList() {
                             <span class="thermometer-title">${escapeHtml(displayName)}</span>${therm.hidden ? ' <small class="sensor-hidden-tag">Hidden</small>' : ''}
                         </div>
                         <div class="current-readings">
-                            <span class="temperature">${therm.temp}°F</span>
+                            <span class="temperature">${Math.round(tempValue(therm.temp))}${tempUnitLabel()}</span>
                             ${therm.humidity !== null ? `<span class="humidity">${therm.humidity}%</span>` : ''}
                             ${therm.hue ? hueSensorReadingsHtml(therm.hue) : ''}
                             ${/^AC/.test(therm.mac) && / AC$/.test(therm.model || '') ? '<span class="battery thermostat-wired" title="An air conditioner\'s own sensor: no battery"><i class="fas fa-plug"></i></span>'
@@ -733,7 +737,7 @@ function thermostatSensorCardHtml(t, rooms = []) {
                     <span class="thermometer-title">${name}</span>${/thermostat/i.test(t.name || 'Thermostat') ? '' : ' <small class="sensor-hidden-tag">Thermostat</small>'}
                 </div>
                 <div class="current-readings">
-                    <span class="temperature">${reading(t.temp, '°F')}</span>
+                    <span class="temperature">${reading(tempValue(t.temp), tempUnitLabel())}</span>
                     <span class="humidity">${reading(t.humidity, '%')}</span>
                     <span class="battery thermostat-wired" title="Wired: no battery"><i class="fas fa-plug"></i></span>
                 </div>

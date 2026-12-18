@@ -18,7 +18,7 @@ function roomTempHtml(thermometers) {
                      onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"
                      title="${escapeHtml(displayName)}"
                      style="cursor: pointer; margin-left: 10px;">
-            <span class="room-reading-temp"${comfortColorStyle(therm.temp)}>${Math.round(therm.temp)}°</span>${hasHumidity ? `<span class="room-reading-humidity"${humidityColorStyle(therm.humidity)}>${Math.round(therm.humidity)}%</span>` : ''}
+            <span class="room-reading-temp"${comfortColorStyle(therm.temp)}>${tempText(therm.temp)}</span>${hasHumidity ? `<span class="room-reading-humidity"${humidityColorStyle(therm.humidity)}>${Math.round(therm.humidity)}%</span>` : ''}
         </span>`;
     }).join('');
 }

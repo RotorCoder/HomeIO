@@ -281,14 +281,14 @@ function climateReadingHtml(id) {
     const climate = plugClimates[id];
     if (!climate?.sensor) return cardSensorHtml(id);
     if (climate.value === null || climate.value === undefined) return '';
-    const unit = climate.measure === 'humidity' ? '%' : '°';
     const name = climate.sensor_name || 'Sensor';
+    const valueText = climate.measure === 'humidity' ? `${Math.round(climate.value)}%` : tempText(climate.value);  // js/units.js
     const otherValue = climate.measure === 'humidity' ? climate.temp : climate.humidity;
     const other = otherValue === null || otherValue === undefined ? ''
-        : `<small class="card-climate-other"${climate.measure === 'humidity' ? comfortColorStyle(otherValue) : humidityColorStyle(otherValue)}>${Math.round(otherValue)}${climate.measure === 'humidity' ? '°' : '%'}</small>`;
+        : `<small class="card-climate-other"${climate.measure === 'humidity' ? comfortColorStyle(otherValue) : humidityColorStyle(otherValue)}>${climate.measure === 'humidity' ? tempText(otherValue) : `${Math.round(otherValue)}%`}</small>`;
     return `<button type="button" class="card-climate-reading${climate.stale ? ' stale' : ''}" data-mac="${escapeHtml(climate.sensor)}"
                 data-name="${escapeHtml(name)}" title="${escapeHtml(climate.stale ? `${name} isn't updating: Auto keeps it off` : `${name} history`)}"
-                onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span${climate.measure === 'humidity' ? humidityColorStyle(climate.value) : comfortColorStyle(climate.value)}>${climate.stale ? '<i class="fas fa-triangle-exclamation"></i>' : ''}${Math.round(climate.value)}${unit}</span>${other}</button>`;
+                onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span${climate.measure === 'humidity' ? humidityColorStyle(climate.value) : comfortColorStyle(climate.value)}>${climate.stale ? '<i class="fas fa-triangle-exclamation"></i>' : ''}${valueText}</span>${other}</button>`;
 }
 
 // A device with a sensor chosen just to show its humidity (its General settings): the humidity, colored by how near
@@ -321,8 +321,9 @@ function refreshClimateReadings() {
 function deviceClimateHtml(id) {
     const climate = plugClimates[id];
     if (!climate?.auto) return '';
-    const unit = climate.measure === 'humidity' ? '%' : '°';
-    return `<span class="device-climate"> · Auto ${climate.low}–${climate.high}${unit}${climate.stale ? ' · sensor not updating' : ''}</span>`;
+    const range = climate.measure === 'humidity' ? `${climate.low}–${climate.high}%`
+        : `${Math.round(tempValue(climate.low))}–${tempText(climate.high)}`;
+    return `<span class="device-climate"> · Auto ${range}${climate.stale ? ' · sensor not updating' : ''}</span>`;
 }
 
 function timerLeftText(offAt) {
@@ -809,7 +810,7 @@ function acStatusText(device) {
     if ((device.preferredPowerState || device.powerState) !== 'on') return 'Off';
     const mode = AC_MODES.find(([key]) => key === ac.mode)?.[1] || AC_MODE_NAMES[ac.mode] || 'On';
     const fan = AC_FANS.find(([key]) => key === ac.fan)?.[1]?.toLowerCase();
-    return `${mode}${ac.mode !== 'FAN' && ac.target_f ? ` to ${ac.target_f}°` : ''}${fan ? ` · fan ${fan}` : ''}`;
+    return `${mode}${ac.mode !== 'FAN' && ac.target_f ? ` to ${tempText(ac.target_f)}` : ''}${fan ? ` · fan ${fan}` : ''}`;
 }
 
 // The room temperature the unit measures, on the right like a heater's sensor reading
@@ -818,7 +819,7 @@ function acReadingHtml(device) {
     if (t === null || t === undefined || !device.online) return '';
     const name = `${device.preferredName || device.device_name || 'Air conditioner'}`;
     return `<button type="button" class="card-climate-reading" data-mac="${escapeHtml(device.ac.sensor || '')}" data-name="${escapeHtml(name)}"
-                title="Room temperature at the unit: history" onclick="event.stopPropagation(); showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span${comfortColorStyle(t)}>${Math.round(t)}°</span></button>`;
+                title="Room temperature at the unit: history" onclick="event.stopPropagation(); showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span${comfortColorStyle(t)}>${tempText(t)}</span></button>`;
 }
 
 function acControlsHtml(device) {
@@ -834,7 +835,7 @@ function acControlsHtml(device) {
         </div>
         <div class="device-controls ac-settings${on ? '' : ' ac-off'}">
             <button onclick="stepAcTarget('${id}', -1)" class="btn" ${on && ac.mode !== 'FAN' ? '' : 'disabled'} aria-label="Cooler">−</button>
-            <span class="ac-target" data-ac-target="${id}">${target ? `${target}°` : '—'}</span>
+            <span class="ac-target" data-ac-target="${id}">${target ? tempText(target) : '—'}</span>
             <button onclick="stepAcTarget('${id}', 1)" class="btn" ${on && ac.mode !== 'FAN' ? '' : 'disabled'} aria-label="Warmer">+</button>
             ${AC_FANS.filter(([key]) => !(key === 'AUTO' && device.brand === 'lg')).map(([key, label]) => `
             <button onclick="sendAcCommand('${id}', { fan: '${key}' })" class="btn ${on && ac.fan === key ? 'active' : ''}" ${on ? '' : 'disabled'}>${label}</button>`).join('')}
@@ -873,7 +874,7 @@ function stepAcTarget(id, step) {
         sendAcCommand(id, { target });
         setTimeout(() => { if (acPending[id]?.target === target) delete acPending[id]; }, 8000);  // until the unit reports it
     }, 700) };
-    document.querySelectorAll(`[data-ac-target="${CSS.escape(id)}"]`).forEach(el => { el.textContent = `${target}°`; });
+    document.querySelectorAll(`[data-ac-target="${CSS.escape(id)}"]`).forEach(el => { el.textContent = tempText(target); });
 }
 
 function updateDeviceUI(deviceId, state, targetElement = null) {
