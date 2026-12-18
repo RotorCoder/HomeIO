@@ -4,7 +4,7 @@
 require_once __DIR__ . '/auth.php';
 
 // Endpoints that change users or system services
-const ADMIN_ENDPOINTS = ['users', 'update-user', 'delete-user', 'control-service', 'reboot-host', 'login-history', 'admin-links',
+const ADMIN_ENDPOINTS = ['users', 'update-user', 'user-rooms', 'delete-user', 'control-service', 'reboot-host', 'login-history', 'admin-links',
                          'notify-recipients', 'server-security', 'server-security-scan', 'server-upgrade', 'camera-alerts',
                          'network-clients', 'internet-threats', 'zigbee-map', 'zigbee-map-scan', 'camera-viewers'];
 // Of those, the ones that only read: a view-only admin (auth.php) may GET these, nothing else
@@ -53,11 +53,11 @@ curl_setopt_array($ch, [
     CURLOPT_URL => $url,
     CURLOPT_RETURNTRANSFER => true,
     CURLOPT_CUSTOMREQUEST => $method,
-    CURLOPT_HTTPHEADER => [
+    CURLOPT_HTTPHEADER => array_merge([
         'Content-Type: application/json',
         'X-API-Key: ' . $config['homeio_api_key'], // Add API key from server-side config
-        'X-HomeIO-User: ' . str_replace(["\r", "\n"], '', $user['username'])  // for the Activity log
-    ]
+        'X-HomeIO-User: ' . str_replace(["\r", "\n"], '', authActingName($user))  // for the Activity log
+    ], authRoomsHeader($user))  // a user who sees only some rooms (shared/room_access.php)
 ]);
 
 // Add data for POST or PUT requests

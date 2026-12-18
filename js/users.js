@@ -279,6 +279,58 @@ function userRoleHtml(user) {
     return `<span class="user-role ${isAdmin ? 'user-role-admin' : ''}">${isAdmin ? 'Admin' : 'User'}</span>`;
 }
 
+// Rooms a regular user sees (api user-rooms; the server sends them only those rooms' devices and cameras). Ticking
+// "Every room" (the default) clears the limit; administrators always see every room, so it's hidden for them.
+function userRoomsFieldHtml(user) {
+    const limited = Array.isArray(user.rooms);
+    const chosen = new Set((user.rooms || []).map(Number));
+    const choices = (typeof rooms !== 'undefined' ? rooms : []).filter(room => Number(room.id) !== 1);
+    return `
+        <div class="group-rooms-field user-rooms-field" ${Number(user.is_admin) === 1 ? 'hidden' : ''}>
+            <label>Rooms <span class="room-saved user-rooms-saved" aria-live="polite"></span></label>
+            <label class="checkbox-item user-rooms-every">
+                <input type="checkbox" class="user-rooms-all" ${limited ? '' : 'checked'}> Every room
+            </label>
+            <div class="checkbox-list group-rooms user-rooms-list" ${limited ? '' : 'hidden'}>
+                ${choices.map(room => `
+                <label class="checkbox-item">
+                    <input type="checkbox" class="user-room-check" value="${room.id}" ${chosen.has(Number(room.id)) ? 'checked' : ''}>
+                    ${escapeHtml(room.room_name)}
+                </label>`).join('')}
+            </div>
+            <small class="user-rooms-note">${limited ? 'Sees only these rooms, their cameras and the Weather.' : 'Sees the whole house.'}</small>
+        </div>`;
+}
+
+async function saveUserRooms(userId) {
+    const card = document.querySelector(`div[data-user-id="${userId}"]`);
+    const user = usersById.get(String(userId));
+    if (!card || !user) return;
+    const every = card.querySelector('.user-rooms-all').checked;
+    const chosen = [...card.querySelectorAll('.user-room-check:checked')].map(box => Number(box.value));
+    // Unticking "Every room" starts from nothing ticked: limit them only once a room is picked
+    const roomsValue = every ? null : chosen;
+    card.querySelector('.user-rooms-list').hidden = every;
+    if (!every && !chosen.length) {
+        card.querySelector('.user-rooms-note').textContent = 'Pick the rooms they may see.';
+        return;
+    }
+    try {
+        const response = await apiFetch('user-rooms', { method: 'POST', body: JSON.stringify({ id: user.id, rooms: roomsValue }) });
+        if (!response.success) throw new Error(response.error || 'Failed to save rooms');
+        user.rooms = response.rooms;
+        card.querySelector('.user-rooms-note').textContent = Array.isArray(user.rooms)
+            ? 'Sees only these rooms, their cameras and the Weather.' : 'Sees the whole house.';
+        const saved = card.querySelector('.user-rooms-saved');
+        saved.textContent = 'Saved';
+        clearTimeout(saved.hideTimer);
+        saved.hideTimer = setTimeout(() => { saved.textContent = ''; }, 1500);
+    } catch (error) {
+        console.error('Error saving rooms:', error);
+        showError('Failed to save rooms: ' + error.message);
+    }
+}
+
 async function loadUserList() {
     const userList = document.getElementById('user-list');
     if (!userList) {
@@ -322,6 +374,7 @@ async function loadUserList() {
                                 <option value="1" ${Number(user.is_admin) === 1 ? 'selected' : ''}>Administrator</option>
                             </select>
                         </div>
+                        ${userRoomsFieldHtml(user)}
                         <div class="group-rooms-field">
                             <label>New password</label>
                             <div class="room-input-group">
@@ -337,6 +390,9 @@ async function loadUserList() {
                             <div><span>Created</span>${formatUserDate(user.created_at)}</div>
                         </div>
                         <div class="room-actions">
+                            ${user.username !== window.homeioUser?.username ? `<button onclick="startViewAs(${user.id})" class="devices-btn" title="See HomeIO exactly as ${escapeHtml(user.username)} does">
+                                <i class="fas fa-user-secret"></i> View as ${escapeHtml(user.username)}
+                            </button>` : ''}
                             <button onclick="deleteUser(${user.id})" class="room-delete-btn">
                                 <i class="fas fa-trash"></i> Delete user
                             </button>
@@ -372,6 +428,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const nameChanged = e.target.matches('.user-name-input') && user && e.target.value.trim() !== user.username;
         if (nameChanged || e.target.matches('.user-role-select')) {
             saveUser(card.dataset.userId);
+        }
+        if (e.target.matches('.user-role-select')) {
+            card.querySelector('.user-rooms-field').hidden = e.target.value === '1';  // admins see every room
+        }
+        if (e.target.matches('.user-rooms-all, .user-room-check')) {
+            if (e.target.matches('.user-rooms-all') && !e.target.checked) {
+                card.querySelectorAll('.user-room-check').forEach(box => { box.checked = false; });
+            }
+            saveUserRooms(card.dataset.userId);
         }
     });
 });
@@ -479,5 +544,28 @@ async function loadLoginHistory(days) {
     } catch (error) {
         console.error('Error loading login history:', error);
         body.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
+    }
+}
+
+// View as (view-as.php): see HomeIO as this user - their rooms and menus - until "Back to ..." in the bar at the top
+async function startViewAs(userId) {
+    try {
+        const response = await fetch('view-as.php', { method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: userId }) });
+        const data = await response.json();
+        if (!data.success) throw new Error(data.error || 'Could not switch');
+        try { localStorage.removeItem('selectedPage'); } catch (e) { /* storage blocked */ }
+        window.location.href = window.location.pathname;  // the page, fresh, as them
+    } catch (error) {
+        showError('View as failed: ' + error.message);
+    }
+}
+
+async function stopViewAs() {
+    try {
+        await fetch('view-as.php', { method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stop: true }) });
+    } finally {
+        window.location.href = window.location.pathname;
     }
 }

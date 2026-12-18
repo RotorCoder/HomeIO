@@ -100,9 +100,9 @@ async function createTabs() {
     
     // The House Map and Cameras, opened from the tab bar (phones; the desktop sidebar has them too), then the config tab
     tabsHtml += `
-        <button type="button" class="tab tab-action" data-page="map" onclick="openTabPage('map')" title="House Map" aria-label="House Map">
+        ${userRoomsLimited() ? '' : `<button type="button" class="tab tab-action" data-page="map" onclick="openTabPage('map')" title="House Map" aria-label="House Map">
             <i class="fas fa-xl fa-map"></i>
-        </button>
+        </button>`}
         <button type="button" class="tab tab-action" data-page="cameras" onclick="openTabPage('cameras')" title="Cameras" aria-label="Cameras">
             <i class="fas fa-xl fa-video"></i>
         </button>`;
@@ -140,6 +140,7 @@ async function createTabs() {
     // Reloaded on the House Map or Cameras tab (phones, where the tab bar shows): open it again
     let savedPage = null;
     try { savedPage = localStorage.getItem('selectedPage'); } catch (e) { /* storage blocked */ }
+    if (savedPage === 'map' && userRoomsLimited()) savedPage = null;
     if (savedPage && TAB_PAGES[savedPage] && getComputedStyle(tabsContainer).display !== 'none') openTabPage(savedPage);  // (fixed: offsetParent is always null)
 }
 
@@ -750,6 +751,7 @@ function updateServicesMenuAlert(services) {
 }
 
 async function checkServicesHealth() {
+    if (userRoomsLimited()) return;  // no Server menu for a user who sees only some rooms
     try {
         const response = await apiFetch('service-status');
         if (response.success) updateServicesMenuAlert(response.services);
@@ -942,7 +944,8 @@ async function rebootHost() {
 
 // Settings shown as the phone's settings tab and as the desktop sidebar
 // Menu items in groups (a heading on the phone Configuration tab and the expanded sidebar, a divider
-// when the sidebar is collapsed). admin: left out for users who aren't administrators. tabBar: opened from a button in
+// when the sidebar is collapsed). admin: left out for users who aren't administrators. rooms: kept for a user who
+// sees only some rooms (Users > Rooms), who gets nothing else: the rest shows the whole house. tabBar: opened from a button in
 // the phone tab bar instead, so left off the phone Configuration tab (the desktop sidebar keeps it).
 const SETTINGS_GROUPS = { home: 'Home', climate: 'Climate', system: 'System', account: '' };
 const SETTINGS_ITEMS = [
@@ -950,21 +953,27 @@ const SETTINGS_ITEMS = [
     { group: 'home', icon: 'fa-home', label: 'Rooms', action: 'showRoomManagement()' },
     { group: 'home', icon: 'fa-layer-group', label: 'Groups', action: 'showGroupManagement()' },
     { group: 'home', icon: 'fa-gamepad', label: 'Remotes', action: 'showRemoteManagement()' },
-    { group: 'home', icon: 'fa-video', label: 'Cameras', action: 'showCameras()', tabBar: true },
+    { group: 'home', icon: 'fa-video', label: 'Cameras', action: 'showCameras()', tabBar: true, rooms: true },
     { group: 'home', icon: 'fa-clock', label: 'Automations', action: 'showScheduleManager()' },
     { group: 'home', icon: 'fa-bolt', label: 'Electricity', action: 'showElectricitySettings()' },
     { group: 'climate', icon: 'fa-map', label: 'House Map', action: 'showHouseMap()', tabBar: true },
-    { group: 'climate', icon: 'fa-cloud-sun', label: 'Weather', action: 'showWeather()' },
+    { group: 'climate', icon: 'fa-cloud-sun', label: 'Weather', action: 'showWeather()', rooms: true },
     { group: 'climate', icon: 'fa-temperature-half', label: 'Sensors', action: 'showSensors()', alert: 'sensors' },  // Sensor Data and Sensors tabs
     { group: 'system', icon: 'fa-clock-rotate-left', label: 'Activity', action: 'showActivity()' },
     { group: 'system', icon: 'fa-server', label: 'Server', action: 'showServerPage()', alert: 'services' },  // Server and Services tabs
     { group: 'system', icon: 'fa-network-wired', label: 'Network', action: 'showNetwork()', admin: true },  // Clients and Threats tabs
     { group: 'system', icon: 'fa-users', label: 'Users', action: 'showUserManagement()', admin: true },
-    { group: 'account', icon: 'fa-right-from-bracket', label: 'Logout', action: "window.location.href='logout.php'" }
+    { group: 'account', icon: 'fa-right-from-bracket', label: 'Logout', action: "window.location.href='logout.php'", rooms: true }
 ];
+
+// A user who sees only some rooms (Users > a user > Rooms; the server sends only those rooms' devices)
+function userRoomsLimited() {
+    return Array.isArray(window.homeioUser?.rooms);
+}
 
 function visibleSettingsItems() {
     const isAdmin = !!(window.homeioUser && window.homeioUser.is_admin);
+    if (userRoomsLimited()) return SETTINGS_ITEMS.filter(item => item.rooms);
     return SETTINGS_ITEMS.filter(item => !item.admin || isAdmin);
 }
 
@@ -1002,7 +1011,7 @@ function generateConfigContent(active = false) {
             <span><i class="fas fa-cog"></i> Configuration</span>
         </h2>
         <div class="config-content">
-            ${settingsByGroup((items, key, title) => `
+            ${settingsByGroup((items, key, title) => !items.some(item => !item.tabBar) ? '' : `
             ${title ? `<div class="config-group-title">${title}</div>` : '<div class="config-group-title config-group-gap"></div>'}
             ${items.filter(item => !item.tabBar).map(item => `
             <button class="config-button" onclick="${item.action}">

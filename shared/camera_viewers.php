@@ -94,7 +94,13 @@ function cameraViewerCurrent(PDO $pdo) {
 // For camera-live.php and the snapshot scripts: a logged-in user, or (when $dashboardOk) a paired dashboard allowed
 // this camera: 'user' or 'dashboard'. Anyone else gets 401 and the script stops.
 function cameraAccessRequire(string $cameraId, bool $dashboardOk = true) {
-    if (authCurrentUser()) return 'user';
+    if ($user = authCurrentUser()) {
+        if (authCameraAllowed($user, $cameraId)) return 'user';
+        http_response_code(403);  // a user who sees only some rooms, and this camera isn't in them
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'error' => 'Not available for your account']);
+        exit;
+    }
     if ($dashboardOk) {
         $viewer = cameraViewerCurrent(authDb());
         if ($viewer && in_array($cameraId, $viewer['cameras'], true)) return 'dashboard';

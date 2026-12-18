@@ -35,6 +35,7 @@ require __DIR__ . '/../shared/zigbee_map.php';
 require __DIR__ . '/../shared/camera_privacy.php';
 require __DIR__ . '/../shared/camera_viewers.php';
 require __DIR__ . '/../shared/lg.php';
+require __DIR__ . '/../shared/room_access.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 require __DIR__ . '/sensi.php';
@@ -181,6 +182,40 @@ $app = AppFactory::create();
 $app->setBasePath('/homeio/api');
 $app->addRoutingMiddleware();
 $app->add('validateApiKey'); // commant out to disable API key requirement (degugging only)
+
+// A user who sees only some rooms (shared/room_access.php): api-proxy.php and index.php send their room ids in
+// X-HomeIO-Rooms. Only the endpoints a room page needs, only for what's in those rooms, and replies trimmed to them.
+$app->add(function (Request $request, $handler) use ($config) {
+    $header = $request->getHeaderLine('X-HomeIO-Rooms');
+    if ($header === '') return $handler->handle($request);
+    $refuse = function ($message) {
+        $response = new \Slim\Psr7\Response(403);
+        $response->getBody()->write(json_encode(['success' => false, 'error' => $message]));
+        return $response->withHeader('Content-Type', 'application/json');
+    };
+    $rooms = json_decode($header, true);
+    $route = basename($request->getUri()->getPath());
+    if (!is_array($rooms)) return $refuse('Bad room list');
+    if (!in_array($route, ROOM_ACCESS_ROUTES, true)) return $refuse('Not available for your account');
+    $scope = roomAccessScope(getDatabaseConnection($config), $rooms);
+    $body = (string)$request->getBody();
+    $request->getBody()->rewind();
+    foreach ([$request->getQueryParams(), json_decode($body, true) ?: []] as $params) {
+        if (!is_array($params)) continue;
+        foreach (['device', 'group', 'id', 'mac', 'room'] as $key) {
+            if (isset($params[$key]) && $params[$key] !== '' && !roomAccessAllows($scope, $key, $params[$key], $params['type'] ?? null)) {
+                return $refuse('That isn\'t in your rooms');
+            }
+        }
+    }
+    $response = $handler->handle($request);
+    if (!in_array($route, ROOM_ACCESS_FILTERED, true)) return $response;
+    $data = json_decode((string)$response->getBody(), true);
+    if (!is_array($data)) return $response;
+    $fresh = new \Slim\Psr7\Response($response->getStatusCode());
+    $fresh->getBody()->write(json_encode(roomAccessFilter($data, $scope)));
+    return $fresh->withHeader('Content-Type', 'application/json');
+});
 
 // Hue remotes run on the Hue Bridge where they can (shared/hue_sync.php): a change to a remote's buttons is pushed
 // to the bridge straight away (any problem comes back as hue_sync_error); a change to a device's presets or a group
@@ -4097,12 +4132,17 @@ $app->get('/users', function (Request $request, Response $response) use ($config
     try {
         $pdo = getDatabaseConnection($config);
         $stmt = $pdo->query("
-            SELECT id, username, is_admin, created_at, last_login 
-            FROM users 
+            SELECT id, username, is_admin, rooms, created_at, last_login
+            FROM users
             ORDER BY username
         ");
         $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        
+        foreach ($users as &$user) {
+            $rooms = json_decode((string)$user['rooms'], true);
+            $user['rooms'] = is_array($rooms) ? array_map('intval', $rooms) : null;  // null = every room
+        }
+        unset($user);
+
         return sendSuccessResponse($response, ['users' => $users]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
@@ -4172,6 +4212,25 @@ $app->post('/update-user', function (Request $request, Response $response) use (
                 'user_id' => $pdo->lastInsertId()
             ]);
         }
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+// The rooms a user sees (shared/room_access.php): {id, rooms: null for every room, or a list of room ids}
+$app->post('/user-rooms', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        validateRequiredParams($data, ['id']);
+        $pdo = getDatabaseConnection($config);
+        $rooms = null;
+        if (isset($data['rooms']) && is_array($data['rooms'])) {
+            $known = array_map('intval', $pdo->query("SELECT id FROM rooms")->fetchAll(PDO::FETCH_COLUMN));
+            $rooms = array_values(array_intersect(array_unique(array_map('intval', $data['rooms'])), $known));
+        }
+        $pdo->prepare("UPDATE users SET rooms = ? WHERE id = ?")->execute([$rooms === null ? null : json_encode($rooms), (int)$data['id']]);
+        $log->logInfoMsg('User ' . (int)$data['id'] . ' rooms: ' . ($rooms === null ? 'all' : json_encode($rooms)));
+        return sendSuccessResponse($response, ['rooms' => $rooms]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }

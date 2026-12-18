@@ -2,7 +2,7 @@
 // The House Map floor plan, for logged-in users only. The image lives in config/ (which Apache never
 // serves and git ignores), because it is a picture of the home.
 require_once __DIR__ . '/auth.php';
-authRequireApi();
+authRequireAllRooms(authRequireApi());  // the whole house: not for a user limited to some rooms
 
 // ?floor= picks the plan; only these names, so nothing else in config/ can be asked for
 const HOUSE_MAP_FLOORS = ['main' => 'house-map', 'basement' => 'house-map-basement'];

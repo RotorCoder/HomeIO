@@ -13,7 +13,7 @@ header("X-Frame-Options: SAMEORIGIN");
 $pageStart = null;
 $curl = curl_init($config['internal_api_url'] . 'page-start');
 curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 2, CURLOPT_TIMEOUT => 5,
-                          CURLOPT_HTTPHEADER => ['X-API-Key: ' . $config['homeio_api_key']]]);
+                          CURLOPT_HTTPHEADER => array_merge(['X-API-Key: ' . $config['homeio_api_key']], authRoomsHeader($homeioUser))]);
 $body = curl_exec($curl);
 if ($body !== false && curl_getinfo($curl, CURLINFO_HTTP_CODE) === 200) {
     $decoded = json_decode($body, true);
@@ -33,7 +33,7 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=20261217a">
+        <link rel="stylesheet" href="assets/css/styles.css?v=20261217v">
         <link rel="stylesheet" href="assets/css/dark.css?v=20261203a">
         <script src="assets/vendor/chartjs/chart.min.js" integrity="sha384-7NrRHqlWUj2hJl3a/dZj/a1GxuQc56mJ3aYsEnydBYrY1jR+RSt6SBvK3sHfj+mJ"></script>
         <script src="assets/vendor/chartjs/chartjs-adapter-date-fns.bundle.min.js" integrity="sha384-cVMg8E3QFwTvGCDuK+ET4PD341jF3W8nO1auiXfuZNQkzbUUiBGLsIQUE+b1mxws"></script>
@@ -43,11 +43,21 @@ curl_close($curl);
             // A view-only admin (the screenshot login) sees the admin menus too; the server still refuses its admin actions
             window.homeioUser = <?= json_encode(['username' => $homeioUser['username'],
                 'is_admin' => (bool)$homeioUser['is_admin'] || authViewOnlyAdmin($homeioUser),
-                'view_only' => authViewOnlyAdmin($homeioUser)]) ?>;
+                'view_only' => authViewOnlyAdmin($homeioUser),
+                'rooms' => authUserRooms($homeioUser),  // null = every room; else only these (shared/room_access.php)
+                'viewing_as_by' => $homeioUser['real_user']['username'] ?? null]) ?>;  // an admin's View as (auth.php)
         </script>
     </head>
     <body>
         <?php require_once __DIR__ . '/config/config.php'; ?>
+        <?php if (isset($homeioUser['real_user'])): ?>
+        <!-- An admin's View as (Users > a user > View as): shows whose eyes this is, and the way back -->
+        <div class="view-as-bar" role="status">
+            <i class="fas fa-user-secret"></i>
+            <span>Viewing as <strong><?= htmlspecialchars($homeioUser['username']) ?></strong></span>
+            <button type="button" onclick="stopViewAs()"><i class="fas fa-arrow-rotate-left"></i> Back to <?= htmlspecialchars($homeioUser['real_user']['username']) ?></button>
+        </div>
+        <?php endif; ?>
         <div class="container">
             <div class="error-message" id="error-message"></div>
             <div id="tabs" class="tabs"></div>
@@ -74,7 +84,7 @@ curl_close($curl);
             window.homeioStart = <?= json_encode($pageStart, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
         </script>
         <script src="js/api-secure.js?v=20261214a"></script>
-        <script src="js/ui.js?v=20261216g"></script>
+        <script src="js/ui.js?v=20261217s"></script>
         <script src="js/custom-icons.js?v=20261215a"></script>
         <script src="js/devices.js?v=20261215h"></script>
         <script src="js/groups.js?v=20261101j"></script>
@@ -85,7 +95,7 @@ curl_close($curl);
         <script src="js/all-temps.js?v=20261215b"></script>
         <script src="js/house-map.js?v=20261212b"></script>
         <script src="js/live-video.js?v=20261216a"></script>
-        <script src="js/cameras.js?v=20261214d"></script>
+        <script src="js/cameras.js?v=20261217r"></script>
         <script src="js/frigate.js?v=20261211a"></script>
         <script src="js/weather.js?v=20261101j"></script>
         <script src="js/windows.js?v=20261204t"></script>
@@ -94,7 +104,7 @@ curl_close($curl);
         <script src="js/rooms.js?v=20261205a"></script>
         <script src="js/icon-picker.js?v=20261215a"></script>
         <script src="js/remote.js?v=20261130d"></script>
-        <script src="js/users.js?v=20261214b"></script>
+        <script src="js/users.js?v=20261217v"></script>
         <script src="js/activity.js?v=20261212a"></script>
         <script src="js/power.js?v=20261206c"></script>
         <script src="js/network.js?v=20261214b"></script>

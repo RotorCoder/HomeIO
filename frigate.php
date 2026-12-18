@@ -10,7 +10,7 @@
 //   ?action=segments&camera=<id>&after=<unix>&before=<unix> -> JSON: stretches of recorded footage in that window
 //   ?action=range&camera=<id>&start=<unix>&end=<unix>  -> MP4 of that stretch (at most 30 minutes)
 require_once __DIR__ . '/auth.php';
-authRequireApi();
+authRequireAllRooms(authRequireApi());  // footage of every camera: not for a user limited to some rooms
 session_write_close();
 
 $r = include __DIR__ . '/config/config.php';

@@ -103,7 +103,7 @@ function authTryRememberCookie() {
         ADD COLUMN IF NOT EXISTS rotated_at DATETIME NULL");
     $stmt = $pdo->prepare("
         SELECT us.id AS session_id, us.refresh_token, us.prev_refresh_token,
-               us.rotated_at > NOW() - INTERVAL ? SECOND AS in_grace, u.id, u.username, u.is_admin
+               us.rotated_at > NOW() - INTERVAL ? SECOND AS in_grace, u.id, u.username, u.is_admin, u.rooms
         FROM user_sessions us
         JOIN users u ON u.id = us.user_id
         WHERE us.token = ? AND us.is_active = 1 AND us.expires_at > NOW()
@@ -148,17 +148,79 @@ function authCurrentUser() {
 
     if (($_SESSION['auth_version'] ?? null) === AUTH_VERSION && isset($_SESSION['user_id'])) {
         // Re-check the account so deleted users and demoted admins lose access immediately
-        $stmt = authDb()->prepare("SELECT id, username, is_admin FROM users WHERE id = ?");
+        $stmt = authDb()->prepare("SELECT id, username, is_admin, rooms FROM users WHERE id = ?");
         $stmt->execute([$_SESSION['user_id']]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($user) {
             $_SESSION['is_admin'] = (int)$user['is_admin'];
-            return $user;
+            return authViewAsTarget($user);
         }
     }
 
     $_SESSION = [];
     return authTryRememberCookie();
+}
+
+// The rooms a user may see (Users > a user > Rooms): a list of room ids, or null for every room. Admins (and the
+// view-only screenshot login) always see every room. api-proxy.php passes the list to the API (X-HomeIO-Rooms),
+// which leaves everything else out and refuses the rest (api/index.php roomAccess*)
+function authUserRooms($user) {
+    if (!$user || $user['is_admin'] || authViewOnlyAdmin($user)) return null;
+    $rooms = json_decode((string)($user['rooms'] ?? ''), true);
+    return is_array($rooms) ? array_values(array_unique(array_map('intval', $rooms))) : null;
+}
+
+// The header that tells the API a request is limited to those rooms ([] when they see every room)
+function authRoomsHeader($user) {
+    $rooms = authUserRooms($user);
+    return $rooms === null ? [] : ['X-HomeIO-Rooms: ' . json_encode($rooms)];
+}
+
+// Is this camera in one of the user's rooms (Rooms > a room's cameras, settings.camera_rooms)? Always for a user
+// who sees every room
+function authCameraAllowed($user, $cameraId) {
+    $rooms = authUserRooms($user);
+    if ($rooms === null) return true;
+    $stmt = authDb()->prepare("SELECT value FROM settings WHERE name = 'camera_rooms'");
+    $stmt->execute();
+    $cameraRooms = json_decode((string)$stmt->fetchColumn(), true) ?: [];
+    return (bool)array_intersect(array_map('intval', (array)($cameraRooms[$cameraId] ?? [])), $rooms);
+}
+
+// For pages that show the whole house (footage, the house map): a user who sees only some rooms gets a 403
+function authRequireAllRooms($user) {
+    if (authUserRooms($user) === null) return;
+    http_response_code(403);
+    header('Content-Type: application/json');
+    echo json_encode(['success' => false, 'error' => 'Not available for your account']);
+    exit;
+}
+
+// View as (Users > a user > View as): an administrator sees and uses HomeIO exactly as that user would - their
+// rooms, their menus, no admin screens - until they stop (view-as.php). Only for the session it was started in. The
+// user returned carries real_user (the admin) so the Activity log and the banner can say who it really is.
+function authViewAsTarget(array $user) {
+    $targetId = (int)($_SESSION['view_as'] ?? 0);
+    if (!$targetId) return $user;
+    if (!$user['is_admin'] || $targetId === (int)$user['id']) {
+        unset($_SESSION['view_as']);
+        return $user;
+    }
+    $stmt = authDb()->prepare("SELECT id, username, is_admin, rooms FROM users WHERE id = ?");
+    $stmt->execute([$targetId]);
+    $target = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$target) {
+        unset($_SESSION['view_as']);
+        return $user;
+    }
+    $target['real_user'] = ['id' => (int)$user['id'], 'username' => $user['username']];
+    return $target;
+}
+
+// The name for the Activity log: "sjones (as Mel)" while viewing as someone
+function authActingName($user) {
+    $name = $user['username'];
+    return isset($user['real_user']) ? $user['real_user']['username'] . " (as $name)" : $name;
 }
 
 // For pages: send anonymous visitors to the login form

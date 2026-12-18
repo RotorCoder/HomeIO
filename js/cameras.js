@@ -68,6 +68,8 @@ const DETECTION_ICONS = { person: 'fa-person', car: 'fa-car-side', dog: 'fa-dog'
 
 function showDetectionBanner(detection) {
     if (!detection?.text) return;
+    // A user who sees only some rooms gets only their rooms' cameras (the server leaves the others out)
+    if (typeof userRoomsLimited === 'function' && userRoomsLimited() && !cameraList.some(c => c.id === detection.camera)) return;
     document.getElementById('detection-banner')?.remove();
     const banner = document.createElement('div');
     banner.id = 'detection-banner';

@@ -7,7 +7,8 @@
 // config.php, else its id. Logged-in users only, like camera-snapshot.php; files are read from that
 // camera's folder only.
 require_once __DIR__ . '/auth.php';
-authRequireApi();
+$recordingsUser = authRequireApi();
+if (!authCameraAllowed($recordingsUser, (string)($_GET['id'] ?? ''))) authRequireAllRooms($recordingsUser);  // not one of their rooms' cameras
 session_write_close();  // don't hold the session lock while a video streams
 
 $r = include __DIR__ . '/config/config.php';
