@@ -9,7 +9,8 @@
 // The UPS is published on MQTT too (homeio/state/ups, retained) for anything that wants it live.
 // It also watches the generator's Mobile Link Wi-Fi module (shared/generator.php): off the network for
 // GENERATOR_ALERT_SECONDS, a Power alert once; back on, another. And the Bluetooth adapters (shared/bluetooth.php): one
-// not working for a few minutes is a System alert.
+// not working for a few minutes is a System alert. And the house's power line as the plugs measure it
+// (shared/line_power.php, Electricity > House power): frequency (or voltage) out of range for a while is a Power alert.
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
 require_once __DIR__ . '/../shared/notify.php';
@@ -18,6 +19,7 @@ require_once __DIR__ . '/../shared/mqtt.php';
 require_once __DIR__ . '/../shared/ups.php';
 require_once __DIR__ . '/../shared/generator.php';
 require_once __DIR__ . '/../shared/bluetooth.php';
+require_once __DIR__ . '/../shared/line_power.php';
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
 const UPS_CHECK_SECONDS = 2;
@@ -44,6 +46,7 @@ $published = null;
 // it's back. The "offline since" time is kept in settings so a restart neither forgets nor repeats an alert.
 $nextGeneratorCheck = 0;
 $nextBluetoothCheck = 0;
+$nextLineCheck = 0;
 function generatorWatch($pdo, $outage, $log) {
     $wifi = generatorWifi();
     if (!$wifi || !$wifi['known'] || !$wifi['fresh']) return;  // no evidence either way
@@ -89,6 +92,14 @@ while (true) {
             bluetoothWatch($pdo, $log);
         } catch (Throwable $e) {
             $log->logErrorMsg('Bluetooth watch: ' . $e->getMessage());
+        }
+    }
+    if (time() >= $nextLineCheck) {
+        $nextLineCheck = time() + 5;
+        try {
+            lineWatch($pdo, $log);
+        } catch (Throwable $e) {
+            $log->logErrorMsg('Line watch: ' . $e->getMessage());
         }
     }
     if (time() >= $nextGeneratorCheck) {

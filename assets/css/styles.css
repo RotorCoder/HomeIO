@@ -10368,3 +10368,67 @@ html:not([data-theme="dark"]) .camera-activity-auto:not(.active) {
 .pv-line-chart {
 	height: 180px;
 }
+
+/* Electricity > House power (js/power.js loadHouseLine) */
+.house-line {
+	margin-top: 1.5rem;
+	padding-right: 1rem;  /* clear of the popup's scrollbar */
+}
+
+.house-line-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: .5rem;
+}
+
+.house-line-head h4,
+.house-line-alerts-title {
+	margin: 0;
+	font-size: 1rem;
+}
+
+.house-line-head h4 i,
+.house-line-alerts-title i {
+	margin-right: .35rem;
+	opacity: .7;
+}
+
+.house-line-chart {
+	height: 240px;
+	margin: .5rem 0 1rem;
+}
+
+.house-line-alerts {
+	display: flex;
+	flex-direction: column;
+	gap: .5rem;
+	margin-bottom: 1rem;
+}
+
+.house-line-alert {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: .5rem;
+}
+
+.house-line-alert .room-input {
+	width: 5.5rem;
+	flex: none;
+}
+
+.house-line-plugs summary {
+	cursor: pointer;
+	color: #9ca3af;
+}
+
+.house-line-plug {
+	display: flex;
+	justify-content: space-between;
+	gap: 1rem;
+	padding: .35rem 0;
+	border-bottom: 1px solid rgba(127, 127, 127, .15);
+	font-size: .9rem;
+}

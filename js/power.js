@@ -118,6 +118,21 @@ async function showElectricitySettings() {
                     <small class="schedule-hint">Used for the costs in each plug's Power view and on washer and dryer loads.
                         For closer numbers, use your bill's total cost divided by the kWh it charges for.</small>
                 </div>
+                <div class="house-line">
+                    <div class="house-line-head">
+                        <h4><i class="fas fa-wave-square"></i> House power</h4>
+                        <div class="at-range house-line-range" role="group" aria-label="Time range">
+                            ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days']].map(([hours, label]) => `
+                                <button type="button" data-hours="${hours}" onclick="loadHouseLine(${hours})">${label}</button>`).join('')}
+                        </div>
+                    </div>
+                    <small class="schedule-hint">The voltage and frequency of the house's power, averaged across the plugs that measure them.
+                        The shaded band is the lowest to highest any plug read.</small>
+                    <div class="history-stats house-line-stats"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
+                    <div class="tstat-history-chart house-line-chart"><canvas id="house-line-canvas"></canvas></div>
+                    <div class="house-line-alerts"></div>
+                    <details class="house-line-plugs"><summary>Each plug now</summary><div class="house-line-plug-list"></div></details>
+                </div>
             </div>
             <div class="device-picker-buttons">
                 <button type="button" class="cancel-btn" onclick="this.closest('.popup-overlay').remove()">Close</button>
@@ -134,6 +149,151 @@ async function showElectricitySettings() {
         if (response.success) document.getElementById('electricity-rate').value = response.rate;
     } catch (error) {
         showError('Failed to load the electricity rate: ' + error.message);
+    }
+    loadHouseLine(houseLineHours);
+}
+
+// Electricity > House power (api line-power, shared/line_power.php): voltage and frequency now and over the period,
+// a chart of the averages with the plugs' spread as a band, the alerts (admins change them), and each plug's reading
+let houseLineHours = 24;
+let houseLineChart = null;
+
+async function loadHouseLine(hours) {
+    houseLineHours = hours;
+    const box = document.querySelector('#electricity-popup .house-line');
+    if (!box) return;
+    box.querySelectorAll('.house-line-range button').forEach(b => b.classList.toggle('active', Number(b.dataset.hours) === hours));
+    try {
+        const response = await apiFetch(`line-power?hours=${hours}`);
+        if (!response.success) throw new Error(response.error || 'Failed to load');
+        if (!box.isConnected || hours !== houseLineHours) return;
+        renderHouseLine(box, response, hours);
+    } catch (error) {
+        box.querySelector('.house-line-stats').innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
+    }
+}
+
+function renderHouseLine(box, data, hours) {
+    const now = data.now;
+    const points = data.history.points;
+    const period = hours === 1 ? '60 min' : hours === 24 ? '24 h' : hours === 168 ? '7 days' : '30 days';
+    const digits = (values, unit) => unit === 'Hz' && values.some(v => v !== null && v % 1) ? 2 : unit === 'Hz' ? 0 : 1;
+    const range = (lowKey, highKey, unit) => {
+        const lows = points.map(p => p[lowKey]).filter(v => v !== null);
+        const highs = points.map(p => p[highKey]).filter(v => v !== null);
+        if (!lows.length) return '–';
+        const d = digits([...lows, ...highs], unit);
+        return `${Math.min(...lows).toFixed(d)}–${Math.max(...highs).toFixed(d)} ${unit}`;
+    };
+    const stat = (label, reading, unit, lowKey, highKey) => `
+        <div class="history-stat">
+            <span class="history-stat-label">${label}</span>
+            <span>${reading ? `${reading.avg.toFixed(digits([reading.avg], unit))} ${unit} <small>${reading.plugs} plug${reading.plugs === 1 ? '' : 's'}</small>` : '–'}</span>
+            <span><small>${range(lowKey, highKey, unit)} · ${period}</small></span>
+        </div>`;
+    box.querySelector('.house-line-stats').innerHTML = stat('Voltage', now.voltage, 'V', 'volts_min', 'volts_max')
+        + stat('Frequency', now.frequency, 'Hz', 'hz_min', 'hz_max');
+
+    houseLineChart?.destroy();
+    houseLineChart = null;
+    const stepMs = data.history.step * 1000;
+    const series = key => {
+        const out = [];
+        let last = null;
+        points.forEach(p => {
+            const x = parseLocalTimestamp(p.at).getTime();
+            if (last !== null && x - last > stepMs * 3) out.push({ x: last + stepMs, y: null });  // a gap, not a join
+            out.push({ x, y: p[key] });
+            last = x;
+        });
+        return out;
+    };
+    houseLineChart = new Chart(document.getElementById('house-line-canvas').getContext('2d'), {
+        type: 'line',
+        data: { datasets: [
+            { label: 'Voltage low', data: series('volts_min'), yAxisID: 'v', borderWidth: 0, pointRadius: 0, tension: 0 },
+            { label: 'Voltage range', data: series('volts_max'), yAxisID: 'v', borderWidth: 0, pointRadius: 0, tension: 0,
+              fill: '-1', backgroundColor: 'rgba(56, 189, 248, .15)' },
+            { label: 'Voltage', data: series('volts'), yAxisID: 'v', borderColor: '#38bdf8', borderWidth: 1.8, pointRadius: 0, tension: 0 },
+            { label: 'Frequency', data: series('hz'), yAxisID: 'hz', borderColor: '#a78bfa', borderWidth: 1.8, pointRadius: 0, stepped: true }
+        ] },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            interaction: { mode: 'index', intersect: false },
+            scales: {
+                x: {
+                    type: 'time',
+                    min: Date.now() - hours * 3600000,
+                    max: Date.now(),
+                    time: { unit: hours === 1 ? 'minute' : hours === 24 ? 'hour' : 'day', stepSize: hours === 1 ? 10 : undefined },
+                    ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 12 }
+                },
+                v: { position: 'left', grace: 1, title: { display: true, text: 'Volts', font: { size: 11 } }, ticks: { font: { size: 10 } } },
+                hz: { position: 'right', suggestedMin: 59.5, suggestedMax: 60.5, grid: { drawOnChartArea: false },
+                      title: { display: true, text: 'Hz', font: { size: 11 } }, ticks: { font: { size: 10 } } }
+            },
+            plugins: {
+                legend: { display: true, position: 'bottom',
+                          labels: { boxWidth: 10, padding: 8, font: { size: 11 }, filter: item => ['Voltage', 'Frequency'].includes(item.text) } },
+                tooltip: {
+                    filter: item => item.dataset.label !== 'Voltage low',
+                    callbacks: { label: context => context.parsed.y === null ? null : context.dataset.label === 'Voltage range'
+                        ? ` Highest plug: ${context.parsed.y.toFixed(1)} V`
+                        : ` ${context.dataset.label}: ${context.dataset.yAxisID === 'hz' ? `${context.parsed.y.toFixed(2)} Hz` : `${context.parsed.y.toFixed(1)} V`}` }
+                }
+            }
+        }
+    });
+
+    renderHouseLineAlerts(box, data.alerts);
+    box.querySelector('.house-line-plug-list').innerHTML = now.plugs.length ? now.plugs.map(p => `
+        <div class="house-line-plug"><span>${escapeHtml(p.name)}</span>
+            <span>${p.voltage ? `${p.voltage.toFixed(1)} V` : ''}${p.voltage && p.frequency ? ' · ' : ''}${p.frequency ? `${p.frequency} Hz` : ''}</span></div>`).join('')
+        : '<p class="schedule-hint">No plug has reported in the last few minutes.</p>';
+}
+
+// Alerts (Power, sent by scripts/ups_monitor.php): the average outside a range for a while. Admins change them.
+function renderHouseLineAlerts(box, alerts) {
+    const admin = !!window.homeioUser?.is_admin && !window.homeioUser?.view_only;
+    const row = (kind, label, unit, step) => `
+        <div class="house-line-alert" data-kind="${kind}">
+            <label class="checkbox-item"><input type="checkbox" class="hl-enabled" ${alerts[kind].enabled ? 'checked' : ''} ${admin ? '' : 'disabled'}>
+                ${label} outside</label>
+            <input type="number" class="room-input hl-low" value="${alerts[kind].low}" step="${step}" ${admin ? '' : 'disabled'} aria-label="${label} low">
+            <span>to</span>
+            <input type="number" class="room-input hl-high" value="${alerts[kind].high}" step="${step}" ${admin ? '' : 'disabled'} aria-label="${label} high">
+            <span>${unit}</span>
+        </div>`;
+    box.querySelector('.house-line-alerts').innerHTML = `
+        <h4 class="house-line-alerts-title"><i class="fas fa-bell"></i> Alerts <span class="room-saved" id="house-line-saved" aria-live="polite"></span></h4>
+        ${row('frequency', 'Frequency', 'Hz', 0.1)}
+        ${row('voltage', 'Voltage', 'V', 1)}
+        <div class="house-line-alert">
+            <span>for at least</span>
+            <input type="number" class="room-input hl-seconds" value="${alerts.seconds}" min="5" max="3600" step="5" ${admin ? '' : 'disabled'} aria-label="Seconds">
+            <span>seconds. Sent to everyone with Power alerts (Users › Notifications), and again when it's back to normal.</span>
+        </div>`;
+    if (!admin) return;
+    box.querySelector('.house-line-alerts').onchange = () => saveHouseLineAlerts(box);
+}
+
+async function saveHouseLineAlerts(box) {
+    const read = kind => {
+        const row = box.querySelector(`.house-line-alert[data-kind="${kind}"]`);
+        return { enabled: row.querySelector('.hl-enabled').checked, low: Number(row.querySelector('.hl-low').value),
+                 high: Number(row.querySelector('.hl-high').value) };
+    };
+    try {
+        const response = await apiFetch('line-alerts', { method: 'POST', body: JSON.stringify({
+            frequency: read('frequency'), voltage: read('voltage'), seconds: Number(box.querySelector('.hl-seconds').value) }) });
+        if (!response.success) throw new Error(response.error || 'Failed to save');
+        const saved = document.getElementById('house-line-saved');
+        saved.textContent = 'Saved';
+        setTimeout(() => { saved.textContent = ''; }, 1500);
+    } catch (error) {
+        showError(error.message);
     }
 }
 

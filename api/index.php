@@ -37,6 +37,7 @@ require __DIR__ . '/../shared/camera_viewers.php';
 require __DIR__ . '/../shared/lg.php';
 require __DIR__ . '/../shared/room_access.php';
 require __DIR__ . '/../shared/camera_view_log.php';
+require __DIR__ . '/../shared/line_power.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 require __DIR__ . '/sensi.php';
@@ -3166,6 +3167,30 @@ function electricityRate($pdo) {
     $rate = getSetting($pdo, 'electricity_rate');
     return $rate !== null && is_numeric($rate) ? (float)$rate : ELECTRICITY_RATE_DEFAULT;
 }
+
+// Electricity > House power (shared/line_power.php): the house's voltage and frequency now (averaged across the plugs
+// reporting them) and over ?hours= (1, 24, 168, 720), and the alert settings
+$app->get('/line-power', function (Request $request, Response $response) use ($config) {
+    try {
+        $pdo = getDatabaseConnection($config);
+        ensurePowerTables($pdo);
+        return sendSuccessResponse($response, ['now' => linePowerNow($pdo),
+            'history' => linePowerHistory($pdo, (int)($request->getQueryParams()['hours'] ?? 24)),
+            'alerts' => linePowerSettings($pdo)]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+// Save the House power alerts: {frequency: {enabled, low, high}, voltage: {...}, seconds}
+$app->post('/line-alerts', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        return sendSuccessResponse($response, ['alerts' => linePowerSaveSettings(getDatabaseConnection($config), $data)]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
 
 $app->get('/electricity-rate', function (Request $request, Response $response) use ($config, $log) {
     try {
