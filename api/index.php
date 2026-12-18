@@ -3222,7 +3222,7 @@ $app->get('/power-history', function (Request $request, Response $response) use 
         $pdo = getDatabaseConnection($config);
 
         ensurePowerTables($pdo);
-        $stmt = $pdo->prepare("SELECT device, power, voltage, energy_today, power_updated, online, powerState, appliance_type,
+        $stmt = $pdo->prepare("SELECT device, power, voltage, frequency, energy_today, power_updated, online, powerState, appliance_type,
                                       appliance_watts, appliance_idle_minutes, appliance_state, appliance_since
                                FROM devices WHERE device = ?");
         $stmt->execute([$params['device']]);
@@ -3272,11 +3272,14 @@ $app->get('/power-history', function (Request $request, Response $response) use 
         }
 
         $points = [];
+        $line = [];
         $energy = 0.0;
         try {
             $stmt = $pdo->prepare("
                 SELECT FROM_UNIXTIME(FLOOR(UNIX_TIMESTAMP(recorded_at) / $step) * $step) AS at,
-                       ROUND(AVG(power), 1) AS avg, ROUND(MAX(power), 1) AS max, COUNT(*) AS samples
+                       ROUND(AVG(power), 1) AS avg, ROUND(MAX(power), 1) AS max, COUNT(*) AS samples,
+                       ROUND(AVG(voltage), 1) AS volts, ROUND(MIN(voltage), 1) AS volts_min, ROUND(MAX(voltage), 1) AS volts_max,
+                       ROUND(AVG(frequency), 2) AS hz, ROUND(MIN(frequency), 2) AS hz_min, ROUND(MAX(frequency), 2) AS hz_max
                 FROM device_power_log
                 WHERE device = ? AND recorded_at > NOW() - INTERVAL ? HOUR
                 GROUP BY at ORDER BY at
@@ -3284,6 +3287,16 @@ $app->get('/power-history', function (Request $request, Response $response) use 
             $stmt->execute([$params['device'], $hours]);
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $points[] = ['at' => $row['at'], 'avg' => (float)$row['avg'], 'max' => (float)$row['max']];
+                // The line itself (voltage, frequency), for plugs that measure them
+                if ($row['volts'] !== null || $row['hz'] !== null) {
+                    $line[] = ['at' => $row['at'],
+                        'volts' => $row['volts'] === null ? null : (float)$row['volts'],
+                        'volts_min' => $row['volts_min'] === null ? null : (float)$row['volts_min'],
+                        'volts_max' => $row['volts_max'] === null ? null : (float)$row['volts_max'],
+                        'hz' => $row['hz'] === null ? null : (float)$row['hz'],
+                        'hz_min' => $row['hz_min'] === null ? null : (float)$row['hz_min'],
+                        'hz_max' => $row['hz_max'] === null ? null : (float)$row['hz_max']];
+                }
                 $energy += $row['avg'] * $row['samples'] / 60 / 1000;  // each reading stands for about a minute
             }
         } catch (PDOException $e) {
@@ -3324,6 +3337,7 @@ $app->get('/power-history', function (Request $request, Response $response) use 
         return sendSuccessResponse($response, [
             'step' => $step,
             'points' => $points,
+            'line' => $line,
             'energy_kwh' => round($energy, 3),
             'energy_measured' => $measured,  // from the plug's own meter, not estimated
             'rate' => electricityRate($pdo),  // $ per kWh, for the costs shown
@@ -3333,6 +3347,7 @@ $app->get('/power-history', function (Request $request, Response $response) use 
             'current' => [
                 'power' => $now['power'] !== null ? (float)$now['power'] : null,
                 'voltage' => $now['voltage'] !== null ? (float)$now['voltage'] : null,
+                'frequency' => $now['frequency'] !== null ? (float)$now['frequency'] : null,
                 'energy_today' => $now['energy_today'] !== null ? (float)$now['energy_today'] : null,
                 'at' => $now['power_updated'],
                 'online' => (bool)$now['online'],

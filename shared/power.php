@@ -91,9 +91,13 @@ function ensurePowerTables($pdo) {
         recorded_at DATETIME NOT NULL,
         power FLOAT NOT NULL,
         voltage FLOAT NULL,
+        frequency FLOAT NULL,
         energy_today FLOAT NULL,
         KEY idx_device_time (device, recorded_at)
     )");
+    // Line frequency (Hz) from plugs that measure it (Third Reality Gen3), beside voltage (2026-12-18)
+    $pdo->exec("ALTER TABLE devices ADD COLUMN IF NOT EXISTS frequency FLOAT NULL AFTER voltage");
+    $pdo->exec("ALTER TABLE device_power_log ADD COLUMN IF NOT EXISTS frequency FLOAT NULL AFTER voltage");
     $pdo->exec("CREATE TABLE IF NOT EXISTS appliance_cycles (
         id INT AUTO_INCREMENT PRIMARY KEY,
         device VARCHAR(64) NOT NULL,
@@ -152,7 +156,7 @@ function applianceSettings($device) {
 // at: when it was read (default now). Never throws: a failure here must not stop the plug's own update.
 // estimated: watts worked out from current (the plug's power lags its current for a moment): it can start a load, but
 // it isn't kept in the history or counted toward a load's peak or energy
-function recordPowerReading($pdo, $deviceId, $power, $voltage = null, $energy = null, $at = null, $estimated = false) {
+function recordPowerReading($pdo, $deviceId, $power, $voltage = null, $energy = null, $at = null, $estimated = false, $frequency = null) {
     try {
         ensurePowerTables($pdo);
         $now = $at ?? date('Y-m-d H:i:s');
@@ -167,9 +171,9 @@ function recordPowerReading($pdo, $deviceId, $power, $voltage = null, $energy = 
         if (!$device) return;
         $previousAt = $device['power_updated'];
 
-        $pdo->prepare("UPDATE devices SET power = ?, voltage = COALESCE(?, voltage), energy_today = COALESCE(?, energy_today),
-                       power_updated = ? WHERE device = ?")
-            ->execute([$power, $voltage, $energy, $now, $deviceId]);
+        $pdo->prepare("UPDATE devices SET power = ?, voltage = COALESCE(?, voltage), frequency = COALESCE(?, frequency),
+                       energy_today = COALESCE(?, energy_today), power_updated = ? WHERE device = ?")
+            ->execute([$power, $voltage, $frequency, $energy, $now, $deviceId]);
 
         $stmt = $pdo->prepare("SELECT MAX(recorded_at) FROM device_power_log WHERE device = ?");
         $stmt->execute([$deviceId]);
@@ -189,8 +193,8 @@ function recordPowerReading($pdo, $deviceId, $power, $voltage = null, $energy = 
                     }
                 }
             }
-            $pdo->prepare("INSERT INTO device_power_log (device, recorded_at, power, voltage, energy_today) VALUES (?, ?, ?, ?, ?)")
-                ->execute([$deviceId, $now, $logged, $voltage, $energy]);
+            $pdo->prepare("INSERT INTO device_power_log (device, recorded_at, power, voltage, frequency, energy_today) VALUES (?, ?, ?, ?, ?, ?)")
+                ->execute([$deviceId, $now, $logged, $voltage, $frequency, $energy]);
         }
 
         updateApplianceState($pdo, $device, (float)$power, $now, $previousAt, $device['power'], $estimated);

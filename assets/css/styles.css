@@ -10349,3 +10349,22 @@ html:not([data-theme="dark"]) .camera-activity-auto:not(.active) {
 	text-decoration: underline;
 	cursor: pointer;
 }
+
+/* A plug's Power view: Line voltage & frequency (js/power.js renderPowerLine) */
+.pv-line {
+	margin-top: 1rem;
+}
+
+.pv-line-title {
+	margin: 0 0 .5rem;
+	font-size: .95rem;
+}
+
+.pv-line-title i {
+	margin-right: .35rem;
+	opacity: .7;
+}
+
+.pv-line-chart {
+	height: 180px;
+}

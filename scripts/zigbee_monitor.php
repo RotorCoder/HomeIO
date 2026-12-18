@@ -41,7 +41,7 @@ function getDatabaseConnection($config) {
 }
 
 $pdo = null;
-$byName = [];       // Zigbee2MQTT name => ['ieee', 'device', 'power' => bool]
+$byName = [];       // Zigbee2MQTT name => ['ieee', 'device', 'power' => bool, 'frequency' => bool]
 $lastPower = [];    // device id => [unix time saved, watts, volts, kWh today]
 $offline = [];      // Zigbee2MQTT name => true while it isn't answering
 $lastHeard = [];    // Zigbee2MQTT name => unix time of its last message
@@ -104,7 +104,9 @@ function handleDeviceList($list) {
         $ieee = $dev['ieee_address'];
         $name = $dev['friendly_name'];
         $measures = isset($features['power']);
-        $cmds = array_values(array_filter(['turn', isset($features['brightness']) ? 'brightness' : null, $measures ? 'power' : null]));
+        $hertz = $measures && isset($features['ac_frequency']);  // line frequency too (Third Reality Gen3)
+        $cmds = array_values(array_filter(['turn', isset($features['brightness']) ? 'brightness' : null, $measures ? 'power' : null,
+                                           $hertz ? 'frequency' : null]));
         $model = substr((string)($dev['definition']['model'] ?? 'zigbee'), 0, 50);
 
         if (!isset($known[$ieee])) {
@@ -125,7 +127,7 @@ function handleDeviceList($list) {
         $pdo->prepare("UPDATE devices SET brand = 'zigbee', model = ?, device_name = ?, controllable = 1, retrievable = 1,
                        supportCmds = ? WHERE device = ?")
             ->execute([$model, substr($name, 0, 100), json_encode($cmds), $known[$ieee]]);
-        $map[$name] = ['ieee' => $ieee, 'device' => $known[$ieee], 'power' => $measures];
+        $map[$name] = ['ieee' => $ieee, 'device' => $known[$ieee], 'power' => $measures, 'frequency' => $hertz];
     }
     if (array_keys($map) !== array_keys($byName)) {
         $log->logInfoMsg("Zigbee devices: " . (implode(', ', array_keys($map)) ?: 'none'));
@@ -149,12 +151,12 @@ function energyToday($ieee, $total) {
     return round($total - (float)$row['energy_base'], 4);
 }
 
-function savePower($id, $watts, $volts, $energy) {
+function savePower($id, $watts, $volts, $energy, $hertz = null) {
     global $lastPower;
-    recordPowerReading(db(), $id, $watts, $volts, $energy);
+    recordPowerReading(db(), $id, $watts, $volts, $energy, null, false, $hertz);
     // The same reading comes every few seconds: only a different one is worth a look by the hub
     if (round((float)$watts, 1) !== round((float)($lastPower[$id][1] ?? -1), 1)) homeioNudge('zigbee-power');
-    $lastPower[$id] = [time(), $watts, $volts, $energy];
+    $lastPower[$id] = [time(), $watts, $volts, $energy, $hertz];
 }
 
 function handleState($dev, $data, $name = null) {
@@ -191,12 +193,14 @@ function handleState($dev, $data, $name = null) {
 
     $off = ($data['state'] ?? null) === 'OFF';
     if ($dev['power'] && (isset($data['power']) || isset($data['energy']) || $off)) {
-        $prev = $lastPower[$id] ?? [0, null, null, null];
+        $prev = $lastPower[$id] ?? [0, null, null, null, null];
         $watts = isset($data['power']) && is_numeric($data['power']) ? (float)$data['power'] : $prev[1];
         if ($off) $watts = 0.0;  // switched off it draws nothing (the power beside it may be a stale value)
         $volts = isset($data['voltage']) && is_numeric($data['voltage']) ? (float)$data['voltage'] : $prev[2];
         $energy = isset($data['energy']) && is_numeric($data['energy']) ? energyToday($dev['ieee'], (float)$data['energy']) : $prev[3];
-        if ($watts !== null) savePower($id, $watts, $volts, $energy);
+        // Line frequency, from plugs that measure it (ac_frequency: Third Reality Gen3)
+        $hertz = isset($data['ac_frequency']) && is_numeric($data['ac_frequency']) ? (float)$data['ac_frequency'] : ($prev[4] ?? null);
+        if ($watts !== null) savePower($id, $watts, $volts, $energy, $hertz);
     }
 }
 
@@ -253,7 +257,8 @@ function pollPower() {
             continue;
         }
         $request = $withPower && $dev['power'] && !isset($offline[$name])
-            ? ['state' => '', 'power' => '', 'voltage' => '', 'energy' => ''] : ['state' => ''];
+            ? ['state' => '', 'power' => '', 'voltage' => '', 'energy' => ''] + (!empty($dev['frequency']) ? ['ac_frequency' => ''] : [])
+            : ['state' => ''];
         homeioPublish(BASE_TOPIC . '/' . $name . '/get', json_encode($request));  // kept connection (shared/mqtt.php)
         if (!isset($asked[$name])) $asked[$name] = $now;  // the time of the first unanswered ask
     }
