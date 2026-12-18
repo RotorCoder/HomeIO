@@ -10239,3 +10239,28 @@ html[data-theme="dark"] .footage-stretch {
 	flex-basis: 100%;
 	font-size: .9rem;
 }
+
+/* Camera Settings > Activity: show or hide automated views (the screenshot login's checks) */
+.camera-activity-auto {
+	margin-left: auto;
+	padding: .4rem .8rem;
+	border: 1px solid #3a3a3a;
+	border-radius: 8px;
+	background: #262626;
+	color: #9ca3af;
+	font: inherit;
+	font-size: .85rem;
+	cursor: pointer;
+}
+
+.camera-activity-auto.active {
+	border-color: #2563eb;
+	background: #2563eb;
+	color: #fff;
+}
+
+html:not([data-theme="dark"]) .camera-activity-auto:not(.active) {
+	border-color: #d1d5db;
+	background: #fff;
+	color: #4b5563;
+}

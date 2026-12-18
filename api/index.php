@@ -1258,7 +1258,11 @@ $app->post('/camera-privacy', function (Request $request, Response $response) us
 $app->get('/camera-views', function (Request $request, Response $response) use ($config) {
     try {
         $days = max(1, min(90, (int)($request->getQueryParams()['days'] ?? 7)));
-        return sendSuccessResponse($response, ['views' => cameraViewList(getDatabaseConnection($config), $days), 'now' => time()]);
+        // automated: the screenshot login (config.php screenshot_user) or a headless browser, hidden unless asked for
+        $bot = $config['screenshot_user']['username'] ?? null;
+        $views = array_map(fn($v) => $v + ['automated' => ($bot !== null && ($v['viewer'] === $bot || str_starts_with($v['viewer'], "$bot ")))
+            || str_contains((string)$v['user_agent'], 'HeadlessChrome')], cameraViewList(getDatabaseConnection($config), $days));
+        return sendSuccessResponse($response, ['views' => $views, 'now' => time()]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }

@@ -1065,6 +1065,8 @@ function showCameraSettings(tab) {
                             <div class="at-range camera-activity-range" role="group" aria-label="Time range">
                                 ${[1, 7, 30, 90].map(d => `<button type="button" data-days="${d}" onclick="setCameraActivityDays(${d})">${d === 1 ? '24 h' : d + ' days'}</button>`).join('')}
                             </div>
+                            <button type="button" class="at-toggle camera-activity-auto" onclick="toggleCameraActivityAutomated()"
+                                title="Views by the screenshot login and other automated checks"><i class="fas fa-robot"></i> <span>Automated</span></button>
                         </div>
                         <p class="camera-settings-note">Every live view, in the app or on a paired dashboard: room cards and the Cameras page
                             play live too, so opening HomeIO counts. Updates as it happens. Footage (recordings) isn't listed.</p>
@@ -1105,6 +1107,15 @@ function setCameraSettingsTab(tab) {
 // and every 15 s so "watching now" durations keep counting
 let cameraActivityDays = 7;
 let cameraActivityTimer = null;
+// Automated views (the screenshot login's checks) are hidden unless the Automated button is on; remembered
+let cameraActivityAutomated = false;
+try { cameraActivityAutomated = localStorage.getItem('cameraActivityAutomated') === '1'; } catch (e) { /* storage blocked */ }
+
+function toggleCameraActivityAutomated() {
+    cameraActivityAutomated = !cameraActivityAutomated;
+    try { localStorage.setItem('cameraActivityAutomated', cameraActivityAutomated ? '1' : '0'); } catch (e) { /* not remembered */ }
+    loadCameraActivity();
+}
 
 function setCameraActivityDays(days) {
     cameraActivityDays = days;
@@ -1145,7 +1156,15 @@ async function loadCameraActivity() {
         const offset = Date.now() / 1000 - response.now;  // the server's clock against this one
         const now = Date.now() / 1000 - offset;
         const name = id => cameraList.find(c => c.id === id)?.name || id;
-        const views = response.views;
+        const hidden = response.views.filter(v => v.automated).length;
+        const views = cameraActivityAutomated ? response.views : response.views.filter(v => !v.automated);
+        const toggle = document.querySelector('.camera-activity-auto');
+        if (toggle) {
+            toggle.classList.toggle('active', cameraActivityAutomated);
+            toggle.setAttribute('aria-pressed', cameraActivityAutomated);
+            toggle.querySelector('span').textContent = cameraActivityAutomated ? 'Automated shown'
+                : `Automated hidden${hidden ? ` (${hidden})` : ''}`;
+        }
         const watching = views.filter(v => v.ended === null);
         const day = ts => new Date(ts * 1000).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
         const time = ts => new Date(ts * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -1155,7 +1174,7 @@ async function loadCameraActivity() {
             const heading = !live && day(v.started) !== lastDay ? `<div class="camera-activity-day">${escapeHtml(lastDay = day(v.started))}</div>` : '';
             return `${heading}
                 <div class="camera-activity-row ${live ? 'live' : ''}">
-                    <span class="camera-activity-who"><i class="fas ${v.viewer.startsWith('Dashboard:') ? 'fa-tv' : 'fa-user'}"></i> ${escapeHtml(v.viewer)}</span>
+                    <span class="camera-activity-who"><i class="fas ${v.automated ? 'fa-robot' : v.viewer.startsWith('Dashboard:') ? 'fa-tv' : 'fa-user'}"></i> ${escapeHtml(v.viewer)}</span>
                     <span class="camera-activity-camera"><i class="fas fa-video"></i> ${escapeHtml(name(v.camera))}${v.quality === 'main' ? ' <small>full quality</small>' : ''}</span>
                     <span class="camera-activity-when">${live ? '<span class="camera-activity-dot"></span> Watching now' : `${time(v.started)} – ${time(v.ended)}`}
                         <small>${cameraActivityDuration((live ? now : v.ended) - v.started)}</small></span>
