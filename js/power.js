@@ -107,17 +107,6 @@ async function showElectricitySettings() {
                 <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content">
-                <div class="form-group">
-                    <label for="electricity-rate">Cost per kWh</label>
-                    <div class="room-input-group electricity-rate-group">
-                        <span class="electricity-currency">$</span>
-                        <input type="number" id="electricity-rate" class="room-input" min="0" max="5" step="0.01" inputmode="decimal"
-                               onkeydown="if (event.key === 'Enter') saveElectricityRate()">
-                        <span class="room-saved" id="electricity-saved" aria-live="polite"></span>
-                    </div>
-                    <small class="schedule-hint">Used for the costs in each plug's Power view and on washer and dryer loads.
-                        For closer numbers, use your bill's total cost divided by the kWh it charges for.</small>
-                </div>
                 <div class="house-line">
                     <div class="house-line-head">
                         <h4><i class="fas fa-wave-square"></i> House power</h4>
@@ -132,6 +121,17 @@ async function showElectricitySettings() {
                     <div class="tstat-history-chart house-line-chart"><canvas id="house-line-canvas"></canvas></div>
                     <div class="house-line-alerts"></div>
                     <details class="house-line-plugs"><summary>Each plug now</summary><div class="house-line-plug-list"></div></details>
+                </div>
+                <div class="form-group electricity-rate-section">
+                    <label for="electricity-rate">Cost per kWh</label>
+                    <div class="room-input-group electricity-rate-group">
+                        <span class="electricity-currency">$</span>
+                        <input type="number" id="electricity-rate" class="room-input" min="0" max="5" step="0.01" inputmode="decimal"
+                               onkeydown="if (event.key === 'Enter') saveElectricityRate()">
+                        <span class="room-saved" id="electricity-saved" aria-live="polite"></span>
+                    </div>
+                    <small class="schedule-hint">Used for the costs in each plug's Power view and on washer and dryer loads.
+                        For closer numbers, use your bill's total cost divided by the kWh it charges for.</small>
                 </div>
             </div>
             <div class="device-picker-buttons">

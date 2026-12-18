@@ -10432,3 +10432,8 @@ html:not([data-theme="dark"]) .camera-activity-auto:not(.active) {
 	border-bottom: 1px solid rgba(127, 127, 127, .15);
 	font-size: .9rem;
 }
+
+/* Electricity: Cost per kWh last, under House power */
+.electricity-rate-section {
+	margin-top: 1rem;
+}
