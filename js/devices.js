@@ -41,7 +41,29 @@ function deviceIconName(id, baseIcon, online, powerState) {
 function getDeviceIcon(device, isOn = false) {
     let icon = deviceIconName(device.device, deviceBaseIcon(device), device.online, device.preferredPowerState);
     if (isCustomIcon(icon)) icon = CUSTOM_ICONS[icon].fallback;  // a drawn icon, where only a font icon fits
-    return `fa-solid fa-2x ${icon}${isOn && iconSpinsWhenOn(device) ? ' fa-spin' : ''}`;
+    const burning = flameIconBurning(device.device, deviceBaseIcon(device), device.online, device.preferredPowerState);
+    return `fa-solid fa-2x ${icon}${isOn && iconSpinsWhenOn(device) ? ' fa-spin' : ''}${burning ? ' thermostat-flame' : ''}`;
+}
+
+// A device with a flame icon (a heater, a stove...) flickers like the thermostat card's flame (styles.css
+// .thermostat-flame) while it's on and drawing power, e.g. the garage heaters. Plugs in thermostat mode keep their own
+// icons (climateIconInner). The watts come from the live power readings (applyPowerWatts).
+const FLAME_ICONS = ['fa-fire', 'fa-fire-flame-curved', 'fa-fire-flame-simple'];
+const FLAME_WATTS = 10;
+function flameIconBurning(id, baseIcon, online, powerState) {
+    if (!FLAME_ICONS.includes(baseIcon) || (typeof plugClimates !== 'undefined' && plugClimates[id])) return false;
+    return !!Number(online) && powerState === 'on' && (powerBadgeWatts.get(id) ?? 0) > FLAME_WATTS;
+}
+
+// Start or stop the flicker on every flame-icon card, after new power readings or a switch
+function refreshFlameIcons() {
+    document.querySelectorAll('.device-card:not([data-group-id]) .device-icon[data-base-icon]').forEach(box => {
+        if (!FLAME_ICONS.includes(box.dataset.baseIcon)) return;
+        const id = box.closest('.device-card').id.replace(/^device-/, '');
+        const state = deviceStates.get(id);
+        box.querySelector('i')?.classList.toggle('thermostat-flame',
+            flameIconBurning(id, box.dataset.baseIcon, state?.online, state?.preferredPowerState));
+    });
 }
 
 function handleDevicesUpdate(devices) {
@@ -493,6 +515,7 @@ function applyPowerWatts(watts) {
     });
     // A heater plug's icon shows whether it's drawing heating power (climateIconState)
     if (Object.keys(plugClimates).some(id => plugClimates[id]?.mode === 'heat')) refreshClimateIcons();
+    refreshFlameIcons();  // flame icons flicker while their device draws power
 }
 
 (function startPowerBadges() {
@@ -501,7 +524,8 @@ function applyPowerWatts(watts) {
         if (typeof liveEventsOpen === 'function' && liveEventsOpen()) return;
         // Needed for badges on show, and for heater plugs (their icon shows when they draw heating power) shown or not
         const heaters = Object.keys(plugClimates).filter(id => plugClimates[id]?.mode === 'heat');
-        if (document.hidden || (!document.querySelector('[data-power-badge]') && !heaters.length)) return;
+        const flames = FLAME_ICONS.some(icon => document.querySelector(`.device-icon[data-base-icon="${icon}"]`));
+        if (document.hidden || (!document.querySelector('[data-power-badge]') && !heaters.length && !flames)) return;
         try {
             const response = await apiFetch('power-now');
             if (response.success) applyPowerWatts(response.watts);
@@ -910,6 +934,8 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
         // Icons set to spin (fans by default) spin only while online and on
         iconElement.classList.toggle('fa-spin',
             deviceElement.dataset.spin === '1' && !!device.online && device.preferredPowerState === 'on');
+        iconElement.classList.toggle('thermostat-flame',  // a flame icon: flickering while it draws power
+            flameIconBurning(deviceId, deviceElement.querySelector('.device-icon')?.dataset.baseIcon, device.online, device.preferredPowerState));
     }
 
     const statusElement = deviceElement.querySelector('.device-status');
