@@ -26,9 +26,11 @@ $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 const HOLD_OFFSET = 10;
 const MQTT_HOST = '127.0.0.1';
 const BASE_TOPIC = 'zigbee2mqtt';
-const POWER_POLL_SECONDS = 15;  // power, voltage and energy read with each check (was every 3 s: with 8 plugs that was
-                                // ~12 Zigbee messages a second, and the busy mesh lost routes, so a remote's command to
-                                // the fan took 11 s on 2026-12-19; the plugs report changes themselves anyway)
+const POWER_POLL_SECONDS = 75;  // power, voltage and energy read when a plug is asked (was every 3 s: with 8 plugs that
+                                // was ~12 Zigbee messages a second, the busy mesh lost routes, and a remote's command to the
+                                // fan took 11 s on 2026-12-19). Since then each plug is set (Zigbee2MQTT reporting) to send
+                                // on/off at once, power on a 1 W change, voltage on 1 V, and all of it at least every 60 s,
+                                // so asking is only a backup for one that has gone quiet.
 
 // Zigbee2MQTT action prefix => button number (Hue dimmer switch: 1 on, 2 up, 3 down, 4 off / Hue button)
 const BUTTONS = ['on' => 1, 'up' => 2, 'down' => 3, 'off' => 4];
@@ -48,7 +50,8 @@ $lastPower = [];    // device id => [unix time saved, watts, volts, kWh today]
 $offline = [];      // Zigbee2MQTT name => true while it isn't answering
 $lastHeard = [];    // Zigbee2MQTT name => unix time of its last message
 $asked = [];        // Zigbee2MQTT name => unix time it was asked for its state and hasn't answered since
-const CHECK_SECONDS = 15;     // a plug not heard from in this long is asked for its on/off state (and power)
+const CHECK_SECONDS = 75;     // a plug not heard from in this long (it reports every 60 s) is asked for its state and power
+const CHECK_TICK_SECONDS = 15;  // how often the plugs are looked over for one that has gone quiet
 const ANSWER_SECONDS = 12;    // no answer within this long: it's offline (Zigbee2MQTT gives up on a read after 10 s)
 const OFFLINE_ASK_SECONDS = 15;      // an offline plug is first asked again after this long, then each wait doubles
 const OFFLINE_ASK_MAX_SECONDS = 300; // up to 5 minutes: each unanswered read takes Zigbee2MQTT 10 s and shows an error
@@ -220,7 +223,7 @@ function handleAvailability($dev, $payload, $name = null) {
     if (!$online) unset($lastPower[$dev['device']]);
 }
 
-// Every CHECK_SECONDS each plug is asked for its on/off state, and every POWER_POLL_SECONDS (the same 15 s) a plug that
+// Every CHECK_SECONDS each plug is asked for its on/off state, and every POWER_POLL_SECONDS (the same 75 s) a plug that
 // measures power for its readings too (answers come back as state messages), so on/off, online and the power history stay current
 // even for a plug that has stopped reporting on its own. A plug that hasn't answered ANSWER_SECONDS after being asked
 // is offline at once; its next answer brings it back.
@@ -238,9 +241,9 @@ function pollPower() {
             $offlineAsked[$name] = $now;
         }
     }
-    if ($now - $lastCheck < CHECK_SECONDS) return;
+    if ($now - $lastCheck < CHECK_TICK_SECONDS) return;
     $lastCheck = $now;
-    $withPower = $now - $lastPoll >= POWER_POLL_SECONDS;
+    $withPower = true;  // a plug that's asked has been quiet: ask for its power readings with its state
     if ($withPower) $lastPoll = $now;
     foreach ($byName as $name => $dev) {
         // Still waiting on the last ask: don't queue another behind it (Zigbee2MQTT reads one at a time)
