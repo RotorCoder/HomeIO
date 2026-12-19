@@ -36,14 +36,12 @@ authorization layer.
 ### How a request is authorized
 
 ```mermaid
-flowchart LR
-    B[Browser] -->|session cookie| P[api-proxy.php]
-    P -->|authenticate session<br/>country check<br/>role check| P
-    P -->|API key + user scopes<br/>rooms, cameras, pages| A[API middleware]
-    A -->|allowlist of endpoints,<br/>every device / camera / sensor id checked| H[Route handler]
-    H --> A
-    A -->|reply filtered to the<br/>user's rooms and cameras| P
-    P --> B
+flowchart TD
+    B[Browser<br/>session cookie only] --> P
+    P["api-proxy.php<br/>authenticate the session<br/>country check, role check"] --> A
+    A["API middleware<br/>receives the API key and the user's scopes:<br/>rooms, cameras, pages"] --> C{Endpoint allowed for<br/>this user? Every device,<br/>camera and sensor id in scope?}
+    C -- no --> R[403 refused]
+    C -- yes --> H[Route handler] --> F[Reply filtered to the<br/>user's rooms and cameras] --> B
 ```
 
 ### How someone signs in
