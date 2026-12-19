@@ -25,10 +25,7 @@ function scanZigbeeMap($pdo) {
     $mqtt->close();
     if (!$map || ($map['status'] ?? '') !== 'ok') throw new Exception('Zigbee2MQTT did not send a network map' . (!empty($map['error']) ? ": {$map['error']}" : ''));
 
-    // HomeIO's names for the devices (zigbee_devices maps the Zigbee2MQTT name to the HomeIO device)
-    $homeio = [];
-    foreach ($pdo->query("SELECT z.ieee, COALESCE(NULLIF(d.preferredName, ''), d.device_name) AS name
-                          FROM zigbee_devices z JOIN devices d ON d.device = z.device") as $row) $homeio[$row['ieee']] = $row['name'];
+    $homeio = zigbeeHomeioNames($pdo);
     $info = [];
     foreach ($devices ?: [] as $d) $info[$d['ieee_address']] = $d;
 
@@ -53,8 +50,24 @@ function scanZigbeeMap($pdo) {
     return $result;
 }
 
+// HomeIO's names for the devices (their preferred name, else the device name; zigbee_devices maps the Zigbee2MQTT name
+// to the HomeIO device), by IEEE address
+function zigbeeHomeioNames($pdo) {
+    $names = [];
+    foreach ($pdo->query("SELECT z.ieee, COALESCE(NULLIF(d.preferredName, ''), d.device_name) AS name
+                          FROM zigbee_devices z JOIN devices d ON d.device = z.device") as $row) $names[$row['ieee']] = $row['name'];
+    return $names;
+}
+
+// The last scan, with today's names: a device renamed since the scan shows its new name
 function lastZigbeeMap($pdo) {
     $stmt = $pdo->prepare("SELECT value FROM settings WHERE name = 'zigbee_networkmap'");
     $stmt->execute();
-    return json_decode($stmt->fetchColumn() ?: 'null', true);
+    $map = json_decode($stmt->fetchColumn() ?: 'null', true);
+    if (!is_array($map)) return $map;
+    $names = zigbeeHomeioNames($pdo);
+    foreach ($map['nodes'] ?? [] as $i => $node) {
+        if (isset($names[$node['ieee'] ?? ''])) $map['nodes'][$i]['name'] = $names[$node['ieee']];
+    }
+    return $map;
 }
