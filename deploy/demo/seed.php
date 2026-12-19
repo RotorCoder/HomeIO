@@ -68,26 +68,28 @@ foreach ($pdo->query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'")->fetchA
 $rooms = [
     2 => ['Favorites', 'fa-star', 1],
     3 => ['Living Room', 'fa-couch', 2],
-    5 => ['Bedroom', 'fa-bed', 4],
-    6 => ["Kids' Room", 'fa-child-reaching', 5],
-    7 => ['Office', 'fa-computer', 6],
-    8 => ['Laundry', 'fa-shirt', 7],
-    10 => ['Outside', 'fa-tree', 9],
+    5 => ['Bedroom', 'fa-bed', 3],
+    6 => ["Kids' Room", 'fa-child-reaching', 4],
+    7 => ['Office', 'fa-computer', 5],
+    11 => ['Basement', 'fa-stairs', 6],
+    10 => ['Outside', 'fa-tree', 7],
 ];
 
 // ---- Devices: [id, brand, model, name, room, icon, supportCmds, on, brightness, extra]
 $light = ['turn', 'brightness'];
 $color = ['turn', 'brightness', 'color', 'colorTem'];
 $plug = ['turn', 'power'];
-// A few of each kind. The washer and dryer are in no room's list: rooms show them as the one laundry card
-// (settings laundry_card), not as plugs.
+// A few of each kind, each card on one tab only. The washer and dryer are in no room's list: they show as the one
+// laundry card (settings laundry_card, Favorites); the two living room lamps only as their group's card.
 $devices = [
-    ['demo-lr-backlight', 'govee', 'H6099', 'TV Backlight', 3, null, $color, 1, 40, ['light_color' => '#8b5cf6']],
-    ['demo-lr-lamp', 'hue', 'sultan_bulb', 'Lamp', 3, 'fa-lamp', $light, 1, 60],
-    ['demo-tree', 'kasa', 'EP25', 'Christmas Tree', 3, 'fa-tree', $plug, 1, null, ['power' => 48]],
+    ['demo-lr-backlight', 'govee', 'H6099', 'TV Backlight', 2, null, $color, 1, 40, ['light_color' => '#8b5cf6']],
+    ['demo-tree', 'kasa', 'EP25', 'Christmas Tree', 2, 'fa-tree', $plug, 1, null, ['power' => 48]],
+    ['demo-lr-lamp', 'hue', 'sultan_bulb', 'Lamp', null, 'fa-lamp', $light, 1, 60],
+    ['demo-lr-floor', 'hue', 'sultan_bulb', 'Floor Lamp', null, 'fa-lamp-floor', $light, 1, 60],
     ['demo-bed-lamp', 'hue', 'sultan_bulb', 'Bedside Lamp', 5, 'fa-lamp', $light, 0, 30],
     ['demo-kids-night', 'govee', 'H6008', 'Night Light', 6, 'fa-moon', $color, 1, 15, ['light_color' => '#f59e0b']],
     ['demo-desk-lamp', 'govee', 'H6008', 'Desk Lamp', 7, 'fa-lamp-desk', $color, 1, 70, ['light_color' => '#22d3ee']],
+    ['demo-sump', 'kasa', 'EP25', 'Sump Pump', 11, 'fa-sump-pump', $plug, 1, null, ['power' => 0, 'appliance_type' => 'pump', 'appliance_state' => 'idle', 'show_power' => 0]],
     ['demo-porch', 'hue', 'sultan_bulb', 'Porch Light', 10, 'fa-lightbulb', $light, 1, 100],
     ['demo-washer', 'kasa', 'EP25', 'Washer', null, 'fa-shirt', $plug, 1, null, ['power' => 0, 'appliance_type' => 'washer', 'appliance_state' => 'idle']],
     ['demo-dryer', 'kasa', 'EP25', 'Dryer', null, 'fa-wind', $plug, 1, null, ['power' => 0, 'appliance_type' => 'dryer', 'appliance_state' => 'idle']],
@@ -105,11 +107,13 @@ foreach ($devices as $d) {
     $insertDevice->execute([$id, $brand, $model, $name, $icon, $json($cmds), $state, $bright, $state, $bright,
         $measures ? ($x['power'] ?? 0) : null, $measures ? 121.8 : null, $measures ? $at($now) : null,
         $x['light_color'] ?? null, $x['spin_when_on'] ?? null, $x['appliance_type'] ?? null, $x['appliance_state'] ?? null,
-        isset($x['appliance_type']) ? $at($now - 5400) : null, $measures ? 1 : 0, $at($now - 90 * 86400), $at($now)]);
+        isset($x['appliance_type']) ? $at($now - 5400) : null, $measures ? ($x['show_power'] ?? 1) : 0, $at($now - 90 * 86400), $at($now)]);
     if ($room !== null) $roomDevices[$room][] = $id;
 }
 
-// ---- Groups: none (kept small)
+// ---- A light group: the living room's two lamps, switched as one card
+$pdo->prepare("INSERT INTO device_groups (id, name, tab_order, rooms, model, devices, icon) VALUES (1, 'Living Room Lights', 1, ?, 'light', ?, 'fa-lightbulb')")
+    ->execute([$json([3]), $json(['demo-lr-lamp', 'demo-lr-floor'])]);
 
 $insertSensor = $pdo->prepare("INSERT INTO thermometers (mac, model, name, display_name, room, rooms, rssi, temp, humidity, battery, added, updated)
     VALUES (?, 'GVH5075', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -135,13 +139,15 @@ rebuildSensorSummary($pdo);
 // ---- Thermostat (a Sensi-style one, read-only in the demo)
 $pdo->prepare("INSERT INTO sensi_thermostats (id, name, model, temp, humidity, scale, mode, heat_set, cool_set, fan, running, online, rooms, sensor_rooms, updated)
                VALUES ('demo-thermostat', 'Thermostat', 'Demo Thermostat', 69.5, 44, 'F', 'heat', 69, 76, 'auto', 'heat', 1, ?, ?, ?)")
-    ->execute([$json([2, 3]), $json([3]), $at($now)]);  // its rooms are its own column, not the rooms' device lists
+    ->execute([$json([2]), $json([3]), $at($now)]);  // its rooms are its own column, not the rooms' device lists
 
 // ---- Rooms, with what's on each tab (Favorites: a few of everything)
-$roomDevices[2] = array_merge($roomDevices[2], ['demo-lr-backlight', 'demo-tree', 'demo-porch']);  // + the laundry card and thermostat
-$insertRoom = $pdo->prepare("INSERT INTO rooms (id, room_name, tab_order, icon, devices, tab_icon) VALUES (?, ?, ?, ?, ?, 1)");
+// Favorites' cards in this order: the thermostat on top, the washer & dryer below it, then its devices
+$cardOrder = [2 => ['d:thermostat-demo-thermostat', 'd:laundry-card', 'd:demo-lr-backlight', 'd:demo-tree']];
+$insertRoom = $pdo->prepare("INSERT INTO rooms (id, room_name, tab_order, icon, devices, card_order, tab_icon) VALUES (?, ?, ?, ?, ?, ?, 1)");
 foreach ($rooms as $id => [$name, $icon, $order]) {
-    $insertRoom->execute([$id, $name, $order, $icon, $json(array_values(array_unique($roomDevices[$id])))]);
+    $insertRoom->execute([$id, $name, $order, $icon, $json(array_values(array_unique($roomDevices[$id]))),
+        isset($cardOrder[$id]) ? $json($cardOrder[$id]) : null]);
 }
 
 // ---- Power: a week of readings every 5 minutes for the plugs that measure it
@@ -150,6 +156,7 @@ $profiles = [
     'demo-tree' => fn($h) => $h >= 16 && $h < 23 ? 48 : 0,
     'demo-washer' => fn($h) => 0,
     'demo-dryer' => fn($h) => 0,
+    'demo-sump' => fn($h) => 0,
 ];
 $pdo->beginTransaction();
 foreach ($profiles as $device => $watts) {
@@ -170,6 +177,15 @@ foreach ([6, 4, 2, 1] as $daysAgo) {
     $start = strtotime(date('Y-m-d 10:15', $now - $daysAgo * 86400));
     $insertCycle->execute(['demo-washer', $at($start), $at($start + 52 * 60), 512, 0.21]);
     $insertCycle->execute(['demo-dryer', $at($start + 60 * 60), $at($start + 125 * 60), 705, 0.31]);
+}
+
+// ---- Sump pump: short runs (about 7 s near 790 W), roughly 16 a day for 30 days, the last a few minutes ago
+$t = $now - 30 * 86400;
+while (true) {
+    $t += mt_rand(60, 120) * 60;
+    if ($t > $now - 240) break;
+    $seconds = mt_rand(6, 9);
+    $insertCycle->execute(['demo-sump', $at($t), $at($t + $seconds), 760 + mt_rand(0, 50), round(790 * $seconds / 3600 / 1000, 5)]);
 }
 
 // ---- Schedules (Automations)
@@ -223,13 +239,13 @@ $settings = [
     ],
     'house_map_devices' => [
         'demo-lr-backlight' => ['x' => 45, 'y' => 62, 'floor' => 'main'], 'demo-tree' => ['x' => 33, 'y' => 82, 'floor' => 'main'],
-        'demo-lr-lamp' => ['x' => 33, 'y' => 72, 'floor' => 'main'], 'demo-bed-lamp' => ['x' => 86, 'y' => 40, 'floor' => 'main'],
+        'group:1' => ['x' => 33, 'y' => 72, 'floor' => 'main'], 'demo-bed-lamp' => ['x' => 86, 'y' => 40, 'floor' => 'main'],
         'demo-kids-night' => ['x' => 86, 'y' => 80, 'floor' => 'main'], 'demo-desk-lamp' => ['x' => 66, 'y' => 12, 'floor' => 'main'],
         'demo-washer' => ['x' => 66, 'y' => 72, 'floor' => 'main'], 'demo-dryer' => ['x' => 66, 'y' => 90, 'floor' => 'main'],
         'demo-porch' => ['x' => 13, 'y' => 40, 'floor' => 'main'],
     ],
     'house_map_cameras' => (object)[],
-    'laundry_card' => ['washer' => 'demo-washer', 'dryer' => 'demo-dryer', 'rooms' => [2, 8]],
+    'laundry_card' => ['washer' => 'demo-washer', 'dryer' => 'demo-dryer', 'rooms' => [2]],
     'electricity_rate' => 0.15,
     'camera_rooms' => (object)[],
     'sensi_heartbeat' => $now,  // the thermostat counts as connected (api/sensi.php); --tick keeps it fresh
