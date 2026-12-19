@@ -4,6 +4,8 @@
     <div class="popup-container">
         <div class="popup-header">
             <h3><i class="fas fa-chart-line"></i> <span id="history-device-title">Sensor History</span></h3>
+            <!-- The reading now, like a room's header (js/temperature.js renderHistoryNow) -->
+            <span class="room-temp-info history-now" id="history-now"></span>
             <button onclick="hideHistoryPopup()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>

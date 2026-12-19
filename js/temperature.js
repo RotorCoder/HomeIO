@@ -3,6 +3,7 @@
 async function showTempHistory(mac, deviceName) {
     const popup = document.getElementById('history-popup');
     document.getElementById('history-device-title').textContent = deviceName;  // the sensor's one menu: history, battery & signal, settings
+    document.getElementById('history-now').innerHTML = '';  // filled in by loadTempHistory
     popup.dataset.mac = mac;
     setTempHistoryRange(24, false);
     popup.style.display = 'block';
@@ -16,6 +17,26 @@ function setTempHistoryRange(hours, reload = true) {
     popup.querySelectorAll('#history-range button').forEach(button =>
         button.classList.toggle('active', Number(button.dataset.hours) === hours));
     if (reload) loadTempHistory();
+}
+
+// The sensor's reading now at the top right, like a room's header: temperature large in its comfort color, humidity
+// beside it. A thermometer from the sensor list; the thermostat ("thermostat:<id>") from the dashboard's thermostats.
+function renderHistoryNow(mac, therm) {
+    const el = document.getElementById('history-now');
+    if (!el) return;
+    let reading = therm;
+    if (!reading && String(mac).startsWith('thermostat:')) {
+        reading = (window.thermostats || []).find(t => String(t.id) === String(mac).slice('thermostat:'.length));
+    }
+    const temp = reading?.temp;
+    const humidity = reading?.humidity;
+    if (temp === null || temp === undefined) {
+        el.innerHTML = '';
+        return;
+    }
+    el.innerHTML = `<span class="room-reading-temp"${comfortColorStyle(temp)}>${tempText(temp)}</span>`
+        + (humidity !== null && humidity !== undefined
+            ? `<span class="room-reading-humidity"${humidityColorStyle(humidity)}>${Math.round(humidity)}%</span>` : '');
 }
 
 function hideHistoryPopup() {
@@ -182,6 +203,7 @@ async function loadTempHistory() {
         }
         const acSensor = isAcSensor(therm);  // an air conditioner's own sensor: Wi-Fi signal, no battery
         historyWifiSignal = acSensor;
+        renderHistoryNow(mac, therm);
         nowEl.innerHTML = !therm ? '' : acSensor ? '<span><i class="fas fa-plug"></i> Air conditioner sensor</span>'
             : `<span style="color: ${getBatteryColor(therm.battery)}">${therm.battery}% <i class="fas ${getBatteryIcon(therm.battery)}"></i></span>`;
 

@@ -10451,3 +10451,10 @@ html[data-theme="dark"] .tabs .tab[data-room="config"]:not(.active):hover {
 #electricity-save[hidden] {
 	display: none;
 }
+
+/* Sensor history: the reading now at the top right of the header, like a room's (js/temperature.js renderHistoryNow) */
+#history-popup .popup-header .history-now {
+	margin-left: auto;
+	margin-right: .75rem;
+	cursor: default;
+}
