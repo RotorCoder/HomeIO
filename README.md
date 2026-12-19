@@ -117,6 +117,8 @@ Being inside the house's network isn't treated as proof of identity. Each hop au
   Power alert when the frequency (or voltage) leaves its range, such as when the generator takes over.
 - **Washer & Dryer card** (running, done, door open) and appliance tracking for a dehumidifier and a sump pump,
   with phone alerts.
+- **Fuel tracking** for a fuel-burning device such as a kerosene heater: log each fill-up and its cost; HomeIO measures
+  the hours it burned from its plug's power and works out fuel used and cost per hour, plus what's left in the tank.
 - **UPS** (CyberPower over NUT): power cuts recorded and alerted, the server shut down cleanly on a low battery,
   and the battery's real runtime and health measured in each power cut instead of trusting the UPS's guess.
 - The whole-house generator's Wi-Fi module is watched too.

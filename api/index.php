@@ -41,6 +41,7 @@ require __DIR__ . '/../shared/lg.php';
 require __DIR__ . '/../shared/room_access.php';
 require __DIR__ . '/../shared/camera_view_log.php';
 require __DIR__ . '/../shared/line_power.php';
+require __DIR__ . '/../shared/fuel.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 require __DIR__ . '/sensi.php';
@@ -3915,6 +3916,52 @@ $app->post('/zigbee-map-scan', function (Request $request, Response $response) u
 // Camera Settings > Recordings drive (js/cameras.js)
 $app->get('/footage-report', function (Request $request, Response $response) use ($config) {
     return sendSuccessResponse($response, ['report' => footageReport($config)]);
+});
+
+// Fuel use (shared/fuel.php; Device settings > Fuel, js/fuel.js): a fuel-burning device's refills and what it costs to run
+$app->get('/fuel', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        validateRequiredParams($request->getQueryParams(), ['device']);
+        return sendSuccessResponse($response, fuelSummary(getDatabaseConnection($config), (string)$request->getQueryParams()['device']));
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+$app->post('/fuel-settings', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        validateRequiredParams($data, ['device']);
+        $pdo = getDatabaseConnection($config);
+        saveFuelSettings($pdo, (string)$data['device'], !empty($data['enabled']), $data);
+        return sendSuccessResponse($response, fuelSummary($pdo, (string)$data['device']));
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+$app->post('/fuel-fill', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        validateRequiredParams($data, ['device', 'amount']);
+        $pdo = getDatabaseConnection($config);
+        addFuelFill($pdo, (string)$data['device'], $data, requestUser($request));
+        return sendSuccessResponse($response, fuelSummary($pdo, (string)$data['device']));
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+$app->post('/fuel-fill-delete', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        validateRequiredParams($data, ['id']);
+        $pdo = getDatabaseConnection($config);
+        $device = deleteFuelFill($pdo, (int)$data['id']);
+        return sendSuccessResponse($response, fuelSummary($pdo, $device));
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
 });
 
 // Links to other management pages on this server, for the Services page (admin only via api-proxy). Each goes through

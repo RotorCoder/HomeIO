@@ -10596,3 +10596,88 @@ html[data-theme="dark"] .tabs .tab[data-room="config"]:not(.active):hover {
 	font-size: .78rem;
 	padding: .2rem .6rem;
 }
+
+/* Device settings > Fuel (js/fuel.js): a fuel-burning device's cost to run, refills and settings */
+.fuel-status {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+	margin-bottom: .75rem;
+	color: var(--d-text-muted, #9ca3af);
+}
+.fuel-status.burning { color: #fb923c; }
+.fuel-status i { font-size: 1.3rem; }
+.fuel-tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+	gap: .5rem;
+	margin-bottom: 1rem;
+}
+.fuel-tile {
+	display: flex;
+	flex-direction: column;
+	gap: .15rem;
+	padding: .6rem .7rem;
+	border: 1px solid var(--d-border, #3a3a3a);
+	border-radius: 8px;
+	background: var(--d-surface, #242424);
+}
+.fuel-tile-label { font-size: .78rem; color: var(--d-text-muted, #9ca3af); }
+.fuel-tile strong { font-size: 1.15rem; }
+.fuel-tile small { font-size: .78rem; color: var(--d-text-muted, #9ca3af); }
+.fuel-form, .fuel-settings {
+	border: 1px solid var(--d-border, #3a3a3a);
+	border-radius: 8px;
+	padding: .75rem;
+	margin: 1rem 0;
+}
+.fuel-form h4 { margin: 0 0 .6rem; }
+.fuel-form-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .6rem;
+	align-items: flex-end;
+	margin-bottom: .6rem;
+}
+.fuel-form-row label:not(.config-checkbox) {
+	display: flex;
+	flex-direction: column;
+	gap: .25rem;
+	flex: 1 1 120px;
+	font-size: .85rem;
+}
+.fuel-form-row input:not([type="checkbox"]), .fuel-form-row select {
+	width: 100%;
+	box-sizing: border-box;
+}
+.fuel-form-row > .room-input { flex: 1 1 160px; }  /* the note field (not the inputs inside labels) */
+.fuel-price { color: var(--d-text-muted, #9ca3af); font-size: .9rem; }
+.fuel-settings summary { cursor: pointer; margin-bottom: .6rem; }
+.fuel-history-title { margin: 1rem 0 .5rem; }
+.fuel-history {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: .4rem;
+}
+.fuel-history li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: .5rem;
+	padding: .5rem .6rem;
+	border: 1px solid var(--d-border, #3a3a3a);
+	border-radius: 8px;
+}
+.fuel-history .fuel-when { display: block; color: var(--d-text-muted, #9ca3af); margin-top: .15rem; }
+.fuel-badge {
+	margin-left: .35rem;
+	padding: .05rem .4rem;
+	border-radius: 999px;
+	font-size: .72rem;
+	border: 1px solid var(--d-border, #3a3a3a);
+	color: var(--d-text-muted, #9ca3af);
+}
+.fuel-badge.full { border-color: #16a34a; color: #4ade80; }

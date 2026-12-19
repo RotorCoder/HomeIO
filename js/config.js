@@ -91,6 +91,15 @@ async function showConfigMenu(deviceId) {
         // Plugs that measure power can show their draw on the card (off until ticked)
         popup.querySelector('.show-power-setting').style.display = !isGroup && configData.measures_power ? '' : 'none';
         document.getElementById('config-show-power').checked = Number(configData.show_power) === 1;
+        // Fuel tracking (js/fuel.js): plugs that measure power can track what the device burns; asked before the tabs
+        popup.querySelector('.fuel-setting').style.display = !isGroup && configData.measures_power ? '' : 'none';
+        popup.dataset.fuel = '';
+        document.getElementById('config-track-fuel').checked = false;
+        if (!isGroup && configData.measures_power) {
+            const fuel = await apiFetch(`fuel?device=${encodeURIComponent(deviceId)}`);
+            popup.dataset.fuel = fuel.success && fuel.enabled ? '1' : '';
+            document.getElementById('config-track-fuel').checked = popup.dataset.fuel === '1';
+        }
         document.getElementById('config-power-lock').value = configData.power_lock || '';
         // A sensor's humidity on the card (display only)
         popup.querySelector('.card-sensor-setting').style.display = isGroup ? 'none' : '';
@@ -1015,13 +1024,14 @@ function prepareConfigTabs(isGroup, supportedCmds) {
     // instead, like the washer and dryer: its runs (or drying) over time with their stats, then each start and stop.
     const alwaysOn = !isGroup && Boolean(document.getElementById('config-power-lock').value);
     const pump = popup.dataset.applianceType === 'pump';
-    const show = { general: true, rooms: true, schedules: !alwaysOn, activity: true, power: hasPower, alerts: pump };
+    const fuel = popup.dataset.fuel === '1';  // tracking its fuel: the Fuel tab, opened first
+    const show = { general: true, rooms: true, schedules: !alwaysOn, activity: true, power: hasPower, alerts: pump, fuel };
     if (pump) setupPumpAlerts(scheduleState.id);
     document.querySelectorAll('#config-tabs button').forEach(button => {
         button.hidden = !show[button.dataset.tab];
     });
     const activityFirst = pump || popup.dataset.applianceType === 'dehumidifier';
-    setConfigTab(alwaysOn && hasPower && !activityFirst ? 'power' : 'activity');
+    setConfigTab(fuel ? 'fuel' : alwaysOn && hasPower && !activityFirst ? 'power' : 'activity');
 }
 
 function setConfigTab(tab) {
@@ -1033,6 +1043,7 @@ function setConfigTab(tab) {
     document.querySelectorAll('#device-config-form .config-tab-panel').forEach(panel => {
         panel.hidden = panel.dataset.tab !== tab;
     });
+    if (tab === 'fuel') loadFuelTab(document.getElementById('config-device-id').value);
     // Only the tab showing draws its history (and checks for updates)
     if (tab === 'power') {
         showConfigPowerTab();

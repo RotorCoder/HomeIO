@@ -14,6 +14,7 @@
             <div class="config-tabs" id="config-tabs" role="tablist" aria-label="Settings">
                 <button type="button" role="tab" data-tab="activity" onclick="setConfigTab('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
                 <button type="button" role="tab" data-tab="power" onclick="setConfigTab('power')"><i class="fas fa-bolt"></i> Power</button>
+                <button type="button" role="tab" data-tab="fuel" onclick="setConfigTab('fuel')"><i class="fas fa-gas-pump"></i> Fuel</button>
                 <button type="button" role="tab" data-tab="schedules" onclick="setConfigTab('schedules')"><i class="fas fa-clock"></i> Automations</button>
                 <button type="button" role="tab" data-tab="alerts" onclick="setConfigTab('alerts')"><i class="fas fa-bell"></i> Alerts</button>
                 <button type="button" role="tab" data-tab="rooms" onclick="setConfigTab('rooms')"><i class="fas fa-door-open"></i> Rooms</button>
@@ -55,6 +56,13 @@
                     <div class="form-group show-power-setting">
                         <label class="config-checkbox">
                             <input type="checkbox" id="config-show-power"> Show power draw on card
+                        </label>
+                    </div>
+
+                    <!-- Plugs that measure power: a fuel-burning device's refills and cost to run, on the Fuel tab (js/fuel.js) -->
+                    <div class="form-group fuel-setting">
+                        <label class="config-checkbox">
+                            <input type="checkbox" id="config-track-fuel" onchange="setFuelTracking(this.checked)"> Track fuel use (a kerosene heater, a generator...)
                         </label>
                     </div>
 
@@ -235,6 +243,11 @@
                             <span class="room-saved" id="schedule-status" aria-live="polite"></span>
                         </div>
                     </div>
+                </div>
+
+                <!-- Fuel (a fuel-burning device, General > Track fuel use): refills, usage and cost per hour (js/fuel.js) -->
+                <div class="config-tab-panel" data-tab="fuel">
+                    <div class="fuel-view" id="config-fuel-view"></div>
                 </div>
 
                 <!-- Activity: this device's (or group's) recent actions (js/activity.js) -->
