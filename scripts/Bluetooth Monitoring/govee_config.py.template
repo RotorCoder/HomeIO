@@ -2,8 +2,8 @@
 
 CONFIG = {
     'database': {
-        'host': '192.168.xxx.xxx',
-        'user': 'xxxxxxxxx',
+        'host': '127.0.0.1',
+        'user': 'homeio_ble',  # deploy/mariadb-users.sql: only its three tables
         'password': 'xxxxxxxxxxx',
         'database': 'homeio'
     },
