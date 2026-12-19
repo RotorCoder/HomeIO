@@ -3,7 +3,9 @@
 // PID file so a CLI script can't run twice. Loaded from $config['sharedpath'] (/var/www/html/shared/logger.php);
 // homeio/shared/logger.php is the same file, kept in the repository. Alerts go out by ntfy (shared/notify.php).
 
-require __DIR__ . '/../vendor/autoload.php';  // Slim and PSR classes for the api/ files
+// Slim and PSR classes for the api/ files: /var/www/html/vendor, next to this file's folder (/var/www/html/shared) or one
+// further up (a copy inside a site folder, e.g. the demo's homeio-demo/shared)
+require is_file(__DIR__ . '/../vendor/autoload.php') ? __DIR__ . '/../vendor/autoload.php' : __DIR__ . '/../../vendor/autoload.php';
 
 date_default_timezone_set('America/Detroit');
 
