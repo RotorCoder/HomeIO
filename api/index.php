@@ -4266,7 +4266,7 @@ $app->get('/users', function (Request $request, Response $response) use ($config
     try {
         $pdo = getDatabaseConnection($config);
         $stmt = $pdo->query("
-            SELECT id, username, is_admin, rooms, cameras, hidden_pages, temp_unit, room_order, created_at, last_login
+            SELECT id, username, is_admin, rooms, cameras, hidden_pages, temp_unit, room_order, totp_enabled, created_at, last_login
             FROM users
             ORDER BY username
         ");

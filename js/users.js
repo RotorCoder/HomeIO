@@ -201,7 +201,7 @@ async function saveUser(userId, { password = null } = {}) {
         user.username = username;
         user.is_admin = Number(roleSelect.value);
         card.querySelector('.room-card-header-content').innerHTML = userHeaderHtml(user);
-        card.querySelector('.user-header-right .user-role').outerHTML = userRoleHtml(user);
+        card.querySelector('.user-header-right .user-role-wrap').outerHTML = userRoleHtml(user);
         showUserSaved(card, password ? 'Password set' : 'Saved');
         if (password) card.querySelector('.user-password-input').value = '';
 
@@ -276,7 +276,8 @@ function userHeaderHtml(user) {
 
 function userRoleHtml(user) {
     const isAdmin = Number(user.is_admin) === 1;
-    return `<span class="user-role ${isAdmin ? 'user-role-admin' : ''}">${isAdmin ? 'Admin' : 'User'}</span>`;
+    return `<span class="user-role-wrap">${Number(user.totp_enabled) === 1 ? '<span class="user-role user-role-2fa" title="Two-factor sign-in on"><i class="fas fa-key"></i> 2FA</span> ' : ''}`
+        + `<span class="user-role ${isAdmin ? 'user-role-admin' : ''}">${isAdmin ? 'Admin' : 'User'}</span></span>`;
 }
 
 // Rooms a regular user sees (api user-rooms; the server sends them only those rooms' devices and cameras). Ticking
@@ -605,6 +606,9 @@ async function loadUserList() {
                             <div><span>Created</span>${formatUserDate(user.created_at)}</div>
                         </div>
                         <div class="room-actions">
+                            ${Number(user.totp_enabled) === 1 ? `<button onclick="adminDisableTwoFactor(${user.id}, this.dataset.name)" data-name="${escapeHtml(user.username)}" class="devices-btn" title="For a lost phone: they sign in with just their password until they set it up again">
+                                <i class="fas fa-key"></i> Turn off 2FA
+                            </button>` : ''}
                             ${user.username !== window.homeioUser?.username ? `<button onclick="startViewAs(${user.id})" class="devices-btn" title="See HomeIO exactly as ${escapeHtml(user.username)} does">
                                 <i class="fas fa-user-secret"></i> View as ${escapeHtml(user.username)}
                             </button>` : ''}
@@ -674,7 +678,11 @@ const LOGIN_RESULT_LABELS = {
     success: { label: 'Success', cls: 'login-result-success' },
     bad_password: { label: 'Wrong password', cls: 'login-result-failed' },
     unknown_user: { label: 'Unknown user', cls: 'login-result-unknown' },
-    blocked: { label: 'Blocked', cls: 'login-result-blocked' }
+    blocked: { label: 'Blocked', cls: 'login-result-blocked' },
+    password_ok: { label: 'Password OK, code asked', cls: 'login-result-unknown' },
+    '2fa_failed': { label: 'Wrong 2FA code', cls: 'login-result-failed' },
+    '2fa_on': { label: '2FA turned on', cls: 'login-result-success' },
+    '2fa_off': { label: '2FA turned off', cls: 'login-result-blocked' }
 };
 
 // The Login History tab of Configuration > Users

@@ -37,6 +37,9 @@ cloud dashboards.
 
 ### Users and access
 - Admins and regular users, logins with refresh tokens, login history and rate-limited attempts.
+- **Two-factor sign-in** (optional per user, under Account): a code from any authenticator app, or one of ten
+  one-time backup codes; codes can't be reused, secrets are stored encrypted, and an admin can switch it off for
+  someone who loses their phone.
 - **Per user**: which rooms they see, which cameras they may watch, which pages they get (Cameras, the House Map
   and each of its views), their own room order and hidden rooms, and °F or °C. The server enforces all of it,
   not just the menus.

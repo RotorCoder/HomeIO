@@ -9,8 +9,56 @@ if (authCurrentUser()) {
 }
 
 $error = '';
+require_once __DIR__ . '/shared/totp.php';
+const TWO_FACTOR_SECONDS = 300;  // the code step is open this long after the password
+const TWO_FACTOR_TRIES = 5;      // wrong codes allowed before starting over
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+// Two-factor (shared/totp.php): after the right password, a user with it on is asked for a code before they're in.
+// The half-done sign-in waits in the session (pending_2fa) for TWO_FACTOR_SECONDS.
+authStartSession();
+$pending = $_SESSION['pending_2fa'] ?? null;
+if ($pending && time() - $pending['at'] > TWO_FACTOR_SECONDS) {
+    unset($_SESSION['pending_2fa']);
+    $pending = null;
+    $error = 'That took too long. Sign in again.';
+}
+if (isset($_GET['restart'])) {
+    unset($_SESSION['pending_2fa']);
+    header('Location: login.php');
+    exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pending && isset($_POST['code'])) {
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+    try {
+        $used = authTooManyFailedLogins($pending['username'], $ip) ? null
+              : totpVerifyLogin(authDb(), (int)$pending['id'], (string)$_POST['code']);
+        if ($used) {
+            $user = ['id' => $pending['id'], 'username' => $pending['username'], 'is_admin' => $pending['is_admin']];
+            unset($_SESSION['pending_2fa']);
+            authLoginSucceeded($user);
+            authLoginUser($user);
+            if ($pending['remember']) authIssueRememberToken($user['id']);
+            if ($used === 'backup') $_SESSION['backup_code_used'] = true;  // index.php could remind them; codes left in Account
+            header('Location: index.php');
+            exit;
+        }
+        authRecordFailedLogin($pending['username'], $ip);
+        authLogHistory($pending['username'], $ip, '2fa_failed');
+        $_SESSION['pending_2fa']['tries'] = ($pending['tries'] ?? 0) + 1;
+        if ($_SESSION['pending_2fa']['tries'] >= TWO_FACTOR_TRIES) {
+            unset($_SESSION['pending_2fa']);
+            $pending = null;
+            $error = 'Too many wrong codes. Sign in again.';
+        } else {
+            $pending = $_SESSION['pending_2fa'];
+            $error = 'That code didn\'t work. Try the newest one from your app, or a backup code.';
+        }
+    } catch (PDOException $e) {
+        error_log('HomeIO two-factor error: ' . $e->getMessage());
+        $error = 'Login is temporarily unavailable';
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $username = trim($_POST['username'] ?? '');
     $password = $_POST['password'] ?? '';
     $rememberMe = isset($_POST['remember_me']);
@@ -20,6 +68,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         try {
             $user = authAttemptLogin($username, $password, $error);
+            if ($user && !empty($user['needs_2fa'])) {
+                $_SESSION['pending_2fa'] = ['id' => (int)$user['id'], 'username' => $user['username'],
+                    'is_admin' => (int)$user['is_admin'], 'remember' => $rememberMe, 'at' => time(), 'tries' => 0];
+                header('Location: login.php');  // the code step
+                exit;
+            }
             if ($user) {
                 authLoginUser($user);
                 if ($rememberMe) {
@@ -129,6 +183,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         input[type="checkbox"] {
             accent-color: #d4d4d4;
         }
+        .twofa-note {
+            margin-bottom: 1rem;
+            color: #b0b0b0;
+            font-size: .95rem;
+            line-height: 1.4;
+        }
+        .twofa-restart {
+            margin-top: 1rem;
+            text-align: center;
+            font-size: .9rem;
+        }
+        .twofa-restart a {
+            color: #9e9e9e;
+        }
+        #code {
+            letter-spacing: .2em;
+            font-size: 1.2rem;
+            text-align: center;
+        }
         .remember-me {
             display: flex;
             align-items: center;
@@ -163,6 +236,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="error-message" id="error-message">
             <?php echo htmlspecialchars($error); ?>
         </div>
+        <?php if ($pending): ?>
+        <!-- Two-factor: the code step (shared/totp.php) -->
+        <form id="login-form" method="POST" action="login.php" autocomplete="off">
+            <p class="twofa-note">Enter the 6-digit code from your authenticator app for <strong><?php echo htmlspecialchars($pending['username']); ?></strong>,
+                or one of your backup codes.</p>
+            <div class="input-group">
+                <label for="code">Code</label>
+                <input type="text" id="code" name="code" required autofocus inputmode="numeric" autocomplete="one-time-code"
+                       maxlength="11" pattern="[0-9A-Za-z\- ]*">
+            </div>
+            <button type="submit">Verify</button>
+            <p class="twofa-restart"><a href="login.php?restart=1">Sign in as someone else</a></p>
+        </form>
+        <?php else: ?>
         <form id="login-form" method="POST" action="login.php">
             <div class="input-group">
                 <label for="username">Username</label>
@@ -178,6 +265,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
             <button type="submit">Log In</button>
         </form>
+        <?php endif; ?>
     </div>
     
 </body>

@@ -157,7 +157,8 @@ function authCurrentUser() {
         }
     }
 
-    $_SESSION = [];
+    // Not signed in: start clean, but keep a sign-in waiting for its two-factor code (login.php, shared/totp.php)
+    $_SESSION = isset($_SESSION['pending_2fa']) ? ['pending_2fa' => $_SESSION['pending_2fa']] : [];
     return authTryRememberCookie();
 }
 
@@ -363,7 +364,7 @@ function authAttemptLogin($username, $password, &$error) {
         return null;
     }
 
-    $stmt = authDb()->prepare("SELECT id, username, password, is_admin FROM users WHERE username = ?");
+    $stmt = authDb()->prepare("SELECT id, username, password, is_admin, totp_enabled FROM users WHERE username = ?");
     $stmt->execute([$username]);
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -374,11 +375,23 @@ function authAttemptLogin($username, $password, &$error) {
         return null;
     }
 
-    authClearFailedLogins($username, $ip);
-    authLogHistory($username, $ip, 'success');
-    authDb()->prepare("UPDATE users SET last_login = NOW() WHERE id = ?")->execute([$user['id']]);
     unset($user['password']);
+    if (!empty($user['totp_enabled'])) {
+        // Two-factor on (shared/totp.php): the password was right, but they're not in until the code is (login.php)
+        authLogHistory($username, $ip, 'password_ok');
+        $user['needs_2fa'] = true;
+        return $user;
+    }
+    authLoginSucceeded($user);
     return $user;
+}
+
+// The last step of signing in passed (the password, or the two-factor code after it)
+function authLoginSucceeded(array $user) {
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+    authClearFailedLogins($user['username'], $ip);
+    authLogHistory($user['username'], $ip, 'success');
+    authDb()->prepare("UPDATE users SET last_login = NOW() WHERE id = ?")->execute([$user['id']]);
 }
 
 function authLogout() {

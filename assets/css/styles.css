@@ -10458,3 +10458,79 @@ html[data-theme="dark"] .tabs .tab[data-room="config"]:not(.active):hover {
 	margin-right: .75rem;
 	cursor: default;
 }
+
+/* Account > Two-factor sign-in (js/account.js) */
+.account-section {
+	margin-bottom: 1.25rem;
+}
+
+.account-section h4 i {
+	margin-right: .35rem;
+	opacity: .7;
+}
+
+.twofa-status {
+	margin: .5rem 0 .75rem;
+	color: #9ca3af;
+}
+
+.twofa-status.on {
+	color: #22c55e;
+}
+
+.twofa-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem;
+	margin: .5rem 0;
+}
+
+.twofa-row .room-input {
+	width: 12rem;
+	flex: none;
+	letter-spacing: .15em;
+}
+
+.twofa-steps {
+	padding-left: 1.25rem;
+	line-height: 1.5;
+}
+
+.twofa-steps li {
+	margin-bottom: 1rem;
+}
+
+.twofa-qr svg {
+	display: block;
+	margin: .6rem 0;
+	border-radius: 8px;
+	max-width: 220px;
+	height: auto;
+}
+
+.twofa-secret {
+	display: inline-block;
+	padding: .15rem .4rem;
+	border-radius: 4px;
+	background: rgba(127, 127, 127, .2);
+	font-size: .95rem;
+	letter-spacing: .05em;
+	user-select: all;
+}
+
+.twofa-codes pre {
+	margin: .5rem 0;
+	padding: .75rem 1rem;
+	border-radius: 8px;
+	background: rgba(127, 127, 127, .15);
+	font-size: 1.05rem;
+	line-height: 1.6;
+	columns: 2;
+	user-select: all;
+}
+
+.user-role-2fa {
+	background: rgba(34, 197, 94, .18);
+	color: #22c55e;
+}
