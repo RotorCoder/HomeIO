@@ -48,6 +48,7 @@ curl_close($curl);
             window.homeioUser = <?= json_encode(['username' => $homeioUser['username'],
                 'is_admin' => (bool)$homeioUser['is_admin'] || authViewOnlyAdmin($homeioUser),
                 'view_only' => authViewOnlyAdmin($homeioUser),
+                'demo' => !empty($config['demo']),  // the public demo (shared/demo.php)
                 // An administrator with no second factor is asked to set one up (js/reauth.js; auth.php step-up MFA)
                 'mfa_setup' => $homeioUser['is_admin'] && !isset($homeioUser['real_user']) && !authHasMfa((int)$homeioUser['id']),
                 'rooms' => authUserRooms($homeioUser),  // null = every room; else only these (shared/room_access.php)
@@ -72,7 +73,7 @@ curl_close($curl);
         <!-- The public demo (shared/demo.php): made-up home, separate from any real one -->
         <div class="view-as-bar" role="status">
             <i class="fas fa-flask"></i>
-            <span><strong>Demo</strong>: made-up home. Devices switch; settings are read-only; resets every 30 minutes.</span>
+            <span><strong>Demo</strong> · made-up home · resets every 30 min</span>
             <a href="https://github.com/RotorCoder/HomeIO" style="color: inherit; white-space: nowrap"><i class="fab fa-github"></i> GitHub</a>
         </div>
         <?php endif; ?>
@@ -103,7 +104,7 @@ curl_close($curl);
         </script>
         <script src="js/units.js?v=20261217a"></script>
         <script src="js/api-secure.js?v=202612191454"></script>
-        <script src="js/ui.js?v=202612191158"></script>
+        <script src="js/ui.js?v=202612191503"></script>
         <script src="js/custom-icons.js?v=20261215a"></script>
         <script src="js/devices.js?v=202612191344"></script>
         <script src="js/groups.js?v=20261101j"></script>

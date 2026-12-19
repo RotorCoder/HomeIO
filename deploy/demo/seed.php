@@ -21,6 +21,43 @@ $now = time();
 $at = fn($t) => date('Y-m-d H:i:s', $t);
 $json = fn($v) => json_encode($v);
 
+// ---- Sensors (Govee-style thermometers): [mac, name, room, base °F, swing, humidity]
+$sensors = [
+    ['0D:E0:00:00:00:01', 'Living Room', 3, 70, 1.5, 42],
+    ['0D:E0:00:00:00:02', 'Kitchen', 4, 71, 2.5, 45],
+    ['0D:E0:00:00:00:03', 'Bedroom', 5, 67, 1.5, 47],
+    ['0D:E0:00:00:00:04', "Kids' Room", 6, 69, 1.5, 46],
+    ['0D:E0:00:00:00:05', 'Office', 7, 68, 3, 40],
+    ['0D:E0:00:00:00:06', 'Laundry', 8, 66, 2, 55],
+    ['0D:E0:00:00:00:07', 'Garage', 9, 44, 6, 58],
+    ['0D:E0:00:00:00:08', 'Outside', 10, 34, 9, 70],
+];
+// A reading at time t: a daily curve (coolest before dawn) plus a slow weather drift
+$reading = function ($s, $t) {
+    [, , , $base, $swing, $hum] = $s;
+    $hour = (int)date('G', $t) + (int)date('i', $t) / 60;
+    $day = sin(($hour - 9) / 24 * 2 * M_PI);
+    $drift = sin($t / 86400 / 4.3 + ord($s[0][16])) * $swing * 0.6;
+    return [(int)round($base + $day * $swing + $drift), (int)round($hum - $day * 4 + $drift)];
+};
+
+// ---- --tick (every 5 minutes, homeio-demo-tick): a new reading from every sensor, as if they were live, so they never
+// look stale between resets. Nothing is wiped.
+if (($argv[2] ?? '') === '--tick') {
+    $add = $pdo->prepare("INSERT INTO thermometer_history (mac, name, rssi, temperature, humidity, battery, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    $set = $pdo->prepare("UPDATE thermometers SET temp = ?, humidity = ?, updated = ? WHERE mac = ?");
+    foreach ($sensors as $s) {
+        [$temp, $hum] = $reading($s, $now);
+        $add->execute([$s[0], $s[1], -70 - mt_rand(0, 15), $temp, $hum, 80, $at($now)]);
+        $set->execute([$temp, $hum, $at($now), $s[0]]);
+    }
+    $pdo->prepare("UPDATE sensi_thermostats SET updated = ? WHERE id = 'demo-thermostat'")->execute([$at($now)]);
+    require __DIR__ . '/../../shared/schema_cache.php';
+    require __DIR__ . '/../../shared/sensor_history.php';
+    refreshSensorSummary($pdo, $at($now - 1800));
+    exit;
+}
+
 // ---- Start clean: every table empty (schema stays)
 foreach ($pdo->query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'")->fetchAll(PDO::FETCH_COLUMN) as $table) {
     $pdo->exec("DELETE FROM `$table`");
@@ -93,28 +130,9 @@ foreach ($groups as $i => [$id, $name, $icon, $groupRooms, $members]) {
     $insertGroup->execute([$id, $name, $i + 1, $json($groupRooms), $json($members), $icon]);
 }
 
-// ---- Sensors (Govee-style thermometers): [mac, name, room, base °F, swing, humidity]
-$sensors = [
-    ['0D:E0:00:00:00:01', 'Living Room', 3, 70, 1.5, 42],
-    ['0D:E0:00:00:00:02', 'Kitchen', 4, 71, 2.5, 45],
-    ['0D:E0:00:00:00:03', 'Bedroom', 5, 67, 1.5, 47],
-    ['0D:E0:00:00:00:04', "Kids' Room", 6, 69, 1.5, 46],
-    ['0D:E0:00:00:00:05', 'Office', 7, 68, 3, 40],
-    ['0D:E0:00:00:00:06', 'Laundry', 8, 66, 2, 55],
-    ['0D:E0:00:00:00:07', 'Garage', 9, 44, 6, 58],
-    ['0D:E0:00:00:00:08', 'Outside', 10, 34, 9, 70],
-];
 $insertSensor = $pdo->prepare("INSERT INTO thermometers (mac, model, name, display_name, room, rooms, rssi, temp, humidity, battery, added, updated)
     VALUES (?, 'GVH5075', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
 $insertHistory = $pdo->prepare("INSERT INTO thermometer_history (mac, name, rssi, temperature, humidity, battery, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)");
-// A reading at time t: a daily curve (coolest before dawn) plus a slow weather drift
-$reading = function ($s, $t) {
-    [, , , $base, $swing, $hum] = $s;
-    $hour = (int)date('G', $t) + (int)date('i', $t) / 60;
-    $day = sin(($hour - 9) / 24 * 2 * M_PI);
-    $drift = sin($t / 86400 / 4.3 + ord($s[0][16])) * $swing * 0.6;
-    return [(int)round($base + $day * $swing + $drift), (int)round($hum - $day * 4 + $drift)];
-};
 $pdo->beginTransaction();
 foreach ($sensors as $s) {
     [$mac, $name, $room] = $s;

@@ -1,0 +1,37 @@
+# /etc/systemd/system/homeio-demo-fpm.service - PHP for the public demo (shared/demo.php), apart from the real site's
+# php8.4-fpm: its own master and OPcache, and a sandbox in which the real site's code, config, secrets and data
+# simply don't exist (InaccessiblePaths), the rest of the system is read-only, and nothing can gain privileges.
+[Unit]
+Description=HomeIO public demo PHP-FPM (sandboxed)
+After=network.target mariadb.service
+
+[Service]
+Type=notify
+ExecStart=/usr/sbin/php-fpm8.4 --nodaemonize --fpm-config /etc/homeio-demo/php-fpm.conf
+ExecReload=/bin/kill -USR2 $MAINPID
+RuntimeDirectory=homeio-demo-fpm
+RuntimeDirectoryMode=0755
+Restart=on-failure
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/homeio-demo /var/www/html/homeio-demo/api/logs /var/www/html/homeio-demo/logs
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+InaccessiblePaths=-/var/www/html/homeio -/var/www/html/shared -/etc/homeio -/etc/mosquitto -/etc/mysql -/etc/letsencrypt -/opt -/srv -/var/lib/homeio-ban -/var/lib/homeio-unifi -/var/lib/homeio-geoblock -/var/lib/mysql -/var/lib/php/sessions -/var/backups -/root -/home -/etc/sudoers.d -/etc/apache2 -/var/log
+
+[Install]
+WantedBy=multi-user.target

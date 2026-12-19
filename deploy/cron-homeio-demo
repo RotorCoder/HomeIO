@@ -1,0 +1,5 @@
+# /etc/cron.d/homeio-demo - The public demo (shared/demo.php): back to its made-up starting point every 30 minutes, and
+# a fresh reading from every fake sensor every 5 (so none looks stale). Both only touch the demo's own database.
+SHELL=/bin/sh
+*/30 * * * * root /usr/local/sbin/homeio-demo-reset >/dev/null 2>&1
+2-59/5 * * * * homeio-demo php /var/www/html/homeio-demo/deploy/demo/seed.php /var/www/html/homeio-demo/config/config.php --tick >/dev/null 2>&1

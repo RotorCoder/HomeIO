@@ -78,6 +78,8 @@ async function createTabs() {
     const savedRoom = shown.find(room => room.id.toString() === savedTab);
     if (savedRoom && hostOf(savedRoom)) selectedTab = hostOf(savedRoom).id.toString();
     if (savedTab && savedTab !== 'config' && !savedRoom) selectedTab = shown.find(room => !hostOf(room))?.id.toString() ?? null;  // hidden now
+    // The public demo opens on its first room, not the config tab (a visitor's browser has nothing saved)
+    if (!selectedTab && window.homeioUser?.demo) selectedTab = shown.find(room => !hostOf(room))?.id.toString() ?? null;
 
     for (const room of shown) {
         if (hostOf(room)) continue;  // drawn inside its host's tab below
@@ -1006,12 +1008,17 @@ function userRoomsLimited() {
 
 // A page hidden from this user (Users > a user > Pages: 'cameras', 'map'; the server refuses it too)
 function userPageHidden(page) {
+    if (window.homeioUser?.demo && page === 'cameras') return true;  // the public demo has no cameras
     return (window.homeioUser?.hidden_pages || []).includes(page);
 }
 
+// Menu items the public demo leaves out (shared/demo.php): the server, the network, sign-in methods, remotes, cameras
+const DEMO_HIDDEN_ITEMS = ['Server', 'Network', 'Account', 'Remotes', 'Cameras'];
+
 function visibleSettingsItems() {
     const isAdmin = !!(window.homeioUser && window.homeioUser.is_admin);
-    const items = SETTINGS_ITEMS.filter(item => !item.page || !userPageHidden(item.page));
+    const items = SETTINGS_ITEMS.filter(item => (!item.page || !userPageHidden(item.page))
+        && !(window.homeioUser?.demo && DEMO_HIDDEN_ITEMS.includes(item.label)));
     if (userRoomsLimited()) return items.filter(item => item.rooms);
     return items.filter(item => !item.admin || isAdmin);
 }
