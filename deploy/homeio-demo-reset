@@ -5,3 +5,5 @@
 set -e
 DST=/var/www/html/homeio-demo
 runuser -u homeio-demo -- php "$DST/deploy/demo/seed.php" "$DST/config/config.php"
+# Its logs: a week is plenty
+find "$DST/api/logs" "$DST/logs" -type f -name '*.log' -mtime +7 -delete 2>/dev/null || true

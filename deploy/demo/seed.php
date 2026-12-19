@@ -124,7 +124,7 @@ foreach ($devices as $d) {
 // ---- Groups
 $groups = [
     [1, 'Bedroom - Lamps', 'fa-lamps-bedside', [5], ['demo-bed-lamp-1', 'demo-bed-lamp-2']],
-    [2, 'Kitchen - Pendants', 'fa-lights-holiday', [4, 2], ['demo-kit-pendant-1', 'demo-kit-pendant-2']],
+    [2, 'Kitchen - Pendants', 'fa-lightbulb', [4, 2], ['demo-kit-pendant-1', 'demo-kit-pendant-2']],
 ];
 $insertGroup = $pdo->prepare("INSERT INTO device_groups (id, name, tab_order, rooms, model, devices, icon) VALUES (?, ?, ?, ?, 'light', ?, ?)");
 foreach ($groups as $i => [$id, $name, $icon, $groupRooms, $members]) {
