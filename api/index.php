@@ -961,7 +961,7 @@ function cameraList($pdo) {
             'snapshot_history' => !empty($camera['capture']) && ($camera['capture_history'] ?? true) !== false,
             // Frigate records its footage and detections (frigate.php, js/frigate.js)
             'footage' => !empty($camera['frigate']),
-            'frigate_ui' => !empty($camera['frigate']) ? ($config['frigate_ui_url'] ?? null) : null,
+            'frigate_ui' => !empty($camera['frigate']) && !empty($config['frigate_ui_url']) ? 'frigate-sso.php' : null,  // signed in for admins
             'privacy' => $privacy[$camera['id']] ?? null,  // its views share it (they're the same picture)
         ];
         $cameras[$camera['id']] = $entry;
@@ -3903,8 +3903,9 @@ $app->get('/admin-links', function (Request $request, Response $response) use ($
                     'note' => 'Pair and manage Zigbee devices (home network only)'];
     }
     if (!empty($config['frigate_ui_url'])) {
-        $links[] = ['title' => 'Frigate', 'icon' => 'fa-film', 'url' => $config['frigate_ui_url'],
-                    'note' => 'Camera recordings, events and detection settings, with its own login (home network only)'];
+        // frigate-sso.php opens it signed in for admins (others get Frigate's own login)
+        $links[] = ['title' => 'Frigate', 'icon' => 'fa-film', 'url' => 'frigate-sso.php',
+                    'note' => 'Camera recordings, events and detection settings, opened signed in (home network only)'];
     }
     return sendSuccessResponse($response, ['links' => $links]);
 });
