@@ -32,11 +32,80 @@ function showAccount() {
                         "Remember me" on stays signed in without asking again.</p>
                     <div id="twofa-box"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
                 </div>
+                <div class="account-section">
+                    <h4><i class="fas fa-fingerprint"></i> Passkeys</h4>
+                    <p class="camera-settings-note">Sign in with your phone's or computer's own lock (fingerprint, face or PIN) instead
+                        of your password and code. Add one on each device you use; the device keeps the key, HomeIO only the
+                        matching public part. Works at https://rotorcoder.com.</p>
+                    <div id="passkey-box"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
+                </div>
             </div>
         </div>`;
     document.body.appendChild(popup);
     popup.style.display = 'block';
     loadTwoFactor();
+    loadPasskeys();
+}
+
+// Account > Passkeys (passkey.php, js/webauthn.js)
+async function loadPasskeys(list) {
+    const box = document.getElementById('passkey-box');
+    if (!box) return;
+    if (typeof passkeySupported !== 'function' || !passkeySupported()) {
+        box.innerHTML = '<p class="camera-settings-note">This browser can\'t use passkeys.</p>';
+        return;
+    }
+    try {
+        const passkeys = list || (await passkeyCall()).passkeys;
+        const when = t => t ? new Date(t * 1000).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : 'never';
+        box.innerHTML = `
+            ${passkeys.length ? `<ul class="passkey-list">${passkeys.map(p => `
+                <li>
+                    <i class="fas fa-key"></i>
+                    <div><strong>${escapeHtml(p.name)}</strong><small>Added ${when(p.created)} · last used ${when(p.used)}</small></div>
+                    <button type="button" class="devices-btn" onclick="renamePasskey(${p.id}, this.dataset.name)" data-name="${escapeHtml(p.name)}">Rename</button>
+                    <button type="button" class="room-delete-btn" onclick="removePasskey(${p.id}, this.dataset.name)" data-name="${escapeHtml(p.name)}">Remove</button>
+                </li>`).join('')}</ul>` : '<p class="twofa-status"><i class="fas fa-circle-minus"></i> None yet</p>'}
+            <button type="button" class="devices-btn" onclick="addPasskey()"><i class="fas fa-plus"></i> Add a passkey on this device</button>`;
+    } catch (error) {
+        box.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
+    }
+}
+
+function passkeyDefaultName() {
+    const ua = navigator.userAgent;
+    const device = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android phone'
+        : /Windows/.test(ua) ? 'Windows PC' : /Mac OS X/.test(ua) ? 'Mac' : 'This device';
+    return device;
+}
+
+async function addPasskey() {
+    const name = prompt('A name for this passkey (so you can tell them apart):', passkeyDefaultName());
+    if (name === null) return;
+    try {
+        loadPasskeys(await passkeyRegister(name.trim() || passkeyDefaultName()));
+    } catch (error) {
+        showError(passkeyErrorText(error));
+    }
+}
+
+async function renamePasskey(id, current) {
+    const name = prompt('New name:', current);
+    if (!name || !name.trim()) return;
+    try {
+        loadPasskeys((await passkeyCall({ action: 'rename', id, name: name.trim() })).passkeys);
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
+async function removePasskey(id, name) {
+    if (!confirm(`Remove the passkey "${name}"? Also delete it from that device's passwords/passkeys list.`)) return;
+    try {
+        loadPasskeys((await passkeyCall({ action: 'delete', id })).passkeys);
+    } catch (error) {
+        showError(error.message);
+    }
 }
 
 async function loadTwoFactor() {

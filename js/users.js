@@ -682,7 +682,11 @@ const LOGIN_RESULT_LABELS = {
     password_ok: { label: 'Password OK, code asked', cls: 'login-result-unknown' },
     '2fa_failed': { label: 'Wrong 2FA code', cls: 'login-result-failed' },
     '2fa_on': { label: '2FA turned on', cls: 'login-result-success' },
-    '2fa_off': { label: '2FA turned off', cls: 'login-result-blocked' }
+    '2fa_off': { label: '2FA turned off', cls: 'login-result-blocked' },
+    passkey: { label: 'Success (passkey)', cls: 'login-result-success' },
+    passkey_failed: { label: 'Passkey failed', cls: 'login-result-failed' },
+    passkey_added: { label: 'Passkey added', cls: 'login-result-success' },
+    passkey_removed: { label: 'Passkey removed', cls: 'login-result-blocked' }
 };
 
 // The Login History tab of Configuration > Users

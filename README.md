@@ -40,6 +40,11 @@ cloud dashboards.
 - **Two-factor sign-in** (optional per user, under Account): a code from any authenticator app, or one of ten
   one-time backup codes; codes can't be reused, secrets are stored encrypted, and an admin can switch it off for
   someone who loses their phone.
+- **Passkeys** (Account): sign in with the phone's or computer's own lock (fingerprint, face, PIN) or a security
+  key, no password or code; HomeIO stores only the public key.
+- **Automatic blackout**: addresses that fail to sign in, probe for secrets (.env, .git, wp-login...) or flood the
+  server with errors are blocked at the firewall for good (Network › Threats lists, unblocks and allowlists them);
+  sign-in and sessions only from the US (plus the home network).
 - **Per user**: which rooms they see, which cameras they may watch, which pages they get (Cameras, the House Map
   and each of its views), their own room order and hidden rooms, and °F or °C. The server enforces all of it,
   not just the menus.

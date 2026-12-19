@@ -183,6 +183,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pending && isset($_POST['code'])) 
         input[type="checkbox"] {
             accent-color: #d4d4d4;
         }
+        .passkey-or {
+            display: flex;
+            align-items: center;
+            gap: .75rem;
+            margin: 1.25rem 0 1rem;
+            color: #777;
+            font-size: .85rem;
+        }
+        .passkey-or::before, .passkey-or::after {
+            content: '';
+            flex: 1;
+            border-top: 1px solid #333;
+        }
+        .passkey-btn {
+            background: transparent !important;
+            border: 1px solid #444 !important;
+            color: #ddd !important;
+        }
+        .passkey-btn i {
+            margin-right: .4rem;
+        }
         .twofa-note {
             margin-bottom: 1rem;
             color: #b0b0b0;
@@ -265,6 +286,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pending && isset($_POST['code'])) 
             </div>
             <button type="submit">Log In</button>
         </form>
+        <!-- Passkeys (passkey.php, js/webauthn.js): the device's own lock instead of a password and code -->
+        <div class="passkey-login" id="passkey-login" hidden>
+            <div class="passkey-or"><span>or</span></div>
+            <button type="button" class="passkey-btn" id="passkey-btn"><i class="fas fa-fingerprint"></i> Sign in with a passkey</button>
+        </div>
+        <script src="js/webauthn.js?v=202612191215"></script>
+        <script>
+            if (passkeySupported()) {
+                document.getElementById('passkey-login').hidden = false;
+                document.getElementById('passkey-btn').addEventListener('click', async () => {
+                    const message = document.getElementById('error-message');
+                    try {
+                        await passkeySignIn(document.getElementById('remember_me')?.checked);
+                        window.location.href = 'index.php';
+                    } catch (error) {
+                        message.textContent = passkeyErrorText(error);
+                        message.style.display = 'block';
+                    }
+                });
+            }
+        </script>
         <?php endif; ?>
     </div>
     

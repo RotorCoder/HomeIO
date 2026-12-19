@@ -8,7 +8,8 @@
     "type": "project",
     "require": {
         "slim/slim": "^4.0",
-        "slim/psr7": "^1.6"
+        "slim/psr7": "^1.6",
+        "lbuchs/webauthn": "^2.2"
     },
     "authors": [
         {
