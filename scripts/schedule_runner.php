@@ -15,6 +15,7 @@ require_once __DIR__ . '/../shared/notify.php';
 require_once __DIR__ . '/../shared/laundry_light.php';
 require_once __DIR__ . '/../shared/mqtt.php';
 require_once __DIR__ . '/../shared/threats.php';
+require_once __DIR__ . '/../shared/ip_guard.php';
 require_once __DIR__ . '/../shared/certs.php';
 require_once __DIR__ . '/../shared/sensor_history.php';
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
@@ -42,7 +43,8 @@ try {
     runLaundryLight($pdo, $log);   // a light red while a load waits to be emptied (shared/laundry_light.php)
     runPumpAlerts($pdo, $log);     // sump pump plug offline / hasn't run (shared/notify.php)
     runGoveeLimitAlert($pdo, $log); // Govee cloud requests running low (shared/notify.php)
-    runThreatAlerts($pdo, $log);    // new high-severity internet threats (shared/threats.php)
+    runThreatAlerts($pdo, $log);
+    runBanAlerts($pdo, $log);       // addresses blocked for failed sign-ins (shared/ip_guard.php, homeio-autoban)    // new high-severity internet threats (shared/threats.php)
     if (date('H:i') === '09:05') runCertificateAlerts($pdo, $log);  // HTTPS certificates close to expiry (shared/certs.php)
     try {
         freshSensorSummary($pdo);  // the 15-minute sensor summary the charts read, kept current (shared/sensor_history.php)

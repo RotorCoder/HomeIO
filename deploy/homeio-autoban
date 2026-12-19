@@ -1,0 +1,336 @@
+#!/usr/bin/env python3
+"""homeio-autoban - Automatic blackout of attacking addresses (homeio-autoban.service, as root). Added 2026-12-19.
+
+Follows Apache's access logs as they're written and blocks an address at the firewall (nft table inet homeio_ban, set
+banned_v4 with timeouts: it can't reach anything on this server) when it:
+  - fails to sign in (HomeIO's login.php answering a POST with the form again, or any /login, /api/login, /auth path
+    answering 401/403) LOGIN_FAILS times within LOGIN_WINDOW seconds
+  - asks for an attack path (PROBE_INSTANT: .env, .git, wp-login, phpunit, router exploits ... blocked at once;
+    PROBE: other admin/backup/config paths, blocked on the second within PROBE_WINDOW)
+  - gets ERROR_COUNT or more 4xx answers within ERROR_WINDOW
+Blocks are permanent (the owner's choice, 2026-12-19): they last until unblocked on the Network page. Never blocked: private/home networks, this server's own public
+address, and the allowlist (Network > Threats > Blocked addresses, from HomeIO).
+
+State: /var/lib/homeio-ban/state.json (active blocks, recent history, offence counts, allowlist; re-applied at start).
+HomeIO asks for changes by dropping JSON files in /var/lib/homeio-ban/inbox/ ({"action": "block"|"unblock"|"allow"|
+"unallow", "ip": ..., "hours": ..., "by": ...}). It also writes /var/lib/homeio-ban/geo_allowed.php (the US ranges
+from homeio-geoblock, as PHP) for login.php's own US-only check.
+"""
+import collections
+import glob
+import ipaddress
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.parse
+
+LOGS = ['/var/log/apache2/access.log', '/var/log/apache2/other_vhosts_access.log']
+DIR = '/var/lib/homeio-ban'
+STATE = f'{DIR}/state.json'
+INBOX = f'{DIR}/inbox'
+GEO_NFT = '/var/lib/homeio-geoblock/geoblock.nft'
+GEO_PHP = f'{DIR}/geo_allowed.php'
+GEOIP = '/var/lib/homeio-geoip/country.mmdb'
+
+LOGIN_FAILS, LOGIN_WINDOW = 5, 900
+PROBE_WINDOW = 600
+ERROR_COUNT, ERROR_WINDOW = 30, 300
+HISTORY_KEEP = 300
+SELF_IPS = {'71.10.51.213'}                         # this server's public address (the router's WAN)
+
+PROBE_INSTANT = re.compile(r'(?i)(/\.env\b|/\.git(/|$)|/\.svn/|/\.aws/|/\.ssh/|wp-login\.php|xmlrpc\.php|/wp-admin|/wp-content|'
+                           r'/wp-includes|phpunit|eval-stdin|/boaform|/hnap1|/cgi-bin/|/shell\b|/\.DS_Store|/actuator|'
+                           r'/vendor/phpunit|/druid/|/solr/admin|/owa/auth|/geoserver|/\.well-known/(?!acme-challenge)'
+                           r'[^ ]*\.php|/config\.json|/\.vscode/|/server-status|/telescope|\.(sql|bak|old|tar\.gz|zip)(\?|$))')
+PROBE = re.compile(r'(?i)(/phpmyadmin|/pma/|/mysql|/admin(\.php)?(/|$|\?)|/administrator|/setup\.php|/install\.php|/login\.action|'
+                   r'/manager/html|/console(/|$)|/api/v1/pods|/remote/login|/sslvpn|/global-protect|/autodiscover|/ecp/|'
+                   r'/backup|/debug|/info\.php|/test\.php|/phpinfo)')
+LOGIN_POST = re.compile(r'(?i)^/(homeio/)?login\.php')
+LOGIN_API = re.compile(r'(?i)/(api/)?(login|signin|auth)(/|$|\?)')
+LINE = re.compile(r'^(?:\S+:\d+ )?(\S+) \S+ \S+ \[[^\]]+\] "(\S+) (\S+)[^"]*" (\d{3}) ')
+
+PRIVATE = [ipaddress.ip_network(n) for n in ('127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16',
+                                               '100.64.0.0/10')]
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def load_state():
+    try:
+        with open(STATE) as f:
+            s = json.load(f)
+    except (OSError, ValueError):
+        s = {}
+    for key, default in (('bans', {}), ('history', []), ('offences', {}), ('allow', [])):
+        s.setdefault(key, default)
+    return s
+
+
+def save_state(s):
+    tmp = STATE + '.tmp'
+    with open(tmp, 'w') as f:
+        json.dump(s, f)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, STATE)
+
+
+def nft(cmd):
+    r = subprocess.run(['nft'] + cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        log(f'nft {" ".join(cmd)}: {r.stderr.strip()}')
+    return r.returncode == 0
+
+
+def ensure_table():
+    if subprocess.run(['nft', 'list', 'table', 'inet', 'homeio_ban'], capture_output=True).returncode == 0:
+        return
+    subprocess.run(['nft', '-f', '-'], input="""
+table inet homeio_ban {
+    set banned_v4 {
+        type ipv4_addr
+        flags timeout
+    }
+    chain input {
+        type filter hook input priority -5; policy accept;
+        ip saddr @banned_v4 counter drop
+    }
+}
+""", text=True)
+
+
+def allowed_never_ban(ip, state):
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return True
+    if addr.version != 4 or any(addr in n for n in PRIVATE) or ip in SELF_IPS:
+        return True
+    for entry in state['allow']:
+        try:
+            if addr in ipaddress.ip_network(entry['ip'], strict=False):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
+_geo = None
+
+
+def country(ip):
+    global _geo
+    try:
+        if _geo is None:
+            import maxminddb
+            _geo = maxminddb.open_database(GEOIP)
+        return ((_geo.get(ip) or {}).get('country') or {}).get('iso_code')
+    except Exception:
+        return None
+
+
+def ban(state, ip, reason, detail, by='auto'):
+    """Blocked for good (no timeout): until unblocked from HomeIO."""
+    now = int(time.time())
+    if ip in state['bans']:
+        return
+    nft(['add', 'element', 'inet', 'homeio_ban', 'banned_v4', '{', ip, '}'])
+    state['offences'][ip] = state['offences'].get(ip, 0) + (1 if by == 'auto' else 0)
+    entry = {'ip': ip, 'reason': reason, 'detail': detail[:200], 'at': now, 'until': None, 'by': by,
+             'country': country(ip), 'offence': state['offences'].get(ip, 0)}
+    state['bans'][ip] = entry
+    state['history'].append(entry)
+    state['history'] = state['history'][-HISTORY_KEEP:]
+    log(f'blocked {ip} ({entry["country"]}) for good: {reason}: {detail[:120]}')
+
+
+def unban(state, ip, by):
+    nft(['delete', 'element', 'inet', 'homeio_ban', 'banned_v4', '{', ip, '}'])
+    if state['bans'].pop(ip, None):
+        state['history'].append({'ip': ip, 'reason': 'unblocked', 'detail': f'by {by}', 'at': int(time.time()),
+                                 'until': None, 'by': by, 'country': country(ip)})
+        log(f'unblocked {ip} by {by}')
+
+
+def reapply(state):
+    """At start: the table again, with every block still running."""
+    ensure_table()
+    for ip, entry in state['bans'].items():
+        entry['until'] = None  # (blocks made before they became permanent)
+        nft(['add', 'element', 'inet', 'homeio_ban', 'banned_v4', '{', ip, '}'])
+
+
+def inbox(state):
+    """HomeIO's requests (files in INBOX), each saved before its file is removed."""
+    for path in sorted(glob.glob(f'{INBOX}/*.json')):
+        try:
+            with open(path) as f:
+                req = json.load(f)
+        except (OSError, ValueError):
+            req = {}
+        try:
+            handle(state, req)
+            save_state(state)  # saved before the file goes: HomeIO waits for that, then reads the state
+        finally:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+    return False
+
+
+def handle(state, req):
+    """One request from HomeIO (block, unblock, allow, unallow)."""
+    ip, action, by = str(req.get('ip', '')).strip(), req.get('action'), str(req.get('by', 'HomeIO'))[:40]
+    try:
+        net = ipaddress.ip_network(ip, strict=False)
+    except ValueError:
+        return
+    if action == 'block' and net.num_addresses == 1 and net.version == 4 and not allowed_never_ban(ip, {'allow': []}):
+        ban(state, str(net.network_address), 'manual', f'blocked by {by}', by=by)
+    elif action == 'unblock':
+        unban(state, str(net.network_address), by)
+        state['offences'].pop(str(net.network_address), None)
+    elif action == 'allow' and not any(a['ip'] == str(net) for a in state['allow']):
+        state['allow'].append({'ip': str(net), 'note': str(req.get('note', ''))[:80], 'by': by, 'at': int(time.time())})
+        for banned in list(state['bans']):
+            if ipaddress.ip_address(banned) in net:
+                unban(state, banned, by)
+    elif action == 'unallow':
+        state['allow'] = [a for a in state['allow'] if a['ip'] != str(net)]
+
+
+def write_geo_php():
+    """The US-only ranges (from homeio-geoblock's list) as sorted integer pairs, for login.php's own check."""
+    try:
+        if os.path.exists(GEO_PHP) and os.path.getmtime(GEO_PHP) >= os.path.getmtime(GEO_NFT):
+            return
+        with open(GEO_NFT) as f:
+            text = f.read()
+    except OSError:
+        return
+    ranges = []
+    for token in re.findall(r'\d+\.\d+\.\d+\.\d+(?:/\d+|-\d+\.\d+\.\d+\.\d+)?', text):
+        try:
+            if '-' in token:
+                a, b = token.split('-')
+                ranges.append((int(ipaddress.ip_address(a)), int(ipaddress.ip_address(b))))
+            else:
+                n = ipaddress.ip_network(token, strict=False)
+                ranges.append((int(n.network_address), int(n.broadcast_address)))
+        except ValueError:
+            continue
+    ranges.sort()
+    merged = []
+    for lo, hi in ranges:
+        if merged and lo <= merged[-1][1] + 1:
+            merged[-1][1] = max(merged[-1][1], hi)
+        else:
+            merged.append([lo, hi])
+    body = ','.join(f'[{lo},{hi}]' for lo, hi in merged)
+    tmp = GEO_PHP + '.tmp'
+    with open(tmp, 'w') as f:
+        f.write(f'<?php\n// Made by homeio-autoban from {GEO_NFT}: allowed (US + private) IPv4 ranges, sorted\nreturn [{body}];\n')
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, GEO_PHP)
+    log(f'geo ranges for login.php: {len(merged)}')
+
+
+class Follower:
+    """Reads new lines from a log as it grows, starting at its end, and reopens it when it's rotated."""
+
+    def __init__(self, path):
+        self.path, self.f, self.inode = path, None, None
+
+    def lines(self):
+        try:
+            inode = os.stat(self.path).st_ino
+        except OSError:
+            return []
+        if self.f is None or inode != self.inode:
+            fresh = self.f is not None
+            if self.f:
+                self.f.close()
+            self.f, self.inode = open(self.path, errors='replace'), inode
+            if not fresh:
+                self.f.seek(0, os.SEEK_END)  # at start: only what's new from now
+        return self.f.readlines()
+
+
+def main():
+    os.makedirs(INBOX, exist_ok=True)
+    os.chmod(DIR, 0o755)
+    os.chmod(INBOX, 0o2770)
+    try:
+        import grp
+        os.chown(INBOX, 0, grp.getgrnam('www-data').gr_gid)
+    except (KeyError, OSError):
+        pass
+    state = load_state()
+    reapply(state)
+    save_state(state)
+    write_geo_php()
+    followers = [Follower(p) for p in LOGS]
+    logins = collections.defaultdict(collections.deque)
+    probes = collections.defaultdict(collections.deque)
+    errors = collections.defaultdict(collections.deque)
+    last_geo = time.time()
+    log('watching ' + ', '.join(LOGS))
+    while True:
+        changed = inbox(state)
+        now = time.time()
+        for follower in followers:
+            for line in follower.lines():
+                m = LINE.match(line)
+                if not m:
+                    continue
+                ip, method, path, status = m.group(1), m.group(2), urllib.parse.unquote(m.group(3)), int(m.group(4))
+                if ip in state['bans'] or allowed_never_ban(ip, state):
+                    continue
+                reason = None
+                if PROBE_INSTANT.search(path):
+                    reason, detail = 'probe', f'{method} {path}'
+                elif PROBE.search(path) and status >= 400:
+                    q = probes[ip]
+                    q.append(now)
+                    while q and now - q[0] > PROBE_WINDOW:
+                        q.popleft()
+                    if len(q) >= 2:
+                        reason, detail = 'probe', f'{method} {path}'
+                if not reason and method == 'POST' and ((LOGIN_POST.search(path) and status == 200)
+                                                        or (LOGIN_API.search(path) and status in (401, 403))):
+                    q = logins[ip]
+                    q.append(now)
+                    while q and now - q[0] > LOGIN_WINDOW:
+                        q.popleft()
+                    if len(q) >= LOGIN_FAILS:
+                        reason, detail = 'login', f'{len(q)} failed sign-ins ({path.split("?")[0]})'
+                if not reason and 400 <= status < 500:
+                    q = errors[ip]
+                    q.append(now)
+                    while q and now - q[0] > ERROR_WINDOW:
+                        q.popleft()
+                    if len(q) >= ERROR_COUNT:
+                        reason, detail = 'errors', f'{len(q)} refused or missing pages in {ERROR_WINDOW // 60} min'
+                if reason:
+                    ban(state, ip, reason, detail)
+                    for q in (logins, probes, errors):
+                        q.pop(ip, None)
+                    changed = True
+        if changed:
+            save_state(state)
+        if now - last_geo > 3600:
+            write_geo_php()
+            last_geo = now
+        time.sleep(2)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(0)

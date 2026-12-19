@@ -145,6 +145,9 @@ function authTryRememberCookie() {
 // Returns the logged-in user (id, username, is_admin) or null
 function authCurrentUser() {
     authStartSession();
+    // From outside the allowed countries (the US; shared/ip_guard.php, a second wall behind the firewall's), nobody is
+    // signed in: a stolen cookie or remember-me token can't be used from abroad
+    if (!authFromAllowedCountry()) return null;
 
     if (($_SESSION['auth_version'] ?? null) === AUTH_VERSION && isset($_SESSION['user_id'])) {
         // Re-check the account so deleted users and demoted admins lose access immediately
@@ -284,6 +287,12 @@ function authRequireAllCameras($user) {
     authRequireAllRooms($user, true);
 }
 
+// Is this request from the allowed countries (or a private network)? shared/ip_guard.php
+function authFromAllowedCountry() {
+    require_once __DIR__ . '/shared/ip_guard.php';
+    return ipGuardCountryAllowed((string)($_SERVER['REMOTE_ADDR'] ?? ''));
+}
+
 // For pages: send anonymous visitors to the login form
 function authRequirePage() {
     $user = authCurrentUser();
@@ -357,6 +366,12 @@ function authLogHistory($username, $ip, $result) {
 // Check credentials; returns the user row or null. Throttles repeated failures.
 function authAttemptLogin($username, $password, &$error) {
     $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+
+    if (!authFromAllowedCountry()) {
+        $error = 'Signing in isn\'t available from your location.';
+        authLogHistory($username, $ip, 'blocked');
+        return null;
+    }
 
     if (authTooManyFailedLogins($username, $ip)) {
         $error = 'Too many failed attempts. Try again in ' . FAILED_LOGIN_WINDOW_MINUTES . ' minutes.';

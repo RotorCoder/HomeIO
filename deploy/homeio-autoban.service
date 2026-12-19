@@ -1,0 +1,13 @@
+[Unit]
+Description=HomeIO: automatic blackout of addresses that attack the server (nft table inet homeio_ban)
+After=nftables.service apache2.service network-online.target
+# Restarted with nftables.service (whose "flush ruleset" would otherwise drop the table); blocks are re-applied at start
+PartOf=nftables.service
+
+[Service]
+ExecStart=/usr/local/sbin/homeio-autoban
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

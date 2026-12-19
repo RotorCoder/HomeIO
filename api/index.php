@@ -29,6 +29,7 @@ require __DIR__ . '/../shared/sensor_history.php';
 require __DIR__ . '/../shared/ups.php';
 require __DIR__ . '/../shared/generator.php';
 require __DIR__ . '/../shared/threats.php';
+require __DIR__ . '/../shared/ip_guard.php';
 require __DIR__ . '/../shared/certs.php';
 require __DIR__ . '/../shared/device_network.php';
 require __DIR__ . '/../shared/zigbee_map.php';
@@ -3837,6 +3838,27 @@ $app->get('/internet-threats', function (Request $request, Response $response) {
 });
 
 // Server page > Certificates (js/server.js): each HTTPS certificate as served now (shared/certs.php)
+// Network > Threats > Blocked addresses (shared/ip_guard.php, homeio-autoban): GET the blocks, history and allowlist;
+// POST {action: block|unblock|allow|unallow, ip, note}; blocks are permanent until unblocked
+$app->get('/ip-blocks', function (Request $request, Response $response) {
+    try {
+        return sendSuccessResponse($response, ['state' => ipGuardState()]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+$app->post('/ip-blocks', function (Request $request, Response $response) use ($log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        ipGuardRequest((string)($data['action'] ?? ''), (string)($data['ip'] ?? ''),
+            ['note' => (string)($data['note'] ?? ''), 'by' => requestUser($request)]);
+        return sendSuccessResponse($response, ['state' => ipGuardState()]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
 $app->get('/certificates', function (Request $request, Response $response) {
     return sendSuccessResponse($response, ['certificates' => certificateStatus(), 'warn_days' => CERT_WARN_DAYS]);
 });

@@ -10534,3 +10534,28 @@ html[data-theme="dark"] .tabs .tab[data-room="config"]:not(.active):hover {
 	background: rgba(34, 197, 94, .18);
 	color: #22c55e;
 }
+
+/* Network > Threats > Blocked addresses (js/threats.js ipBlocksHtml) */
+.ipb-form {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .5rem;
+	margin: .5rem 0 .75rem;
+}
+
+.ipb-form .room-input {
+	width: 16rem;
+	flex: none;
+}
+
+.ipb-unblock {
+	float: right;
+	padding: .2rem .6rem;
+	font-size: .8rem;
+}
+
+.ipb-history summary {
+	cursor: pointer;
+	color: #9ca3af;
+	margin: .5rem 0;
+}

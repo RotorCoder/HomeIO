@@ -8,6 +8,7 @@ const THREAT_PERIODS = { '24h': ['24 hours', 24], '7d': ['7 days', 168], '30d': 
 const THREAT_SEVERITY = { 1: ['High', 'bad'], 2: ['Medium', 'warn'], 3: ['Low', 'ok'] };
 let threatReportData = null;
 let threatWebData = null;   // web requests the server refused (homeio-web-probes)
+let ipBlockData = null;     // the automatic blackout (homeio-autoban, shared/ip_guard.php): blocks, history, allowlist
 let threatPeriod = '24h';
 let threatTimer = null;
 
@@ -43,6 +44,10 @@ async function loadInternetThreats() {
         if (!response.success) throw new Error(response.error || 'Failed to load');
         threatReportData = response.report;
         threatWebData = response.web;
+        try {
+            const blocks = await apiFetch('ip-blocks');
+            if (blocks.success) ipBlockData = blocks.state;
+        } catch (e) { /* the rest still shows */ }
         renderInternetThreats();
     } catch (error) {
         const body = document.getElementById('threats-body');
@@ -106,12 +111,62 @@ function threatWebHtml() {
         <p class="tstat-note threat-credit">IP geolocation by <a href="https://db-ip.com" target="_blank" rel="noopener">DB-IP</a>${threatWebData.geoip ? ` (${escapeHtml(threatWebData.geoip)})` : ''}.</p>`;
 }
 
+// Blocked addresses (homeio-autoban): blocked at the firewall for good, until unblocked here. Failed sign-ins (5 in
+// 15 min), attack probes (.env, wp-login...), or 30 refused pages in 5 min; never the home network or the allowlist.
+const IP_BLOCK_REASONS = { login: 'Failed sign-ins', probe: 'Attack probe', errors: 'Too many refused pages', manual: 'Blocked by hand',
+                           unblocked: 'Unblocked' };
+
+function ipBlocksHtml() {
+    const data = ipBlockData;
+    if (!data) return '<h3 class="threat-section">Blocked addresses</h3><p class="tstat-note">The blocker (homeio-autoban) hasn\'t reported yet.</p>';
+    const when = t => new Date(t * 1000).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const bans = data.bans || [];
+    const history = (data.history || []).slice(0, 25);
+    return `
+        <h3 class="threat-section">Blocked addresses</h3>
+        <p class="tstat-note threat-mode${data.running ? '' : ' off'}"><i class="fas fa-ban"></i> Automatic blackout: ${data.running ? 'on' : '<strong>not running</strong>'}
+            · ${bans.length} address${bans.length === 1 ? '' : 'es'} blocked for good. Blocked for 5 failed sign-ins in 15 minutes, any attack probe
+            (.env, .git, wp-login...), or 30 refused pages in 5 minutes. Only US addresses reach the site at all; the home network and the
+            allowlist are never blocked.</p>
+        <div class="ipb-form">
+            <input type="text" id="ipb-input" class="room-input" placeholder="1.2.3.4 (or 1.2.3.0/24 to allow)" autocomplete="off">
+            <button type="button" class="room-delete-btn" onclick="ipBlockAction('block')"><i class="fas fa-ban"></i> Block</button>
+            <button type="button" class="devices-btn" onclick="ipBlockAction('allow')"><i class="fas fa-check"></i> Always allow</button>
+        </div>
+        ${bans.length ? `<ul class="threat-list ipb-list">${bans.map(b => `
+            <li>
+                <div><strong>${escapeHtml(b.ip)}</strong> ${b.country ? threatCountry(b.country) : ''} <span class="threat-sev ${b.reason === 'login' ? 'bad' : 'warn'}">${escapeHtml(IP_BLOCK_REASONS[b.reason] || b.reason)}</span>
+                    <button type="button" class="devices-btn ipb-unblock" onclick="ipBlockAction('unblock', '${escapeHtml(b.ip)}')">Unblock</button></div>
+                <small>${when(b.at)} · ${escapeHtml(b.detail || '')}${b.by && b.by !== 'auto' ? ` · by ${escapeHtml(b.by)}` : ''}</small>
+            </li>`).join('')}</ul>` : '<p class="tstat-note">Nothing blocked right now.</p>'}
+        ${(data.allow || []).length ? `<h4 class="threat-list-title">Always allowed</h4><ul class="threat-list">${data.allow.map(a => `
+            <li><div><strong>${escapeHtml(a.ip)}</strong>${a.note ? ` <small>${escapeHtml(a.note)}</small>` : ''}
+                <button type="button" class="devices-btn ipb-unblock" onclick="ipBlockAction('unallow', '${escapeHtml(a.ip)}')">Remove</button></div></li>`).join('')}</ul>` : ''}
+        ${history.length ? `<details class="ipb-history"><summary>Recent blocks and unblocks</summary><ul class="threat-list">${history.map(h => `
+            <li><small>${when(h.at)} · <strong>${escapeHtml(h.ip)}</strong> ${h.country ? threatCountry(h.country, false) : ''} · ${escapeHtml(IP_BLOCK_REASONS[h.reason] || h.reason)}
+                · ${escapeHtml(h.detail || '')}</small></li>`).join('')}</ul></details>` : ''}`;
+}
+
+async function ipBlockAction(action, ip) {
+    const value = ip || document.getElementById('ipb-input')?.value.trim();
+    if (!value) return showError('Enter an address');
+    if (action === 'block' && !confirm(`Block ${value} for good? It won't reach anything on this server until unblocked here.`)) return;
+    try {
+        const response = await apiFetch('ip-blocks', { method: 'POST', body: JSON.stringify({ action, ip: value }) });
+        if (!response.success) throw new Error(response.error || 'Failed');
+        ipBlockData = response.state;
+        renderInternetThreats();
+    } catch (error) {
+        showError(error.message);
+    }
+}
+
 function renderInternetThreats() {
     const body = document.getElementById('threats-body');
     if (!body) return;
     const report = threatReportData;
     if (!report) {
-        body.innerHTML = '<p class="tstat-note">No summary yet (it is made every minute).</p>';
+        body.innerHTML = ipBlocksHtml() + '<p class="tstat-note">No gateway summary yet (it is made every minute).</p>';
         return;
     }
     const mode = report.ips?.mode || 'disabled';
@@ -128,6 +183,7 @@ function renderInternetThreats() {
     const countryOf = Object.fromEntries(alerts.map(a => [a.src_ip, a.src_country]));
 
     body.innerHTML = `
+        ${ipBlocksHtml()}
         <h3 class="threat-section">Gateway threat detection</h3>
         <p class="tstat-note threat-mode${mode === 'disabled' ? ' off' : ''}"><i class="fas fa-shield-halved"></i> Threat detection: ${escapeHtml(modeText)}${
             report.ips?.categories ? ` · ${report.ips.categories} categories` : ''} · updated ${new Date(report.generated * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>
