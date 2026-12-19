@@ -99,7 +99,11 @@ Being inside the house's network isn't treated as proof of identity. Each hop au
 - **Weather and windows**: an Open-Meteo forecast page, and open/close-the-windows advice from an inside sensor,
   the outside sensor and the forecast.
 
-<p align="center"><img src="assets/images/readme/phone-sensors.png" width="260" alt="Sensor data"></p>
+<p align="center">
+    <img src="assets/images/readme/phone-house-map.png" width="260" alt="House Map: live temperatures on the floor plan">
+    &nbsp;
+    <img src="assets/images/readme/phone-sensors.png" width="260" alt="Sensor data">
+</p>
 
 ### Power
 - Watts, energy and cost history for plugs that measure power (Zigbee, Kasa, VeSync); voltage and line
