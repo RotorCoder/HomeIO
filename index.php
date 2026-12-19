@@ -37,7 +37,7 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=202612191212">
+        <link rel="stylesheet" href="assets/css/styles.css?v=202612191504">
         <link rel="stylesheet" href="assets/css/dark.css?v=20261203a">
         <script src="assets/vendor/chartjs/chart.min.js" integrity="sha384-7NrRHqlWUj2hJl3a/dZj/a1GxuQc56mJ3aYsEnydBYrY1jR+RSt6SBvK3sHfj+mJ"></script>
         <script src="assets/vendor/chartjs/chartjs-adapter-date-fns.bundle.min.js" integrity="sha384-cVMg8E3QFwTvGCDuK+ET4PD341jF3W8nO1auiXfuZNQkzbUUiBGLsIQUE+b1mxws"></script>
@@ -71,10 +71,10 @@ curl_close($curl);
         <?php endif; ?>
         <?php if (!empty($config['demo'])): ?>
         <!-- The public demo (shared/demo.php): made-up home, separate from any real one -->
-        <div class="view-as-bar" role="status">
+        <div class="view-as-bar demo-bar" role="status" title="A made-up home; it resets every 30 minutes">
             <i class="fas fa-flask"></i>
-            <span><strong>Demo</strong> · made-up home · resets every 30 min</span>
-            <a href="https://github.com/RotorCoder/HomeIO" style="color: inherit; white-space: nowrap"><i class="fab fa-github"></i> GitHub</a>
+            <span><strong>Demo</strong> · resets every 30 min</span>
+            <a href="https://github.com/RotorCoder/HomeIO" style="color: inherit" aria-label="HomeIO on GitHub"><i class="fab fa-github"></i></a>
         </div>
         <?php endif; ?>
         <div class="container">
@@ -104,7 +104,7 @@ curl_close($curl);
         </script>
         <script src="js/units.js?v=20261217a"></script>
         <script src="js/api-secure.js?v=202612191454"></script>
-        <script src="js/ui.js?v=202612191503"></script>
+        <script src="js/ui.js?v=202612191504"></script>
         <script src="js/custom-icons.js?v=20261215a"></script>
         <script src="js/devices.js?v=202612191344"></script>
         <script src="js/groups.js?v=20261101j"></script>

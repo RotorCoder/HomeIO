@@ -52,6 +52,7 @@ if (($argv[2] ?? '') === '--tick') {
         $set->execute([$temp, $hum, $at($now), $s[0]]);
     }
     $pdo->prepare("UPDATE sensi_thermostats SET updated = ? WHERE id = 'demo-thermostat'")->execute([$at($now)]);
+    $pdo->prepare("REPLACE INTO settings (name, value) VALUES ('sensi_heartbeat', ?)")->execute([(string)$now]);  // connected
     require __DIR__ . '/../../shared/schema_cache.php';
     require __DIR__ . '/../../shared/sensor_history.php';
     refreshSensorSummary($pdo, $at($now - 1800));
@@ -260,6 +261,7 @@ $settings = [
     'laundry_card' => ['washer' => 'demo-washer', 'dryer' => 'demo-dryer', 'rooms' => [2, 8]],
     'electricity_rate' => 0.15,
     'camera_rooms' => (object)[],
+    'sensi_heartbeat' => $now,  // the thermostat counts as connected (api/sensi.php); --tick keeps it fresh
 ];
 $insertSetting = $pdo->prepare("INSERT INTO settings (name, value) VALUES (?, ?)");
 foreach ($settings as $name => $value) $insertSetting->execute([$name, $json($value)]);

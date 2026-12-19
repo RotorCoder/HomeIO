@@ -770,7 +770,7 @@ function updateServicesMenuAlert(services) {
 }
 
 async function checkServicesHealth() {
-    if (userRoomsLimited()) return;  // no Server menu for a user who sees only some rooms
+    if (userRoomsLimited() || window.homeioUser?.demo) return;  // no Server menu for them (or in the public demo)
     try {
         const response = await apiFetch('service-status');
         if (response.success) updateServicesMenuAlert(response.services);
@@ -1008,7 +1008,7 @@ function userRoomsLimited() {
 
 // A page hidden from this user (Users > a user > Pages: 'cameras', 'map'; the server refuses it too)
 function userPageHidden(page) {
-    if (window.homeioUser?.demo && page === 'cameras') return true;  // the public demo has no cameras
+    if (window.homeioUser?.demo && (page === 'cameras' || page === 'map-cameras')) return true;  // the public demo has no cameras
     return (window.homeioUser?.hidden_pages || []).includes(page);
 }
 

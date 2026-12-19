@@ -40,7 +40,7 @@
                     <h4>Basement</h4>
                     <div class="house-map" data-floor="basement">
                         <img src="house-map-image.php?floor=basement" alt="Basement plan" draggable="false" loading="lazy"
-                             onerror="setHouseMapStatus('The basement plan image is missing on the server.')">
+                             onerror="this.closest('.house-map-floor').hidden = true">  <!-- no basement plan (a one-floor home, the demo): no basement section -->
                         <div class="house-map-badges"></div>
                     </div>
                 </section>
