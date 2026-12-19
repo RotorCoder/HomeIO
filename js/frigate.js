@@ -53,8 +53,8 @@ function showCameraFootage(id) {
                 <div id="footage-body"></div>
                 <small class="schedule-hint footage-hint">Frigate records full-quality video with sound whenever there's motion: kept 14 days,
                     or 30 days when a person, car or animal was seen.
-                    ${camera?.frigate_ui ? `<a href="${escapeHtml(camera.frigate_ui)}" target="_blank" rel="noopener noreferrer">Open Frigate</a>
-                    (its full recordings page, home network only)` : ''}</small>
+                    ${camera?.frigate_ui && window.homeioUser?.is_admin && !window.homeioUser?.view_only ? `<a href="${escapeHtml(camera.frigate_ui)}" target="_blank" rel="noopener noreferrer">Open Frigate</a>
+                    (its full recordings page: home network, admins only)` : ''}</small>
             </div>
         </div>`;
     popup.addEventListener('click', event => {

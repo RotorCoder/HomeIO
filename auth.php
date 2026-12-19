@@ -122,6 +122,64 @@ function authRequireRecentMfa(array $user, $setupRequired = true) {
     authMfaReply(['reauth' => true, 'error' => 'Confirm it\'s you first']);
 }
 
+// ---- Admin gate (zero trust, 2026-12-19): the admin tools that aren't HomeIO pages - Frigate (:8971), Zigbee2MQTT
+// (:8090) and phpMyAdmin (/phpMyAdmin) - sit behind Apache, which lets a request through only with this cookie: an
+// HMAC-signed "user id + expiry" that HomeIO hands an administrator after a fresh second factor (admin-gate.php,
+// frigate-sso.php). Apache checks it on every request (RewriteMap prg, deploy/homeio-gate-map), along with the user
+// still being an administrator. Being on the home network is no longer enough. The key is /etc/homeio/gate.key:
+// replacing it signs everyone out of the admin tools.
+const GATE_COOKIE = 'homeio_gate';
+const GATE_HOURS = 8;
+const GATE_KEY_FILE = '/etc/homeio/gate.key';
+
+// May this user open the admin tools? An administrator (not the view-only login, not during View as)
+function authGateAdmin(array $user) {
+    return !empty($user['is_admin']) && !isset($user['real_user']);
+}
+
+function authIssueGateCookie(array $user) {
+    $key = trim((string)@file_get_contents(GATE_KEY_FILE));
+    if (strlen($key) < 32) {
+        error_log('HomeIO admin gate: ' . GATE_KEY_FILE . ' is missing or too short');
+        return false;
+    }
+    $expires = time() + GATE_HOURS * 3600;
+    $payload = 'v1.' . (int)$user['id'] . '.' . $expires;
+    setcookie(GATE_COOKIE, (int)$user['id'] . '.' . $expires . '.' . hash_hmac('sha256', $payload, $key), [
+        'expires' => $expires, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax'
+    ]);
+    return true;
+}
+
+// A page that asks "Confirm it's you" (js/reauth.js) and opens itself again once confirmed; $cancelUrl if cancelled
+function authStepUpPage($cancelUrl) {
+    session_write_close();
+    header('Cache-Control: no-store');
+    header('Content-Type: text/html; charset=utf-8');
+    $back = json_encode($cancelUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES);
+    $v = @filemtime(__DIR__ . '/js/reauth.js') . @filemtime(__DIR__ . '/js/webauthn.js');
+    echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
+       . '<title>Confirm it\'s you - HomeIO</title><style>body{background:#181818;margin:0}</style></head><body>'
+       . "<script src=\"js/webauthn.js?v=$v\"></script><script src=\"js/reauth.js?v=$v\"></script>"
+       . "<script>reauthPrompt().then(ok => { if (ok) location.reload(); else location.href = $back; });</script>"
+       . '</body></html>';
+    exit;
+}
+
+// A plain message page (admin-gate.php, frigate-sso.php)
+function authMessagePage($code, $title, $text) {
+    http_response_code($code);
+    header('Cache-Control: no-store');
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
+       . '<title>' . htmlspecialchars($title) . ' - HomeIO</title><style>body{background:#181818;color:#e6e6e6;font-family:-apple-system,'
+       . 'BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;padding:1rem;'
+       . 'box-sizing:border-box}div{background:#242424;border:1px solid #3a3a3a;border-radius:8px;padding:1.5rem;max-width:380px}h1{font-size:1.2rem;'
+       . 'margin:0 0 .5rem}p{color:#b0b0b0;line-height:1.4}a{color:#d4d4d4}</style></head><body><div><h1>' . htmlspecialchars($title)
+       . '</h1><p>' . htmlspecialchars($text) . '</p><p><a href="index.php">Back to HomeIO</a></p></div></body></html>';
+    exit;
+}
+
 // Create a persistent login: the cookie holds selector:validator, the DB holds only a hash of the validator
 function authIssueRememberToken($userId) {
     $selector = bin2hex(random_bytes(12));
@@ -475,6 +533,7 @@ function authLogout() {
         authDb()->prepare("UPDATE user_sessions SET is_active = 0 WHERE token = ?")->execute([$m[1]]);
     }
     authSetRememberCookie('', time() - 3600);
+    setcookie(GATE_COOKIE, '', ['expires' => time() - 3600, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
 
     $_SESSION = [];
     $params = session_get_cookie_params();

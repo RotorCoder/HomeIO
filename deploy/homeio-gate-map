@@ -1,0 +1,68 @@
+#!/usr/bin/php
+<?php
+// homeio-gate-map - Apache's check for the HomeIO admin gate (auth.php; 2026-12-19). Installed as
+// /usr/local/sbin/homeio-gate-map and run by Apache as a RewriteMap program (prg:, as www-data) in the vhosts for
+// Frigate (:8971), Zigbee2MQTT (:8090) and phpMyAdmin (/phpMyAdmin, rotorcoder.com:443); see
+// deploy/apache-homeio-admin-tools.conf. Apache writes one line per request ("x" + the Cookie header) and reads one
+// line back: "ok" when it carries a valid homeio_gate cookie (HMAC with /etc/homeio/gate.key, not expired) for a user
+// who is still an administrator, else "no". Anything that goes wrong answers "no": the gate fails closed.
+
+const GATE_COOKIE = 'homeio_gate';
+const GATE_HOURS = 8;
+const GATE_KEY_FILE = '/etc/homeio/gate.key';
+const ADMIN_CACHE_SECONDS = 30;  // how long a "still an administrator" answer is reused
+
+error_reporting(E_ALL);
+ini_set('display_errors', '0');  // stdout is Apache's answer channel: errors go to the log only
+ini_set('log_errors', '1');
+
+require '/var/www/html/homeio/config/config.php';
+
+$gatePdo = null;  // the database connection, opened on first use and again after a failure
+
+function gateIsAdmin(int $userId) {
+    global $config, $gatePdo;
+    static $cache = [];
+    if (isset($cache[$userId]) && $cache[$userId]['at'] > time() - ADMIN_CACHE_SECONDS) return $cache[$userId]['ok'];
+    for ($try = 0; $try < 2; $try++) {
+        try {
+            if ($gatePdo === null) {
+                $db = $config['db_config'];
+                $gatePdo = new PDO("mysql:host={$db['host']};dbname={$db['dbname']};charset=utf8mb4", $db['user'], $db['password'],
+                    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 3]);
+            }
+            $stmt = $gatePdo->prepare("SELECT is_admin FROM users WHERE id = ?");
+            $stmt->execute([$userId]);
+            $ok = (int)$stmt->fetchColumn() === 1;
+            $cache[$userId] = ['ok' => $ok, 'at' => time()];
+            return $ok;
+        } catch (Throwable $e) {
+            error_log('homeio-gate-map: ' . $e->getMessage());
+            $gatePdo = null;  // it may have gone away (MariaDB restarted): reconnect once
+        }
+    }
+    return false;
+}
+
+function gateCheck(string $cookieHeader) {
+    if (!preg_match('/(?:^|;)\s*' . GATE_COOKIE . '=(\d+)\.(\d+)\.([a-f0-9]{64})\s*(?:;|$)/', $cookieHeader, $m)) return false;
+    [, $userId, $expires, $mac] = $m;
+    $now = time();
+    if ((int)$expires < $now || (int)$expires > $now + GATE_HOURS * 3600 + 60) return false;
+    $key = trim((string)@file_get_contents(GATE_KEY_FILE));
+    if (strlen($key) < 32) return false;
+    if (!hash_equals(hash_hmac('sha256', "v1.$userId.$expires", $key), $mac)) return false;
+    return gateIsAdmin((int)$userId);
+}
+
+while (($line = fgets(STDIN)) !== false) {
+    $line = rtrim($line, "\r\n");
+    try {
+        $ok = gateCheck(substr($line, 1));  // Apache's key is "x" + the Cookie header (never empty)
+    } catch (Throwable $e) {
+        error_log('homeio-gate-map: ' . $e->getMessage());
+        $ok = false;
+    }
+    fwrite(STDOUT, $ok ? "ok\n" : "no\n");
+    fflush(STDOUT);
+}

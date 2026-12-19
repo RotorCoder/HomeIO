@@ -3916,18 +3916,22 @@ $app->get('/footage-report', function (Request $request, Response $response) use
     return sendSuccessResponse($response, ['report' => footageReport($config)]);
 });
 
-// Links to other management pages on this server, for the Services page (admin only via api-proxy: they can carry
-// a login, like Zigbee2MQTT's token)
+// Links to other management pages on this server, for the Services page (admin only via api-proxy). Each goes through
+// the HomeIO admin gate (admin-gate.php, frigate-sso.php; auth.php): a fresh second factor, then Apache lets them in
 $app->get('/admin-links', function (Request $request, Response $response) use ($config) {
     $links = [];
     if (!empty($config['zigbee2mqtt_url'])) {
-        $links[] = ['title' => 'Zigbee2MQTT', 'icon' => 'fa-network-wired', 'url' => $config['zigbee2mqtt_url'],
-                    'note' => 'Pair and manage Zigbee devices (home network only)'];
+        $links[] = ['title' => 'Zigbee2MQTT', 'icon' => 'fa-network-wired', 'url' => 'admin-gate.php?to=zigbee',
+                    'note' => 'Pair and manage Zigbee devices (home network only, admins with a second factor)'];
     }
     if (!empty($config['frigate_ui_url'])) {
-        // frigate-sso.php opens it signed in for admins (others get Frigate's own login)
+        // frigate-sso.php also signs in to Frigate
         $links[] = ['title' => 'Frigate', 'icon' => 'fa-film', 'url' => 'frigate-sso.php',
-                    'note' => 'Camera recordings, events and detection settings, opened signed in (home network only)'];
+                    'note' => 'Camera recordings, events and detection settings, opened signed in (home network only, admins with a second factor)'];
+    }
+    if (is_dir('/var/www/html/phpMyAdmin')) {
+        $links[] = ['title' => 'phpMyAdmin', 'icon' => 'fa-database', 'url' => 'admin-gate.php?to=phpmyadmin',
+                    'note' => 'The HomeIO database (home network only, admins with a second factor; then its own login)'];
     }
     return sendSuccessResponse($response, ['links' => $links]);
 });

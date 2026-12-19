@@ -104,7 +104,7 @@ curl_close($curl);
         <script src="js/house-map.js?v=20261217u"></script>
         <script src="js/live-video.js?v=20261216a"></script>
         <script src="js/cameras.js?v=20261217y"></script>
-        <script src="js/frigate.js?v=20261211a"></script>
+        <script src="js/frigate.js?v=202612191320"></script>
         <script src="js/weather.js?v=20261217u"></script>
         <script src="js/windows.js?v=20261217u"></script>
         <script src="js/thermostat.js?v=20261217u"></script>
