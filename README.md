@@ -5,6 +5,10 @@ phone-first web app runs lights, plugs, air conditioners, thermostats, sensors, 
 power for a whole family, with every user, session and request going through the same authentication and
 authorization layer.
 
+**[Try the live demo →](https://rotorcoder.com/homeio-demo/)** One tap signs you in to a made-up home with fake
+devices you can switch on and off. It runs walled off from the real system and resets every 30 minutes. (The server
+only accepts visitors from the US.)
+
 <p align="center">
     <img src="assets/images/readme/security/login-passkey.png" width="250" alt="Sign-in with password or passkey">
     &nbsp;
@@ -35,6 +39,7 @@ authorization layer.
 | **Threat response** | An automatic blackout service follows the web logs and blocks attackers at the firewall: repeated failed sign-ins, probes for secrets (`.env`, `.git`, `wp-login.php`...) or error floods. Allowlist, manual block/unblock and history in the UI; security alerts to phones | [`deploy/homeio-autoban`](deploy/homeio-autoban), [`js/threats.js`](js/threats.js) |
 | **Auditing** | Login history (result, IP, browser, including step-up confirmations and their failures), device activity with actor attribution, and a camera access log of who watched which live camera and when | Users › Login History, Activity, Camera Settings › Activity |
 | **Secrets** | Credentials live in git-ignored config; the TOTP key, API signing keys, admin-gate key, MQTT and database logins are server-only files (root-only where only root needs them), never on a command line; camera logins never reach the browser (the server streams for it) | `config/`, `/etc/homeio/` |
+| **Public demo isolation** | The [live demo](https://rotorcoder.com/homeio-demo/) runs the same code, walled off in layers: its own PHP-FPM master (separate OPcache) as an unprivileged user in a systemd sandbox where the real site's code, config, secrets and data don't exist, `open_basedir` and no shell functions; its own database and account; its own sessions and cookie path; outbound traffic limited by the firewall to its own API, DNS and HTTPS; an allowlist of API calls (reads of its own data, and device switching, simulated); and a config with no real credentials | [`shared/demo.php`](shared/demo.php), [`deploy/homeio-demo-fpm.service`](deploy/homeio-demo-fpm.service), [`deploy/demo/seed.php`](deploy/demo/seed.php) |
 | **Platform hardening** | HSTS, `nosniff`, frame protection; directory listing off and config/backup/VCS paths denied; the API returns no stack traces; OS security updates installable from the Server page, with a CVE report; encrypted off-site backups; certificate monitoring | Server page |
 
 ### Zero-trust hardening
