@@ -5,6 +5,24 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 
 require_once __DIR__ . '/../shared/govee_lan.php';
 
+// The color a Govee light is showing, as #rrggbb for its icon (js/devices.js deviceIconColor): its RGB color, or in
+// white mode (a color temperature in kelvin, color all zero) the tint of that white. Null when it says neither.
+function goveeLightColor($color, $kelvin) {
+    $kelvin = (int)$kelvin;
+    if ($kelvin > 0) {
+        // Kelvin to RGB (Tanner Helland's fit of the blackbody curve), 1000-40000 K
+        $t = max(1000, min(40000, $kelvin)) / 100;
+        $r = $t <= 66 ? 255 : 329.698727446 * pow($t - 60, -0.1332047592);
+        $g = $t <= 66 ? 99.4708025861 * log($t) - 161.1195681661 : 288.1221695283 * pow($t - 60, -0.0755148492);
+        $b = $t >= 66 ? 255 : ($t <= 19 ? 0 : 138.5177312231 * log($t - 10) - 305.0447927307);
+        $color = ['r' => $r, 'g' => $g, 'b' => $b];
+    }
+    if (!is_array($color) || !isset($color['r'], $color['g'], $color['b'])) return null;
+    $rgb = array_map(fn($k) => (int)round(max(0, min(255, (float)$color[$k]))), ['r', 'g', 'b']);
+    if (!array_sum($rgb)) return null;  // all zero: no color reported
+    return vsprintf('#%02x%02x%02x', $rgb);
+}
+
 class GoveeRoutes {
     private $app;
     private $config;
@@ -25,6 +43,12 @@ class GoveeRoutes {
         try {
             $this->pdo = getDatabaseConnection($config);
             
+            // The color each light shows (goveeLightColor), for its icon
+            if (!schemaReady('devices_light_color', __FILE__)) {
+                $this->pdo->exec("ALTER TABLE devices ADD COLUMN IF NOT EXISTS light_color VARCHAR(7) NULL");
+                schemaMarkReady('devices_light_color', __FILE__);
+            }
+
             // Create govee_api_calls table if it doesn't exist (once: shared/schema_cache.php)
             if (!schemaReady('govee_api_calls', __FILE__)) $this->pdo->exec("
                 CREATE TABLE IF NOT EXISTS govee_api_calls (
@@ -855,6 +879,7 @@ class GoveeRoutes {
                         WHEN :cmd_name = 'brightness' THEN :brightness_value
                         ELSE brightness 
                     END,
+                    light_color = COALESCE(:light_color, light_color),
                     online = 1
                 WHERE device = :device
             ");
@@ -863,6 +888,9 @@ class GoveeRoutes {
                 'cmd_name' => $cmd['name'],
                 'cmd_value' => $cmd['name'] === 'turn' ? $cmd['value'] : null,
                 'brightness_value' => $cmd['name'] === 'brightness' ? (int)$cmd['value'] : null,
+                // A color or white-temperature command: the icon shows it now (the next read confirms it)
+                'light_color' => $cmd['name'] === 'color' ? goveeLightColor($cmd['value'], 0)
+                               : ($cmd['name'] === 'colorTem' ? goveeLightColor(null, $cmd['value']) : null),
                 'device' => $device
             ]);
             
@@ -915,9 +943,12 @@ class GoveeRoutes {
 
     // Records a LAN light's state on its device row, if it changed
     private function saveLanState($device, array $state) {
-        $this->pdo->prepare("UPDATE devices SET powerState = ?, brightness = ?, online = 1
-                             WHERE device = ? AND (powerState <=> ? = 0 OR brightness <=> ? = 0 OR online <> 1)")
-            ->execute([$state['on'] ? 'on' : 'off', $state['brightness'], $device, $state['on'] ? 'on' : 'off', $state['brightness']]);
+        $power = $state['on'] ? 'on' : 'off';
+        $color = goveeLightColor($state['color'] ?? null, $state['kelvin'] ?? 0);  // null: keep the one known
+        $this->pdo->prepare("UPDATE devices SET powerState = ?, brightness = ?, light_color = COALESCE(?, light_color), online = 1
+                             WHERE device = ? AND (powerState <=> ? = 0 OR brightness <=> ? = 0 OR online <> 1
+                                                   OR (? IS NOT NULL AND light_color <=> ? = 0))")
+            ->execute([$power, $state['brightness'], $color, $device, $power, $state['brightness'], $color, $color]);
     }
 
     // The LAN lights' state now (the /update-govee-lan route). Looks for LAN lights every 5 minutes, and at once when a
@@ -970,7 +1001,8 @@ class GoveeRoutes {
         }
 
         if ($lanState) {
-            $state = ['online' => true, 'powerState' => $lanState['on'] ? 'on' : 'off', 'brightness' => $lanState['brightness']];
+            $state = ['online' => true, 'powerState' => $lanState['on'] ? 'on' : 'off', 'brightness' => $lanState['brightness'],
+                      'color' => $lanState['color'] ?? null, 'colorTemInKelvin' => $lanState['kelvin'] ?? 0];
         } else {
             try {
                 // Get device state separately since Govee requires individual calls
@@ -1001,7 +1033,9 @@ class GoveeRoutes {
             'brand' => 'govee',
             'online' => isset($state['online']) ? (filter_var($state['online'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0) : 1,
             'powerState' => $state['powerState'] ?? null,
-            'brightness' => $state['brightness'] ?? null
+            'brightness' => $state['brightness'] ?? null,
+            // The color it shows (Govee reports color {r,g,b}, or colorTemInKelvin / colorTem in white mode)
+            'light_color' => goveeLightColor($state['color'] ?? null, $state['colorTemInKelvin'] ?? $state['colorTem'] ?? 0)
         ];
         
         if (!$current) {
@@ -1031,6 +1065,7 @@ class GoveeRoutes {
             if ($value === null && (!isset($current[$key]) || $current[$key] === null)) {
                 continue;
             }
+            if ($key === 'light_color' && $value === null) continue;  // not reported this time (a scene): keep the last
             
             if ($key === 'online') {
                 $current_value = (bool)$current[$key];

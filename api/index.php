@@ -309,7 +309,7 @@ $app->add(function (Request $request, $handler) {
 // shown state (deviceStateFingerprint) is different afterwards.
 function deviceStateFingerprint($config) {
     return getDatabaseConnection($config)->query("
-        SELECT MD5(GROUP_CONCAT(CONCAT_WS('|', device, powerState, brightness, colorTemp, online, ROUND(power, 1),
+        SELECT MD5(GROUP_CONCAT(CONCAT_WS('|', device, powerState, brightness, colorTemp, light_color, online, ROUND(power, 1),
                                           preferredPowerState, preferredBrightness, appliance_state, appliance_since,
                                           appliance_door_since, appliance_unloaded_at, appliance_drying_since)
                                 ORDER BY device SEPARATOR ';'))

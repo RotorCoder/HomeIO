@@ -106,7 +106,8 @@ function handleDevicesUpdate(devices) {
                 online: device.online ?? false,
                 preferredPowerState: device.preferredPowerState || 'off',
                 preferredBrightness: device.preferredBrightness,
-                brand: device.brand
+                brand: device.brand,
+                light_color: device.light_color  // a color light's color, for its icon (deviceIconColor)
             });
         }
     });
@@ -381,14 +382,27 @@ function climateIconState(id, powerState) {
 }
 
 // A device card's icon color: thermostat-mode plugs as above (their mode's color, white when ready, grey when off),
+// a color light that's on the color it's showing (light_color, e.g. the TV backlights; api/govee.php goveeLightColor),
 // others on or off. CSS variables so the dark theme can use brighter colors (white is the dark theme's text color).
-function deviceIconColor(id, online, powerState) {
+// lightColor: the device's light_color when the caller has the full device row (else the last one known)
+function deviceIconColor(id, online, powerState, lightColor) {
     if (!online) return 'var(--icon-offline)';
     const climate = climateIconState(id, powerState);
     if (climate === 'active') return CLIMATE_ACTIVE_COLORS[plugClimates[id].mode] || 'var(--icon-on)';
     if (climate === 'ready') return 'var(--d-text, #374151)';
     if (climate === 'off') return 'var(--icon-off)';
-    return powerState === 'on' ? 'var(--icon-on)' : 'var(--icon-off)';
+    if (powerState !== 'on') return 'var(--icon-off)';
+    return vividLightColor(lightColor ?? deviceStates.get(id)?.light_color) || 'var(--icon-on)';
+}
+
+// A light's #rrggbb at full strength (its brightest channel at 255), so a dim or dark color still reads as its hue
+function vividLightColor(hex) {
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+    if (!m) return null;
+    const rgb = m.slice(1).map(h => parseInt(h, 16));
+    const top = Math.max(...rgb);
+    if (!top) return null;
+    return `rgb(${rgb.map(v => Math.round(v * 255 / top)).join(', ')})`;
 }
 
 // Festive icons (styles.css): a device with the tree icon is a green tree with a glowing star and twinkling lights
@@ -762,7 +776,7 @@ function createDeviceCard(device, roomName = null) {
 
     const iconColor = device.isGroup
         ? (isOnline ? (preferredPowerState === 'on' ? 'var(--icon-on)' : 'var(--icon-off)') : 'var(--icon-offline)')
-        : deviceIconColor(device.device, isOnline, preferredPowerState);
+        : deviceIconColor(device.device, isOnline, preferredPowerState, device.light_color);
 
     const deviceId = device.device;
     return `
@@ -891,7 +905,7 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
     } else if (refreshFestiveIcon(deviceElement, deviceId, !!device.online, device.preferredPowerState)) {
         // a tree: festive while on
     } else if (iconElement) {
-        const iconColor = deviceIconColor(deviceId, !!device.online, device.preferredPowerState);
+        const iconColor = deviceIconColor(deviceId, !!device.online, device.preferredPowerState, device.light_color);
         iconElement.style.color = iconColor;
         // Icons set to spin (fans by default) spin only while online and on
         iconElement.classList.toggle('fa-spin',
