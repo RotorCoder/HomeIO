@@ -28,14 +28,28 @@ authorization layer.
 | **Impersonation with audit** | Admins can **View as** another user to verify exactly what they can reach; every action taken is attributed as `admin (as user)` | [`view-as.php`](view-as.php) |
 | **API protection** | Backend-for-frontend pattern: the browser never holds an API credential; a proxy authenticates the session and passes the user's scopes to the API, which filters and refuses accordingly. The API answers only this server (loopback), and every request is HMAC-SHA256 signed over the method, path, time, body hash and the identity/scope headers, with a 60 s window: the key never travels, and a caller can't widen a request's scopes without breaking the signature. Keys have ids, so they rotate without downtime | [`api-proxy.php`](api-proxy.php), [`shared/api_sign.php`](shared/api_sign.php), [`api/index.php`](api/index.php) |
 | **SSO to a downstream app** | Admins open Frigate (camera NVR) already signed in, after a fresh second factor: HomeIO authenticates as a dedicated service account and hands over the session | [`frigate-sso.php`](frigate-sso.php) |
-| **Identity-aware proxy** | Being on the home network is not enough to reach the admin tools. Frigate's and Zigbee2MQTT's pages listen on loopback only, behind Apache, as does phpMyAdmin; each request needs an HMAC-signed gate cookie (8 h) that HomeIO issues to an admin after a fresh second factor, and Apache re-checks that the user is still an admin (30 s cache, fails closed). The tools' own logins still apply behind it. The database port is closed to the network | [`admin-gate.php`](admin-gate.php), [`deploy/homeio-gate-map`](deploy/homeio-gate-map), [`deploy/apache-homeio-admin-tools.conf`](deploy/apache-homeio-admin-tools.conf) |
+| **Identity-aware proxy** | Being on the home network is not enough to reach the admin tools. Frigate's and Zigbee2MQTT's pages listen on loopback only, behind Apache, and phpMyAdmin is gated the same way; each request needs an HMAC-signed gate cookie (8 h) that HomeIO issues to an admin after a fresh second factor, and Apache re-checks that the user is still an admin (30 s cache, fails closed). The tools' own logins still apply behind it. The database port is closed to the network | [`admin-gate.php`](admin-gate.php), [`deploy/homeio-gate-map`](deploy/homeio-gate-map), [`deploy/apache-homeio-admin-tools.conf`](deploy/apache-homeio-admin-tools.conf) |
 | **Message bus** | The MQTT broker takes no anonymous clients: HomeIO, the Bluetooth receivers, Zigbee2MQTT and Frigate each sign in with their own account (hashed password file) and an ACL limits each to its topics. HomeIO can only send Zigbee commands, not fake device state; the Bluetooth receivers can only publish readings; Frigate and Zigbee2MQTT can't touch HomeIO's topics. Logins live in root-only files, never on a command line. Plain TCP, since it's loopback plus a Docker bridge | [`shared/mqtt.php`](shared/mqtt.php), [`deploy/mosquitto-acl`](deploy/mosquitto-acl) |
-| **Database accounts** | One local-only account per role: the app may read and write its own tables and extend its schema, but can't drop anything, grant, read files or reach another database; the Bluetooth receivers may only write readings to their three tables. Backups run as root over the local socket, and MariaDB listens on loopback only | [`deploy/mariadb-users.sql`](deploy/mariadb-users.sql) |
+| **Database accounts** | One local-only account per role: the app may read and write its own tables and extend its schema, but can't drop anything, grant, read files or reach another database; the Bluetooth receivers may only write readings to their three tables. Backups run as root over the local socket, and the database port is closed to the network | [`deploy/mariadb-users.sql`](deploy/mariadb-users.sql) |
 | **Conditional access** | Geo-fencing at two layers: the firewall admits only US addresses to the web ports, and the app itself refuses sign-ins and existing sessions from outside the US (a stolen cookie can't be used abroad) | [`deploy/homeio-geoblock-update`](deploy/homeio-geoblock-update), [`shared/ip_guard.php`](shared/ip_guard.php) |
 | **Threat response** | An automatic blackout service follows the web logs and blocks attackers at the firewall: repeated failed sign-ins, probes for secrets (`.env`, `.git`, `wp-login.php`...) or error floods. Allowlist, manual block/unblock and history in the UI; security alerts to phones | [`deploy/homeio-autoban`](deploy/homeio-autoban), [`js/threats.js`](js/threats.js) |
-| **Auditing** | Login history (result, IP, browser), device activity with actor attribution, and a camera access log of who watched which live camera and when | Users › Login History, Activity, Camera Settings › Activity |
-| **Secrets** | Credentials live in git-ignored config; the TOTP key and service-account password are server-only files; camera logins never reach the browser (the server streams for it) | `config/` |
-| **Platform hardening** | HSTS, `nosniff`, frame protection; directory listing off and config/backup/VCS paths denied; OS security updates installable from the Server page, with a CVE report; encrypted off-site backups; certificate monitoring | Server page |
+| **Auditing** | Login history (result, IP, browser, including step-up confirmations and their failures), device activity with actor attribution, and a camera access log of who watched which live camera and when | Users › Login History, Activity, Camera Settings › Activity |
+| **Secrets** | Credentials live in git-ignored config; the TOTP key, API signing keys, admin-gate key, MQTT and database logins are server-only files (root-only where only root needs them), never on a command line; camera logins never reach the browser (the server streams for it) | `config/`, `/etc/homeio/` |
+| **Platform hardening** | HSTS, `nosniff`, frame protection; directory listing off and config/backup/VCS paths denied; the API returns no stack traces; OS security updates installable from the Server page, with a CVE report; encrypted off-site backups; certificate monitoring | Server page |
+
+### Zero-trust hardening
+
+Being inside the house's network isn't treated as proof of identity. Each hop authenticates:
+
+- **People**: admins must use a second factor, and admin changes, impersonation and changes to sign-in methods
+  need one proven in the last 10 minutes, so a long-lived "remember me" cookie alone can't make them.
+- **The home network**: being on it isn't enough to reach the admin tools. Frigate, Zigbee2MQTT and phpMyAdmin sit
+  behind an identity-aware proxy that only admits a current admin with a fresh second factor; the database port is closed.
+- **Services calling the API**: no static key on the wire. Each request is HMAC-signed over its method, path,
+  body, time and the user's scopes, and the API answers only the server itself.
+- **The message bus**: no anonymous MQTT clients. Each component has its own account, limited by an ACL to the
+  topics it needs.
+- **The database**: one account per role with least privilege, instead of a single all-powerful login.
 
 <p align="center">
     <img src="assets/images/readme/security/login-2fa.png" width="200" alt="Two-factor code step">
@@ -149,7 +163,8 @@ authorization layer.
 - **API**: `api/index.php` is a [Slim 4](https://www.slimframework.com/) app, with one file per brand
   (`api/govee.php`, `api/hue.php`, `api/vesync.php`, `api/kasa.php`, `api/zigbee.php`, `api/sensi.php`) plus
   `api/weather.php` and `api/windows.php`. The browser reaches it only through `api-proxy.php`, which checks the
-  login and passes on what the user may see (rooms, cameras, pages); the API key never leaves the server.
+  login and passes on what the user may see (rooms, cameras, pages). Every call to the API is HMAC-signed
+  (`shared/api_sign.php`), and Apache lets only the server itself reach it.
 - **Command queue**: the UI queues commands in the database. Each brand's processor wakes on a loopback message,
   sends the command and drops ones that have been superseded.
 - **Updaters** and listeners keep device state current, and the **state synchronizer** reconciles what devices
@@ -192,14 +207,16 @@ Tested on Debian 13 (x86_64) with Apache (event MPM, PHP-FPM, HTTP/2), PHP 8.4, 
 1. Clone the repo to `/var/www/html/homeio`.
 2. Install the PHP dependencies: `composer install`. They go in `/var/www/html/vendor`, one level above the repo
    (see `composer.json`).
-3. Copy `config/config.php.template` to `config/config.php` and fill it in: database login, API keys, Govee key,
+3. Copy `config/config.php.template` to `config/config.php` and fill it in: database login, API signing key, Govee key,
    Hue bridge IP and key, weather location, cameras and ntfy topic. `config.php` (and `*.config.php`) are
    git-ignored; never commit them or copies of them.
 4. Create the MariaDB database and its two accounts with `deploy/mariadb-users.sql` (set the passwords first), and
    install Mosquitto with `deploy/mosquitto-homeio.conf` and `deploy/mosquitto-acl` (a password file with its accounts:
    `mosquitto_passwd`). HomeIO's MQTT login goes in `/etc/homeio/mqtt.json` (see `shared/mqtt.php`).
 5. Create the first user: `php scripts/set-password.php <username> --admin --create`.
-6. Install and enable the systemd units and cron jobs above that you need.
+6. Install and enable the systemd units and cron jobs above that you need, and the Apache configs in `deploy/`:
+   `apache-homeio-api-loopback.conf` (the API answers only the server) and `apache-homeio-admin-tools.conf` (the
+   admin gate in front of Frigate and Zigbee2MQTT, with `homeio-gate-map` and a key in `/etc/homeio/gate.key`).
 7. For the Bluetooth receivers, copy `scripts/Bluetooth Monitoring/govee_config.py.template` to
    `govee_config.py` and set the database login.
 
