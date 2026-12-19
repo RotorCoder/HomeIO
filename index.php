@@ -90,7 +90,7 @@ curl_close($curl);
         </script>
         <script src="js/units.js?v=20261217a"></script>
         <script src="js/api-secure.js?v=202612172034"></script>
-        <script src="js/ui.js?v=202612172038"></script>
+        <script src="js/ui.js?v=202612182247"></script>
         <script src="js/custom-icons.js?v=20261215a"></script>
         <script src="js/devices.js?v=20261217u"></script>
         <script src="js/groups.js?v=20261101j"></script>

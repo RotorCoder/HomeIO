@@ -454,6 +454,13 @@ function showServicesManagement() {
 function servicesPanelHtml() {
     return `
                 <div class="room-cards-container services-cards">
+                    <div id="admin-links" style="display: contents"></div>
+                    <div class="room-cards-container" id="services-list">
+                        <div class="loading-state">
+                            <i class="fas fa-spinner fa-spin"></i> Loading services...
+                        </div>
+                    </div>
+                    <!-- Govee's daily cloud request count, last (moved below the services 2026-12-18) -->
                     <div class="room-card" id="govee-usage-card" hidden>
                         <div class="room-card-header">
                             <div class="room-card-header-content">
@@ -465,12 +472,6 @@ function servicesPanelHtml() {
                             </div>
                         </div>
                         <div class="govee-usage" id="govee-usage"></div>
-                    </div>
-                    <div id="admin-links" style="display: contents"></div>
-                    <div class="room-cards-container" id="services-list">
-                        <div class="loading-state">
-                            <i class="fas fa-spinner fa-spin"></i> Loading services...
-                        </div>
                     </div>
                 </div>`;
 }
