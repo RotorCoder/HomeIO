@@ -31,6 +31,12 @@ if ($endpointName === false || !preg_match('#^[a-z0-9-]+$#', $endpointName)) {
 
 $user = authRequireApi(in_array($endpointName, ADMIN_ENDPOINTS, true),
     $_SERVER['REQUEST_METHOD'] === 'GET' && in_array($endpointName, ADMIN_VIEW_ENDPOINTS, true));
+// Zero trust (auth.php step-up MFA): an administrator needs a second factor set up to use any admin screen, and one
+// proven in the last few minutes to change anything (a remember-me cookie alone can't add users, reboot, unblock...)
+if (in_array($endpointName, ADMIN_ENDPOINTS, true) && $user['is_admin']) {
+    if ($_SERVER['REQUEST_METHOD'] === 'GET') authRequireMfaEnrolled($user);
+    else authRequireRecentMfa($user);
+}
 session_write_close(); // don't hold the session lock while waiting on the API
 
 // Users > a user > Pages: the House Map's data isn't served to someone it's hidden from

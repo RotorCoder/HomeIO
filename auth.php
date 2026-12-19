@@ -64,6 +64,64 @@ function authLoginUser(array $user) {
     ];
 }
 
+// ---- Step-up MFA (zero trust, 2026-12-19): sensitive actions need a fresh proof of a second factor, not just a session.
+// A TOTP code or a passkey (login.php, passkey.php, reauth.php) stamps the session with mfa_at. Admin changes (api-proxy.php
+// ADMIN_ENDPOINTS writes, View as, Frigate admin sign-in) and changes to sign-in methods need it within MFA_FRESH_SECONDS,
+// else they get 403 {reauth: true} and the page asks "Confirm it's you" (js/reauth.js). A session restored from the
+// remember-me cookie, or a password-only sign-in, has no stamp. Administrators must have two-factor or a passkey at all
+// (403 {mfa_setup: true} otherwise); they can still set one up (account-2fa.php, passkey.php), so no one is locked out.
+const MFA_FRESH_SECONDS = 600;
+
+function authMarkMfa() {
+    authStartSession();
+    $_SESSION['mfa_at'] = time();
+}
+
+function authMfaFresh() {
+    authStartSession();
+    return time() - (int)($_SESSION['mfa_at'] ?? 0) <= MFA_FRESH_SECONDS;
+}
+
+// The person really signed in (the admin, during View as)
+function authRealUserId(array $user) {
+    return (int)($user['real_user']['id'] ?? $user['id']);
+}
+
+// Has this account a second factor: two-factor codes on, or at least one passkey?
+function authHasMfa($userId) {
+    $stmt = authDb()->prepare("SELECT (SELECT totp_enabled FROM users WHERE id = ?) AS totp,
+                                      (SELECT COUNT(*) FROM user_passkeys WHERE user_id = ?) AS passkeys");
+    $stmt->execute([$userId, $userId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    return !empty($row['totp']) || (int)$row['passkeys'] > 0;
+}
+
+function authMfaReply(array $body) {
+    http_response_code(403);
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    echo json_encode(['success' => false] + $body);
+    exit;
+}
+
+// An administrator must have a second factor set up (else 403 {mfa_setup: true})
+function authRequireMfaEnrolled(array $user) {
+    if (!authHasMfa(authRealUserId($user))) {
+        authMfaReply(['mfa_setup' => true, 'error' => 'Administrators need two-factor sign-in or a passkey: set one up in Account']);
+    }
+}
+
+// A sensitive action: a second factor proven in the last MFA_FRESH_SECONDS (else 403 {reauth: true}). $setupRequired:
+// an account with no second factor is refused (admins) rather than let through (a user setting up their first one)
+function authRequireRecentMfa(array $user, $setupRequired = true) {
+    if (authMfaFresh()) return;
+    if (!authHasMfa(authRealUserId($user))) {
+        if (!$setupRequired) return;
+        authRequireMfaEnrolled($user);
+    }
+    authMfaReply(['reauth' => true, 'error' => 'Confirm it\'s you first']);
+}
+
 // Create a persistent login: the cookie holds selector:validator, the DB holds only a hash of the validator
 function authIssueRememberToken($userId) {
     $selector = bin2hex(random_bytes(12));

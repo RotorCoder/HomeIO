@@ -6,7 +6,8 @@
 //   POST {action: backup, code}        -> ten new backup codes (needs a current code)
 //   POST {action: disable, code}       -> turns it off (needs a current code or a backup code)
 //   POST {action: admin_disable, user} -> an administrator turns it off for someone who lost their phone
-// Not during View as.
+// Not during View as. Setting it up when the account already has a passkey, and admin_disable, need a second factor
+// proven in the last few minutes (auth.php step-up MFA); confirming a new setup counts as one.
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/shared/totp.php';
 
@@ -39,6 +40,7 @@ $code = (string)($data['code'] ?? '');
 
 switch ($action) {
     case 'start':
+        authRequireRecentMfa($user, false);  // a first factor can always be set up; adding another needs proof
         $secret = totpNewSecret();
         $_SESSION['totp_setup'] = ['secret' => $secret, 'at' => time()];
         $uri = totpUri($secret, $user['username']);
@@ -51,6 +53,7 @@ switch ($action) {
         if ($step === null) twoFactorReply(400, ['success' => false, 'error' => 'That code didn\'t match. Check the app shows HomeIO and try the newest code.']);
         $codes = totpEnable($pdo, $id, $setup['secret'], $step);
         unset($_SESSION['totp_setup']);
+        authMarkMfa();
         authLogHistory($user['username'], $_SERVER['REMOTE_ADDR'] ?? '', '2fa_on');
         twoFactorReply(200, ['success' => true, 'backup_codes' => $codes]);
 
@@ -66,6 +69,7 @@ switch ($action) {
 
     case 'admin_disable':
         if (!$user['is_admin']) twoFactorReply(403, ['success' => false, 'error' => 'Administrator access required']);
+        authRequireRecentMfa($user);
         $target = (int)($data['user'] ?? 0);
         $row = totpUser($pdo, $target);
         if (!$row) twoFactorReply(404, ['success' => false, 'error' => 'No such user']);

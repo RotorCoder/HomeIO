@@ -38,6 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pending && isset($_POST['code'])) 
             unset($_SESSION['pending_2fa']);
             authLoginSucceeded($user);
             authLoginUser($user);
+            authMarkMfa();  // a second factor just proven: admin actions need no new check for a while (auth.php)
             if ($pending['remember']) authIssueRememberToken($user['id']);
             if ($used === 'backup') $_SESSION['backup_code_used'] = true;  // index.php could remind them; codes left in Account
             header('Location: index.php');

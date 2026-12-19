@@ -36,6 +36,7 @@ if ($targetId === $adminId) {
     unset($_SESSION['view_as']);
     viewAsReply(200, ['success' => true]);
 }
+authRequireRecentMfa($user);  // acting as someone else: a second factor proven in the last few minutes (auth.php)
 $stmt = authDb()->prepare("SELECT username FROM users WHERE id = ?");
 $stmt->execute([$targetId]);
 $name = $stmt->fetchColumn();

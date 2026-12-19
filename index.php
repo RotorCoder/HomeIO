@@ -45,6 +45,8 @@ curl_close($curl);
             window.homeioUser = <?= json_encode(['username' => $homeioUser['username'],
                 'is_admin' => (bool)$homeioUser['is_admin'] || authViewOnlyAdmin($homeioUser),
                 'view_only' => authViewOnlyAdmin($homeioUser),
+                // An administrator with no second factor is asked to set one up (js/reauth.js; auth.php step-up MFA)
+                'mfa_setup' => $homeioUser['is_admin'] && !isset($homeioUser['real_user']) && !authHasMfa((int)$homeioUser['id']),
                 'rooms' => authUserRooms($homeioUser),  // null = every room; else only these (shared/room_access.php)
                 'viewing_as_by' => $homeioUser['real_user']['username'] ?? null,  // an admin's View as (auth.php)
                 'hidden_pages' => authUserHiddenPages($homeioUser),  // Users > Pages: 'cameras', 'map', 'map-<view>'
@@ -89,7 +91,7 @@ curl_close($curl);
             window.homeioStart = <?= json_encode($pageStart, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
         </script>
         <script src="js/units.js?v=20261217a"></script>
-        <script src="js/api-secure.js?v=202612172034"></script>
+        <script src="js/api-secure.js?v=202612191306"></script>
         <script src="js/ui.js?v=202612191158"></script>
         <script src="js/custom-icons.js?v=20261215a"></script>
         <script src="js/devices.js?v=20261217u"></script>
@@ -110,9 +112,10 @@ curl_close($curl);
         <script src="js/rooms.js?v=202612172038b"></script>
         <script src="js/icon-picker.js?v=20261215a"></script>
         <script src="js/remote.js?v=20261130d"></script>
-        <script src="js/users.js?v=202612191212"></script>
-        <script src="js/webauthn.js?v=202612191212"></script>
-        <script src="js/account.js?v=202612191212"></script>
+        <script src="js/users.js?v=202612191306"></script>
+        <script src="js/webauthn.js?v=202612191306"></script>
+        <script src="js/account.js?v=202612191306"></script>
+        <script src="js/reauth.js?v=202612191311"></script>
         <script src="js/activity.js?v=20261212a"></script>
         <script src="js/power.js?v=202612181858d"></script>
         <script src="js/network.js?v=20261214b"></script>

@@ -9,6 +9,9 @@
 //   GET  (signed in)                                                -> {passkeys: [...]}
 //   POST {action: register_options} / {action: register_finish, clientDataJSON, attestationObject, name}
 //   POST {action: rename, id, name} / {action: delete, id}
+//   POST {action: reauth_options} / {action: reauth_finish, id, clientDataJSON, authenticatorData, signature}
+//        -> "Confirm it's you" (js/reauth.js) with one of your own passkeys: stamps the session (auth.php step-up MFA)
+// Adding a passkey to an account that already has a second factor, and removing one, need that proof first.
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/../vendor/autoload.php';
 
@@ -82,6 +85,7 @@ if ($action === 'login_finish') {
     authLogHistory($user['username'], $ip, 'passkey');
     unset($_SESSION['pending_2fa']);
     authLoginUser($user);
+    authMarkMfa();  // the device's own check (user verification) is the second factor
     if (!empty($data['remember'])) authIssueRememberToken($user['id']);
     passkeyReply(200, ['success' => true]);
 }
@@ -89,6 +93,44 @@ if ($action === 'login_finish') {
 // ---- Managing your own passkeys (signed in)
 $user = authCurrentUser();
 if (!$user) passkeyReply(401, ['success' => false, 'error' => 'Authentication required']);
+
+// ---- Confirm it's you (also during View as: it's the admin who confirms)
+if ($action === 'reauth_options' || $action === 'reauth_finish') {
+    $realId = authRealUserId($user);
+    $stmt = $pdo->prepare("SELECT p.id, p.credential_id, p.public_key, p.sign_count, u.username
+                           FROM user_passkeys p JOIN users u ON u.id = p.user_id WHERE p.user_id = ?");
+    $stmt->execute([$realId]);
+    $keys = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    if (!$keys) passkeyReply(400, ['success' => false, 'error' => 'You have no passkeys']);
+    $realName = $keys[0]['username'];
+    if ($action === 'reauth_options') {
+        // Only this account's passkeys, and the device's own check (fingerprint, face, PIN) required
+        $args = $webauthn->getGetArgs(array_map(fn($k) => unb64url($k['credential_id']), $keys), 60, true, true, true, true, true, 'required');
+        unset($args->publicKey->extensions);
+        $_SESSION['passkey_reauth'] = ['challenge' => $webauthn->getChallenge()->getBinaryString(), 'at' => time()];
+        passkeyReply(200, ['success' => true, 'options' => $args]);
+    }
+    $pending = $_SESSION['passkey_reauth'] ?? null;
+    unset($_SESSION['passkey_reauth']);
+    if (!$pending || time() - $pending['at'] > 120) passkeyReply(400, ['success' => false, 'error' => 'That took too long. Try again.']);
+    if (authTooManyFailedLogins($realName, $ip)) passkeyReply(429, ['success' => false, 'error' => 'Too many failed attempts. Try again later.']);
+    $key = current(array_filter($keys, fn($k) => hash_equals($k['credential_id'], (string)($data['id'] ?? ''))));
+    try {
+        if (!$key) throw new Exception('not one of your passkeys');
+        $webauthn->processGet(unb64url($data['clientDataJSON'] ?? ''), unb64url($data['authenticatorData'] ?? ''),
+            unb64url($data['signature'] ?? ''), $key['public_key'], $pending['challenge'], (int)$key['sign_count'], true);
+    } catch (Throwable $e) {
+        authRecordFailedLogin($realName, $ip);
+        authLogHistory($realName, $ip, 'reauth_failed');
+        passkeyReply(400, ['success' => false, 'error' => 'The passkey didn\'t check out: ' . $e->getMessage()]);
+    }
+    $pdo->prepare("UPDATE user_passkeys SET sign_count = ?, last_used_at = NOW() WHERE id = ?")
+        ->execute([(int)$webauthn->getSignatureCounter(), $key['id']]);
+    authMarkMfa();
+    authLogHistory($realName, $ip, 'reauth');
+    passkeyReply(200, ['success' => true]);
+}
+
 if (isset($user['real_user'])) passkeyReply(403, ['success' => false, 'error' => 'Not while viewing as someone else']);
 if (authViewOnlyAdmin($user)) passkeyReply(403, ['success' => false, 'error' => 'Not for this account']);
 $id = (int)$user['id'];
@@ -105,6 +147,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') passkeyReply(200, ['success' => true, 
 
 switch ($action) {
     case 'register_options':
+        authRequireRecentMfa($user, false);  // a first passkey can always be added; another needs proof
         $stmt = $pdo->prepare("SELECT credential_id FROM user_passkeys WHERE user_id = ?");
         $stmt->execute([$id]);
         $exclude = array_map(fn($c) => unb64url($c), $stmt->fetchAll(PDO::FETCH_COLUMN));
@@ -132,6 +175,7 @@ switch ($action) {
         $pdo->prepare("INSERT INTO user_passkeys (user_id, credential_id, public_key, sign_count, name) VALUES (?, ?, ?, ?, ?)")
             ->execute([$id, b64url($made->credentialId), $made->credentialPublicKey, (int)$made->signatureCounter, $name]);
         authLogHistory($user['username'], $ip, 'passkey_added');
+        authMarkMfa();  // made with the device's own check: a second factor just proven
         passkeyReply(200, ['success' => true, 'passkeys' => $list()]);
 
     case 'rename':
@@ -141,6 +185,7 @@ switch ($action) {
         passkeyReply(200, ['success' => true, 'passkeys' => $list()]);
 
     case 'delete':
+        authRequireRecentMfa($user);
         $pdo->prepare("DELETE FROM user_passkeys WHERE id = ? AND user_id = ?")->execute([(int)($data['id'] ?? 0), $id]);
         authLogHistory($user['username'], $ip, 'passkey_removed');
         passkeyReply(200, ['success' => true, 'passkeys' => $list()]);

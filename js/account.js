@@ -2,10 +2,12 @@
 // authenticator app (scan the QR code or type the key), confirm with a code, then keep the ten backup codes somewhere
 // safe; later, new backup codes or turning it off (each needs a current code).
 
-async function twoFactorCall(body) {
+async function twoFactorCall(body, retried) {
     const response = await fetch('account-2fa.php', body ? { method: 'POST', credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { credentials: 'same-origin' });
     const data = await response.json().catch(() => ({ success: false, error: 'No answer' }));
+    // Needs a fresh second factor (auth.php step-up MFA): ask (js/reauth.js), then try once more
+    if (!data.success && !retried && typeof reauthHandle === 'function' && await reauthHandle(data)) return twoFactorCall(body, true);
     if (!data.success) throw new Error(data.error || 'Failed');
     return data;
 }

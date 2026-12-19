@@ -49,6 +49,13 @@ async function apiFetch(url, options = {}) {
         
         const data = await response.json();
         
+        // An admin change needs a second factor proven in the last few minutes (auth.php step-up MFA): ask for it
+        // (js/reauth.js), then send the same request once more
+        if (response.status === 403 && (data?.reauth || data?.mfa_setup) && !options.reauthed && typeof reauthHandle === 'function') {
+            if (await reauthHandle(data)) return apiFetch(url, { ...options, reauthed: true });
+            throw new Error(data.mfa_setup ? data.error : 'Not done: you didn\'t confirm it\'s you');
+        }
+
         // Check for authentication error (new code)
         if (!response.ok && (response.status === 401 || (data && data.error && data.error.includes('Authentication')))) {
             console.log('Session may have expired, attempting to refresh...');

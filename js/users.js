@@ -686,7 +686,9 @@ const LOGIN_RESULT_LABELS = {
     passkey: { label: 'Success (passkey)', cls: 'login-result-success' },
     passkey_failed: { label: 'Passkey failed', cls: 'login-result-failed' },
     passkey_added: { label: 'Passkey added', cls: 'login-result-success' },
-    passkey_removed: { label: 'Passkey removed', cls: 'login-result-blocked' }
+    passkey_removed: { label: 'Passkey removed', cls: 'login-result-blocked' },
+    reauth: { label: 'Confirmed it\'s them', cls: 'login-result-success' },
+    reauth_failed: { label: 'Confirm failed', cls: 'login-result-failed' }
 };
 
 // The Login History tab of Configuration > Users
@@ -788,11 +790,13 @@ async function loadLoginHistory(days) {
 }
 
 // View as (view-as.php): see HomeIO as this user - their rooms and menus - until "Back to ..." in the bar at the top
-async function startViewAs(userId) {
+async function startViewAs(userId, retried) {
     try {
         const response = await fetch('view-as.php', { method: 'POST', credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: userId }) });
         const data = await response.json();
+        // Acting as someone needs a fresh second factor (auth.php step-up MFA): ask (js/reauth.js), then try once more
+        if (!data.success && !retried && await reauthHandle(data)) return startViewAs(userId, true);
         if (!data.success) throw new Error(data.error || 'Could not switch');
         try { localStorage.removeItem('selectedPage'); } catch (e) { /* storage blocked */ }
         window.location.href = window.location.pathname;  // the page, fresh, as them
