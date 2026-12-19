@@ -35,33 +35,6 @@ authorization layer.
 | **Secrets** | Credentials live in git-ignored config; the TOTP key and service-account password are server-only files; camera logins never reach the browser (the server streams for it) | `config/` |
 | **Platform hardening** | HSTS, `nosniff`, frame protection; directory listing off and config/backup/VCS paths denied; OS security updates installable from the Server page, with a CVE report; encrypted off-site backups; certificate monitoring | Server page |
 
-### How a request is authorized
-
-```mermaid
-flowchart TD
-    B[Browser<br/>session cookie only] --> P
-    P["api-proxy.php<br/>authenticate the session<br/>country check, role check,<br/>fresh MFA for admin changes;<br/>sign the request"] --> A
-    A["API middleware (loopback only)<br/>verifies the HMAC signature over the request<br/>and the user's scopes: rooms, cameras, pages"] --> C{Endpoint allowed for<br/>this user? Every device,<br/>camera and sensor id in scope?}
-    C -- no --> R[403 refused]
-    C -- yes --> H[Route handler] --> F[Reply filtered to the<br/>user's rooms and cameras] --> B
-```
-
-### How someone signs in
-
-```mermaid
-flowchart TD
-    S[Sign-in page] --> G{From an allowed<br/>country?}
-    G -- no --> X[Refused and logged]
-    G -- yes --> M{Method}
-    M -- passkey --> W[WebAuthn assertion<br/>user verification required] --> OK
-    M -- password --> PW{Password OK?<br/>throttled per user + IP}
-    PW -- no --> F[Failure logged;<br/>repeated failures blackout the IP]
-    PW -- yes --> T{2FA on?}
-    T -- no --> OK
-    T -- yes --> C[TOTP or backup code<br/>5 tries, 5 minutes, no reuse] --> OK
-    OK[Session issued, ID regenerated,<br/>optional rotating remember-me token]
-```
-
 <p align="center">
     <img src="assets/images/readme/security/login-2fa.png" width="200" alt="Two-factor code step">
     &nbsp;
