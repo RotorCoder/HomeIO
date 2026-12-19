@@ -133,10 +133,15 @@ while (true) {
         if ($ups['on_battery']) {
             if (!$outage) {
                 $pdo->prepare("INSERT INTO power_outages (started_at, lowest_charge) VALUES (NOW(), ?)")->execute([$ups['charge']]);
-                $outage = ['id' => $pdo->lastInsertId(), 'started' => $now, 'alerted' => 0, 'lowest_charge' => $ups['charge']];
+                $outage = ['id' => $pdo->lastInsertId(), 'started' => $now, 'alerted' => 0, 'lowest_charge' => $ups['charge'],
+                           // for measuring the battery (shared/ups.php upsSaveBatteryTest): where it started, what the UPS
+                           // promised for a full battery, and the load through the spell
+                           'charge_from' => $ups['charge'], 'loads' => [],
+                           'rated_full' => $ups['charge'] && $ups['runtime_seconds'] ? (int)round($ups['runtime_seconds'] * 100 / $ups['charge']) : null];
                 $log->logInfoMsg("On battery ({$ups['charge']}%)");
                 powerActivity($pdo, 'went out: the server is on its UPS battery');
             }
+            if ($ups['load'] !== null) $outage['loads'][] = $ups['load'];
             if ($ups['charge'] !== null && ($outage['lowest_charge'] === null || $ups['charge'] < $outage['lowest_charge'])) {
                 $outage['lowest_charge'] = $ups['charge'];
                 $pdo->prepare("UPDATE power_outages SET lowest_charge = ? WHERE id = ?")->execute([$ups['charge'], $outage['id']]);
@@ -144,9 +149,12 @@ while (true) {
             if (!$outage['alerted'] && $now - $outage['started'] >= UPS_ALERT_SECONDS) {
                 $outage['alerted'] = 1;
                 $pdo->prepare("UPDATE power_outages SET alerted = 1 WHERE id = ?")->execute([$outage['id']]);
-                sendNotification('Power is out', "The server is running on its UPS battery ({$ups['charge']}%, about "
-                    . "{$ups['runtime_minutes']} min at this load). If the generator takes over, it'll say power is back.",
-                    4, ['zap', 'warning'], 'power');
+                // Minutes as measured on this battery when there's a measurement (the UPS's own guess assumes a new one)
+                $measured = upsWithMeasured($pdo, $ups)['measured'] ?? null;
+                $left = $measured ? 'about ' . powerDurationText($measured['to_shutdown_seconds']) . ' before the server shuts down, as measured'
+                                  : "about {$ups['runtime_minutes']} min at this load";
+                sendNotification('Power is out', "The server is running on its UPS battery ({$ups['charge']}%, $left). "
+                    . "If the generator takes over, it'll say power is back.", 4, ['zap', 'warning'], 'power');
             }
             if ($ups['low_battery'] && !$lowAlerted) {
                 $lowAlerted = true;
@@ -159,6 +167,14 @@ while (true) {
             $seconds = $now - $outage['started'];
             $pdo->prepare("UPDATE power_outages SET ended_at = NOW(), seconds = ? WHERE id = ?")->execute([$seconds, $outage['id']]);
             $log->logInfoMsg('Power back after ' . powerDurationText($seconds));
+            // Long enough with a big enough drop: a new measurement of the battery
+            if (isset($outage['charge_from']) && $outage['lowest_charge'] !== null) {
+                $loads = $outage['loads'] ?? [];
+                $test = upsSaveBatteryTest($pdo, $seconds, (int)$outage['charge_from'], (int)$outage['lowest_charge'],
+                    $loads ? array_sum($loads) / count($loads) : null, $outage['rated_full'] ?? null);
+                if ($test) $log->logInfoMsg("Battery measured: {$test['pct_per_second']} %/s at {$test['load']}% load, full "
+                    . powerDurationText($test['full_seconds']) . ($test['health'] !== null ? ", health {$test['health']}%" : ''));
+            }
             powerActivity($pdo, 'came back after ' . powerDurationText($seconds));
             if ($outage['alerted']) {
                 sendNotification('Power is back', 'Power came back after ' . powerDurationText($seconds)

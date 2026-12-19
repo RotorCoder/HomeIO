@@ -46,11 +46,60 @@ function upsSummary($vars) {
         'replace_battery' => in_array('RB', $flags, true),
         'charging' => in_array('CHRG', $flags, true),
         'charge' => isset($vars['battery.charge']) ? (int)$vars['battery.charge'] : null,
-        'runtime_minutes' => isset($vars['battery.runtime']) ? (int)round($vars['battery.runtime'] / 60) : null,
+        'runtime_minutes' => isset($vars['battery.runtime']) ? (int)round($vars['battery.runtime'] / 60) : null,  // the UPS's own guess
+        'runtime_seconds' => isset($vars['battery.runtime']) ? (int)$vars['battery.runtime'] : null,
+        'charge_low' => isset($vars['battery.charge.low']) ? (int)$vars['battery.charge.low'] : 10,  // NUT shuts the server down here
         'load' => isset($vars['ups.load']) ? (int)$vars['ups.load'] : null,
         'input_voltage' => isset($vars['input.voltage']) ? (float)$vars['input.voltage'] : null,
         'status' => $vars['ups.status'] ?? ''
     ];
+}
+
+// The battery as measured, not as the UPS guesses: the UPS works out minutes left from a new battery's capacity, so a
+// worn one reads "64 min" and lasts under two (a test on 2026-12-19: 100% to 31% in 69 s at 12% load). Each spell on
+// battery long enough to tell (UPS_MEASURE_* below; scripts/ups_monitor.php) records how fast the charge fell, at
+// what load, and what the UPS had promised for a full battery; HomeIO then shows minutes from that instead, scaled by
+// the load now, and the battery's health (measured against promised). Kept in settings.ups_battery_test.
+const UPS_MEASURE_MIN_SECONDS = 30;  // on battery at least this long,
+const UPS_MEASURE_MIN_DROP = 10;     // and the charge down at least this many points
+
+function upsBatteryTest(PDO $pdo) {
+    $stmt = $pdo->prepare("SELECT value FROM settings WHERE name = 'ups_battery_test'");
+    $stmt->execute();
+    $test = json_decode((string)$stmt->fetchColumn(), true);
+    return is_array($test) && ($test['pct_per_second'] ?? 0) > 0 ? $test : null;
+}
+
+// From an outage: $from / $to charge over $seconds at $load %, the UPS's promised full runtime at its start
+function upsSaveBatteryTest(PDO $pdo, int $seconds, int $from, int $to, ?float $load, ?int $ratedFullSeconds) {
+    if ($seconds < UPS_MEASURE_MIN_SECONDS || $from - $to < UPS_MEASURE_MIN_DROP) return null;
+    $rate = ($from - $to) / $seconds;
+    $test = ['at' => date('Y-m-d H:i:s'), 'seconds' => $seconds, 'charge_from' => $from, 'charge_to' => $to,
+             'load' => $load, 'pct_per_second' => round($rate, 4), 'full_seconds' => (int)round(100 / $rate),
+             'rated_full_seconds' => $ratedFullSeconds,
+             'health' => $ratedFullSeconds ? (int)round(100 * (100 / $rate) / $ratedFullSeconds) : null];
+    $pdo->prepare("INSERT INTO settings (name, value) VALUES ('ups_battery_test', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)")
+        ->execute([json_encode($test)]);
+    return $test;
+}
+
+// The summary with the measured runtime added: seconds until NUT's shutdown level and to empty at the load now, the
+// battery's health %, and when it was measured (no change when nothing has been measured yet)
+function upsWithMeasured(PDO $pdo, $summary) {
+    if (!$summary) return $summary;
+    $test = upsBatteryTest($pdo);
+    if (!$test) return $summary + ['measured' => null];
+    // the charge falls about in proportion to the load
+    $rate = $test['pct_per_second'] * max(1, (float)($summary['load'] ?? $test['load'] ?? 1)) / max(1, (float)($test['load'] ?? $summary['load'] ?? 1));
+    $charge = (float)($summary['charge'] ?? 0);
+    return $summary + ['measured' => [
+        'to_shutdown_seconds' => (int)round(max(0, $charge - $summary['charge_low']) / $rate),
+        'to_empty_seconds' => (int)round($charge / $rate),
+        'full_seconds' => (int)round(100 / $rate),
+        'health' => $test['health'],
+        'at' => $test['at'],
+        'test' => $test,
+    ]];
 }
 
 // Each spell on battery: when it started and ended, how long, and the lowest charge it reached

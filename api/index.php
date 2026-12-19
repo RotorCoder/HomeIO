@@ -4036,7 +4036,7 @@ $app->get('/system-stats', function (Request $request, Response $response) use (
             'uptime' => (int)floatval(file_get_contents('/proc/uptime')),
             'govee' => goveeUsage(getDatabaseConnection($config)),  // Govee cloud requests today (shared/notify.php)
             // The server's UPS and its last few power cuts (shared/ups.php)
-            'ups' => upsSummary(upsQuery()),
+            'ups' => upsWithMeasured($pdo ?? getDatabaseConnection($config), upsSummary(upsQuery())),  // with the battery as measured
             'outages' => recentPowerOutages(getDatabaseConnection($config)),
             'generator' => generatorWifi(),  // the generator's Mobile Link Wi-Fi module (shared/generator.php)
             'services' => (object)$services,
