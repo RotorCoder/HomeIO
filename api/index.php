@@ -6,6 +6,7 @@ use Slim\Factory\AppFactory;
 require __DIR__ . '/../../vendor/autoload.php';
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
+require_once __DIR__ . '/../shared/api_sign.php';
 
 // Load brand-specific route handlers
 require __DIR__ . '/govee.php';
@@ -43,26 +44,21 @@ require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 require __DIR__ . '/sensi.php';
 
+// Every request must be signed by a caller on this server (shared/api_sign.php): an HMAC over the method, path, time,
+// body and the identity/scope headers, at most a minute old. The key itself never travels, and a caller can't
+// change whose scopes a request carries without breaking the signature. (The old static X-API-Key was retired
+// 2026-12-19.)
 function validateApiKey($request, $handler) {
-    global $config;
-    
-    // Get API key from header
-    $apiKey = $request->getHeaderLine('X-API-Key');
-    
-    // Check if API key exists and is valid
-    if (empty($apiKey) || !in_array($apiKey, $config['api_keys'])) {
-        $response = new \Slim\Psr7\Response();
-        $response->getBody()->write(json_encode([
-            'success' => false,
-            'error' => 'Invalid or missing API key'
-        ]));
-        
-        return $response
-            ->withHeader('Content-Type', 'application/json')
-            ->withStatus(401);
-    }
-    
-    return $handler->handle($request);
+    $body = (string)$request->getBody();
+    $request->getBody()->rewind();
+    $problem = apiCheckSignature($request->getMethod(), (string)($_SERVER['REQUEST_URI'] ?? ''), $body,
+        fn($name) => trim((string)($_SERVER['HTTP_' . strtoupper(str_replace('-', '_', $name))] ?? '')));
+    if ($problem === null) return $handler->handle($request);
+
+    error_log("HomeIO API: refused ($problem) " . ($_SERVER['REQUEST_URI'] ?? '?'));
+    $response = new \Slim\Psr7\Response();
+    $response->getBody()->write(json_encode(['success' => false, 'error' => 'Request not signed or signature invalid']));
+    return $response->withHeader('Content-Type', 'application/json')->withStatus(401);
 }
 
 // Helper Functions
@@ -184,7 +180,6 @@ function getGroupDevices($pdo, $groupId) {
 $app = AppFactory::create();
 $app->setBasePath('/homeio/api');
 $app->addRoutingMiddleware();
-$app->add('validateApiKey'); // commant out to disable API key requirement (degugging only)
 
 // A user who sees only some rooms (shared/room_access.php): api-proxy.php and index.php send their room ids in
 // X-HomeIO-Rooms. Only the endpoints a room page needs, only for what's in those rooms, and replies trimmed to them.
@@ -332,7 +327,11 @@ $app->add(function (Request $request, $handler) use ($config) {
     }
     return $response;
 });
-$app->addErrorMiddleware(true, true, true);
+// Signature check (validateApiKey) added last, so it runs first: nothing else, the scope checks included, sees an
+// unsigned or altered request (Slim runs the most recently added middleware first)
+$app->add('validateApiKey');
+// Errors are logged, but no details (stack traces, file paths) go back: api-proxy.php passes replies to the browser
+$app->addErrorMiddleware(false, true, true);
 
 // Initialize logger
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/shared/api_sign.php';
 $homeioUser = authRequirePage();
 
 // If we got here, the user is logged in
@@ -13,8 +14,10 @@ header("X-Frame-Options: SAMEORIGIN");
 $pageStart = null;
 $curl = curl_init($config['internal_api_url'] . 'page-start');
 curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 2, CURLOPT_TIMEOUT => 5,
-                          CURLOPT_HTTPHEADER => array_merge(['X-API-Key: ' . $config['homeio_api_key']], authRoomsHeader($homeioUser),
-                              ($hiddenPages = authUserHiddenPages($homeioUser)) ? ['X-HomeIO-Hidden-Pages: ' . json_encode($hiddenPages)] : [])]);
+                          // Signed (shared/api_sign.php), scopes included: the API trusts these headers only with the signature
+                          CURLOPT_HTTPHEADER => apiSignedHeaders('GET', $config['internal_api_url'] . 'page-start', '',
+                              array_merge(authRoomsHeader($homeioUser),
+                              ($hiddenPages = authUserHiddenPages($homeioUser)) ? ['X-HomeIO-Hidden-Pages: ' . json_encode($hiddenPages)] : []))]);
 $body = curl_exec($curl);
 if ($body !== false && curl_getinfo($curl, CURLINFO_HTTP_CODE) === 200) {
     $decoded = json_decode($body, true);

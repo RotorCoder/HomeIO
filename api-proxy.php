@@ -2,6 +2,7 @@
 // api-proxy.php
 // Proxy between the logged-in browser and the HomeIO API; the API key never leaves the server
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/shared/api_sign.php';
 
 // Endpoints that change users or system services
 const ADMIN_ENDPOINTS = ['users', 'update-user', 'user-rooms', 'user-cameras', 'user-pages', 'user-temp-unit', 'user-room-order', 'line-alerts', 'ip-blocks', 'delete-user', 'control-service', 'reboot-host', 'login-history', 'admin-links',
@@ -62,12 +63,12 @@ curl_setopt_array($ch, [
     CURLOPT_URL => $url,
     CURLOPT_RETURNTRANSFER => true,
     CURLOPT_CUSTOMREQUEST => $method,
-    CURLOPT_HTTPHEADER => array_merge([
+    // Signed (shared/api_sign.php): the key stays here, and the user's identity and scopes are covered by the signature
+    CURLOPT_HTTPHEADER => apiSignedHeaders($method, $url, (string)$data, array_merge([
         'Content-Type: application/json',
-        'X-API-Key: ' . $config['homeio_api_key'], // Add API key from server-side config
         'X-HomeIO-User: ' . str_replace(["\r", "\n"], '', authActingName($user))  // for the Activity log
     ], authRoomsHeader($user),  // a user who sees only some rooms (shared/room_access.php)
-       ($hiddenPages = authUserHiddenPages($user)) ? ['X-HomeIO-Hidden-Pages: ' . json_encode($hiddenPages)] : [])  // Users > Pages
+       ($hiddenPages = authUserHiddenPages($user)) ? ['X-HomeIO-Hidden-Pages: ' . json_encode($hiddenPages)] : []))  // Users > Pages
 ]);
 
 // Add data for POST or PUT requests

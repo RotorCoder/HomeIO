@@ -9,6 +9,7 @@
 
 require_once __DIR__ . '/../shared/command_wake.php';
 require_once __DIR__ . '/../shared/mqtt.php';
+require_once __DIR__ . '/../shared/api_sign.php';  // signed API requests
 
 const COMMAND_CHECK_SECONDS = 1.0;
 const COMMAND_HOUSEKEEPING_SECONDS = 60;
@@ -53,10 +54,8 @@ function runCommandProcessor($config, $log, $brand, $label) {
                     CURLOPT_RETURNTRANSFER => true,
                     CURLOPT_CONNECTTIMEOUT => 10,
                     CURLOPT_TIMEOUT => 30,
-                    CURLOPT_HTTPHEADER => [
-                        'X-API-Key: ' . $config['homeio_api_key'],
-                        'Content-Type: application/json'
-                    ]
+                    CURLOPT_HTTPHEADER => apiSignedHeaders('GET', $config['internal_api_url'] . "process-$brand-commands?max=20", '',
+                        ['Content-Type: application/json'])
                 ]);
                 $response = curl_exec($curl);
                 $httpCode = curl_getinfo($curl, CURLINFO_HTTP_CODE);

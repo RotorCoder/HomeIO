@@ -3,6 +3,7 @@
 // the plugs on the local network itself. Runs as kasa-updater.service.
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
+require_once __DIR__ . '/../shared/api_sign.php';  // signed API requests
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
 const KASA_UPDATE_SECONDS = 1;  // the service reads the plugs every second too
@@ -16,7 +17,7 @@ while (true) {
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_CONNECTTIMEOUT => 10,
         CURLOPT_TIMEOUT => 60,
-        CURLOPT_HTTPHEADER => ['X-API-Key: ' . $config['homeio_api_key']]
+        CURLOPT_HTTPHEADER => apiSignedHeaders('GET', $config['internal_api_url'] . "update-kasa-devices")
     ]);
     $response = curl_exec($curl);
     $code = curl_getinfo($curl, CURLINFO_HTTP_CODE);

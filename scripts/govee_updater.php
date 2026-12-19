@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
+require_once __DIR__ . '/../shared/api_sign.php';  // signed API requests
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
 try {
@@ -17,10 +18,8 @@ try {
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_CONNECTTIMEOUT => 10,
                 CURLOPT_TIMEOUT => 120,
-                CURLOPT_HTTPHEADER => [
-                    'X-API-Key: ' . $config['homeio_api_key'],
-                    'Content-Type: application/json'
-                ]
+                CURLOPT_HTTPHEADER => apiSignedHeaders('GET', $config['internal_api_url'] . "update-govee-devices", '',
+                    ['Content-Type: application/json'])
             ]);
             
             $response = curl_exec($curl);
@@ -50,7 +49,7 @@ try {
                 $started = microtime(true);
                 $lan = curl_init($config['internal_api_url'] . "update-govee-lan");
                 curl_setopt_array($lan, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 20,
-                    CURLOPT_HTTPHEADER => ['X-API-Key: ' . $config['homeio_api_key']]]);
+                    CURLOPT_HTTPHEADER => apiSignedHeaders('GET', $config['internal_api_url'] . "update-govee-lan")]);
                 $reply = json_decode((string)curl_exec($lan), true);
                 curl_close($lan);
                 if (empty($reply['success'])) $log->logErrorMsg("LAN update failed: " . ($reply['error'] ?? 'no answer'));

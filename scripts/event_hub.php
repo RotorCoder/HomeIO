@@ -15,6 +15,7 @@
 // that can't connect check by themselves as before.
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
+require_once __DIR__ . '/../shared/api_sign.php';  // signed API requests
 require_once __DIR__ . '/../shared/mqtt.php';
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
@@ -33,7 +34,7 @@ function hubFetch($endpoint) {
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_CONNECTTIMEOUT => 5,
         CURLOPT_TIMEOUT => 15,
-        CURLOPT_HTTPHEADER => ['X-API-Key: ' . $config['homeio_api_key']]
+        CURLOPT_HTTPHEADER => apiSignedHeaders('GET', $config['internal_api_url'] . $endpoint)
     ]);
     $body = curl_exec($curl);
     if ($body === false || curl_getinfo($curl, CURLINFO_HTTP_CODE) !== 200) {
