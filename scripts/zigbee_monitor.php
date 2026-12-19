@@ -355,7 +355,8 @@ $log->logInfoMsg("Starting Zigbee monitor");
 
 while (true) {
     // mosquitto_sub prints one "topic<TAB>payload" line per message (Zigbee2MQTT payloads are single-line JSON)
-    $cmd = sprintf('exec mosquitto_sub -h %s -k 30 -t %s -F %s',
+    // Signed in as HomeIO (shared/mqtt.php homeioMqttCliEnv: the login comes from a file, not the command line)
+    $cmd = sprintf('exec env ' . homeioMqttCliEnv() . 'mosquitto_sub -h %s -k 30 -t %s -F %s',
         escapeshellarg(MQTT_HOST), escapeshellarg(BASE_TOPIC . '/#'), escapeshellarg("%t\t%p"));
     $proc = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     if (!is_resource($proc)) {

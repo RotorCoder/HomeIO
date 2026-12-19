@@ -12,6 +12,7 @@ library is needed.
 import asyncio
 import json
 import logging
+import os
 import urllib.request
 
 import websockets
@@ -44,7 +45,9 @@ async def mqtt_reader():
         try:
             process = await asyncio.create_subprocess_exec(
                 'mosquitto_sub', '-h', '127.0.0.1', '-k', '30', '-v', '-t', 'homeio/state/#', '-t', 'homeio/live/#',
-                stdout=asyncio.subprocess.PIPE, limit=16 * 1024 * 1024)
+                stdout=asyncio.subprocess.PIPE, limit=16 * 1024 * 1024,
+                # Signed in as HomeIO: mosquitto_sub reads its login from this folder, not the command line
+                env={**os.environ, 'XDG_CONFIG_HOME': '/etc/homeio/mqtt-cli'})
             while line := await process.stdout.readline():
                 topic, _, payload = line.decode('utf-8', 'replace').rstrip('\n').partition(' ')
                 name = topic.rsplit('/', 1)[-1]

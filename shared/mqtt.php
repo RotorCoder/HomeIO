@@ -15,9 +15,32 @@
 //   homeio/remote           a remote button press was queued (scripts/ble_remote_monitor.php runs it now)
 //
 // homeioPublish() is fire-and-forget for any script; MqttClient is for the long-running ones that also listen.
+//
+// Signing in (zero trust, 2026-12-19): the broker takes no anonymous clients. HomeIO signs in as "homeio" with the
+// password in /etc/homeio/mqtt.json (root:www-data 0640, outside git), and may use only its topics
+// (/etc/mosquitto/acl, deploy/mosquitto-acl). The mosquitto_sub/pub the monitors run read the same login from
+// /etc/homeio/mqtt-cli (homeioMqttCliEnv()), so it never shows on a command line.
 
 const HOMEIO_MQTT_HOST = '127.0.0.1';  // (MQTT_HOST is taken by the Zigbee and Frigate monitors)
 const HOMEIO_MQTT_PORT = 1883;
+const HOMEIO_MQTT_LOGIN_FILE = '/etc/homeio/mqtt.json';
+const HOMEIO_MQTT_CLI_CONFIG = '/etc/homeio/mqtt-cli';
+
+// ['username' => ..., 'password' => ...], or null when the login file can't be read
+function homeioMqttLogin() {
+    static $login = false;
+    if ($login === false) {
+        $data = json_decode((string)@file_get_contents(HOMEIO_MQTT_LOGIN_FILE), true);
+        $login = is_array($data) && isset($data['username'], $data['password']) ? $data : null;
+        if (!$login) error_log('HomeIO MQTT: can\'t read ' . HOMEIO_MQTT_LOGIN_FILE . ' (connecting without a login)');
+    }
+    return $login;
+}
+
+// For a mosquitto_sub / mosquitto_pub command line: the environment prefix that gives it HomeIO's login
+function homeioMqttCliEnv() {
+    return 'XDG_CONFIG_HOME=' . escapeshellarg(HOMEIO_MQTT_CLI_CONFIG) . ' ';
+}
 
 class MqttClient {
     private $socket = null;
@@ -51,7 +74,10 @@ class MqttClient {
         stream_set_timeout($socket, (int)ceil($timeout));
         $this->socket = $socket;
         $this->buffer = '';
-        $body = self::str('MQTT') . chr(4) . chr(0x02) . pack('n', $this->keepAlive) . self::str($this->clientId);
+        $login = homeioMqttLogin();
+        $flags = 0x02 | ($login ? 0xC0 : 0);  // clean session; username + password
+        $body = self::str('MQTT') . chr(4) . chr($flags) . pack('n', $this->keepAlive) . self::str($this->clientId)
+              . ($login ? self::str($login['username']) . self::str($login['password']) : '');
         $this->write(chr(0x10) . self::len(strlen($body)) . $body);
         $packet = $this->readPacket(microtime(true) + $timeout);
         if (!$packet || $packet[0] >> 4 !== 2 || ord($packet[1][1] ?? "\x05") !== 0) {

@@ -128,9 +128,24 @@ def fetch(camera, fresh=False, http=None):
     return data
 
 
+MQTT_LOGIN_FILE = '/etc/homeio/mqtt.json'  # HomeIO's broker login (zero trust, 2026-12-19; shared/mqtt.php)
+
+
+def mqtt_login():
+    """(username, password) bytes from MQTT_LOGIN_FILE, or None if it can't be read"""
+    try:
+        with open(MQTT_LOGIN_FILE) as f:
+            data = json.load(f)
+        return data['username'].encode(), data['password'].encode()
+    except (OSError, ValueError, KeyError) as e:
+        log(f"MQTT login file unreadable ({e}); connecting without a login")
+        return None
+
+
 class MqttPublisher:
     """Fire-and-forget MQTT 3.1.1 publishing (QoS 0) to the local broker, over one kept connection shared by the
-    camera threads. A failure drops the message and tries again 10s later: the pages fall back to checking."""
+    camera threads. A failure drops the message and tries again 10s later: the pages fall back to checking.
+    Signs in as HomeIO (mqtt_login): the broker takes no anonymous clients."""
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -157,10 +172,15 @@ class MqttPublisher:
                         return
                     sock = socket.create_connection(('127.0.0.1', 1883), timeout=1)
                     client_id = b'homeio-camera-capture-%d' % os.getpid()
-                    body = b'\x00\x04MQTT\x04\x02\x00\x3c' + len(client_id).to_bytes(2, 'big') + client_id
+                    login = mqtt_login()
+                    flags = 0x02 | (0xC0 if login else 0)  # clean session; username + password
+                    body = b'\x00\x04MQTT\x04' + bytes([flags]) + b'\x00\x3c' + len(client_id).to_bytes(2, 'big') + client_id
+                    if login:
+                        body += b''.join(len(part).to_bytes(2, 'big') + part for part in login)
                     sock.sendall(bytes([0x10]) + self.length(len(body)) + body)
-                    if sock.recv(4)[:1] != b'\x20':
-                        raise OSError('no CONNACK')
+                    connack = sock.recv(4)
+                    if connack[:1] != b'\x20' or connack[3:4] != b'\x00':
+                        raise OSError('broker refused the connection')
                     self.sock = sock
                 body = len(topic.encode()).to_bytes(2, 'big') + topic.encode() + payload.encode()
                 self.sock.sendall(bytes([0x30]) + self.length(len(body)) + body)

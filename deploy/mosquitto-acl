@@ -1,0 +1,27 @@
+# /etc/mosquitto/acl - Who may read and write which MQTT topics (zero trust, 2026-12-19). Every client signs in
+# (/etc/mosquitto/passwd; allow_anonymous false in conf.d/homeio.conf) and gets only what it uses. Copy in the HomeIO
+# repo: deploy/mosquitto-acl. Reload with: systemctl reload mosquitto
+
+# HomeIO: its own events, the Zigbee devices (commands only: set/get and bridge requests; Zigbee2MQTT's state topics
+# are read-only) and Frigate's detections (read-only)
+user homeio
+topic readwrite homeio/#
+topic read zigbee2mqtt/#
+topic write zigbee2mqtt/+/set
+topic write zigbee2mqtt/+/get
+topic write zigbee2mqtt/bridge/request/#
+topic read frigate/#
+
+# The Govee Bluetooth receivers (/opt/homeio-ble): publish readings and remote presses, read nothing
+user ble
+topic write homeio/reading/#
+topic write homeio/nudge
+topic write homeio/remote
+
+# Zigbee2MQTT (Docker, host network): only its own tree
+user zigbee2mqtt
+topic readwrite zigbee2mqtt/#
+
+# Frigate (Docker, br-frigate): only its own tree
+user frigate
+topic readwrite frigate/#

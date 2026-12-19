@@ -3,6 +3,7 @@ import signal
 import time
 import os
 import logging
+import json
 import socket
 from logging.handlers import RotatingFileHandler
 from bleak import BleakScanner
@@ -14,14 +15,30 @@ from dataclasses import dataclass
 import mysql.connector
 from govee_config import CONFIG
 
+MQTT_LOGIN_FILE = '/etc/homeio/mqtt-ble.json'  # the receivers' broker login (zero trust, 2026-12-19): root-only
+
+
+def mqtt_login_fields():
+    """(connect flags, username + password payload) for an MQTT CONNECT. The broker takes no anonymous clients; the
+    "ble" account may only publish readings, nudges and remote presses (/etc/mosquitto/acl)."""
+    try:
+        with open(MQTT_LOGIN_FILE) as f:
+            data = json.load(f)
+        parts = [data['username'].encode(), data['password'].encode()]
+        return 0x02 | 0xC0, b''.join(len(p).to_bytes(2, 'big') + p for p in parts)
+    except (OSError, ValueError, KeyError):
+        return 0x02, b''
+
+
 def notify_remote_press():
     """Tells HomeIO a press was queued (MQTT homeio/remote on the local broker), so its remote monitor runs it at
     once instead of at its next check. Best effort: the press is in the database either way."""
     try:
         with socket.create_connection(('127.0.0.1', 1883), timeout=0.5) as s:
             client_id = b'govee-remote-receiver'
-            body = b'\x00\x04MQTT\x04\x02\x00\x1e' + len(client_id).to_bytes(2, 'big') + client_id
-            s.sendall(bytes([0x10, len(body)]) + body)
+            flags, login = mqtt_login_fields()
+            body = b'\x00\x04MQTT\x04' + bytes([flags]) + b'\x00\x1e' + len(client_id).to_bytes(2, 'big') + client_id + login
+            s.sendall(bytes([0x10, len(body)]) + body)  # under 128 bytes: a one-byte length
             s.recv(4)  # CONNACK
             topic = b'homeio/remote'
             body = len(topic).to_bytes(2, 'big') + topic + b'1'
@@ -332,4 +349,4 @@ if __name__ == "__main__":
         if logger:
             logger.critical(f"Fatal error: {e}")
         else:
-            print(f"Fatal error before logger initialized: {e}")
+            print(f"Fatal error before logger initialized: {e}")

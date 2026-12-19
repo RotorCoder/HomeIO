@@ -2,6 +2,7 @@ import asyncio
 import signal
 import time
 import os
+import subprocess
 import json
 import logging
 import socket
@@ -378,16 +379,20 @@ class GoveeThermometerReader:
                 # stored, from whichever adapter hears it first). An adapter that won't start is skipped.
                 adapters = bluetooth_adapters()
                 self.scanners = []
+                started = []
                 for adapter in adapters:
                     scanner = BleakScanner(detection_callback=self.callback, adapter=adapter)
                     try:
                         await scanner.start()
                         self.scanners.append(scanner)
+                        started.append(adapter)
                         logger.info(f"BLE scanner started on {adapter}")
                     except Exception as adapter_error:
                         logger.error(f"Could not start scanning on {adapter}: {adapter_error}")
                 if not self.scanners:
                     raise RuntimeError(f"no adapter could scan ({', '.join(adapters) or 'none found'})")
+                # Adapters that wouldn't start (e.g. the USB dongle failing at boot): retried below once they come up
+                failed = [a for a in adapters if a not in started]
                 self.scanner = self.scanners[0]
                 logger.info("BLE scanner started successfully")
                 
@@ -403,6 +408,11 @@ class GoveeThermometerReader:
                     ticks += 1
                     if ticks % 60 == 0 and bluetooth_adapters() != adapters:
                         logger.info(f"Bluetooth adapters changed ({', '.join(adapters)} -> {', '.join(bluetooth_adapters()) or 'none'}); restarting scanners")
+                        await self.stop_scanners()
+                        break
+                    # An adapter that failed to start is now working (it keeps its name, e.g. a replugged dongle): use it
+                    if ticks % 60 == 0 and failed and any(adapter_up(a) for a in failed):
+                        logger.info(f"Bluetooth adapter now working ({', '.join(a for a in failed if adapter_up(a))}); restarting scanners")
                         await self.stop_scanners()
                         break
                     
@@ -460,6 +470,20 @@ class GoveeThermometerReader:
         logger.info("Shutting down scanner...")
         await self.stop_scanners()
 
+MQTT_LOGIN_FILE = '/etc/homeio/mqtt-ble.json'  # the receivers' broker login (zero trust, 2026-12-19): root-only
+
+
+def mqtt_login_fields():
+    """(connect flags, username + password payload) for an MQTT CONNECT. The broker takes no anonymous clients; the
+    "ble" account may only publish readings, nudges and remote presses (/etc/mosquitto/acl)."""
+    try:
+        with open(MQTT_LOGIN_FILE) as f:
+            data = json.load(f)
+        parts = [data['username'].encode(), data['password'].encode()]
+        return 0x02 | 0xC0, b''.join(len(p).to_bytes(2, 'big') + p for p in parts)
+    except (OSError, ValueError, KeyError):
+        return 0x02, b''
+
 def mqtt_publish(messages):
     """Sends MQTT messages [(topic, payload)] to the local broker (one short connection). Best effort: the reading
     is in the database either way."""
@@ -473,7 +497,8 @@ def mqtt_publish(messages):
     try:
         with socket.create_connection(('127.0.0.1', 1883), timeout=0.5) as s:
             client_id = b'govee-thermometer-%d' % os.getpid()
-            body = b'\x00\x04MQTT\x04\x02\x00\x1e' + len(client_id).to_bytes(2, 'big') + client_id
+            flags, login = mqtt_login_fields()
+            body = b'\x00\x04MQTT\x04' + bytes([flags]) + b'\x00\x1e' + len(client_id).to_bytes(2, 'big') + client_id + login
             s.sendall(bytes([0x10]) + length(len(body)) + body)
             s.recv(4)  # CONNACK
             packets = b''
@@ -494,6 +519,15 @@ def notify_reading(mac, temp, humidity):
                   ('homeio/nudge', 'govee-thermometer')])
 
 last_notified = {}
+
+def adapter_up(name):
+    """Whether an adapter is up and has a real address (a failed USB dongle shows 00:00:00:00:00:00 and DOWN)."""
+    try:
+        out = subprocess.run(['hciconfig', name], capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return False
+    return 'UP RUNNING' in out and 'BD Address: 00:00:00:00:00:00' not in out
+
 
 def bluetooth_adapters():
     """Every Bluetooth adapter the system has (hci0, hci1, ...): readings are taken from all of them, so a USB adapter

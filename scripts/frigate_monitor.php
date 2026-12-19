@@ -137,7 +137,8 @@ function sendDue() {
 $log->logInfoMsg("Starting Frigate monitor");
 
 while (true) {
-    $cmd = sprintf('exec mosquitto_sub -h %s -k 30 -t %s', escapeshellarg(MQTT_HOST), escapeshellarg(TOPIC));
+    // Signed in as HomeIO (shared/mqtt.php homeioMqttCliEnv: the login comes from a file, not the command line)
+    $cmd = sprintf('exec env ' . homeioMqttCliEnv() . 'mosquitto_sub -h %s -k 30 -t %s', escapeshellarg(MQTT_HOST), escapeshellarg(TOPIC));
     $proc = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     if (!is_resource($proc)) {
         $log->logErrorMsg("Could not start mosquitto_sub");
