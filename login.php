@@ -10,6 +10,24 @@ if (authCurrentUser()) {
 
 $error = '';
 require_once __DIR__ . '/shared/totp.php';
+require_once __DIR__ . '/shared/demo.php';
+
+// The public demo (shared/demo.php): one tap signs in as its view-only demo account. No password is checked and
+// nothing here exists outside the demo's own database and config.
+if (demoMode()) {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $stmt = authDb()->prepare("SELECT id, username, is_admin FROM users WHERE username = ?");
+        $stmt->execute([$config['demo_user'] ?? 'demo']);
+        $demoUser = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($demoUser) {
+            authLoginSucceeded($demoUser);
+            authLoginUser($demoUser);
+            header('Location: index.php');
+            exit;
+        }
+        $error = 'The demo isn\'t set up right now. Try again in a minute.';
+    }
+}
 const TWO_FACTOR_SECONDS = 300;  // the code step is open this long after the password
 const TWO_FACTOR_TRIES = 5;      // wrong codes allowed before starting over
 
@@ -28,7 +46,7 @@ if (isset($_GET['restart'])) {
     exit;
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pending && isset($_POST['code'])) {
+if (!demoMode() && $_SERVER['REQUEST_METHOD'] === 'POST' && $pending && isset($_POST['code'])) {
     $ip = $_SERVER['REMOTE_ADDR'] ?? '';
     try {
         $used = authTooManyFailedLogins($pending['username'], $ip) ? null
@@ -59,7 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pending && isset($_POST['code'])) 
         error_log('HomeIO two-factor error: ' . $e->getMessage());
         $error = 'Login is temporarily unavailable';
     }
-} elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
+} elseif (!demoMode() && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $username = trim($_POST['username'] ?? '');
     $password = $_POST['password'] ?? '';
     $rememberMe = isset($_POST['remember_me']);
@@ -258,7 +276,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $pending && isset($_POST['code'])) 
         <div class="error-message" id="error-message">
             <?php echo htmlspecialchars($error); ?>
         </div>
-        <?php if ($pending): ?>
+        <?php if (demoMode()): ?>
+        <!-- The public demo: a sign-in that lets everyone in (shared/demo.php) -->
+        <form id="login-form" method="POST" action="login.php">
+            <p class="twofa-note">This is a <strong>demo</strong> with made-up rooms and devices, separate from any real home.
+                Switch things on and off as you like; settings are read-only and everything resets every 30 minutes.</p>
+            <div class="input-group">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" value="demo" readonly>
+            </div>
+            <div class="input-group">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" value="demo-password" readonly>
+            </div>
+            <button type="submit" autofocus>Enter the demo</button>
+            <p class="twofa-restart"><a href="https://github.com/RotorCoder/HomeIO">HomeIO on GitHub</a></p>
+        </form>
+        <?php elseif ($pending): ?>
         <!-- Two-factor: the code step (shared/totp.php) -->
         <form id="login-form" method="POST" action="login.php" autocomplete="off">
             <p class="twofa-note">Enter the 6-digit code from your authenticator app for <strong><?php echo htmlspecialchars($pending['username']); ?></strong>,

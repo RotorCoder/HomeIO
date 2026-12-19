@@ -1,0 +1,25 @@
+#!/bin/sh
+# homeio-demo-sync - Refreshes the public demo (https://rotorcoder.com/homeio-demo/; shared/demo.php) from the HomeIO
+# checkout, then reseeds its database. Installed as /usr/local/sbin/homeio-demo-sync; run as root after changes.
+# Only COMMITTED files go over (git archive): never config/, untracked local files or anything git-ignored. The copy
+# is root-owned and read-only to the demo's PHP pool (user homeio-demo); its config (no real credentials) comes from
+# /etc/homeio-demo/config.php and its made-up floor plan from deploy/demo/house-map.svg.
+set -e
+SRC=/var/www/html/homeio
+DST=/var/www/html/homeio-demo
+STAGE=$(mktemp -d)
+trap 'rm -rf "$STAGE"' EXIT
+
+git -c safe.directory="$SRC" -C "$SRC" archive HEAD | tar -x -C "$STAGE"
+rm -rf "$STAGE/config"
+install -d -m 755 "$DST"
+rsync -a --delete --exclude '/config/' --exclude '/api/logs/' --exclude '/logs/' "$STAGE/" "$DST/"
+chown -R root:root "$DST"
+chmod -R u=rwX,go=rX "$DST"
+
+install -d -o root -g homeio-demo -m 750 "$DST/config"  # Apache never serves config/ (zz-hardening.conf)
+install -o root -g homeio-demo -m 640 /etc/homeio-demo/config.php "$DST/config/config.php"
+install -o root -g homeio-demo -m 640 "$SRC/deploy/demo/house-map.svg" "$DST/config/house-map.svg"
+install -d -o homeio-demo -g homeio-demo -m 750 "$DST/api/logs" "$DST/logs"
+
+/usr/local/sbin/homeio-demo-reset

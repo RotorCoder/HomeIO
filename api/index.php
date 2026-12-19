@@ -7,6 +7,7 @@ require __DIR__ . '/../../vendor/autoload.php';
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
 require_once __DIR__ . '/../shared/api_sign.php';
+require_once __DIR__ . '/../shared/demo.php';
 
 // Load brand-specific route handlers
 require __DIR__ . '/govee.php';
@@ -178,7 +179,7 @@ function getGroupDevices($pdo, $groupId) {
 
 // Create Slim app and configure middleware
 $app = AppFactory::create();
-$app->setBasePath('/homeio/api');
+$app->setBasePath($config['api_base_path'] ?? '/homeio/api');  // the demo's copy is under its own path (shared/demo.php)
 $app->addRoutingMiddleware();
 
 // A user who sees only some rooms (shared/room_access.php): api-proxy.php and index.php send their room ids in
@@ -2080,6 +2081,7 @@ $app->post('/queue-command', function (Request $request, Response $response) use
         }
         leavePlugAuto($pdo, $data['type'], $data['id']);  // On, Off or a brightness leaves Auto
         $targetName = queueDeviceCommand($pdo, $data['type'], $data['id'], $data['command'], $data['value']);
+        demoApplyCommands($pdo);  // the demo's fake devices do it at once (shared/demo.php); nothing elsewhere
         logActivity($pdo, 'user', requestUser($request), $data['type'], (string)$data['id'], $targetName,
             ['name' => $data['command'], 'value' => $data['value']]);
         if ($data['command'] === 'turn' && $data['value'] === 'off') {

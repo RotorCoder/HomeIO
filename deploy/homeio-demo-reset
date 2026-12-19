@@ -1,0 +1,7 @@
+#!/bin/sh
+# homeio-demo-reset - Puts the public demo's made-up home back as it was (deploy/demo/seed.php), as the demo's own
+# user, against its own database only. Installed as /usr/local/sbin/homeio-demo-reset; every 30 minutes from
+# /etc/cron.d/homeio-demo, and at the end of homeio-demo-sync.
+set -e
+DST=/var/www/html/homeio-demo
+runuser -u homeio-demo -- php "$DST/deploy/demo/seed.php" "$DST/config/config.php"

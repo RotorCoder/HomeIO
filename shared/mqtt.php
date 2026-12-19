@@ -68,6 +68,8 @@ class MqttClient {
 
     // Throws if the broker can't be reached
     public function connect($timeout = 2.0) {
+        global $config;
+        if (!empty($config['demo'])) throw new Exception('No MQTT in the demo');  // shared/demo.php
         $this->close();
         $socket = @stream_socket_client('tcp://' . HOMEIO_MQTT_HOST . ':' . HOMEIO_MQTT_PORT, $errno, $errstr, $timeout);
         if (!$socket) throw new Exception("MQTT broker unreachable: $errstr");

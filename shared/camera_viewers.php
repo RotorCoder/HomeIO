@@ -69,7 +69,7 @@ function cameraViewerRedeem(PDO $pdo, string $code, string $ip) {
     $token = bin2hex(random_bytes(32));
     $pdo->prepare("UPDATE camera_viewers SET token_hash = ?, code_hash = NULL, code_expires = NULL, paired_at = NOW(),
                    last_used_at = NOW(), last_ip = ? WHERE id = ?")->execute([hash('sha256', $token), $ip, $id]);
-    setcookie(CAMERA_VIEWER_COOKIE, $token, ['expires' => time() + 10 * 365 * 86400, 'path' => '/homeio/', 'secure' => true,
+    setcookie(CAMERA_VIEWER_COOKIE, $token, ['expires' => time() + 10 * 365 * 86400, 'path' => function_exists('authCookiePath') ? authCookiePath() : '/homeio/', 'secure' => true,
                                              'httponly' => true, 'samesite' => 'Lax']);
     $_COOKIE[CAMERA_VIEWER_COOKIE] = $token;
     return true;

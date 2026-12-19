@@ -25,7 +25,8 @@ async function apiFetch(url, options = {}) {
         }
         
         // Construct the proxy URL
-        const proxyUrl = `https://${window.location.host}/homeio/api-proxy.php?endpoint=${encodeURIComponent(url)}`;
+        // Relative to the page, so a copy under another path (the demo, /homeio-demo/) uses its own proxy
+        const proxyUrl = new URL(`api-proxy.php?endpoint=${encodeURIComponent(url)}`, document.baseURI).href;
         
         // Execute the fetch with timeout
         const controller = new AbortController();

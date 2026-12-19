@@ -26,6 +26,12 @@ function authDb() {
     return $pdo;
 }
 
+// The path HomeIO's cookies are scoped to: /homeio/, or the demo's own (config.php cookie_path; shared/demo.php)
+function authCookiePath() {
+    global $config;
+    return $config['cookie_path'] ?? '/homeio/';
+}
+
 function authStartSession() {
     if (session_status() === PHP_SESSION_ACTIVE) {
         return;
@@ -34,7 +40,7 @@ function authStartSession() {
     ini_set('session.use_strict_mode', 1);
     session_set_cookie_params([
         'lifetime' => 0,
-        'path'     => '/homeio/',
+        'path'     => authCookiePath(),
         'secure'   => true,
         'httponly' => true,
         'samesite' => 'Lax'
@@ -45,7 +51,7 @@ function authStartSession() {
 function authSetRememberCookie($value, $expires) {
     setcookie(REMEMBER_COOKIE, $value, [
         'expires'  => $expires,
-        'path'     => '/homeio/',
+        'path'     => authCookiePath(),
         'secure'   => true,
         'httponly' => true,
         'samesite' => 'Lax'

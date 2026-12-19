@@ -3,6 +3,7 @@
 // Proxy between the logged-in browser and the HomeIO API; the API key never leaves the server
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/shared/api_sign.php';
+require_once __DIR__ . '/shared/demo.php';
 
 // Endpoints that change users or system services
 const ADMIN_ENDPOINTS = ['users', 'update-user', 'user-rooms', 'user-cameras', 'user-pages', 'user-temp-unit', 'user-room-order', 'line-alerts', 'ip-blocks', 'delete-user', 'control-service', 'reboot-host', 'login-history', 'admin-links',
@@ -37,6 +38,12 @@ $user = authRequireApi(in_array($endpointName, ADMIN_ENDPOINTS, true),
 if (in_array($endpointName, ADMIN_ENDPOINTS, true) && $user['is_admin']) {
     if ($_SERVER['REQUEST_METHOD'] === 'GET') authRequireMfaEnrolled($user);
     else authRequireRecentMfa($user);
+}
+// The public demo answers only its own reads and device switching (shared/demo.php)
+if (($refusal = demoRefusal($endpointName, $_SERVER['REQUEST_METHOD'])) !== null) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'error' => $refusal, 'demo' => true]);
+    exit;
 }
 session_write_close(); // don't hold the session lock while waiting on the API
 

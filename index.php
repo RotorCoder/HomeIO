@@ -68,6 +68,14 @@ curl_close($curl);
             <button type="button" onclick="stopViewAs()"><i class="fas fa-arrow-rotate-left"></i> Back to <?= htmlspecialchars($homeioUser['real_user']['username']) ?></button>
         </div>
         <?php endif; ?>
+        <?php if (!empty($config['demo'])): ?>
+        <!-- The public demo (shared/demo.php): made-up home, separate from any real one -->
+        <div class="view-as-bar" role="status">
+            <i class="fas fa-flask"></i>
+            <span><strong>Demo</strong>: made-up home. Devices switch; settings are read-only; resets every 30 minutes.</span>
+            <a href="https://github.com/RotorCoder/HomeIO" style="color: inherit; white-space: nowrap"><i class="fab fa-github"></i> GitHub</a>
+        </div>
+        <?php endif; ?>
         <div class="container">
             <div class="error-message" id="error-message"></div>
             <div id="tabs" class="tabs"></div>
@@ -94,7 +102,7 @@ curl_close($curl);
             window.homeioStart = <?= json_encode($pageStart, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
         </script>
         <script src="js/units.js?v=20261217a"></script>
-        <script src="js/api-secure.js?v=202612191306"></script>
+        <script src="js/api-secure.js?v=202612191454"></script>
         <script src="js/ui.js?v=202612191158"></script>
         <script src="js/custom-icons.js?v=20261215a"></script>
         <script src="js/devices.js?v=202612191344"></script>
