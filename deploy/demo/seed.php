@@ -187,6 +187,9 @@ while (true) {
     $seconds = mt_rand(6, 9);
     $insertCycle->execute(['demo-sump', $at($t), $at($t + $seconds), 760 + mt_rand(0, 50), round(790 * $seconds / 3600 / 1000, 5)]);
 }
+$insertCycle->execute(['demo-sump', $at($now - 360), $at($now - 353), 784, 0.00154]);  // the latest run, a few minutes ago
+// Kept on, like a real sump pump: its card shows its runs, not Off/On (and it can't be switched off)
+$pdo->exec("UPDATE devices SET power_lock = 'keep_on', appliance_last_active = '" . $at($now - 353) . "' WHERE device = 'demo-sump'");
 
 // ---- Schedules (Automations)
 $insertSchedule = $pdo->prepare("INSERT INTO device_schedules (target_type, target_id, action, trigger_type, run_time, offset_minutes, days, enabled, created_by)
