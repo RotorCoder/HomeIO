@@ -48,6 +48,7 @@ if ($action === 'login_options') {
     if (!authFromAllowedCountry()) passkeyReply(403, ['success' => false, 'error' => 'Signing in isn\'t available from your location.']);
     // Empty allow list: the device offers whichever HomeIO passkeys it holds (no username needed)
     $args = $webauthn->getGetArgs([], 60, true, true, true, true, true, 'required');
+    unset($args->publicKey->extensions);  // only standard options (see register_options)
     $_SESSION['passkey_login'] = ['challenge' => $webauthn->getChallenge()->getBinaryString(), 'at' => time()];
     passkeyReply(200, ['success' => true, 'options' => $args]);
 }
@@ -109,6 +110,11 @@ switch ($action) {
         $exclude = array_map(fn($c) => unb64url($c), $stmt->fetchAll(PDO::FETCH_COLUMN));
         // A discoverable credential (a real passkey: sign in without a username), the device's own check required
         $args = $webauthn->getCreateArgs(pack('N', $id), $user['username'], $user['username'], 60, 'required', 'required', null, $exclude);
+        // Only standard options: the library adds a made-up "exts" extension and asks for attestation (proof of the
+        // device's make), and Android's credential manager refuses both ("unknown error ... credential manager").
+        // HomeIO doesn't need attestation: 'none', and ask only whether the key was saved as a passkey.
+        $args->publicKey->attestation = 'none';
+        $args->publicKey->extensions = (object)['credProps' => true];
         $_SESSION['passkey_register'] = ['challenge' => $webauthn->getChallenge()->getBinaryString(), 'at' => time()];
         passkeyReply(200, ['success' => true, 'options' => $args]);
 
