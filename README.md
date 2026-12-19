@@ -1,54 +1,105 @@
 # HomeIO
 
-A self-hosted, phone-friendly smart home web app written in PHP. It puts lights, plugs, air conditioners,
-thermostats, sensors, remotes, cameras and the house's power on one fast page that updates live, without ads or
-cloud dashboards.
+A self-hosted smart home platform built around **identity, access control and defense in depth**. One fast,
+phone-first web app runs lights, plugs, air conditioners, thermostats, sensors, remotes, cameras and the house's
+power for a whole family, with every user, session and request going through the same authentication and
+authorization layer.
 
 <p align="center">
-    <img src="assets/images/readme/phone-favorites.png" width="260" alt="The Favorites tab on a phone">
+    <img src="assets/images/readme/security/login-passkey.png" width="250" alt="Sign-in with password or passkey">
     &nbsp;
-    <img src="assets/images/readme/phone-bedroom.png" width="260" alt="A tab holding two rooms">
+    <img src="assets/images/readme/security/account-security.png" width="250" alt="Account: two-factor and passkeys">
     &nbsp;
-    <img src="assets/images/readme/phone-ups.png" width="260" alt="Server page with the UPS and its measured battery">
+    <img src="assets/images/readme/phone-favorites.png" width="250" alt="The Favorites tab">
 </p>
+
+<sub>Screenshots use demo names and documentation IP addresses; camera pictures are blurred.</sub>
+
+## Identity and security at a glance
+
+| Area | What HomeIO does | Where |
+|---|---|---|
+| **Authentication** | Password sign-in (bcrypt via `password_hash`), throttled per username + IP (5 failures / 15 min), every attempt in an audit log | [`auth.php`](auth.php), [`login.php`](login.php) |
+| **MFA (TOTP)** | RFC 6238 authenticator codes (implementation verified against the RFC's test vectors); replay-protected; secrets encrypted at rest (libsodium); 10 one-time backup codes stored only as hashes; admin reset for lost devices | [`shared/totp.php`](shared/totp.php), [`account-2fa.php`](account-2fa.php) |
+| **Passwordless (FIDO2)** | WebAuthn passkeys: discoverable credentials, user verification required (so a passkey satisfies both factors), signature counters checked against cloned keys; only public keys stored | [`passkey.php`](passkey.php), [`js/webauthn.js`](js/webauthn.js) |
+| **Sessions** | Session ID regenerated at sign-in (fixation), `Secure`/`HttpOnly`/`SameSite=Lax` cookies; "remember me" uses split selector/validator tokens (only the validator's SHA-256 stored), rotated on every use, with reuse of an old validator treated as theft and the token revoked | [`auth.php`](auth.php) |
+| **Authorization** | Role-based (admin / user / read-only service account) plus per-user, attribute-style scopes: rooms, cameras, pages and map views. Enforced server-side on every request, not just hidden in the UI (least privilege) | [`api-proxy.php`](api-proxy.php), [`shared/room_access.php`](shared/room_access.php) |
+| **Impersonation with audit** | Admins can **View as** another user to verify exactly what they can reach; every action taken is attributed as `admin (as user)` | [`view-as.php`](view-as.php) |
+| **API protection** | Backend-for-frontend pattern: the browser never holds the API key; a proxy authenticates the session and passes the user's scopes to the API, which filters and refuses accordingly | [`api-proxy.php`](api-proxy.php), [`api/index.php`](api/index.php) |
+| **SSO to a downstream app** | Admins open Frigate (camera NVR) already signed in: HomeIO authenticates as a dedicated service account and hands over the session; other users get Frigate's own login | [`frigate-sso.php`](frigate-sso.php) |
+| **Conditional access** | Geo-fencing at two layers: the firewall admits only US addresses to the web ports, and the app itself refuses sign-ins and existing sessions from outside the US (a stolen cookie can't be used abroad) | [`deploy/homeio-geoblock-update`](deploy/homeio-geoblock-update), [`shared/ip_guard.php`](shared/ip_guard.php) |
+| **Threat response** | An automatic blackout service follows the web logs and blocks attackers at the firewall: repeated failed sign-ins, probes for secrets (`.env`, `.git`, `wp-login.php`...) or error floods. Allowlist, manual block/unblock and history in the UI; security alerts to phones | [`deploy/homeio-autoban`](deploy/homeio-autoban), [`js/threats.js`](js/threats.js) |
+| **Auditing** | Login history (result, IP, browser), device activity with actor attribution, and a camera access log of who watched which live camera and when | Users › Login History, Activity, Camera Settings › Activity |
+| **Secrets** | Credentials live in git-ignored config; the TOTP key and service-account password are server-only files; camera logins never reach the browser (the server streams for it) | `config/` |
+| **Platform hardening** | HSTS, `nosniff`, frame protection; directory listing off and config/backup/VCS paths denied; OS security updates installable from the Server page, with a CVE report; encrypted off-site backups; certificate monitoring | Server page |
+
+### How a request is authorized
+
+```mermaid
+flowchart LR
+    B[Browser] -->|session cookie| P[api-proxy.php]
+    P -->|authenticate session<br/>country check<br/>role check| P
+    P -->|API key + user scopes<br/>rooms, cameras, pages| A[API middleware]
+    A -->|allowlist of endpoints,<br/>every device / camera / sensor id checked| H[Route handler]
+    H --> A
+    A -->|reply filtered to the<br/>user's rooms and cameras| P
+    P --> B
+```
+
+### How someone signs in
+
+```mermaid
+flowchart TD
+    S[Sign-in page] --> G{From an allowed<br/>country?}
+    G -- no --> X[Refused and logged]
+    G -- yes --> M{Method}
+    M -- passkey --> W[WebAuthn assertion<br/>user verification required] --> OK
+    M -- password --> PW{Password OK?<br/>throttled per user + IP}
+    PW -- no --> F[Failure logged;<br/>repeated failures blackout the IP]
+    PW -- yes --> T{2FA on?}
+    T -- no --> OK
+    T -- yes --> C[TOTP or backup code<br/>5 tries, 5 minutes, no reuse] --> OK
+    OK[Session issued, ID regenerated,<br/>optional rotating remember-me token]
+```
 
 <p align="center">
-    <img src="assets/images/readme/desktop-rooms.png" width="820" alt="Every room at once on a desktop">
+    <img src="assets/images/readme/security/login-2fa.png" width="200" alt="Two-factor code step">
+    &nbsp;
+    <img src="assets/images/readme/security/users-access.png" width="200" alt="Per-user rooms and cameras">
+    &nbsp;
+    <img src="assets/images/readme/security/users-pages.png" width="200" alt="Per-user pages and room order">
+    &nbsp;
+    <img src="assets/images/readme/security/view-as.png" width="200" alt="View as another user">
 </p>
-
-<sub>Camera pictures are blurred in these screenshots.</sub>
+<p align="center">
+    <img src="assets/images/readme/security/login-history.png" width="250" alt="Login history audit">
+    &nbsp;
+    <img src="assets/images/readme/security/blocked-addresses.png" width="250" alt="Automatic blackout: blocked addresses">
+</p>
 
 ## Features
 
 ### Rooms, devices and live updates
 - **Rooms and groups**: rooms with icons and device cards in any order, a second room shown on another room's
-  tab (with or without its icon on the tab button), groups that control several devices at once, preferred
-  names, custom brightness steps and color temperatures named as colors.
+  tab, groups that control several devices at once, preferred names, custom brightness steps and color
+  temperatures named as colors.
 - **Live**: changes arrive over a WebSocket (MQTT behind it) the moment they happen: device state, room layout,
-  camera detections. On phones the room bar scrolls when there are many rooms, with Configuration pinned.
+  camera detections.
 - **Automations**: When / If / Then rules. Triggers are times (or sunrise and sunset), motion, or a sensor
   reading crossing a value; conditions can be nested AND / OR groups; actions are a sequence of device actions
-  and waits. Each automation has its own Activity tab. **Timers** for lights, plugs and groups.
-- **Remotes**: Govee 1, 2 and 6 button Bluetooth remotes and Hue dimmer switches (on the Hue Bridge or Zigbee).
-  Press and hold, several actions per button, and copying a remote's setup to another. Hue remote buttons run
-  on the Hue Bridge itself when they can.
+  and waits. **Timers** for lights, plugs and groups.
+- **Remotes**: Govee Bluetooth remotes and Hue dimmer switches, with press and hold and several actions per
+  button.
 
-<p align="center"><img src="assets/images/readme/desktop-automations.png" width="820" alt="Automations"></p>
+<p align="center">
+    <img src="assets/images/readme/phone-bedroom.png" width="260" alt="A tab holding two rooms">
+    &nbsp;
+    <img src="assets/images/readme/phone-automations.png" width="260" alt="Automations">
+</p>
 
-### Users and access
-- Admins and regular users, logins with refresh tokens, login history and rate-limited attempts.
-- **Two-factor sign-in** (optional per user, under Account): a code from any authenticator app, or one of ten
-  one-time backup codes; codes can't be reused, secrets are stored encrypted, and an admin can switch it off for
-  someone who loses their phone.
-- **Passkeys** (Account): sign in with the phone's or computer's own lock (fingerprint, face, PIN) or a security
-  key, no password or code; HomeIO stores only the public key.
-- **Automatic blackout**: addresses that fail to sign in, probe for secrets (.env, .git, wp-login...) or flood the
-  server with errors are blocked at the firewall for good (Network › Threats lists, unblocks and allowlists them);
-  sign-in and sessions only from the US (plus the home network).
-- **Per user**: which rooms they see, which cameras they may watch, which pages they get (Cameras, the House Map
-  and each of its views), their own room order and hidden rooms, and °F or °C. The server enforces all of it,
-  not just the menus.
-- **View as**: an admin sees HomeIO exactly as another user does, with a bar to go back.
+### Users
+- Per user: rooms, cameras, pages, room order, hidden rooms, °F or °C (see above for how it's enforced).
+- Two-factor sign-in and passkeys managed by each user under **Account**.
 
 ### Climate
 - Govee Bluetooth thermometers, Hue motion sensors' temperature, air conditioners' own sensors and the Sensi
@@ -59,7 +110,7 @@ cloud dashboards.
 - **Weather and windows**: an Open-Meteo forecast page, and open/close-the-windows advice from an inside sensor,
   the outside sensor and the forecast.
 
-<p align="center"><img src="assets/images/readme/desktop-sensors.png" width="820" alt="Sensor data"></p>
+<p align="center"><img src="assets/images/readme/phone-sensors.png" width="260" alt="Sensor data"></p>
 
 ### Power
 - Watts, energy and cost history for plugs that measure power (Zigbee, Kasa, VeSync); voltage and line
@@ -73,9 +124,11 @@ cloud dashboards.
 - The whole-house generator's Wi-Fi module is watched too.
 
 <p align="center">
-    <img src="assets/images/readme/desktop-electricity.png" width="560" alt="House power: voltage and frequency">
+    <img src="assets/images/readme/phone-electricity.png" width="260" alt="House power: voltage and frequency">
     &nbsp;
-    <img src="assets/images/readme/phone-power.png" width="230" alt="A plug's power history">
+    <img src="assets/images/readme/phone-power.png" width="260" alt="A plug's power history">
+    &nbsp;
+    <img src="assets/images/readme/phone-ups.png" width="260" alt="UPS with its measured battery">
 </p>
 
 ### Cameras
@@ -96,7 +149,6 @@ cloud dashboards.
 - Light and dark themes, a collapsible desktop sidebar, full-screen menus on desktop, and a full-screen layout on
   phones.
 
-<p align="center"><img src="assets/images/readme/desktop-zigbee.png" width="820" alt="Zigbee network map"></p>
 
 ## Supported devices
 
