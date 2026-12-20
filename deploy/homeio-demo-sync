@@ -20,6 +20,7 @@ chmod -R u=rwX,go=rX "$DST"
 install -d -o root -g homeio-demo -m 750 "$DST/config"  # Apache never serves config/ (zz-hardening.conf)
 install -o root -g homeio-demo -m 640 /etc/homeio-demo/config.php "$DST/config/config.php"
 install -o root -g homeio-demo -m 640 "$SRC/deploy/demo/house-map.svg" "$DST/config/house-map.svg"
+install -o root -g homeio-demo -m 640 "$SRC/deploy/demo/house-map-basement.svg" "$DST/config/house-map-basement.svg"
 install -d -o homeio-demo -g homeio-demo -m 750 "$DST/api/logs" "$DST/logs"
 
 /usr/local/sbin/homeio-demo-reset

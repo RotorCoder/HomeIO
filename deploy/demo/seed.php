@@ -31,6 +31,7 @@ $sensors = [
     ['0D:E0:00:00:00:06', 'Laundry', 8, 66, 2, 55],
     ['0D:E0:00:00:00:07', 'Garage', 9, 44, 6, 58],
     ['0D:E0:00:00:00:08', 'Outside', 10, 34, 9, 70],
+    ['0D:E0:00:00:00:09', 'Basement', 11, 63, 1, 52],
 ];
 // A reading at time t: a daily curve (coolest before dawn) plus a slow weather drift
 $reading = function ($s, $t) {
@@ -177,7 +178,7 @@ rebuildSensorSummary($pdo);
 // ---- Thermostat (a Sensi-style one, read-only in the demo)
 $pdo->prepare("INSERT INTO sensi_thermostats (id, name, model, temp, humidity, scale, mode, heat_set, cool_set, fan, running, online, rooms, sensor_rooms, updated)
                VALUES ('demo-thermostat', 'Thermostat', 'Demo Thermostat', 69.5, 44, 'F', 'heat', 69, 76, 'auto', 'heat', 1, ?, ?, ?)")
-    ->execute([$json([2]), $json([3]), $at($now)]);  // its rooms are its own column, not the rooms' device lists
+    ->execute([$json([2]), $json([]), $at($now)]);  // no room's header shows it: one sensor per room  // its rooms are its own column, not the rooms' device lists
 // ...and its history (the thermostat's chart): every 5 minutes for 30 days
 $pdo->beginTransaction();
 for ($t = $now - 30 * 86400; $t <= $now; $t += 300) $r = $addThermostatHistory($t);
@@ -290,6 +291,7 @@ $settings = [
         '0D:E0:00:00:00:05' => ['x' => 66, 'y' => 26, 'floor' => 'main'], '0D:E0:00:00:00:06' => ['x' => 66, 'y' => 84, 'floor' => 'main'],
         '0D:E0:00:00:00:07' => ['x' => 14, 'y' => 68, 'floor' => 'main'], '0D:E0:00:00:00:08' => ['x' => 13, 'y' => 26, 'floor' => 'main'],
         'thermostat:demo-thermostat' => ['x' => 48, 'y' => 47, 'floor' => 'main'],
+        '0D:E0:00:00:00:09' => ['x' => 35, 'y' => 30, 'floor' => 'basement'],
     ],
     'house_map_devices' => [
         'demo-lr-backlight' => ['x' => 45, 'y' => 62, 'floor' => 'main'], 'demo-tree' => ['x' => 33, 'y' => 82, 'floor' => 'main'],
@@ -300,6 +302,8 @@ $settings = [
         'demo-fireplace' => ['x' => 45, 'y' => 76, 'floor' => 'main'], 'demo-heater' => ['x' => 66, 'y' => 26, 'floor' => 'main'],
         'demo-kids-stars' => ['x' => 86, 'y' => 66, 'floor' => 'main'], 'demo-bed-fan' => ['x' => 86, 'y' => 14, 'floor' => 'main'],
         'demo-string' => ['x' => 13, 'y' => 18, 'floor' => 'main'],
+        'demo-sump' => ['x' => 82, 'y' => 44, 'floor' => 'basement'], 'demo-dehumidifier' => ['x' => 45, 'y' => 66, 'floor' => 'basement'],
+        'demo-basement-light' => ['x' => 35, 'y' => 48, 'floor' => 'basement'],
     ],
     'house_map_cameras' => (object)[],
     'laundry_card' => ['washer' => 'demo-washer', 'dryer' => 'demo-dryer', 'rooms' => [2]],
