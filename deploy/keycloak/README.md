@@ -37,3 +37,28 @@ It runs in Docker on the HomeIO server.
     `/etc/homeio/oidc-client-secret`.
 - **Updates:** `homeio-docker-update` (weekly) installs 26.8.x patch releases only. It dumps the `keycloak` database
   first, checks `/auth/health/ready`, and rolls back (image and database) if the new version isn't healthy.
+
+## HomeIO as the OIDC client
+
+The code is `shared/oidc.php`, `oidc-login.php`, `oidc-callback.php`, `oidc-backchannel-logout.php` and `oidc-done.php`.
+The settings are in `$config['oidc']` (see `config.php.template`).
+
+The schema it needs was applied by hand on 2026-12-20:
+
+```sql
+ALTER TABLE users ADD COLUMN oidc_sub VARCHAR(64) NULL DEFAULT NULL, ADD UNIQUE INDEX uniq_oidc_sub (oidc_sub);
+ALTER TABLE login_history MODIFY result enum('success','bad_password','unknown_user','blocked','password_ok',
+  '2fa_failed','2fa_on','2fa_off','passkey','passkey_failed','passkey_added','passkey_removed','reauth','reauth_failed',
+  'oidc','oidc_failed','oidc_linked','oidc_no_account','oidc_logout') NOT NULL;
+-- oidc_sessions is created by shared/oidc.php on first use
+```
+
+Keycloak setup for the client:
+
+- **AMR values:** the browser flow's Username Password Form, OTP Form and WebAuthn Authenticator executions each have an
+  authenticator config with `default.reference.value` set to `pwd`, `otp` and `hwk`. The client has an `amr` protocol
+  mapper. HomeIO counts a sign-in whose `amr` includes `otp` or `hwk` as its step-up MFA.
+- **Second factor:** `CONFIGURE_TOTP` is a default required action, so every new user sets up a second factor.
+  WebAuthn is an alternative to OTP.
+- **Back-channel logout URL:** `http://127.0.0.1/homeio/oidc-backchannel-logout.php`, over the loopback vhost
+  (`apache-homeio-loopback-vhost.conf`).

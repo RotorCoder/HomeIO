@@ -1,7 +1,8 @@
 // js/reauth.js - "Confirm it's you" (auth.php step-up MFA). An admin change, View as, or a change to how you sign in
 // needs a second factor proven in the last few minutes; the server refuses with 403 {reauth: true} and the caller
 // (js/api-secure.js apiFetch, js/account.js, js/webauthn.js, js/users.js) asks here, then sends the request once more.
-// Confirm with a passkey (passkey.php, js/webauthn.js) or a code from the authenticator app (reauth.php).
+// Confirm with a passkey (passkey.php, js/webauthn.js) or a code from the authenticator app (reauth.php), or, signed in
+// with Keycloak, a fresh Keycloak sign-in in a new window (oidc-login.php?stepup=1; this page waits for it to count).
 // An administrator with no second factor at all gets {mfa_setup: true}: a note that sends them to Account to set one up.
 // Self-contained (its own styles), so frigate-sso.php can use it on its own page too.
 
@@ -53,7 +54,7 @@ async function reauthShow() {
     if (!status?.success) return false;
     if (status.fresh) return true;  // confirmed in another tab meanwhile
     const passkeys = status.passkeys > 0 && typeof passkeySupported === 'function' && passkeySupported();
-    if (!passkeys && !status.totp) {
+    if (!passkeys && !status.totp && !status.keycloak) {
         reauthSetupGate();
         return false;
     }
@@ -67,10 +68,12 @@ async function reauthShow() {
         overlay.innerHTML = `
             <div class="reauth-box">
                 <h3>Confirm it's you</h3>
-                <p>This change needs ${passkeys && status.totp ? 'your passkey or a code from your authenticator app' : passkeys ? 'your passkey' : 'a code from your authenticator app'}.
+                <p>This change needs ${[passkeys && 'your passkey', status.totp && 'a code from your authenticator app', status.keycloak && 'a fresh Keycloak sign-in'].filter(Boolean).join(' or ')}.
                    You won't be asked again for ${Math.round((status.window || 600) / 60)} minutes.</p>
                 ${passkeys ? '<button type="button" class="reauth-main" data-act="passkey">Use a passkey</button>' : ''}
                 ${passkeys && status.totp ? '<div class="reauth-or">or</div>' : ''}
+                ${status.keycloak ? `<button type="button" class="${passkeys || status.totp ? '' : 'reauth-main'}" data-act="keycloak">Confirm with Keycloak</button>` : ''}
+                ${status.keycloak && status.totp ? '<div class="reauth-or">or</div>' : ''}
                 ${status.totp ? `
                     <input type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="11" placeholder="Code" aria-label="Code from your app">
                     <button type="button" class="${passkeys ? '' : 'reauth-main'}" data-act="code">Confirm with code</button>` : ''}
@@ -96,10 +99,30 @@ async function reauthShow() {
                 input.select();
             }
         };
+        // Keycloak: its sign-in opens in a new window; this one checks every 2 s until it counts (up to 5 minutes)
+        let keycloakTimer = null;
+        const confirmWithKeycloak = () => {
+            error.textContent = 'Finish signing in to Keycloak in the new window...';
+            const path = location.pathname.replace(/[^/]*$/, '');
+            window.open(`${path}oidc-login.php?stepup=1&return=${encodeURIComponent(path + 'oidc-done.php')}`, 'homeio-keycloak');
+            clearInterval(keycloakTimer);
+            const started = Date.now();
+            keycloakTimer = setInterval(async () => {
+                if (!overlay.isConnected || Date.now() - started > 300000) return clearInterval(keycloakTimer);
+                try {
+                    const now = await (await fetch('reauth.php', { credentials: 'same-origin', cache: 'no-store' })).json();
+                    if (now?.fresh) {
+                        clearInterval(keycloakTimer);
+                        finish(true);
+                    }
+                } catch (e) { /* try again */ }
+            }, 2000);
+        };
         overlay.addEventListener('click', async event => {
             const act = event.target.closest('button')?.dataset.act;
             if (act === 'cancel') finish(false);
             if (act === 'code') sendCode();
+            if (act === 'keycloak') confirmWithKeycloak();
             if (act === 'passkey') {
                 error.textContent = '';
                 try {
@@ -113,7 +136,7 @@ async function reauthShow() {
         input?.addEventListener('keydown', event => { if (event.key === 'Enter') sendCode(); });
         overlay.addEventListener('keydown', event => { if (event.key === 'Escape') finish(false); });
         document.body.appendChild(overlay);
-        (passkeys ? overlay.querySelector('[data-act="passkey"]') : input)?.focus();
+        (passkeys ? overlay.querySelector('[data-act="passkey"]') : input || overlay.querySelector('[data-act="keycloak"]'))?.focus();
     });
 }
 

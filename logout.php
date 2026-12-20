@@ -1,8 +1,16 @@
 <?php
 // logout.php
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/shared/oidc.php';
 
+// Signed in with Keycloak: end the Keycloak session too (it comes back to login.php)
+authStartSession();
+$keycloakLogout = oidcLogoutUrl($_SESSION['oidc_id_token'] ?? null);
 authLogout();
+if ($keycloakLogout) {
+    header('Location: ' . $keycloakLogout);
+    exit;
+}
 ?>
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">

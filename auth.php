@@ -99,7 +99,8 @@ function authHasMfa($userId) {
                                       (SELECT COUNT(*) FROM user_passkeys WHERE user_id = ?) AS passkeys");
     $stmt->execute([$userId, $userId]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
-    return !empty($row['totp']) || (int)$row['passkeys'] > 0;
+    // ...or this session came from Keycloak with a second factor there (shared/oidc.php; Keycloak requires one)
+    return !empty($row['totp']) || (int)$row['passkeys'] > 0 || !empty($_SESSION['oidc_mfa']);
 }
 
 function authMfaReply(array $body) {
@@ -207,6 +208,7 @@ function authIssueRememberToken($userId) {
     ]);
 
     authSetRememberCookie("$selector:$validator", $expires);
+    return $selector;
 }
 
 // Restore a session from the remember-me cookie, rotating the validator on every use.

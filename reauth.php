@@ -1,7 +1,7 @@
 <?php
 // reauth.php - "Confirm it's you" (auth.php step-up MFA, js/reauth.js), for the person really signed in (the admin,
 // during View as):
-//   GET               -> {fresh, window, seconds_left, totp, passkeys}: whether a second factor was proven recently, and which
+//   GET               -> {fresh, window, seconds_left, totp, passkeys, keycloak}: whether a second factor was proven recently, and which
 //                        ones the account can use
 //   POST {code}       -> a code from the authenticator app (or a backup code) stamps the session
 // Passkeys confirm through passkey.php (reauth_options / reauth_finish). Wrong codes count toward the same lockout as
@@ -34,7 +34,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     reauthReply(200, ['success' => true, 'fresh' => authMfaFresh(),
         'window' => MFA_FRESH_SECONDS,
         'seconds_left' => max(0, MFA_FRESH_SECONDS - (time() - (int)($_SESSION['mfa_at'] ?? 0))),
-        'totp' => totpEnabled($pdo, $id), 'passkeys' => (int)$stmt->fetchColumn()]);
+        'totp' => totpEnabled($pdo, $id), 'passkeys' => (int)$stmt->fetchColumn(),
+        'keycloak' => !empty($_SESSION['oidc'])]);  // signed in with Keycloak: it can confirm (oidc-login.php?stepup=1)
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') reauthReply(405, ['success' => false, 'error' => 'POST only']);
 
