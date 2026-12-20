@@ -3994,6 +3994,28 @@ $app->get('/admin-links', function (Request $request, Response $response) use ($
 // Configuration > Server (js/server.js, admins): the vulnerability report /usr/local/sbin/homeio-security-scan writes as
 // root (CVEs in installed packages, pending updates, PHP library advisories, Docker images), whether a scan or an
 // update is running, and the update's output. The scan and the updates run as systemd jobs (sudoers.d/homeio-security).
+// The automatic updaters (deploy/server-security, deploy/docker; the Server page's Updates tab): each one's timer (on, next
+// run), and what the Docker and PHP-library updaters last did
+function serverAutomaticUpdates(callable $active) {
+    $next = function ($timer) {
+        $when = trim((string)shell_exec('systemctl show -p NextElapseUSecRealtime --value ' . escapeshellarg($timer) . ' 2>/dev/null'));
+        return $when !== '' && ($t = strtotime($when)) ? $t : null;
+    };
+    $tail = function ($file, $lines) {
+        return is_readable($file) ? array_slice(file($file, FILE_IGNORE_NEW_LINES) ?: [], -$lines) : [];
+    };
+    $timer = fn($name) => ['on' => $active($name), 'next' => $next($name)];
+    $docker = is_readable('/var/lib/homeio-docker-update/state.json')
+        ? json_decode((string)file_get_contents('/var/lib/homeio-docker-update/state.json'), true) : null;
+    return [
+        'security' => $timer('homeio-apt-upgrade-auto.timer'),
+        'weekly' => $timer('homeio-apt-upgrade-weekly.timer'),
+        'docker' => $timer('homeio-docker-update.timer') + ['running' => $active('homeio-docker-update.service'),
+            'state' => $docker ?: (object)[], 'log' => $tail('/var/lib/homeio-docker-update/update.log', 8)],
+        'composer' => $timer('homeio-composer-update.timer') + ['log' => $tail('/var/lib/homeio-composer-update/update.log', 3)],
+    ];
+}
+
 $app->get('/server-security', function (Request $request, Response $response) use ($config) {
     try {
         $dir = '/var/lib/homeio-security';
@@ -4010,10 +4032,11 @@ $app->get('/server-security', function (Request $request, Response $response) us
             'report' => $report,
             'scanning' => $active('homeio-security-scan.service'),
             'upgrading' => $active('homeio-apt-upgrade@security.service') || $active('homeio-apt-upgrade@all.service')
-                || $active('homeio-apt-upgrade@auto.service'),  // the hourly automatic security updates
+                || $active('homeio-apt-upgrade@auto.service') || $active('homeio-apt-upgrade@soaked.service'),  // the automatic ones too
             'auto_security' => $active('homeio-apt-upgrade-auto.timer'),
             'upgrade' => $upgrade,
-            'upgrade_log' => $log
+            'upgrade_log' => $log,
+            'automatic' => serverAutomaticUpdates($active),
         ]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);

@@ -1,0 +1,15 @@
+# /etc/systemd/system/homeio-apt-upgrade-weekly.timer - Regular (non-security) apt updates, installed automatically once a
+# week, but only those out for 7+ days (homeio-apt-seen): a bad update is usually pulled by Debian within days. A fresh
+# database dump comes first; the Server page and a phone alert show what went in. Security updates don't wait
+# (homeio-apt-upgrade-auto.timer, every 5 minutes).
+[Unit]
+Description=HomeIO: install week-old regular updates automatically, weekly
+
+[Timer]
+OnCalendar=Wed *-*-* 04:40
+RandomizedDelaySec=10min
+Persistent=true
+Unit=homeio-apt-upgrade@soaked.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""homeio-apt-seen - when each pending apt update (package + version) was first seen, for the weekly "soaked" updates
+(homeio-apt-upgrade soaked): a regular update installs only once it has been out for a week, so a bad one is usually
+caught and replaced by Debian first. Security updates don't wait (homeio-apt-upgrade auto, every 5 minutes).
+  homeio-apt-seen record            note the pending updates now (run after apt-get update, every 5 minutes)
+  homeio-apt-seen soaked DAYS       print the non-security packages whose pending version was first seen DAYS+ ago
+State: /var/lib/homeio-security/first-seen.json  {package: {"version": v, "seen": unix time}}"""
+import json, os, subprocess, sys, time
+
+STATE = '/var/lib/homeio-security/first-seen.json'
+
+
+def pending():
+    out = subprocess.run(['apt', 'list', '--upgradable'], capture_output=True, text=True,
+                         env=dict(os.environ, LC_ALL='C')).stdout
+    updates = {}
+    for line in out.splitlines():
+        if '/' not in line or 'upgradable' not in line:
+            continue
+        name, rest = line.split('/', 1)
+        suites, version = rest.split(' ')[0], rest.split(' ')[1]
+        updates[name] = {'version': version, 'security': '-security' in suites}
+    return updates
+
+
+def load():
+    try:
+        with open(STATE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save(state):
+    tmp = STATE + '.part'
+    with open(tmp, 'w') as f:
+        json.dump(state, f)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, STATE)
+
+
+def record():
+    now, old, new = int(time.time()), load(), {}
+    for name, info in pending().items():
+        seen = old.get(name)
+        new[name] = {'version': info['version'], 'security': info['security'],
+                     'seen': seen['seen'] if seen and seen.get('version') == info['version'] else now}
+    save(new)
+
+
+def soaked(days):
+    limit, state = time.time() - days * 86400, load()
+    for name, info in sorted(pending().items()):
+        seen = state.get(name)
+        if not info['security'] and seen and seen.get('version') == info['version'] and seen['seen'] <= limit:
+            print(name)
+
+
+if __name__ == '__main__':
+    if sys.argv[1:2] == ['record']:
+        record()
+    elif sys.argv[1:2] == ['soaked'] and len(sys.argv) == 3:
+        soaked(float(sys.argv[2]))
+    else:
+        sys.exit(__doc__)

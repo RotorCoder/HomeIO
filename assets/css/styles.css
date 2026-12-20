@@ -10681,3 +10681,20 @@ html[data-theme="dark"] .tabs .tab[data-room="config"]:not(.active):hover {
 	color: var(--d-text-muted, #9ca3af);
 }
 .fuel-badge.full { border-color: #16a34a; color: #4ade80; }
+
+/* Server > Updates > Automatic updates (js/server.js automaticUpdatesHtml) */
+.server-auto-row {
+	display: flex;
+	gap: .7rem;
+	align-items: flex-start;
+	padding: .55rem 0;
+	border-bottom: 1px solid var(--d-border, #3a3a3a);
+}
+.server-auto-row:last-of-type { border-bottom: none; }
+.server-auto-row > i { width: 1.2rem; text-align: center; margin-top: .2rem; color: #22c55e; }
+.server-auto-row.off > i { color: var(--d-text-muted, #9ca3af); }
+.server-auto-row small { display: block; color: var(--d-text-muted, #9ca3af); margin-top: .15rem; line-height: 1.35; }
+.server-auto-list { margin: .3rem 0 0; padding-left: 1.1rem; font-size: .85rem; }
+.server-auto-list li { margin: .15rem 0; }
+.server-tag.good { color: #4ade80; border-color: #16a34a; }
+.server-tag.warn { color: #fbbf24; border-color: #b45309; }

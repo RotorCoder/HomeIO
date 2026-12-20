@@ -1,0 +1,55 @@
+#!/bin/bash
+# homeio-composer-update - HomeIO's PHP libraries (composer.json; installed in /var/www/html/vendor) patched by themselves when
+# one has a published security advisory (composer audit): only the affected packages are updated, within composer.json's
+# version ranges; then HomeIO must still answer (the login page and a signed API call). If it doesn't, the libraries and
+# composer.lock are put back. A Security alert says what happened. Nothing to do: no trace.
+# Runs daily as the repo's owner (homeio-composer-update.service, User=sjones); never as root (composer's own advice).
+set -u
+REPO=/var/www/html/homeio
+VENDOR=/var/www/html/vendor
+STATE=/var/lib/homeio-composer-update
+LOG=$STATE/update.log
+cd "$REPO" || exit 1
+mkdir -p "$STATE"
+log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
+alert() { php "$REPO/scripts/notify_cli.php" security "$1" "$2" "$3" "shield" >> "$LOG" 2>&1 || true; }
+
+# Packages with advisories (composer audit's JSON: {"advisories": {"vendor/package": [...]}})
+PKGS=$(composer audit --locked --no-interaction --format=json 2>/dev/null | php -r '
+    $a = json_decode(stream_get_contents(STDIN), true)["advisories"] ?? [];
+    echo implode(" ", array_keys(array_filter((array)$a)));')
+[ -z "$PKGS" ] && exit 0
+
+log "advisories for: $PKGS: updating them"
+BACKUP=$(mktemp -d)
+cp -a composer.lock "$BACKUP/composer.lock"
+tar -C "$(dirname "$VENDOR")" -cf "$BACKUP/vendor.tar" "$(basename "$VENDOR")"
+
+restore() {
+    cp -a "$BACKUP/composer.lock" composer.lock
+    rm -rf "$VENDOR"
+    tar -C "$(dirname "$VENDOR")" -xf "$BACKUP/vendor.tar"
+}
+
+# HomeIO still works: the login page renders and the API answers a signed request with the dashboard
+healthy() {
+    php -l api/index.php > /dev/null 2>&1 || return 1
+    [ "$(curl -s -o /dev/null -w '%{http_code}' --resolve rotorcoder.com:443:127.0.0.1 https://rotorcoder.com/homeio/login.php)" = 200 ] || return 1
+    php -r 'require "config/config.php"; require "shared/api_sign.php";
+        $u = $config["internal_api_url"] . "dashboard-update"; $c = curl_init($u);
+        curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => apiSignedHeaders("GET", $u)]);
+        $r = json_decode((string)curl_exec($c), true);
+        exit(curl_getinfo($c, CURLINFO_HTTP_CODE) === 200 && !empty($r["success"]) ? 0 : 1);'
+}
+
+if composer update $PKGS --with-all-dependencies --no-interaction --no-progress >> "$LOG" 2>&1 && sleep 3 && healthy; then
+    STILL=$(composer audit --locked --no-interaction --format=json 2>/dev/null | php -r '
+        echo implode(" ", array_keys(array_filter((array)(json_decode(stream_get_contents(STDIN), true)["advisories"] ?? []))));')
+    log "updated: $PKGS; HomeIO healthy${STILL:+; still flagged: $STILL}"
+    alert 3 "PHP libraries patched" "Security advisories fixed by updating $PKGS; HomeIO checked and working.${STILL:+ Still flagged (no fixed version within the allowed version ranges): $STILL.} composer.lock changed in the repository: commit it."
+else
+    restore
+    log "update of $PKGS failed or HomeIO was unhealthy: restored the previous libraries"
+    alert 4 "PHP library patch rolled back" "Updating $PKGS (security advisories) didn't leave HomeIO working, so the previous libraries were put back. They still need patching by hand."
+fi
+rm -rf "$BACKUP"

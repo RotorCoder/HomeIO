@@ -15,11 +15,15 @@ let serverScanAskedAt = 0;
 // Configuration > Server: two tabs, Server (administrators: below) and Services (everyone: js/ui.js
 // servicesPanelHtml). Each loads when first shown; the last tab used opens next time. The server stats refresh every
 // 2 s while the page is open (they also give each service's usage on the Services tab).
+// Server: the machine (stats, UPS, certificates) / Services / Updates (the OS, its updates and vulnerabilities, and the
+// automatic updaters: deploy/server-security, deploy/docker)
+const SERVER_TABS = ['server', 'services', 'updates'];
+
 function showServerPage(tab) {
     const admin = Boolean(window.homeioUser?.is_admin);
     let saved = null;
     try { saved = localStorage.getItem('serverTab'); } catch (e) { /* storage blocked */ }
-    tab = ['server', 'services'].includes(tab) ? tab : (saved === 'services' ? 'services' : 'server');
+    tab = SERVER_TABS.includes(tab) ? tab : (SERVER_TABS.includes(saved) ? saved : 'server');
     if (!admin) tab = 'services';  // the Server tab is for administrators
     hideServerPage();
     const popup = document.createElement('div');
@@ -40,9 +44,12 @@ function showServerPage(tab) {
                 <div class="config-tabs" id="server-tabs" role="tablist" aria-label="Server"${admin ? '' : ' hidden'}>
                     <button type="button" role="tab" data-tab="server" onclick="setServerTab('server')"><i class="fas fa-microchip"></i> Server</button>
                     <button type="button" role="tab" data-tab="services" onclick="setServerTab('services')"><i class="fas fa-gears"></i> Services</button>
+                    <button type="button" role="tab" data-tab="updates" onclick="setServerTab('updates')"><i class="fas fa-shield-halved"></i> Updates</button>
                 </div>
                 <div id="server-services-panel" hidden>${servicesPanelHtml()}</div>
                 <div id="server-server-panel" hidden>${admin ? serverPanelHtml() : ''}</div>
+                <div id="server-updates-panel" hidden>${admin ? `<div id="server-security">
+                    <div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading the security report...</div></div>` : ''}</div>
             </div>
         </div>`;
     popup.addEventListener('click', event => {
@@ -59,9 +66,9 @@ function showServerPage(tab) {
         if (!document.getElementById('server-popup')) return clearInterval(serverPageTimer);
         if (document.hidden) return;
         loadSystemStats();  // every 2 s
-        // the report every 2 s while a scan or an update runs, else every 30 s (once the Server tab has loaded)
+        // the report every 2 s while a scan or an update runs, else every 30 s (once the Updates tab has loaded)
         tick++;
-        if (!document.getElementById('server-server-panel')?.dataset.loaded) return;
+        if (!document.getElementById('server-updates-panel')?.dataset.loaded) return;
         if (serverSecurity?.scanning || serverSecurity?.upgrading || Date.now() - serverUpgradeAskedAt < 10000 || tick % 15 === 0) loadServerSecurity();
     }, 2000);
     setServerTab(tab);
@@ -75,7 +82,7 @@ function setServerTab(tab) {
         b.classList.toggle('active', b.dataset.tab === tab);
         b.setAttribute('aria-selected', b.dataset.tab === tab);
     });
-    ['server', 'services'].forEach(key => { document.getElementById(`server-${key}-panel`).hidden = key !== tab; });
+    SERVER_TABS.forEach(key => { document.getElementById(`server-${key}-panel`).hidden = key !== tab; });
     const restartAll = document.getElementById('restart-all-services');
     if (restartAll) restartAll.hidden = tab !== 'services';  // Restart all belongs to the Services tab
     const panel = document.getElementById(`server-${tab}-panel`);
@@ -83,11 +90,12 @@ function setServerTab(tab) {
     panel.dataset.loaded = '1';
     if (tab === 'services') {
         startServicesManagement();
+    } else if (tab === 'updates') {
+        loadServerSecurity();
     } else {
         renderServerStats?.();
         renderUps?.();
         loadCertificates();
-        loadServerSecurity();
     }
 }
 
@@ -116,9 +124,6 @@ function serverPanelHtml() {
                         <small class="server-summary" id="cert-summary"></small>
                     </div>
                     <div id="cert-list"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Checking...</div></div>
-                </div>
-                <div id="server-security">
-                    <div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading the security report...</div>
                 </div>`;
 }
 
@@ -171,7 +176,7 @@ function serverAgo(seconds) {
 }
 
 // Opened sections stay open as the report refreshes
-const serverOpenSections = new Set(['updates']);
+const serverOpenSections = new Set(['automatic', 'updates']);
 
 function toggleServerSection(name) {
     if (serverOpenSections.has(name)) serverOpenSections.delete(name); else serverOpenSections.add(name);
@@ -265,8 +270,8 @@ function renderServerSecurity(justFinished = false) {
             <button type="button" class="cancel-btn" onclick="startServerUpgrade('all', this)" ${upgrading || !updates.length ? 'disabled' : ''}>
                 <i class="fas fa-download"></i> Install all updates${updates.length ? ` (${updates.length})` : ''}</button>
         </div>
-        ${serverSecurity.auto_security ? `<small class="tstat-note"><i class="fas fa-robot"></i> Security updates install by themselves within 5 minutes of their release
-            (with a phone alert under Security); other updates wait for you here.</small>` : ''}
+        ${serverSecurity.auto_security ? `<small class="tstat-note"><i class="fas fa-robot"></i> Security updates install by themselves within 5 minutes of their
+            release, the others once they've been out a week (see Automatic updates above); or install them now here.</small>` : ''}
         ${upgrading || log ? `
         <div class="server-upgrade-status">${upgrading ? `<i class="fas fa-spinner fa-spin"></i> Installing ${escapeHtml(upgrade?.mode || '')} updates…`
             : `Last update (${escapeHtml(upgrade?.mode || '')}) ${upgrade?.result === 'ok' ? 'finished' : 'ended with errors'} ${serverAgo(upgrade?.finished)}`}</div>
@@ -312,7 +317,8 @@ function renderServerSecurity(justFinished = false) {
                     <div>${a.link ? `<a href="${escapeHtml(a.link)}" target="_blank" rel="noopener">${escapeHtml(a.title || 'Advisory')}</a>` : escapeHtml(a.title || '')}
                         ${a.cve ? `<small>${escapeHtml(a.cve)}</small>` : ''}</div>
                 </div>`).join('')}</div>
-            <small class="schedule-hint">Fixed by updating those libraries in HomeIO (composer update), which needs testing: ask Claude.</small>`
+            <small class="schedule-hint">Patched by themselves daily when a fixed version is within HomeIO's version ranges (checked, and
+                rolled back if HomeIO stops working); see Automatic updates above.</small>`
         : `<p class="tstat-note">No known advisories for HomeIO's ${composer.packages} PHP libraries.</p>`;
 
     const dockerBody = docker.length ? `
@@ -326,10 +332,13 @@ function renderServerSecurity(justFinished = false) {
                 </tbody>
             </table>
         </div>
-        <small class="schedule-hint">Containers update by pulling a newer image; Neolink is held at v0.6.2 on purpose (the latest leaks memory).</small>`
+        <small class="schedule-hint">Containers update by themselves weekly within their policy, health-checked and rolled back if
+            unhealthy (see Automatic updates above); Neolink is held at v0.6.2 on purpose (the latest leaks memory).</small>`
         : '<p class="tstat-note">No Docker images.</p>';
 
     box.innerHTML = overview
+        + serverSectionHtml('automatic', 'fa-robot', 'Automatic updates', automaticUpdatesSummary(serverSecurity.automatic),
+            automaticUpdatesHtml(serverSecurity.automatic), automaticUpdatesLevel(serverSecurity.automatic))
         + serverSectionHtml('updates', 'fa-download', 'Pending updates', updates.length ? `${updates.length}${security.length ? ` · ${security.length} security` : ''}` : 'Up to date',
             updatesBody, security.length ? 'bad' : updates.length ? 'warn' : 'good')
         + serverSectionHtml('cves', 'fa-bug', 'Vulnerabilities (CVEs)', `${cves.fixable ?? 0} fixable · ${cves.total ?? 0} total`, cvesBody, cves.fixable ? 'bad' : '')
@@ -340,6 +349,55 @@ function renderServerSecurity(justFinished = false) {
     const newLog = box.querySelector('.server-upgrade-log');
     if (newLog && !logScrolledUp) newLog.scrollTop = newLog.scrollHeight;  // follow the output
     if (justFinished) loadSystemStats();
+}
+
+// Updates tab > Automatic updates: what installs by itself, when it next runs, and what it last did
+function serverNextRun(seconds) {
+    if (!seconds) return 'not scheduled';
+    const when = new Date(seconds * 1000);
+    const sameDay = when.toDateString() === new Date().toDateString();
+    return when.toLocaleString([], sameDay ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+}
+
+function automaticDockerLines(docker) {
+    return Object.entries(docker?.state || {}).map(([name, s]) => {
+        if (s.failed) return `<li><strong>${escapeHtml(name)}</strong>: ${escapeHtml(s.failed)} was rolled back (unhealthy); still on the previous version</li>`;
+        if (s.announced) return `<li><strong>${escapeHtml(name)}</strong>: <span class="server-tag warn">${escapeHtml(s.announced)} waiting</span>
+            a bigger update than it installs by itself: update by hand</li>`;
+        return `<li><strong>${escapeHtml(name)}</strong>: ${escapeHtml(s.version || '')} installed ${serverAgo(s.updated)}</li>`;
+    }).join('');
+}
+
+function automaticUpdatesHtml(auto) {
+    if (!auto) return '<p class="tstat-note">Not available.</p>';
+    const row = (icon, title, how, t, extra = '') => `
+        <div class="server-auto-row${t?.on ? '' : ' off'}">
+            <i class="fas ${icon}"></i>
+            <div><strong>${title}</strong> <span class="server-tag ${t?.on ? 'good' : 'bad'}">${t?.on ? 'on' : 'off'}</span>
+                <small>${how} · next ${t?.on ? escapeHtml(serverNextRun(t.next)) : '–'}</small>${extra}</div>
+        </div>`;
+    const lastComposer = (auto.composer?.log || []).slice(-1)[0];
+    return row('fa-shield-halved', 'Security updates', 'every 5 minutes, from Debian\'s security archive; services using them restart', auto.security)
+        + row('fa-calendar-week', 'Regular updates', 'weekly, only those out for 7+ days, after a database backup', auto.weekly)
+        + row('fa-box', 'Docker containers', 'weekly: patch releases (Zigbee2MQTT: minor too), health-checked, rolled back if unhealthy',
+            auto.docker, `${auto.docker?.running ? '<small><i class="fas fa-spinner fa-spin"></i> checking now…</small>' : ''}
+            ${Object.keys(auto.docker?.state || {}).length ? `<ul class="server-auto-list">${automaticDockerLines(auto.docker)}</ul>` : ''}`)
+        + row('fa-code', 'PHP libraries', 'daily, when one has a security advisory; checked, rolled back if HomeIO stops working',
+            auto.composer, lastComposer ? `<small>${escapeHtml(lastComposer)}</small>` : '')
+        + `<small class="schedule-hint">Each sends a phone alert (Security or System) when it installs something, rolls something back, or
+            needs you. The server never restarts itself: when an update needs that, a notice above says so.</small>`;
+}
+
+function automaticUpdatesSummary(auto) {
+    if (!auto) return '–';
+    const off = ['security', 'weekly', 'docker', 'composer'].filter(k => !auto[k]?.on).length;
+    const waiting = Object.values(auto.docker?.state || {}).filter(s => s.announced || s.failed).length;
+    return off ? `${off} off` : waiting ? `${waiting} waiting for you` : 'All on';
+}
+
+function automaticUpdatesLevel(auto) {
+    if (!auto || ['security', 'weekly', 'docker', 'composer'].some(k => !auto[k]?.on)) return 'bad';
+    return Object.values(auto.docker?.state || {}).some(s => s.announced || s.failed) ? 'warn' : 'good';
 }
 
 function serverTile(value, label, level) {

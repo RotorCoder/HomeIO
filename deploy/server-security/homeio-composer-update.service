@@ -1,0 +1,13 @@
+# /etc/systemd/system/homeio-composer-update.service - PHP libraries with security advisories patched, health-checked,
+# rolled back on failure (deploy/server-security/homeio-composer-update); as the repo's owner, never root
+[Unit]
+Description=HomeIO: patch PHP libraries with security advisories
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=sjones
+Group=www-data
+Environment=HOME=/home/sjones COMPOSER_HOME=/home/sjones/.config/composer
+ExecStart=/usr/local/sbin/homeio-composer-update
+TimeoutStartSec=30min

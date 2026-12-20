@@ -1,0 +1,11 @@
+# /etc/systemd/system/homeio-docker-update.timer - weekly, after the week-old OS updates (homeio-apt-upgrade-weekly.timer)
+[Unit]
+Description=HomeIO: update Docker containers, weekly
+
+[Timer]
+OnCalendar=Wed *-*-* 05:10
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

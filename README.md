@@ -40,7 +40,8 @@ only accepts visitors from the US.)
 | **Auditing** | Login history (result, IP, browser, including step-up confirmations and their failures), device activity with actor attribution, and a camera access log of who watched which live camera and when | Users › Login History, Activity, Camera Settings › Activity |
 | **Secrets** | Credentials live in git-ignored config; the TOTP key, API signing keys, admin-gate key, MQTT and database logins are server-only files (root-only where only root needs them), never on a command line; camera logins never reach the browser (the server streams for it) | `config/`, `/etc/homeio/` |
 | **Public demo isolation** | The [live demo](https://rotorcoder.com/homeio-demo/) runs the same code, walled off in layers: its own PHP-FPM master (separate OPcache) as an unprivileged user in a systemd sandbox where the real site's code, config, secrets and data don't exist, `open_basedir` and no shell functions; its own database and account; its own sessions and cookie path; outbound traffic limited by the firewall to its own API, DNS and HTTPS; an allowlist of API calls (reads of its own data, and device switching, simulated); and a config with no real credentials | [`shared/demo.php`](shared/demo.php), [`deploy/homeio-demo-fpm.service`](deploy/homeio-demo-fpm.service), [`deploy/demo/seed.php`](deploy/demo/seed.php) |
-| **Platform hardening** | HSTS, `nosniff`, frame protection; directory listing off and config/backup/VCS paths denied; the API returns no stack traces; OS security updates installed automatically within 5 minutes of their release (with a phone alert, and a note when a restart is needed), other updates from the Server page, with a CVE report; encrypted off-site backups; certificate monitoring | Server page |
+| **Patch management** | Every layer patches itself, each the safe way for its kind: OS security fixes within 5 minutes of release; other OS updates weekly once they've been out 7 days (after a database backup); Docker containers weekly within a version policy, health-checked and rolled back automatically if unhealthy; PHP libraries daily when an advisory appears, rolled back if HomeIO stops working. Every install or rollback sends a phone alert, the Server page's Updates tab shows each updater, and a CVE report (Debian security tracker, Composer audit, image ages) runs every 6 hours | [`deploy/server-security`](deploy/server-security), [`deploy/docker/homeio-docker-update`](deploy/docker/homeio-docker-update) |
+| **Platform hardening** | HSTS, `nosniff`, frame protection; directory listing off and config/backup/VCS paths denied; the API returns no stack traces; encrypted off-site backups; certificate monitoring | Server page |
 
 ### Zero-trust hardening
 
@@ -55,6 +56,22 @@ Being inside the house's network isn't treated as proof of identity. Each hop au
 - **The message bus**: no anonymous MQTT clients. Each component has its own account, limited by an ACL to the
   topics it needs.
 - **The database**: one account per role with least privilege, instead of a single all-powerful login.
+
+### Patch management
+
+Attackers now turn published fixes into exploits within minutes, so the gap between a fix's release and the server
+having it is kept short, without letting an update break the house:
+
+| Layer | When | Safety net |
+|---|---|---|
+| OS security fixes (Debian security archive) | checked every 5 minutes, installed at once | services using the old code restart (needrestart); a kernel fix asks for a restart rather than rebooting the house unannounced |
+| Other OS updates | weekly, only those out for 7+ days | the week lets Debian catch and replace a bad update; a database dump runs first |
+| Docker containers (Frigate, Zigbee2MQTT, UniFi, MongoDB) | weekly | only patch releases (Zigbee2MQTT: minor too); data backed up, health-checked after (cameras processing, Zigbee bridge online, controller answering), and the previous image and data restored automatically if not; bigger releases, which can migrate data, wait for a person; Neolink stays pinned |
+| PHP libraries (Composer) | daily, when an advisory appears | only the affected packages, within composer.json's ranges; HomeIO checked after (login page, a signed API call), previous libraries restored if not |
+
+Each install, rollback or update waiting for a person sends a phone alert, and the Server page's Updates tab shows
+what each updater last did and when it runs next. A CVE report (Debian's security tracker, Composer audit, image ages)
+refreshes every 6 hours.
 
 <p align="center">
     <img src="assets/images/readme/security/login-2fa.png" width="200" alt="Two-factor code step">

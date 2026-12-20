@@ -1,0 +1,10 @@
+# /etc/systemd/system/homeio-docker-update.service - HomeIO's containers updated safely (deploy/docker/homeio-docker-update)
+[Unit]
+Description=HomeIO: update Docker containers (health-checked, rolled back if unhealthy)
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/homeio-docker-update
+TimeoutStartSec=2h

@@ -1,5 +1,7 @@
 #!/bin/bash
-# homeio-apt-upgrade security|all|auto - install pending apt updates for the HomeIO Server page (js/server.js), as root.
+# homeio-apt-upgrade security|all|auto|soaked - install pending apt updates for the HomeIO Server page (js/server.js), as root.
+# soaked: the weekly regular updates (homeio-apt-upgrade-weekly.timer): only those out for 7+ days (homeio-apt-seen), after
+# a fresh database backup, with the same alert as auto.
 # auto: security updates installed automatically (homeio-apt-upgrade-auto.timer, every 5 minutes; 2026-12-20): like
 # security, but a check with nothing new leaves no trace, and a phone alert (scripts/security_update_alert.php) says what was
 # installed and whether the server needs a restart to finish.
@@ -10,17 +12,25 @@
 set -u
 MODE="${1:-security}"
 AUTO=0
-if [ "$MODE" = auto ]; then
+SOAKED_PKGS=
+if [ "$MODE" = auto ] || [ "$MODE" = soaked ]; then
     AUTO=1
-    MODE=security
-    # Nothing new from the security archive: done, quietly (no log entry, no rescan)
     export DEBIAN_FRONTEND=noninteractive LC_ALL=C
     apt-get update -qq >/dev/null 2>&1
-    [ -z "$(apt list --upgradable 2>/dev/null | awk -F/ '/-security/{print $1}')" ] && exit 0
+    /usr/local/sbin/homeio-apt-seen record || true  # when each pending update first appeared (the weekly 7-day wait)
+    if [ "$MODE" = auto ]; then
+        MODE=security
+        # Nothing new from the security archive: done, quietly (no log entry, no rescan)
+        [ -z "$(apt list --upgradable 2>/dev/null | awk -F/ '/-security/{print $1}')" ] && exit 0
+    else
+        SOAKED_PKGS=$(/usr/local/sbin/homeio-apt-seen soaked 7 | tr '\n' ' ')
+        [ -z "${SOAKED_PKGS// /}" ] && exit 0  # nothing out for a week yet
+        /usr/local/sbin/homeio-db-backup >/dev/null 2>&1 || true  # a fresh database dump first
+    fi
 fi
 DIR=/var/lib/homeio-security
 LOG=$DIR/upgrade.log
-state() { printf '{"state":"%s","mode":"%s","started":%s,"finished":%s,"result":"%s"}\n' "$1" "$([ $AUTO = 1 ] && echo 'automatic security' || echo "$MODE")" "$STARTED" "${2:-null}" "${3:-}" > $DIR/upgrade.json.part && chmod 644 $DIR/upgrade.json.part && mv $DIR/upgrade.json.part $DIR/upgrade.json; }
+state() { printf '{"state":"%s","mode":"%s","started":%s,"finished":%s,"result":"%s"}\n' "$1" "$([ "$MODE" = soaked ] && echo 'weekly' || { [ $AUTO = 1 ] && echo 'automatic security' || echo "$MODE"; })" "$STARTED" "${2:-null}" "${3:-}" > $DIR/upgrade.json.part && chmod 644 $DIR/upgrade.json.part && mv $DIR/upgrade.json.part $DIR/upgrade.json; }
 STARTED=$(date +%s)
 # one run at a time (a second press waits its turn, then finds little left to do)
 exec 9>/run/homeio-apt-upgrade.lock; flock 9
@@ -32,9 +42,11 @@ state running
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a LC_ALL=C
 APT_OPTS=(-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
 {
-  echo "== $(date '+%F %T') installing $MODE updates$([ $AUTO = 1 ] && echo ' (automatic)')"
+  echo "== $(date '+%F %T') installing $MODE updates$([ $AUTO = 1 ] && echo ' (automatic)')$([ "$MODE" = soaked ] && echo ": $SOAKED_PKGS")"
   apt-get update -q
-  if [ "$MODE" = all ]; then
+  if [ "$MODE" = soaked ]; then
+    apt-get "${APT_OPTS[@]}" install --only-upgrade $SOAKED_PKGS   # (a new kernel comes in as a dependency)
+  elif [ "$MODE" = all ]; then
     apt-get "${APT_OPTS[@]}" --with-new-pkgs upgrade   # new kernels come as new packages; still never removes any
   else
     PKGS=$(apt list --upgradable 2>/dev/null | awk -F/ '/-security/{print $1}')
@@ -50,6 +62,6 @@ state done "$(date +%s)" "$([ $RC -eq 0 ] && echo ok || echo failed)"
 if [ $AUTO = 1 ]; then
     # the packages set up in the latest run only (the log keeps earlier runs: the list restarts at each run's header)
     PKGS_DONE=$(awk '/^== .* installing /{n=0; delete p} /^Setting up /{p[++n]=$3} END{for (i=1; i<=n; i++) print p[i]}' $LOG | sort -u | tr '\n' ' ')
-    php /var/www/html/homeio/scripts/security_update_alert.php "$RC" $PKGS_DONE >> $LOG 2>&1 || true
+    php /var/www/html/homeio/scripts/security_update_alert.php "$([ "$MODE" = soaked ] && echo weekly || echo security)" "$RC" $PKGS_DONE >> $LOG 2>&1 || true
 fi
 exit $RC

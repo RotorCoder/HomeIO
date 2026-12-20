@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""homeio-docker-update - Updates HomeIO's Docker containers safely, by itself (homeio-docker-update.timer, weekly):
+for each container, pull its image; if there's a new one within the container's update policy, back up its data, recreate
+it on the new image and check it's healthy; if not, put the previous image (and data) back, recreate it again and alert.
+  policy 'patch': only the same major.minor (0.18.4 -> 0.18.5);  'minor': the same major (2.14 -> 2.15);  'pinned': never.
+A bigger update (a new Frigate 0.19, UniFi 10.7) can change configs and migrate data, which a rollback can't undo, so it
+is never applied: the tag is put back on the image in use (so a restart can't pick it up) and an alert says it's there,
+once per version. The image replaced by an update is kept as homeio-rollback/<container>:previous.
+Run as root. --dry-run checks and reports, changing nothing. State: /var/lib/homeio-docker-update/state.json."""
+import json, os, re, shutil, subprocess, sys, time, urllib.request, ssl
+
+STATE = '/var/lib/homeio-docker-update/state.json'
+LOG = '/var/lib/homeio-docker-update/update.log'
+BACKUPS = '/var/lib/homeio-docker-update/backups'
+NOTIFY = ['php', '/var/www/html/homeio/scripts/notify_cli.php']
+DRY = '--dry-run' in sys.argv
+
+
+def run(*cmd, check=False, timeout=900):
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    if check and r.returncode != 0:
+        raise RuntimeError(f"{' '.join(cmd)}: {r.stderr.strip() or r.stdout.strip()}")
+    return r.stdout.strip()
+
+
+def log(msg):
+    line = time.strftime('%F %T ') + msg
+    print(line)
+    with open(LOG, 'a') as f:
+        f.write(line + '\n')
+
+
+def http_ok(url, timeout=5):
+    try:
+        ctx = ssl.create_default_context()
+        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE  # loopback, self-named certificates
+        with urllib.request.urlopen(url, timeout=timeout, context=ctx) as r:
+            return 200 <= r.status < 400, r.read().decode('utf-8', 'replace')
+    except Exception as e:
+        return False, str(e)
+
+
+# ---- Each container's version (from its image), health check and data to back up
+def label_version(image):
+    return run('docker', 'image', 'inspect', image, '--format', '{{index .Config.Labels "org.opencontainers.image.version"}}')
+
+
+def frigate_version(image):
+    out = run('docker', 'run', '--rm', '--entrypoint', 'cat', image, '/opt/frigate/frigate/version.py')
+    m = re.search(r'VERSION\s*=\s*"([^"]+)"', out)
+    return m.group(1) if m else ''
+
+
+def mongo_version(image):
+    env = run('docker', 'image', 'inspect', image, '--format', '{{range .Config.Env}}{{println .}}{{end}}')
+    m = re.search(r'^MONGO_VERSION=(\S+)', env, re.M)
+    return m.group(1) if m else ''
+
+
+def frigate_healthy():
+    ok, body = http_ok('http://127.0.0.1:5000/api/stats')
+    if not ok:
+        return False
+    cams = json.loads(body).get('cameras', {})
+    return bool(cams) and all((c.get('camera_fps') or 0) > 0 for c in cams.values())
+
+
+def zigbee_healthy():
+    # Retained bridge state: {"state":"online"} once Zigbee2MQTT is up (MQTT login: /etc/homeio/mqtt-cli)
+    out = subprocess.run(['mosquitto_sub', '-h', '127.0.0.1', '-t', 'zigbee2mqtt/bridge/state', '-C', '1', '-W', '5'],
+                         capture_output=True, text=True, env=dict(os.environ, XDG_CONFIG_HOME='/etc/homeio/mqtt-cli')).stdout
+    return '"online"' in out or out.strip() == 'online'
+
+
+def unifi_healthy():
+    return http_ok('https://127.0.0.1:8444/status')[0]
+
+
+def mongo_healthy():
+    out = run('docker', 'exec', 'unifi-db', 'mongosh', '--quiet', '--eval', 'db.runCommand({ping: 1}).ok')
+    return out.strip().endswith('1') and unifi_healthy()
+
+
+CONTAINERS = [
+    # name, compose folder, compose service, policy, version reader, health check, data folders to back up (stopped)
+    dict(name='unifi-db', dir='/opt/unifi', service='unifi-db', policy='patch', version=mongo_version,
+         healthy=mongo_healthy, backup=[]),
+    dict(name='unifi-network-application', dir='/opt/unifi', service='unifi-network-application', policy='patch',
+         version=label_version, healthy=unifi_healthy, backup=[]),
+    dict(name='zigbee2mqtt', dir='/opt/zigbee2mqtt', service='zigbee2mqtt', policy='minor', version=label_version,
+         healthy=zigbee_healthy, backup=['/opt/zigbee2mqtt/data']),
+    dict(name='frigate', dir='/opt/frigate', service='frigate', policy='patch', version=frigate_version,
+         healthy=frigate_healthy, backup=['/opt/frigate/config']),
+    dict(name='neolink', dir='/opt/neolink', service='neolink', policy='pinned', version=lambda i: '',
+         healthy=lambda: True, backup=[]),  # v0.6.2 on purpose: newer versions leak memory
+]
+HEALTH_WAIT = 300  # seconds a new container gets to come up healthy
+
+
+def numbers(version):
+    m = re.match(r'v?(\d+)\.(\d+)(?:\.(\d+))?', version or '')
+    return tuple(int(x or 0) for x in m.groups()) if m else None
+
+
+def allowed(policy, old, new):
+    a, b = numbers(old), numbers(new)
+    if not a or not b or b < a:  # unknown, or older
+        return False
+    # (the same version is fine: a rebuild of it, e.g. linuxserver's -ls159 after -ls156, with patched OS packages)
+    return a[:2] == b[:2] if policy == 'patch' else a[0] == b[0] if policy == 'minor' else False
+
+
+def compose(c, *args, timeout=600):
+    r = subprocess.run(['docker', 'compose', *args], cwd=c['dir'], capture_output=True, text=True, timeout=timeout)
+    if r.returncode != 0:
+        raise RuntimeError(f"docker compose {' '.join(args)}: {r.stderr.strip()[-300:]}")
+
+
+def wait_healthy(c):
+    deadline = time.time() + HEALTH_WAIT
+    while time.time() < deadline:
+        time.sleep(10)
+        try:
+            if c['healthy']():
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def notify(priority, title, message):
+    if DRY:
+        log(f'(dry run) would alert: {title}: {message}')
+        return
+    subprocess.run(NOTIFY + ['system', str(priority), title, message, 'whale'], capture_output=True, timeout=60)
+
+
+def main():
+    os.makedirs(BACKUPS, exist_ok=True)
+    state = json.load(open(STATE)) if os.path.exists(STATE) else {}
+    for c in CONTAINERS:
+        name = c['name']
+        if c['policy'] == 'pinned':
+            log(f'{name}: pinned, skipped')
+            continue
+        try:
+            ref = run('docker', 'inspect', name, '--format', '{{.Config.Image}}', check=True)
+            old_id = run('docker', 'inspect', name, '--format', '{{.Image}}', check=True)
+            old_version = c['version'](old_id)
+            run('docker', 'pull', '-q', ref, check=True, timeout=1800)
+            new_id = run('docker', 'image', 'inspect', ref, '--format', '{{.Id}}', check=True)
+            if new_id == old_id:
+                log(f'{name}: up to date ({old_version})')
+                continue
+            new_version = c['version'](new_id)
+            if not allowed(c['policy'], old_version, new_version):
+                # Too big a step (or unknown versions): keep running what we have, and say so once per version
+                run('docker', 'tag', old_id, ref)
+                log(f'{name}: {new_version or "a new image"} available ({old_version} running): outside the {c["policy"]} policy, not applied')
+                if state.get(name, {}).get('announced') != new_version:
+                    notify(3, f'{name} update waiting for you',
+                           f'{name} {new_version or "(new image)"} is out ({old_version} running). It\'s a bigger update than '
+                           f'HomeIO installs by itself (it can change settings or data): update it by hand when it suits.')
+                    state.setdefault(name, {})['announced'] = new_version
+                continue
+            if DRY:
+                run('docker', 'tag', old_id, ref)
+                log(f'(dry run) {name}: would update {old_version} -> {new_version}')
+                continue
+
+            log(f'{name}: updating {old_version} -> {new_version}')
+            run('docker', 'tag', old_id, f'homeio-rollback/{name}:previous')
+            backup_dir = os.path.join(BACKUPS, name)
+            if c['backup']:
+                compose(c, 'stop', c['service'])
+                shutil.rmtree(backup_dir, ignore_errors=True)
+                for path in c['backup']:
+                    shutil.copytree(path, os.path.join(backup_dir, path.strip('/').replace('/', '_')), symlinks=True,
+                                    ignore=shutil.ignore_patterns('model_cache'))
+            compose(c, 'up', '-d', '--force-recreate', '--no-deps', c['service'])
+            if wait_healthy(c):
+                log(f'{name}: {new_version} running and healthy')
+                notify(2, f'{name} updated', f'{name} updated from {old_version} to {new_version} and is working normally.')
+                state[name] = {'version': new_version, 'updated': int(time.time())}
+                continue
+
+            # Unhealthy: back to the previous image (and data), and check again
+            log(f'{name}: {new_version} not healthy after {HEALTH_WAIT}s: rolling back to {old_version}')
+            run('docker', 'tag', old_id, ref)
+            if c['backup']:
+                compose(c, 'stop', c['service'])
+                for path in c['backup']:
+                    saved = os.path.join(backup_dir, path.strip('/').replace('/', '_'))
+                    for entry in os.listdir(saved):
+                        target = os.path.join(path, entry)
+                        if os.path.isdir(target) and not os.path.islink(target):
+                            shutil.rmtree(target)
+                        elif os.path.exists(target):
+                            os.remove(target)
+                        src = os.path.join(saved, entry)
+                        (shutil.copytree if os.path.isdir(src) else shutil.copy2)(src, target)
+            compose(c, 'up', '-d', '--force-recreate', '--no-deps', c['service'])
+            back = wait_healthy(c)
+            log(f'{name}: rolled back to {old_version}: {"healthy" if back else "STILL NOT HEALTHY"}')
+            notify(4 if back else 5, f'{name} update rolled back',
+                   f'{name} {new_version} didn\'t come up healthy, so it was put back to {old_version}'
+                   + (' and is working again.' if back else ', but it still isn\'t healthy: check it now (Configuration > Server).'))
+            state.setdefault(name, {})['failed'] = new_version
+        except Exception as e:
+            log(f'{name}: error: {e}')
+            notify(4, f'{name} update check failed', f'Checking {name} for updates failed: {str(e)[:200]}')
+    if not DRY:
+        tmp = STATE + '.part'
+        json.dump(state, open(tmp, 'w'))
+        os.replace(tmp, STATE)
+
+
+if __name__ == '__main__':
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    main()

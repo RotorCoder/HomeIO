@@ -21,3 +21,17 @@ Debian security archive and, when something is new, installs it like the Server 
 a Security alert with what went in and whether a server restart is needed. A check with nothing new leaves no trace.
 The server is never restarted automatically. Install: copy the timer to `/etc/systemd/system/`, then
 `systemctl enable --now homeio-apt-upgrade-auto.timer`.
+
+## Weekly regular updates and PHP libraries (2026-12-20)
+
+- `homeio-apt-upgrade-weekly.timer` (Wednesdays ~04:40) runs `homeio-apt-upgrade soaked`: only regular updates whose
+  pending version `homeio-apt-seen` first saw 7+ days ago (it records them on every 5-minute check), after a fresh
+  database dump (`homeio-db-backup`), with the same Server-page log and phone alert.
+- `homeio-composer-update.timer` (daily ~05:30, as the repo's owner) runs `homeio-composer-update`: when `composer audit`
+  flags a library, it updates just those packages within composer.json's ranges, checks HomeIO still answers (login page,
+  signed API call) and restores the previous libraries and composer.lock if not. A successful patch changes composer.lock
+  in the repository: commit it.
+- Docker containers: see `deploy/docker/homeio-docker-update` (weekly, Wednesdays ~05:10).
+
+Install: copy the scripts to `/usr/local/sbin/`, the units to `/etc/systemd/system/`, then
+`systemctl enable --now homeio-apt-upgrade-weekly.timer homeio-composer-update.timer homeio-docker-update.timer`.
