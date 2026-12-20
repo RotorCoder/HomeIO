@@ -33,13 +33,28 @@ $sensors = [
     ['0D:E0:00:00:00:08', 'Outside', 10, 34, 9, 70],
     ['0D:E0:00:00:00:09', 'Basement', 11, 63, 1, 52],
 ];
-// A reading at time t: a daily curve (coolest before dawn) plus a slow weather drift
-$reading = function ($s, $t) {
-    [, , , $base, $swing, $hum] = $s;
+// Smooth pseudo-random wiggle for a sensor: values at fixed knots ($step seconds apart, from a hash, so the same time
+// always gives the same value), eased between. -1..1.
+$wiggle = function ($key, $t, $step) {
+    $k = (int)floor($t / $step);
+    $at = fn($i) => (crc32("$key|$step|$i") % 2001) / 1000 - 1;
+    $f = ($t - $k * $step) / $step;
+    $f = (1 - cos($f * M_PI)) / 2;
+    return $at($k) * (1 - $f) + $at($k + 1) * $f;
+};
+// A reading at time t, like a real room: a daily curve (coolest before dawn), weather fronts over a few days, smaller
+// swings within a day, and humidity moving against the temperature; the battery runs down slowly, the signal wavers
+$reading = function ($s, $t) use ($wiggle) {
+    [$mac, , , $base, $swing, $hum] = $s;
     $hour = (int)date('G', $t) + (int)date('i', $t) / 60;
     $day = sin(($hour - 9) / 24 * 2 * M_PI);
-    $drift = sin($t / 86400 / 4.3 + ord($s[0][16])) * $swing * 0.6;
-    return [(int)round($base + $day * $swing + $drift), (int)round($hum - $day * 4 + $drift)];
+    $front = $wiggle($mac, $t, 3 * 86400) * ($swing * 0.9 + 1);   // a cold snap or a mild spell
+    $short = $wiggle($mac, $t, 5 * 3600) * ($swing * 0.35 + 0.5); // the sun out, a door left open, cooking
+    $temp = $base + $day * $swing + $front + $short;
+    $humidity = $hum - $day * 3 - $front * 1.5 + $wiggle("$mac-h", $t, 8 * 3600) * 4;
+    $battery = (int)round(99 - (crc32($mac) % 30) - (time() - $t < 0 ? 0 : (30 * 86400 - min(30 * 86400, time() - $t)) / 86400 * 0.25));
+    $rssi = (int)round(-74 - (crc32($mac) % 10) + $wiggle("$mac-s", $t, 1800) * 5);
+    return [(int)round($temp), (int)round(max(15, min(95, $humidity))), $battery, $rssi];
 };
 
 // The thermostat at time t: 69° by day, set back to 66° at night, the furnace cycling about half a degree either side
@@ -63,11 +78,11 @@ $addThermostatHistory = function ($t) use ($pdo, $thermostatAt, $at) {
 // look stale between resets. Nothing is wiped.
 if (($argv[2] ?? '') === '--tick') {
     $add = $pdo->prepare("INSERT INTO thermometer_history (mac, name, rssi, temperature, humidity, battery, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)");
-    $set = $pdo->prepare("UPDATE thermometers SET temp = ?, humidity = ?, updated = ? WHERE mac = ?");
+    $set = $pdo->prepare("UPDATE thermometers SET temp = ?, humidity = ?, battery = ?, rssi = ?, updated = ? WHERE mac = ?");
     foreach ($sensors as $s) {
-        [$temp, $hum] = $reading($s, $now);
-        $add->execute([$s[0], $s[1], -70 - mt_rand(0, 15), $temp, $hum, 80, $at($now)]);
-        $set->execute([$temp, $hum, $at($now), $s[0]]);
+        [$temp, $hum, $battery, $rssi] = $reading($s, $now);
+        $add->execute([$s[0], $s[1], $rssi, $temp, $hum, $battery, $at($now)]);
+        $set->execute([$temp, $hum, $battery, $rssi, $at($now), $s[0]]);
     }
     $r = $addThermostatHistory($now);
     $pdo->prepare("UPDATE sensi_thermostats SET temp = ?, humidity = ?, heat_set = ?, running = ?, updated = ? WHERE id = 'demo-thermostat'")
@@ -160,12 +175,12 @@ $pdo->beginTransaction();
 foreach ($sensors as $s) {
     [$mac, $name, $room] = $s;
     for ($t = $now - 30 * 86400; $t <= $now; $t += 600) {  // every 10 minutes for 30 days
-        [$temp, $hum] = $reading($s, $t);
-        $insertHistory->execute([$mac, $name, -70 - mt_rand(0, 15), $temp, $hum, 80, $at($t)]);
+        [$temp, $hum, $battery, $rssi] = $reading($s, $t);
+        $insertHistory->execute([$mac, $name, $rssi, $temp, $hum, $battery, $at($t)]);
     }
-    [$temp, $hum] = $reading($s, $now);
+    [$temp, $hum, $battery, $rssi] = $reading($s, $now);
     $tab = isset($rooms[$room]) ? $room : null;  // the Kitchen and Garage have no tab: on the House Map only
-    $insertSensor->execute([$mac, $name, $name, $tab, $json($tab ? [$tab] : []), -72, $temp, $hum, 80, $at($now - 60 * 86400), $at($now)]);
+    $insertSensor->execute([$mac, $name, $name, $tab, $json($tab ? [$tab] : []), $rssi, $temp, $hum, $battery, $at($now - 60 * 86400), $at($now)]);
     if ($tab) $roomDevices[$tab][] = $mac;
 }
 $pdo->commit();
