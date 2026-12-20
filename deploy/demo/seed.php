@@ -73,6 +73,10 @@ if (($argv[2] ?? '') === '--tick') {
     $pdo->prepare("UPDATE sensi_thermostats SET temp = ?, humidity = ?, heat_set = ?, running = ?, updated = ? WHERE id = 'demo-thermostat'")
         ->execute([$r['temp'], $r['humidity'], $r['set'], $r['heating'] ? 'heat' : 'off', $at($now)]);
     $pdo->prepare("REPLACE INTO settings (name, value) VALUES ('sensi_heartbeat', ?)")->execute([(string)$now]);  // connected
+    // The washer and dryer stay 27 minutes into their loads (the demo shows them mid-load, not finishing)
+    $pdo->prepare("UPDATE appliance_cycles SET started_at = ? WHERE ended_at IS NULL AND device IN ('demo-washer', 'demo-dryer')")->execute([$at($now - 27 * 60)]);
+    $pdo->prepare("UPDATE devices SET appliance_since = ?, appliance_last_active = ?, appliance_last_on = ?, power_updated = ?
+                   WHERE device IN ('demo-washer', 'demo-dryer') AND appliance_state = 'running'")->execute([$at($now - 27 * 60), $at($now), $at($now), $at($now)]);
     require __DIR__ . '/../../shared/schema_cache.php';
     require __DIR__ . '/../../shared/sensor_history.php';
     refreshSensorSummary($pdo, $at($now - 1800));
@@ -230,16 +234,15 @@ foreach ([6, 4, 2, 1] as $daysAgo) {
     $insertCycle->execute(['demo-washer', $at($start), $at($start + 52 * 60), 512, 0.21]);
     $insertCycle->execute(['demo-dryer', $at($start + 60 * 60), $at($start + 125 * 60), 705, 0.31]);
 }
-// ...and today: the washer's second load just finished (Done, waiting to be moved over) while the dryer runs the first
-$insertCycle->execute(['demo-washer', $at($now - 130 * 60), $at($now - 78 * 60), 508, 0.2]);
-$insertCycle->execute(['demo-washer', $at($now - 62 * 60), $at($now - 10 * 60), 515, 0.21]);
-$insertCycle->execute(['demo-dryer', $at($now - 25 * 60), null, 705, 0.28]);  // still running: ~40 min left of a typical 65
-$pdo->prepare("UPDATE devices SET appliance_state = 'idle', appliance_since = ?, appliance_last_active = ?, appliance_last_on = ?,
-               appliance_unloaded_at = ?, power = 0, power_updated = ? WHERE device = 'demo-washer'")
-    ->execute([$at($now - 10 * 60), $at($now - 10 * 60), $at($now - 10 * 60), $at($now - 78 * 60), $at($now)]);
+// ...and now: both running, started 27 minutes ago (--tick keeps it at that)
+$insertCycle->execute(['demo-washer', $at($now - 27 * 60), null, 520, 0.11]);
+$insertCycle->execute(['demo-dryer', $at($now - 27 * 60), null, 705, 0.3]);
 $pdo->prepare("UPDATE devices SET appliance_state = 'running', appliance_since = ?, appliance_last_active = ?, appliance_last_on = ?,
-               power = 705, power_updated = ? WHERE device = 'demo-dryer'")
-    ->execute([$at($now - 25 * 60), $at($now), $at($now), $at($now)]);
+               power = ?, power_updated = ? WHERE device = ?")
+    ->execute([$at($now - 27 * 60), $at($now), $at($now), 480, $at($now), 'demo-washer']);
+$pdo->prepare("UPDATE devices SET appliance_state = 'running', appliance_since = ?, appliance_last_active = ?, appliance_last_on = ?,
+               power = ?, power_updated = ? WHERE device = ?")
+    ->execute([$at($now - 27 * 60), $at($now), $at($now), 705, $at($now), 'demo-dryer']);
 
 // ---- Sump pump: short runs (about 7 s near 790 W), roughly 16 a day for 30 days, the last a few minutes ago
 $t = $now - 30 * 86400;
@@ -287,9 +290,8 @@ foreach ([
     [600, 'user', 'Alex', 'device', 'demo-lr-backlight', 'TV Backlight', ['name' => 'turn', 'value' => 'on']],
     [1800, 'auto', 'Schedule', 'device', 'demo-porch', 'Porch Light', ['name' => 'turn', 'value' => 'on']],
     [3600, 'user', 'Sam', 'device', 'demo-kids-night', 'Night Light', ['name' => 'brightness', 'value' => 15]],
-    [600, 'auto', 'Washer', 'device', 'demo-washer', 'Washer', ['name' => 'cycle', 'value' => 'finished']],
-    [1500, 'auto', 'Dryer', 'device', 'demo-dryer', 'Dryer', ['name' => 'cycle', 'value' => 'started']],
-    [3720, 'auto', 'Washer', 'device', 'demo-washer', 'Washer', ['name' => 'cycle', 'value' => 'started']],
+    [1620, 'auto', 'Dryer', 'device', 'demo-dryer', 'Dryer', ['name' => 'cycle', 'value' => 'started']],
+    [1620, 'auto', 'Washer', 'device', 'demo-washer', 'Washer', ['name' => 'cycle', 'value' => 'started']],
     [9000, 'auto', 'Schedule', 'device', 'demo-tree', 'Christmas Tree', ['name' => 'turn', 'value' => 'on']],
 ] as [$ago, $type, $name, $target, $id, $targetName, $cmd]) {
     $insertActivity->execute([$at($now - $ago), $type, $name, $target, $id, $targetName, $json($cmd)]);
