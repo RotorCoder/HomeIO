@@ -26,6 +26,8 @@ only accepts visitors from the US.)
 | **Authentication** | Password sign-in (bcrypt via `password_hash`), throttled per username + IP (5 failures / 15 min), every attempt in an audit log | [`auth.php`](auth.php), [`login.php`](login.php) |
 | **MFA (TOTP)** | RFC 6238 authenticator codes (implementation verified against the RFC's test vectors); replay-protected; secrets encrypted at rest (libsodium); 10 one-time backup codes stored only as hashes; admin reset for lost devices | [`shared/totp.php`](shared/totp.php), [`account-2fa.php`](account-2fa.php) |
 | **Passwordless (FIDO2)** | WebAuthn passkeys: discoverable credentials, user verification required (so a passkey satisfies both factors), signature counters checked against cloned keys; only public keys stored | [`passkey.php`](passkey.php), [`js/webauthn.js`](js/webauthn.js) |
+| **Federated SSO (OpenID Connect)** | "Sign in with Keycloak": HomeIO is a confidential OIDC client of a self-hosted Keycloak realm. It uses the Authorization Code flow with PKCE (S256), state and nonce. The code is redeemed over the loopback with the client secret. The ID token's RS256 signature is verified against the realm's JWKS by kid, and `iss`, `aud`/`azp`, `exp`/`iat`, `nonce` and `auth_time` are checked (no "none"/HMAC algorithms accepted). Accounts are matched by subject. A realm role in the token decides who is an administrator. A second factor at Keycloak (`amr` `otp`/`hwk`) satisfies HomeIO's step-up, and step-up itself can be a forced fresh Keycloak sign-in (`prompt=login`, `max_age=0`). Logout is single: RP-initiated (`id_token_hint`) and back-channel (signed logout tokens end HomeIO's sessions and remember-me tokens) | [`shared/oidc.php`](shared/oidc.php), [`oidc-callback.php`](oidc-callback.php), [`deploy/keycloak`](deploy/keycloak) |
+| **Directory (Active Directory)** | A Samba AD domain controller is the user directory. Keycloak federates it over LDAPS, with certificate and hostname verified against HomeIO's own CA. Only members of an AD group can sign in, and an AD group maps to the admin role. Password changes write back to AD, and AD's password and lockout policy applies. Disabling a person in AD locks them out at the next sign-in. The DC has its own isolated network with no route out, and only LDAPS is published, on loopback | [`deploy/samba-ad`](deploy/samba-ad) |
 | **Sessions** | Session ID regenerated at sign-in (fixation), `Secure`/`HttpOnly`/`SameSite=Lax` cookies; "remember me" uses split selector/validator tokens (only the validator's SHA-256 stored), rotated on every use, with reuse of an old validator treated as theft and the token revoked | [`auth.php`](auth.php) |
 | **Step-up MFA** | Admins must have TOTP or a passkey enrolled to use admin screens. Admin changes, View as, Frigate SSO and changes to sign-in methods also need a second factor proven in the last 10 minutes, so a session restored from a remember-me cookie, or a password-only one, can't make them. The page asks "Confirm it's you" (passkey or code) and replays the refused request. Failed confirmations count toward the lockout and appear in login history | [`auth.php`](auth.php), [`reauth.php`](reauth.php), [`js/reauth.js`](js/reauth.js) |
 | **Authorization** | Role-based (admin / user / read-only service account) plus per-user, attribute-style scopes: rooms, cameras, pages and map views. Enforced server-side on every request, not just hidden in the UI (least privilege) | [`api-proxy.php`](api-proxy.php), [`shared/room_access.php`](shared/room_access.php) |
@@ -57,6 +59,26 @@ Being inside the house's network isn't treated as proof of identity. Each hop au
   topics it needs.
 - **The database**: one account per role with least privilege, instead of a single all-powerful login.
 
+### Identity provider: Keycloak and Active Directory
+
+People can sign in the way an enterprise app would, with standard protocols end to end:
+
+```
+Browser ──► HomeIO ──(OIDC auth code + PKCE)──► Keycloak ──(LDAPS)──► Samba AD
+                ◄── ID token (RS256, JWKS) ───┘        TOTP / passkey     users, groups, password policy
+```
+
+- **Samba AD** holds the people, their groups (`HomeIO Users`, `HomeIO Admins`) and the password policy.
+- **Keycloak** (realm `homeio`) checks the AD password, then requires its own second factor (TOTP or a passkey). It
+  issues tokens with the admin role mapped from the AD group, and brute-force protection, events and admin events
+  are on.
+- **HomeIO** verifies the tokens itself (no OIDC library: JWKS to PEM, RS256, claim checks), maps the subject to the
+  account, sets the role, and counts Keycloak's second factor as fresh MFA.
+- **Logout** at either end ends both: RP-initiated logout from HomeIO, and back-channel logout from Keycloak.
+- **Exposure:** the Keycloak admin console and master realm sit behind HomeIO's identity-aware proxy. AD isn't
+  reachable from the network at all.
+- **Fallback:** local password, TOTP and passkey sign-in still work, as a break-glass path if Keycloak is down.
+
 ### Patch management
 
 Attackers now turn published fixes into exploits within minutes, so the gap between a fix's release and the server
@@ -66,7 +88,7 @@ having it is kept short, without letting an update break the house:
 |---|---|---|
 | OS security fixes (Debian security archive) | checked every 5 minutes, installed at once | services using the old code restart (needrestart); a kernel fix asks for a restart rather than rebooting the house unannounced |
 | Other OS updates | weekly, only those out for 7+ days | the week lets Debian catch and replace a bad update; a database dump runs first |
-| Docker containers (Frigate, Zigbee2MQTT, UniFi, MongoDB) | weekly | only patch releases (Zigbee2MQTT: minor too); data backed up, health-checked after (cameras processing, Zigbee bridge online, controller answering), and the previous image and data restored automatically if not; bigger releases, which can migrate data, wait for a person; Neolink stays pinned |
+| Docker containers (Frigate, Zigbee2MQTT, UniFi, MongoDB, Keycloak, Samba AD) | weekly | only patch releases (Zigbee2MQTT: minor too); the Samba AD image is rebuilt from Debian's packages and only counts as an update when one changed; data backed up (Keycloak: its database), health-checked after (cameras processing, Zigbee bridge online, controller answering, Keycloak ready, LDAPS answering), and the previous image and data restored automatically if not; bigger releases, which can migrate data, wait for a person; Neolink stays pinned |
 | PHP libraries (Composer) | daily, when an advisory appears | only the affected packages, within composer.json's ranges; HomeIO checked after (login page, a signed API call), previous libraries restored if not |
 
 Each install, rollback or update waiting for a person sends a phone alert, and the Server page's Updates tab shows

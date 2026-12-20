@@ -10,6 +10,11 @@ services:
     network_mode: host
     mem_limit: 1280m
     env_file: .env
+    # The Samba AD DC (deploy/samba-ad) is reached over LDAPS on the loopback, by the name on its certificate
+    extra_hosts:
+      - "dc1.ad.rotorcoder.com:127.0.0.1"
+    volumes:
+      - /opt/samba-ad/tls/ca.crt:/opt/keycloak/conf/truststores/homeio-ad-ca.pem:ro
     environment:
       KC_DB: mariadb
       KC_DB_URL: jdbc:mariadb://127.0.0.1:3306/keycloak
@@ -22,6 +27,7 @@ services:
       KC_HOSTNAME: https://rotorcoder.com/auth
       KC_PROXY_HEADERS: xforwarded
       KC_HEALTH_ENABLED: "true"
+      KC_TRUSTSTORE_PATHS: /opt/keycloak/conf/truststores/homeio-ad-ca.pem
       KC_METRICS_ENABLED: "false"
       JAVA_OPTS_KC_HEAP: "-Xms256m -Xmx768m"
     command: ["start"]

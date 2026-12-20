@@ -76,6 +76,25 @@ def unifi_healthy():
     return http_ok('https://127.0.0.1:8444/status')[0]
 
 
+def samba_version(image):
+    out = run('docker', 'run', '--rm', '--entrypoint', 'samba', image, '--version')
+    m = re.search(r'Version\s+(\d+\.\d+\.\d+)', out)
+    return m.group(1) if m else ''
+
+
+def samba_healthy():
+    # LDAPS answers with HomeIO's AD certificate, and the directory itself reads
+    import socket
+    ctx = ssl.create_default_context(cafile='/opt/samba-ad/tls/ca.crt')
+    try:
+        with socket.create_connection(('127.0.0.1', 1636), timeout=5) as raw, ctx.wrap_socket(raw, server_hostname='dc1.ad.rotorcoder.com'):
+            pass
+    except Exception:
+        return False
+    return subprocess.run(['docker', 'exec', 'samba-ad', 'ldbsearch', '-H', '/var/lib/samba/private/sam.ldb', '-s', 'base', '-b', '',
+                           'dnsHostName'], capture_output=True, timeout=30).returncode == 0
+
+
 def keycloak_healthy():
     ok, body = http_ok('http://127.0.0.1:9180/auth/health/ready')
     return ok and '"UP"' in body
@@ -100,6 +119,9 @@ CONTAINERS = [
          healthy=lambda: True, backup=[]),  # v0.6.2 on purpose: newer versions leak memory
     dict(name='keycloak', dir='/opt/keycloak', service='keycloak', policy='patch', version=label_version,
          healthy=keycloak_healthy, backup=[], database='keycloak'),  # its MariaDB database is dumped first
+    # Built here from Debian stable (deploy/samba-ad): 'build' rebuilds it with the latest Debian packages instead of a pull
+    dict(name='samba-ad', dir='/opt/samba-ad', service='samba-ad', policy='patch', version=samba_version,
+         healthy=samba_healthy, backup=['/opt/samba-ad/data'], build=True),
 ]
 HEALTH_WAIT = 300  # seconds a new container gets to come up healthy
 
@@ -115,6 +137,11 @@ def allowed(policy, old, new):
         return False
     # (the same version is fine: a rebuild of it, e.g. linuxserver's -ls159 after -ls156, with patched OS packages)
     return a[:2] == b[:2] if policy == 'patch' else a[0] == b[0] if policy == 'minor' else False
+
+
+def packages(image):
+    # A built image's installed Debian packages and versions (to tell a real update from a rebuild of the same ones)
+    return run('docker', 'run', '--rm', '--entrypoint', 'dpkg-query', image, '-W', '-f', '${Package} ${Version}\\n')
 
 
 def compose(c, *args, timeout=600):
@@ -154,8 +181,15 @@ def main():
             ref = run('docker', 'inspect', name, '--format', '{{.Config.Image}}', check=True)
             old_id = run('docker', 'inspect', name, '--format', '{{.Image}}', check=True)
             old_version = c['version'](old_id)
-            run('docker', 'pull', '-q', ref, check=True, timeout=1800)
+            if c.get('build'):
+                compose(c, 'build', '--pull', '--no-cache', '-q', c['service'], timeout=1800)
+            else:
+                run('docker', 'pull', '-q', ref, check=True, timeout=1800)
             new_id = run('docker', 'image', 'inspect', ref, '--format', '{{.Id}}', check=True)
+            if new_id != old_id and c.get('build') and packages(old_id) == packages(new_id):
+                run('docker', 'tag', old_id, ref)  # a fresh build of the same packages: nothing to install
+                run('docker', 'image', 'rm', new_id)
+                new_id = old_id
             if new_id == old_id:
                 log(f'{name}: up to date ({old_version})')
                 continue

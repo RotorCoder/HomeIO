@@ -62,3 +62,17 @@ Keycloak setup for the client:
   WebAuthn is an alternative to OTP.
 - **Back-channel logout URL:** `http://127.0.0.1/homeio/oidc-backchannel-logout.php`, over the loopback vhost
   (`apache-homeio-loopback-vhost.conf`).
+
+## User federation: Samba AD
+
+The realm's user source is the AD domain in `deploy/samba-ad`, configured as the LDAP provider `homeio-ad`:
+
+- **Connection:** vendor AD, `ldaps://dc1.ad.rotorcoder.com:1636`, using the truststore. The bind DN is
+  `CN=keycloak-svc,CN=Users,...`.
+- **Users:** `OU=Users,OU=HomeIO`, filtered to `memberOf=HomeIO Users`. Usernames come from `sAMAccountName`.
+- **Mode:** `WRITABLE`, so password changes made in Keycloak go to AD. Users are imported, with a changed-user sync
+  every 5 minutes and a full sync daily.
+- **Groups:** the `homeio-groups` mapper (read-only) imports the groups in `OU=Groups,OU=HomeIO`. The Keycloak group
+  `HomeIO Admins` has the realm role `homeio-admin`.
+- **User profile:** email, first name and last name are optional, since AD accounts needn't have them.
+- **Second factor:** TOTP and passkeys stay in Keycloak, not AD.

@@ -11,12 +11,41 @@ OUT="$DIR/homeio-$STAMP.sql.gz"
 
 umask 077
 mkdir -p "$DIR"
+
+# The identity stack (2026-12-20): Keycloak's database, and the Samba AD directory (samba-tool's offline backup, safe
+# while it runs; written to /opt/samba-ad/data/lib/backups). Same keep count; a failure alerts like the main dump.
+identity_backup() {
+    local ok=0 kc="$DIR/keycloak-$STAMP.sql.gz"
+    if mariadb -N -e "SHOW DATABASES LIKE 'keycloak'" | grep -q keycloak; then
+        if mariadb-dump --single-transaction --routines --triggers keycloak | gzip -9 > "$kc.tmp" \
+            && zcat "$kc.tmp" | tail -n 1 | grep -q "^-- Dump completed"; then
+            mv "$kc.tmp" "$kc"; echo "keycloak backup ok: $kc"
+            ls -1t "$DIR"/keycloak-*.sql.gz | tail -n +$((KEEP + 1)) | xargs -r rm --
+        else
+            rm -f "$kc.tmp"; ok=1; echo "keycloak backup FAILED"
+        fi
+    fi
+    if docker inspect samba-ad > /dev/null 2>&1; then
+        if docker exec samba-ad sh -c 'mkdir -p /var/lib/samba/backups && samba-tool domain backup offline --targetdir=/var/lib/samba/backups > /dev/null \
+                && ls -1t /var/lib/samba/backups/samba-backup-*.tar.bz2 | tail -n +'$((KEEP + 1))' | xargs -r rm --'; then
+            echo "samba-ad backup ok"
+        else
+            ok=1; echo "samba-ad backup FAILED"
+        fi
+    fi
+    if [ $ok -ne 0 ]; then
+        php -r 'require "/var/www/html/homeio/config/config.php"; require "/var/www/html/homeio/shared/notify.php";
+            sendNotification("Identity backup failed", "Tonight'"'"'s Keycloak or Active Directory backup failed. The database backup is fine.", 4, ["warning"], "system");' || true
+    fi
+    return 0
+}
 for attempt in 1 2 3; do
     if mariadb-dump --single-transaction --routines --triggers --events homeio | gzip -9 > "$OUT.tmp" \
         && zcat "$OUT.tmp" | tail -n 1 | grep -q "^-- Dump completed"; then
         mv "$OUT.tmp" "$OUT"
         echo "backup ok: $OUT ($(du -h "$OUT" | cut -f1)) on attempt $attempt"
         ls -1t "$DIR"/homeio-*.sql.gz | tail -n +$((KEEP + 1)) | xargs -r rm --
+        identity_backup || exit 1
         exit 0
     fi
     echo "backup attempt $attempt failed"
