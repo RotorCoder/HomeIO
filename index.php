@@ -104,7 +104,7 @@ curl_close($curl);
         </script>
         <script src="js/units.js?v=20261217a"></script>
         <script src="js/api-secure.js?v=202612191454"></script>
-        <script src="js/ui.js?v=202612191504"></script>
+        <script src="js/ui.js?v=202612201328"></script>
         <script src="js/custom-icons.js?v=20261215a"></script>
         <script src="js/devices.js?v=202612191619"></script>
         <script src="js/groups.js?v=20261101j"></script>
@@ -115,7 +115,7 @@ curl_close($curl);
         <script src="js/all-temps.js?v=20261217u"></script>
         <script src="js/house-map.js?v=20261217u"></script>
         <script src="js/live-video.js?v=20261216a"></script>
-        <script src="js/cameras.js?v=20261217y"></script>
+        <script src="js/cameras.js?v=202612201328"></script>
         <script src="js/frigate.js?v=202612191320"></script>
         <script src="js/weather.js?v=20261217u"></script>
         <script src="js/windows.js?v=20261217u"></script>

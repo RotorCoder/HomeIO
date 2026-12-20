@@ -998,6 +998,8 @@ const SETTINGS_ITEMS = [
     { group: 'system', icon: 'fa-network-wired', label: 'Network', action: 'showNetwork()', admin: true },  // Clients and Threats tabs
     { group: 'system', icon: 'fa-users', label: 'Users', action: 'showUserManagement()', admin: true },
     { group: 'account', icon: 'fa-user-shield', label: 'Account', action: 'showAccount()', rooms: true },  // two-factor (js/account.js)
+    // The public demo (a made-up home, shared/demo.php), in a new tab
+    { group: 'account', icon: 'fa-flask', label: 'Demo', action: "window.open('/homeio-demo/', '_blank', 'noopener')", rooms: true },
     { group: 'account', icon: 'fa-right-from-bracket', label: 'Logout', action: "window.location.href='logout.php'", rooms: true }
 ];
 
@@ -1013,7 +1015,7 @@ function userPageHidden(page) {
 }
 
 // Menu items the public demo leaves out (shared/demo.php): the server, the network, sign-in methods, remotes, cameras
-const DEMO_HIDDEN_ITEMS = ['Server', 'Network', 'Account', 'Remotes', 'Cameras'];
+const DEMO_HIDDEN_ITEMS = ['Server', 'Network', 'Account', 'Remotes', 'Cameras', 'Demo'];
 
 function visibleSettingsItems() {
     const isAdmin = !!(window.homeioUser && window.homeioUser.is_admin);

@@ -965,6 +965,10 @@ function cameraList($pdo) {
             'footage' => !empty($camera['frigate']),
             'frigate_ui' => !empty($camera['frigate']) && !empty($config['frigate_ui_url']) ? 'frigate-sso.php' : null,  // signed in for admins
             'privacy' => $privacy[$camera['id']] ?? null,  // its views share it (they're the same picture)
+            // The public demo's cameras (shared/demo.php): a looping clip (open-licensed) instead of a real camera
+            'demo_video' => demoMode() ? ($camera['demo_video'] ?? null) : null,
+            'demo_poster' => demoMode() ? ($camera['demo_poster'] ?? null) : null,
+            'demo_credit' => demoMode() ? ($camera['demo_credit'] ?? null) : null,
         ];
         $cameras[$camera['id']] = $entry;
         $list[] = $entry + ['rooms' => $rooms[$camera['id']] ?? [], 'zoom' => $zooms[$camera['id']] ?? null];
@@ -3226,8 +3230,9 @@ $app->get('/power-now', function (Request $request, Response $response) use ($co
         $pdo = getDatabaseConnection($config);
         ensurePowerTables($pdo);
         $watts = [];
+        // (the demo's plugs report nothing live: their seeded watts count whenever they were written)
         $rows = $pdo->query("SELECT device, brand, model, supportCmds, power FROM devices
-                             WHERE online = 1 AND power IS NOT NULL AND power_updated > NOW() - INTERVAL 2 MINUTE");
+                             WHERE online = 1 AND power IS NOT NULL" . (demoMode() ? '' : " AND power_updated > NOW() - INTERVAL 2 MINUTE"));
         foreach ($rows->fetchAll(PDO::FETCH_ASSOC) as $row) {
             if (deviceMeasuresPower($row)) $watts[$row['device']] = round((float)$row['power'], 1);
         }

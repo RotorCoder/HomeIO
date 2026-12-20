@@ -312,6 +312,7 @@ function startCameraSnapshots(card, size) {
 // Full screen: one camera over everything (the browser's own full screen on computers)
 function openCameraViewer(id) {
     const camera = cameraList.find(c => c.id === id);
+    if (camera?.demo_video) return openDemoCameraViewer(camera);  // the public demo: its clip, full screen
     if (!camera || !camera.configured || cameraPrivacy(id)) return;
     closeCameraViewer();
     document.querySelectorAll('#cameras-grid .camera-card').forEach(stopCamera);  // resumes on close
@@ -601,6 +602,17 @@ function cameraRoomCard(camera, roomId) {
         });
         cameraRoomCards.set(key, card);
         card.style.setProperty('--zoom-transform', cameraZoomTransform(camera.id));
+        if (camera.demo_video) {
+            // The public demo (shared/demo.php): a short open-licensed clip, looping, in place of the live picture
+            card.dataset.demo = '1';
+            card.classList.add('live');
+            const video = document.createElement('video');
+            Object.assign(video, { muted: true, autoplay: true, loop: true, playsInline: true, src: camera.demo_video });
+            video.setAttribute('playsinline', '');
+            if (camera.demo_poster) video.poster = camera.demo_poster;
+            card.querySelector('img').replaceWith(video);
+            card.querySelector('.camera-status').textContent = 'Live';
+        }
     }
     if (!card.cameraShaped) {
         setCameraCardShape(card, camera.id, ...cameraRatio(camera.id));
@@ -671,6 +683,7 @@ function refreshCameraRoomCards() {
     const allowed = !document.hidden && !document.getElementById('camera-viewer')
         && document.getElementById('cameras-popup')?.style.display !== 'block';
     cameraRoomCards.forEach((card, key) => {
+        if (card.dataset.demo) return;  // the demo's cameras just loop their clip (cameraRoomCard)
         const id = key.split('|')[0];
         const privacy = cameraPrivacy(id);
         card.classList.toggle('camera-private', Boolean(privacy));
@@ -1631,4 +1644,28 @@ function pauseSnapshots() {
     clearTimeout(snapView.timer);
     const button = document.getElementById('camera-snap-play');
     if (button) button.innerHTML = '<i class="fas fa-play"></i>';
+}
+
+// The public demo's full-screen camera (shared/demo.php): its clip, bigger, with where the footage came from
+function openDemoCameraViewer(camera) {
+    document.getElementById('demo-camera-viewer')?.remove();
+    const viewer = document.createElement('div');
+    viewer.id = 'demo-camera-viewer';
+    viewer.className = 'popup-overlay';
+    viewer.style.display = 'block';
+    viewer.innerHTML = `
+        <div class="popup-container">
+            <div class="popup-header">
+                <h3><i class="fas fa-video"></i> ${escapeHtml(camera.name)}</h3>
+                <button type="button" class="close-popup-btn" aria-label="Close" onclick="this.closest('.popup-overlay').remove()"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="popup-content">
+                <video src="${escapeHtml(camera.demo_video)}" poster="${escapeHtml(camera.demo_poster || '')}" autoplay muted loop playsinline
+                       style="width: 100%; border-radius: 8px; background: #000"></video>
+                <p class="camera-settings-note">Demo footage${camera.demo_credit ? `: ${escapeHtml(camera.demo_credit)}` : ''}. In a real home this is the camera's
+                    live picture, with recordings and detections (Frigate).</p>
+            </div>
+        </div>`;
+    viewer.addEventListener('click', event => { if (event.target === viewer) viewer.remove(); });
+    document.body.appendChild(viewer);
 }

@@ -101,15 +101,34 @@ $plug = ['turn', 'power'];
 // A few of each kind, each card on one tab only. The washer and dryer are in no room's list: they show as the one
 // laundry card (settings laundry_card, Favorites); the two living room lamps only as their group's card.
 $devices = [
+    // Favorites (+ the thermostat, the washer & dryer and the Backyard camera)
     ['demo-lr-backlight', 'govee', 'H6099', 'TV Backlight', 2, null, $color, 1, 40, ['light_color' => '#8b5cf6']],
     ['demo-tree', 'kasa', 'EP25', 'Christmas Tree', 2, 'fa-tree', $plug, 1, null, ['power' => 48]],
+    // Living Room: its lights as a group (the two lamps have no cards of their own), a fireplace, a sound bar
     ['demo-lr-lamp', 'hue', 'sultan_bulb', 'Lamp', null, 'fa-lamp', $light, 1, 60],
     ['demo-lr-floor', 'hue', 'sultan_bulb', 'Floor Lamp', null, 'fa-lamp-floor', $light, 1, 60],
+    ['demo-fireplace', 'kasa', 'EP25', 'Electric Fireplace', 3, 'fa-fire', $plug, 1, null, ['power' => 1380]],
+    ['demo-soundbar', 'kasa', 'EP25', 'Sound Bar', 3, 'fa-volume-high', $plug, 1, null, ['power' => 14]],
+    // Bedroom
     ['demo-bed-lamp', 'hue', 'sultan_bulb', 'Bedside Lamp', 5, 'fa-lamp', $light, 0, 30],
+    ['demo-bed-fan', 'kasa', 'EP25', 'Ceiling Fan', 5, 'fa-fan', $plug, 1, null, ['power' => 32, 'spin_when_on' => 1]],
+    ['demo-humidifier', 'kasa', 'EP25', 'Humidifier', 5, 'fa-droplet', $plug, 0, null, ['power' => 0]],
+    // Kids' Room
     ['demo-kids-night', 'govee', 'H6008', 'Night Light', 6, 'fa-moon', $color, 1, 15, ['light_color' => '#f59e0b']],
+    ['demo-kids-stars', 'govee', 'H6008', 'Star Projector', 6, 'fa-star', $color, 1, 50, ['light_color' => '#6366f1']],
+    ['demo-kids-light', 'hue', 'sultan_bulb', "Kids' Room Light", 6, 'fa-lightbulb', $light, 0, 70],
+    // Office
     ['demo-desk-lamp', 'govee', 'H6008', 'Desk Lamp', 7, 'fa-lamp-desk', $color, 1, 70, ['light_color' => '#22d3ee']],
+    ['demo-office-light', 'hue', 'sultan_bulb', 'Office Light', 7, 'fa-lightbulb', $light, 1, 90],
+    ['demo-heater', 'kasa', 'EP25', 'Space Heater', 7, 'fa-fire-flame-curved', $plug, 0, null, ['power' => 0]],
+    // Basement
     ['demo-sump', 'kasa', 'EP25', 'Sump Pump', 11, 'fa-sump-pump', $plug, 1, null, ['power' => 0, 'appliance_type' => 'pump', 'appliance_state' => 'idle', 'show_power' => 0]],
+    ['demo-dehumidifier', 'kasa', 'EP25', 'Dehumidifier', 11, 'fa-wind', $plug, 1, null, ['power' => 285]],
+    ['demo-basement-light', 'hue', 'sultan_bulb', 'Basement Light', 11, 'fa-lightbulb', $light, 0, 100],
+    // Outside (+ the Garden camera)
     ['demo-porch', 'hue', 'sultan_bulb', 'Porch Light', 10, 'fa-lightbulb', $light, 1, 100],
+    ['demo-string', 'kasa', 'EP25', 'String Lights', 10, 'fa-star', $plug, 1, null, ['power' => 18]],
+    // The washer and dryer: only on the Washer & Dryer card (Favorites)
     ['demo-washer', 'kasa', 'EP25', 'Washer', null, 'fa-shirt', $plug, 1, null, ['power' => 0, 'appliance_type' => 'washer', 'appliance_state' => 'idle']],
     ['demo-dryer', 'kasa', 'EP25', 'Dryer', null, 'fa-wind', $plug, 1, null, ['power' => 0, 'appliance_type' => 'dryer', 'appliance_state' => 'idle']],
 ];
@@ -168,7 +187,7 @@ $pdo->prepare("UPDATE sensi_thermostats SET temp = ?, humidity = ?, heat_set = ?
 
 // ---- Rooms, with what's on each tab (Favorites: a few of everything)
 // Favorites' cards in this order: the thermostat on top, the washer & dryer below it, then its devices
-$cardOrder = [2 => ['d:thermostat-demo-thermostat', 'd:laundry-card', 'd:demo-lr-backlight', 'd:demo-tree']];
+$cardOrder = [2 => ['d:thermostat-demo-thermostat', 'd:laundry-card', 'd:camera-backyard', 'd:demo-lr-backlight', 'd:demo-tree']];
 $insertRoom = $pdo->prepare("INSERT INTO rooms (id, room_name, tab_order, icon, devices, card_order, tab_icon) VALUES (?, ?, ?, ?, ?, ?, 1)");
 foreach ($rooms as $id => [$name, $icon, $order]) {
     $insertRoom->execute([$id, $name, $order, $icon, $json(array_values(array_unique($roomDevices[$id]))),
@@ -179,6 +198,13 @@ foreach ($rooms as $id => [$name, $icon, $order]) {
 $insertPower = $pdo->prepare("INSERT INTO device_power_log (device, recorded_at, power, voltage, frequency, energy_today) VALUES (?, ?, ?, ?, 60, ?)");
 $profiles = [
     'demo-tree' => fn($h) => $h >= 16 && $h < 23 ? 48 : 0,
+    'demo-fireplace' => fn($h) => $h >= 17 && $h < 22 ? 1380 : 0,
+    'demo-soundbar' => fn($h) => $h >= 18 && $h < 23 ? 14 : 2,
+    'demo-bed-fan' => fn($h) => $h >= 22 || $h < 7 ? 32 : 0,
+    'demo-humidifier' => fn($h) => $h >= 21 || $h < 6 ? 28 : 0,
+    'demo-heater' => fn($h) => $h >= 8 && $h < 11 ? (fmod($h, 0.5) < 0.3 ? 1450 : 0) : 0,
+    'demo-dehumidifier' => fn($h) => fmod($h, 3) < 1.5 ? 285 : 3,
+    'demo-string' => fn($h) => $h >= 17 && $h < 23 ? 18 : 0,
     'demo-washer' => fn($h) => 0,
     'demo-dryer' => fn($h) => 0,
     'demo-sump' => fn($h) => 0,
@@ -271,11 +297,17 @@ $settings = [
         'demo-kids-night' => ['x' => 86, 'y' => 80, 'floor' => 'main'], 'demo-desk-lamp' => ['x' => 66, 'y' => 12, 'floor' => 'main'],
         'demo-washer' => ['x' => 66, 'y' => 72, 'floor' => 'main'], 'demo-dryer' => ['x' => 66, 'y' => 90, 'floor' => 'main'],
         'demo-porch' => ['x' => 13, 'y' => 40, 'floor' => 'main'],
+        'demo-fireplace' => ['x' => 45, 'y' => 76, 'floor' => 'main'], 'demo-heater' => ['x' => 66, 'y' => 26, 'floor' => 'main'],
+        'demo-kids-stars' => ['x' => 86, 'y' => 66, 'floor' => 'main'], 'demo-bed-fan' => ['x' => 86, 'y' => 14, 'floor' => 'main'],
+        'demo-string' => ['x' => 13, 'y' => 18, 'floor' => 'main'],
     ],
     'house_map_cameras' => (object)[],
     'laundry_card' => ['washer' => 'demo-washer', 'dryer' => 'demo-dryer', 'rooms' => [2]],
     'electricity_rate' => 0.15,
-    'camera_rooms' => (object)[],
+    'camera_rooms' => ['backyard' => [2], 'garden' => [10]],
+    // What each demo plug draws while on (shared/demo.php demoApplyCommands: switching it sets its watts)
+    'demo_watts' => ['demo-tree' => 48, 'demo-fireplace' => 1380, 'demo-soundbar' => 14, 'demo-bed-fan' => 32,
+                     'demo-humidifier' => 28, 'demo-heater' => 1450, 'demo-dehumidifier' => 285, 'demo-string' => 18],
     'sensi_heartbeat' => $now,  // the thermostat counts as connected (api/sensi.php); --tick keeps it fresh
 ];
 $insertSetting = $pdo->prepare("INSERT INTO settings (name, value) VALUES (?, ?)");

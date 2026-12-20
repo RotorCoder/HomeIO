@@ -40,10 +40,16 @@ function demoApplyCommands(PDO $pdo) {
     if (!demoMode()) return;
     $rows = $pdo->query("SELECT id, device, command FROM command_queue WHERE status = 'pending' ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
     $set = $pdo->prepare("UPDATE devices SET powerState = ?, brightness = COALESCE(?, brightness), online = 1 WHERE device = ?");
+    // A plug's watts follow it (settings demo_watts: what each draws while on), so cards and flames act like real ones
+    $demoWatts = json_decode((string)$pdo->query("SELECT value FROM settings WHERE name = 'demo_watts'")->fetchColumn(), true) ?: [];
+    $setWatts = $pdo->prepare("UPDATE devices SET power = ?, power_updated = NOW() WHERE device = ?");
     $done = $pdo->prepare("UPDATE command_queue SET status = 'completed', processed_at = NOW() WHERE id = ?");
     foreach ($rows as $row) {
         $cmd = json_decode($row['command'], true) ?: [];
-        if (($cmd['name'] ?? '') === 'turn') $set->execute([$cmd['value'] === 'on' ? 'on' : 'off', null, $row['device']]);
+        if (($cmd['name'] ?? '') === 'turn') {
+            $set->execute([$cmd['value'] === 'on' ? 'on' : 'off', null, $row['device']]);
+            if (isset($demoWatts[$row['device']])) $setWatts->execute([$cmd['value'] === 'on' ? $demoWatts[$row['device']] : 0, $row['device']]);
+        }
         if (($cmd['name'] ?? '') === 'brightness') $set->execute(['on', max(1, min(100, (int)$cmd['value'])), $row['device']]);
         $done->execute([$row['id']]);
     }
