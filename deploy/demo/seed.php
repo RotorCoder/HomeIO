@@ -41,6 +41,23 @@ $reading = function ($s, $t) {
     return [(int)round($base + $day * $swing + $drift), (int)round($hum - $day * 4 + $drift)];
 };
 
+// The thermostat at time t: 69° by day, set back to 66° at night, the furnace cycling about half a degree either side
+$thermostatAt = function ($t) {
+    $hour = (int)date('G', $t);
+    $set = $hour >= 6 && $hour < 22 ? 69 : 66;
+    $phase = sin($t / 2400);  // a heating cycle about every 2.5 hours
+    return ['temp' => round($set + 0.6 * $phase + 0.3, 1), 'humidity' => (int)round(44 + 2 * sin($t / 86400 * 2 * M_PI)),
+            'set' => $set, 'heating' => $phase < -0.2 ? 1 : 0];
+};
+$addThermostatHistory = function ($t) use ($pdo, $thermostatAt, $at) {
+    static $stmt = null;
+    $stmt = $stmt ?: $pdo->prepare("INSERT INTO sensi_history (thermostat_id, recorded_at, temp, humidity, mode, set_temp, heat_set, cool_set,
+        fan_mode, heat_demand, aux_demand, cool_demand, fan_demand, hold, online) VALUES ('demo-thermostat', ?, ?, ?, 'heat', ?, ?, 76, 'auto', ?, 0, 0, ?, 'off', 1)");
+    $r = $thermostatAt($t);
+    $stmt->execute([$at($t), $r['temp'], $r['humidity'], $r['set'], $r['set'], $r['heating'] ? 100 : 0, $r['heating'] ? 100 : 0]);
+    return $r;
+};
+
 // ---- --tick (every 5 minutes, homeio-demo-tick): a new reading from every sensor, as if they were live, so they never
 // look stale between resets. Nothing is wiped.
 if (($argv[2] ?? '') === '--tick') {
@@ -51,7 +68,9 @@ if (($argv[2] ?? '') === '--tick') {
         $add->execute([$s[0], $s[1], -70 - mt_rand(0, 15), $temp, $hum, 80, $at($now)]);
         $set->execute([$temp, $hum, $at($now), $s[0]]);
     }
-    $pdo->prepare("UPDATE sensi_thermostats SET updated = ? WHERE id = 'demo-thermostat'")->execute([$at($now)]);
+    $r = $addThermostatHistory($now);
+    $pdo->prepare("UPDATE sensi_thermostats SET temp = ?, humidity = ?, heat_set = ?, running = ?, updated = ? WHERE id = 'demo-thermostat'")
+        ->execute([$r['temp'], $r['humidity'], $r['set'], $r['heating'] ? 'heat' : 'off', $at($now)]);
     $pdo->prepare("REPLACE INTO settings (name, value) VALUES ('sensi_heartbeat', ?)")->execute([(string)$now]);  // connected
     require __DIR__ . '/../../shared/schema_cache.php';
     require __DIR__ . '/../../shared/sensor_history.php';
@@ -140,6 +159,12 @@ rebuildSensorSummary($pdo);
 $pdo->prepare("INSERT INTO sensi_thermostats (id, name, model, temp, humidity, scale, mode, heat_set, cool_set, fan, running, online, rooms, sensor_rooms, updated)
                VALUES ('demo-thermostat', 'Thermostat', 'Demo Thermostat', 69.5, 44, 'F', 'heat', 69, 76, 'auto', 'heat', 1, ?, ?, ?)")
     ->execute([$json([2]), $json([3]), $at($now)]);  // its rooms are its own column, not the rooms' device lists
+// ...and its history (the thermostat's chart): every 5 minutes for 30 days
+$pdo->beginTransaction();
+for ($t = $now - 30 * 86400; $t <= $now; $t += 300) $r = $addThermostatHistory($t);
+$pdo->commit();
+$pdo->prepare("UPDATE sensi_thermostats SET temp = ?, humidity = ?, heat_set = ?, running = ? WHERE id = 'demo-thermostat'")
+    ->execute([$r['temp'], $r['humidity'], $r['set'], $r['heating'] ? 'heat' : 'off']);
 
 // ---- Rooms, with what's on each tab (Favorites: a few of everything)
 // Favorites' cards in this order: the thermostat on top, the washer & dryer below it, then its devices
