@@ -1,0 +1,27 @@
+# Keycloak (2026-12-20): HomeIO's identity provider, OpenID Connect. Listens on 127.0.0.1 only (8180, management 9180);
+# Apache serves it at https://rotorcoder.com/auth/ (the admin console behind HomeIO's admin gate). Its database is the
+# local MariaDB (database keycloak, its own account; secrets in .env, root-only). Pinned to 26.8: the Docker updater
+# installs patch releases, never a new minor (they can migrate the database).
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8
+    container_name: keycloak
+    restart: unless-stopped
+    network_mode: host
+    mem_limit: 1280m
+    env_file: .env
+    environment:
+      KC_DB: mariadb
+      KC_DB_URL: jdbc:mariadb://127.0.0.1:3306/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_HTTP_ENABLED: "true"
+      KC_HTTP_HOST: 127.0.0.1
+      KC_HTTP_PORT: "8180"
+      KC_HTTP_MANAGEMENT_PORT: "9180"
+      KC_HTTP_RELATIVE_PATH: /auth
+      KC_HOSTNAME: https://rotorcoder.com/auth
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "false"
+      JAVA_OPTS_KC_HEAP: "-Xms256m -Xmx768m"
+    command: ["start"]

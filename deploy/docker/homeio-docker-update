@@ -76,6 +76,11 @@ def unifi_healthy():
     return http_ok('https://127.0.0.1:8444/status')[0]
 
 
+def keycloak_healthy():
+    ok, body = http_ok('http://127.0.0.1:9180/auth/health/ready')
+    return ok and '"UP"' in body
+
+
 def mongo_healthy():
     out = run('docker', 'exec', 'unifi-db', 'mongosh', '--quiet', '--eval', 'db.runCommand({ping: 1}).ok')
     return out.strip().endswith('1') and unifi_healthy()
@@ -93,6 +98,8 @@ CONTAINERS = [
          healthy=frigate_healthy, backup=['/opt/frigate/config']),
     dict(name='neolink', dir='/opt/neolink', service='neolink', policy='pinned', version=lambda i: '',
          healthy=lambda: True, backup=[]),  # v0.6.2 on purpose: newer versions leak memory
+    dict(name='keycloak', dir='/opt/keycloak', service='keycloak', policy='patch', version=label_version,
+         healthy=keycloak_healthy, backup=[], database='keycloak'),  # its MariaDB database is dumped first
 ]
 HEALTH_WAIT = 300  # seconds a new container gets to come up healthy
 
@@ -171,6 +178,15 @@ def main():
             log(f'{name}: updating {old_version} -> {new_version}')
             run('docker', 'tag', old_id, f'homeio-rollback/{name}:previous')
             backup_dir = os.path.join(BACKUPS, name)
+            if c.get('database'):
+                # A release can migrate its database: dump it first (as root, over the local socket) so a rollback can restore it
+                os.makedirs(backup_dir, exist_ok=True)
+                dump = subprocess.run(['mariadb-dump', '--single-transaction', '--routines', c['database']],
+                                      capture_output=True, timeout=900)
+                if dump.returncode != 0:
+                    raise RuntimeError(f"dumping the {c['database']} database failed: {dump.stderr.decode()[:200]}")
+                with open(os.path.join(backup_dir, 'database.sql'), 'wb') as f:
+                    f.write(dump.stdout)
             if c['backup']:
                 compose(c, 'stop', c['service'])
                 shutil.rmtree(backup_dir, ignore_errors=True)
@@ -187,6 +203,14 @@ def main():
             # Unhealthy: back to the previous image (and data), and check again
             log(f'{name}: {new_version} not healthy after {HEALTH_WAIT}s: rolling back to {old_version}')
             run('docker', 'tag', old_id, ref)
+            if c.get('database'):
+                compose(c, 'stop', c['service'])
+                # Empty it first (tables a migration added go too); its account's grants are on the name, so they stay
+                db = c['database']
+                subprocess.run(['mariadb', '-e', f'DROP DATABASE `{db}`; CREATE DATABASE `{db}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'],
+                               capture_output=True, timeout=120, check=True)
+                with open(os.path.join(backup_dir, 'database.sql'), 'rb') as f:
+                    subprocess.run(['mariadb', db], stdin=f, capture_output=True, timeout=900, check=True)
             if c['backup']:
                 compose(c, 'stop', c['service'])
                 for path in c['backup']:

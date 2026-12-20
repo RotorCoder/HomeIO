@@ -1,6 +1,6 @@
 <?php
-// admin-gate.php - The way in to the admin tools that aren't HomeIO pages (auth.php admin gate): Zigbee2MQTT and
-// phpMyAdmin (Frigate goes through frigate-sso.php, which also signs in to Frigate). Apache sends anyone without a
+// admin-gate.php - The way in to the admin tools that aren't HomeIO pages (auth.php admin gate): Zigbee2MQTT,
+// phpMyAdmin and Keycloak's admin console (Frigate goes through frigate-sso.php, which also signs in to Frigate). Apache sends anyone without a
 // valid gate cookie here. An administrator with a second factor proven in the last few minutes gets the cookie and is
 // sent on; one who hasn't is asked "Confirm it's you" first. Everyone else is refused.
 //   GET ?to=zigbee | phpmyadmin | frigate
@@ -11,6 +11,7 @@ $to = (string)($_GET['to'] ?? '');
 $targets = [
     'zigbee'     => $config['zigbee2mqtt_url'] ?? null,
     'phpmyadmin' => '/phpMyAdmin/',
+    'keycloak'   => '/auth/admin/',
     'frigate'    => 'frigate-sso.php',
 ];
 if (empty($targets[$to])) authMessagePage(404, 'Not found', 'There\'s no such admin tool.');
