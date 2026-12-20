@@ -265,7 +265,7 @@ function renderServerSecurity(justFinished = false) {
             <button type="button" class="cancel-btn" onclick="startServerUpgrade('all', this)" ${upgrading || !updates.length ? 'disabled' : ''}>
                 <i class="fas fa-download"></i> Install all updates${updates.length ? ` (${updates.length})` : ''}</button>
         </div>
-        ${serverSecurity.auto_security ? `<small class="tstat-note"><i class="fas fa-robot"></i> Security updates install by themselves within the hour
+        ${serverSecurity.auto_security ? `<small class="tstat-note"><i class="fas fa-robot"></i> Security updates install by themselves within 5 minutes of their release
             (with a phone alert under Security); other updates wait for you here.</small>` : ''}
         ${upgrading || log ? `
         <div class="server-upgrade-status">${upgrading ? `<i class="fas fa-spinner fa-spin"></i> Installing ${escapeHtml(upgrade?.mode || '')} updates…`

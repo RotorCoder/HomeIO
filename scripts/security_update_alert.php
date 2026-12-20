@@ -1,5 +1,5 @@
 <?php
-// scripts/security_update_alert.php - After security updates install by themselves (homeio-apt-upgrade auto, every hour;
+// scripts/security_update_alert.php - After security updates install by themselves (homeio-apt-upgrade auto, every 5 minutes;
 // deploy/server-security), a Security alert says what went in and what's left: services that couldn't be restarted, or
 // a server restart to finish (a new kernel). Run as root by homeio-apt-upgrade:
 //   php security_update_alert.php <apt exit code> <package> [<package>...]

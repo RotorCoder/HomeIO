@@ -1,7 +1,7 @@
 #!/bin/bash
 # homeio-apt-upgrade security|all|auto - install pending apt updates for the HomeIO Server page (js/server.js), as root.
-# auto: security updates installed automatically (homeio-apt-upgrade-auto.timer, every hour; 2026-12-20): like security,
-# but an hour with nothing new leaves no trace, and a phone alert (scripts/security_update_alert.php) says what was
+# auto: security updates installed automatically (homeio-apt-upgrade-auto.timer, every 5 minutes; 2026-12-20): like
+# security, but a check with nothing new leaves no trace, and a phone alert (scripts/security_update_alert.php) says what was
 # installed and whether the server needs a restart to finish.
 # security: only packages whose update comes from the security archive; all: every pending update (apt-get upgrade,
 # --with-new-pkgs, so a new kernel installs; it never removes packages). Services running old code are restarted (needrestart), and the scan reruns after.

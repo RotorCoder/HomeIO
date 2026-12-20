@@ -14,9 +14,10 @@ Reference copies of what runs as root, outside the web-writable tree. Install wi
 
 ## Automatic security updates (2026-12-20)
 
-`homeio-apt-upgrade-auto.timer` runs `homeio-apt-upgrade auto` every hour (and 15 minutes after boot): it checks the
+`homeio-apt-upgrade-auto.timer` runs `homeio-apt-upgrade auto` every 5 minutes (and 5 minutes after boot; a published
+fix tells attackers what to exploit, so the gap is kept short): it checks the
 Debian security archive and, when something is new, installs it like the Server page's "Install security updates"
 (needrestart restarts the services using the old code; the scan reruns), then `scripts/security_update_alert.php` sends
-a Security alert with what went in and whether a server restart is needed. An hour with nothing new leaves no trace.
+a Security alert with what went in and whether a server restart is needed. A check with nothing new leaves no trace.
 The server is never restarted automatically. Install: copy the timer to `/etc/systemd/system/`, then
 `systemctl enable --now homeio-apt-upgrade-auto.timer`.
