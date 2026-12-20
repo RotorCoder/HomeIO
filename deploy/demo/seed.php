@@ -94,9 +94,8 @@ $rooms = [
     3 => ['Living Room', 'fa-couch', 2],
     5 => ['Bedroom', 'fa-bed', 3],
     6 => ["Kids' Room", 'fa-child-reaching', 4],
-    7 => ['Office', 'fa-computer', 5],
-    11 => ['Basement', 'fa-stairs', 6],
-    10 => ['Outside', 'fa-tree', 7],
+    11 => ['Basement', 'fa-stairs', 5],
+    10 => ['Outside', 'fa-tree', 6],
 ];
 
 // ---- Devices: [id, brand, model, name, room, icon, supportCmds, on, brightness, extra]
@@ -122,10 +121,6 @@ $devices = [
     ['demo-kids-night', 'govee', 'H6008', 'Night Light', 6, 'fa-moon', $color, 1, 15, ['light_color' => '#f59e0b']],
     ['demo-kids-stars', 'govee', 'H6008', 'Star Projector', 6, 'fa-star', $color, 1, 50, ['light_color' => '#6366f1']],
     ['demo-kids-light', 'hue', 'sultan_bulb', "Kids' Room Light", 6, 'fa-lightbulb', $light, 0, 70],
-    // Office
-    ['demo-desk-lamp', 'govee', 'H6008', 'Desk Lamp', 7, 'fa-lamp-desk', $color, 1, 70, ['light_color' => '#22d3ee']],
-    ['demo-office-light', 'hue', 'sultan_bulb', 'Office Light', 7, 'fa-lightbulb', $light, 1, 90],
-    ['demo-heater', 'kasa', 'EP25', 'Space Heater', 7, 'fa-fire-flame-curved', $plug, 0, null, ['power' => 0]],
     // Basement
     ['demo-sump', 'kasa', 'EP25', 'Sump Pump', 11, 'fa-sump-pump', $plug, 1, null, ['power' => 0, 'appliance_type' => 'pump', 'appliance_state' => 'idle', 'show_power' => 0]],
     ['demo-dehumidifier', 'kasa', 'EP25', 'Dehumidifier', 11, 'fa-wind', $plug, 1, null, ['power' => 285]],
@@ -207,7 +202,6 @@ $profiles = [
     'demo-soundbar' => fn($h) => $h >= 18 && $h < 23 ? 14 : 2,
     'demo-bed-fan' => fn($h) => $h >= 22 || $h < 7 ? 32 : 0,
     'demo-humidifier' => fn($h) => $h >= 21 || $h < 6 ? 28 : 0,
-    'demo-heater' => fn($h) => $h >= 8 && $h < 11 ? (fmod($h, 0.5) < 0.3 ? 1450 : 0) : 0,
     'demo-dehumidifier' => fn($h) => fmod($h, 3) < 1.5 ? 285 : 3,
     'demo-string' => fn($h) => $h >= 17 && $h < 23 ? 18 : 0,
     'demo-washer' => fn($h) => 0,
@@ -310,10 +304,10 @@ $settings = [
     'house_map_devices' => [
         'demo-lr-backlight' => ['x' => 45, 'y' => 62, 'floor' => 'main'], 'demo-tree' => ['x' => 33, 'y' => 82, 'floor' => 'main'],
         'group:1' => ['x' => 33, 'y' => 72, 'floor' => 'main'], 'demo-bed-lamp' => ['x' => 86, 'y' => 40, 'floor' => 'main'],
-        'demo-kids-night' => ['x' => 86, 'y' => 80, 'floor' => 'main'], 'demo-desk-lamp' => ['x' => 66, 'y' => 12, 'floor' => 'main'],
+        'demo-kids-night' => ['x' => 86, 'y' => 80, 'floor' => 'main'],
         'demo-washer' => ['x' => 66, 'y' => 72, 'floor' => 'main'], 'demo-dryer' => ['x' => 66, 'y' => 90, 'floor' => 'main'],
         'demo-porch' => ['x' => 13, 'y' => 40, 'floor' => 'main'],
-        'demo-fireplace' => ['x' => 45, 'y' => 76, 'floor' => 'main'], 'demo-heater' => ['x' => 66, 'y' => 26, 'floor' => 'main'],
+        'demo-fireplace' => ['x' => 45, 'y' => 76, 'floor' => 'main'],
         'demo-kids-stars' => ['x' => 86, 'y' => 66, 'floor' => 'main'], 'demo-bed-fan' => ['x' => 86, 'y' => 14, 'floor' => 'main'],
         'demo-string' => ['x' => 13, 'y' => 18, 'floor' => 'main'],
         'demo-sump' => ['x' => 82, 'y' => 44, 'floor' => 'basement'], 'demo-dehumidifier' => ['x' => 45, 'y' => 66, 'floor' => 'basement'],
@@ -325,7 +319,7 @@ $settings = [
     'camera_rooms' => ['backyard' => [2], 'garden' => [10]],
     // What each demo plug draws while on (shared/demo.php demoApplyCommands: switching it sets its watts)
     'demo_watts' => ['demo-tree' => 48, 'demo-fireplace' => 1380, 'demo-soundbar' => 14, 'demo-bed-fan' => 32,
-                     'demo-humidifier' => 28, 'demo-heater' => 1450, 'demo-dehumidifier' => 285, 'demo-string' => 18],
+                     'demo-humidifier' => 28, 'demo-dehumidifier' => 285, 'demo-string' => 18],
     'sensi_heartbeat' => $now,  // the thermostat counts as connected (api/sensi.php); --tick keeps it fresh
 ];
 $insertSetting = $pdo->prepare("INSERT INTO settings (name, value) VALUES (?, ?)");
