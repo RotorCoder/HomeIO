@@ -11,3 +11,12 @@ Reference copies of what runs as root, outside the web-writable tree. Install wi
 - `homeio-security-scan`: writes /var/lib/homeio-security/report.json (CVEs via debsecan, pending apt updates,
   composer audit, Docker images, reboot/restart needs via needrestart). Every 6 hours, and on Check now.
 - `homeio-apt-upgrade security|all`: installs updates, restarts services using old libraries, rescans.
+
+## Automatic security updates (2026-12-20)
+
+`homeio-apt-upgrade-auto.timer` runs `homeio-apt-upgrade auto` every hour (and 15 minutes after boot): it checks the
+Debian security archive and, when something is new, installs it like the Server page's "Install security updates"
+(needrestart restarts the services using the old code; the scan reruns), then `scripts/security_update_alert.php` sends
+a Security alert with what went in and whether a server restart is needed. An hour with nothing new leaves no trace.
+The server is never restarted automatically. Install: copy the timer to `/etc/systemd/system/`, then
+`systemctl enable --now homeio-apt-upgrade-auto.timer`.

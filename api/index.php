@@ -4009,7 +4009,9 @@ $app->get('/server-security', function (Request $request, Response $response) us
         return sendSuccessResponse($response, [
             'report' => $report,
             'scanning' => $active('homeio-security-scan.service'),
-            'upgrading' => $active('homeio-apt-upgrade@security.service') || $active('homeio-apt-upgrade@all.service'),
+            'upgrading' => $active('homeio-apt-upgrade@security.service') || $active('homeio-apt-upgrade@all.service')
+                || $active('homeio-apt-upgrade@auto.service'),  // the hourly automatic security updates
+            'auto_security' => $active('homeio-apt-upgrade-auto.timer'),
             'upgrade' => $upgrade,
             'upgrade_log' => $log
         ]);
@@ -4033,7 +4035,7 @@ $app->post('/server-upgrade', function (Request $request, Response $response) us
         $data = json_decode($request->getBody()->getContents(), true) ?: [];
         $mode = $data['mode'] ?? '';
         if (!in_array($mode, ['security', 'all'], true)) throw new Exception('mode must be security or all');
-        foreach (['security', 'all'] as $running) {  // one at a time: a second press is refused, not queued
+        foreach (['security', 'all', 'auto'] as $running) {  // one at a time: a second press is refused, not queued
             if (in_array(trim((string)shell_exec("systemctl is-active homeio-apt-upgrade@$running.service 2>/dev/null")), ['active', 'activating'], true)) {
                 throw new Exception('Updates are already being installed');
             }

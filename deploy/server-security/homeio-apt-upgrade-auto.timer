@@ -1,0 +1,17 @@
+# /etc/systemd/system/homeio-apt-upgrade-auto.timer - Security updates installed automatically (2026-12-20): every
+# hour (and 15 minutes after boot), homeio-apt-upgrade auto checks the Debian security archive and installs whatever is
+# new, restarting the services that used the old code (needrestart); an hour with nothing new leaves no trace. A phone
+# alert (Security) says what went in and whether a server restart is needed to finish. Regular, non-security updates
+# stay manual (Configuration > Server).
+[Unit]
+Description=HomeIO: install security updates automatically, every hour
+
+[Timer]
+OnBootSec=15min
+OnCalendar=hourly
+RandomizedDelaySec=5min
+Persistent=true
+Unit=homeio-apt-upgrade@auto.service
+
+[Install]
+WantedBy=timers.target

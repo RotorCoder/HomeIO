@@ -1,14 +1,26 @@
 #!/bin/bash
-# homeio-apt-upgrade security|all - install pending apt updates for the HomeIO Server page (js/server.js), as root.
+# homeio-apt-upgrade security|all|auto - install pending apt updates for the HomeIO Server page (js/server.js), as root.
+# auto: security updates installed automatically (homeio-apt-upgrade-auto.timer, every hour; 2026-12-20): like security,
+# but an hour with nothing new leaves no trace, and a phone alert (scripts/security_update_alert.php) says what was
+# installed and whether the server needs a restart to finish.
 # security: only packages whose update comes from the security archive; all: every pending update (apt-get upgrade,
 # --with-new-pkgs, so a new kernel installs; it never removes packages). Services running old code are restarted (needrestart), and the scan reruns after.
 # Progress: /var/lib/homeio-security/upgrade.log; state: /var/lib/homeio-security/upgrade.json.
 # Run as homeio-apt-upgrade@security.service / @all.service (the page's buttons, through sudo systemctl start).
 set -u
 MODE="${1:-security}"
+AUTO=0
+if [ "$MODE" = auto ]; then
+    AUTO=1
+    MODE=security
+    # Nothing new from the security archive: done, quietly (no log entry, no rescan)
+    export DEBIAN_FRONTEND=noninteractive LC_ALL=C
+    apt-get update -qq >/dev/null 2>&1
+    [ -z "$(apt list --upgradable 2>/dev/null | awk -F/ '/-security/{print $1}')" ] && exit 0
+fi
 DIR=/var/lib/homeio-security
 LOG=$DIR/upgrade.log
-state() { printf '{"state":"%s","mode":"%s","started":%s,"finished":%s,"result":"%s"}\n' "$1" "$MODE" "$STARTED" "${2:-null}" "${3:-}" > $DIR/upgrade.json.part && chmod 644 $DIR/upgrade.json.part && mv $DIR/upgrade.json.part $DIR/upgrade.json; }
+state() { printf '{"state":"%s","mode":"%s","started":%s,"finished":%s,"result":"%s"}\n' "$1" "$([ $AUTO = 1 ] && echo 'automatic security' || echo "$MODE")" "$STARTED" "${2:-null}" "${3:-}" > $DIR/upgrade.json.part && chmod 644 $DIR/upgrade.json.part && mv $DIR/upgrade.json.part $DIR/upgrade.json; }
 STARTED=$(date +%s)
 # one run at a time (a second press waits its turn, then finds little left to do)
 exec 9>/run/homeio-apt-upgrade.lock; flock 9
@@ -20,7 +32,7 @@ state running
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a LC_ALL=C
 APT_OPTS=(-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
 {
-  echo "== $(date '+%F %T') installing $MODE updates"
+  echo "== $(date '+%F %T') installing $MODE updates$([ $AUTO = 1 ] && echo ' (automatic)')"
   apt-get update -q
   if [ "$MODE" = all ]; then
     apt-get "${APT_OPTS[@]}" --with-new-pkgs upgrade   # new kernels come as new packages; still never removes any
@@ -34,4 +46,10 @@ echo "== $(date '+%F %T') apt finished (exit $RC); rescanning" >> $LOG
 /usr/local/sbin/homeio-security-scan >> $LOG 2>&1
 echo "== $(date '+%F %T') done" >> $LOG
 state done "$(date +%s)" "$([ $RC -eq 0 ] && echo ok || echo failed)"
+# Automatic: tell whoever gets Security alerts what went in (this run's "Setting up" lines) and what's left to do
+if [ $AUTO = 1 ]; then
+    # the packages set up in the latest run only (the log keeps earlier runs: the list restarts at each run's header)
+    PKGS_DONE=$(awk '/^== .* installing /{n=0; delete p} /^Setting up /{p[++n]=$3} END{for (i=1; i<=n; i++) print p[i]}' $LOG | sort -u | tr '\n' ' ')
+    php /var/www/html/homeio/scripts/security_update_alert.php "$RC" $PKGS_DONE >> $LOG 2>&1 || true
+fi
 exit $RC
