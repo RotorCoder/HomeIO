@@ -142,7 +142,7 @@ $devices = [
     ['demo-basement-light', 'hue', 'sultan_bulb', 'Basement Light', 11, 'fa-lightbulb', $light, 0, 100],
     // Outside (+ the Garden camera)
     ['demo-porch', 'hue', 'sultan_bulb', 'Porch Light', 10, 'fa-lightbulb', $light, 1, 100],
-    ['demo-string', 'kasa', 'EP25', 'String Lights', 10, 'fa-star', $plug, 1, null, ['power' => 18]],
+    ['demo-string', 'kasa', 'EP25', 'String Lights', 10, 'fa-lights-holiday', $plug, 1, null, ['power' => 18]],
     // The washer and dryer: only on the Washer & Dryer card (Favorites)
     ['demo-washer', 'kasa', 'EP25', 'Washer', null, 'fa-shirt', $plug, 1, null, ['power' => 0, 'appliance_type' => 'washer', 'appliance_state' => 'idle', 'show_power' => 0]],
     ['demo-dryer', 'kasa', 'EP25', 'Dryer', null, 'fa-wind', $plug, 1, null, ['power' => 0, 'appliance_type' => 'dryer', 'appliance_state' => 'idle', 'show_power' => 0]],
