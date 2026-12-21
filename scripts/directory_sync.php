@@ -68,7 +68,25 @@ try {
 @unlink(sys_get_temp_dir() . '/homeio-directory-sync-failed');
 
 $pdo = authDb();
-$linked = $pdo->query("SELECT id, username, is_admin, oidc_sub, disabled_at, disabled_reason FROM users WHERE oidc_sub IS NOT NULL")->fetchAll(PDO::FETCH_ASSOC);
+$linked = $pdo->query("SELECT id, username, is_admin, oidc_sub, oidc_ad_guid, disabled_at, disabled_reason FROM users WHERE oidc_sub IS NOT NULL")->fetchAll(PDO::FETCH_ASSOC);
+
+// A linked account whose Keycloak id isn't among the members may just have a new id (Keycloak re-imported the user from
+// AD): find the Keycloak user by name, and if its LDAP_ID is the same AD objectGUID, move the link instead of turning it off
+foreach ($linked as &$u) {
+    if (array_key_exists($u['oidc_sub'], $users) || !$u['oidc_ad_guid']) continue;
+    try {
+        foreach (kcAdmin($c, $token, '/users?exact=true&username=' . rawurlencode($u['username'])) as $k) {
+            if (strtolower((string)($k['attributes']['LDAP_ID'][0] ?? '')) === $u['oidc_ad_guid'] && $k['id'] !== $u['oidc_sub']) {
+                $log("relink {$u['username']}: new Keycloak id for the same AD account");
+                if (!$dry) $pdo->prepare("UPDATE users SET oidc_sub = ? WHERE id = ?")->execute([$k['id'], $u['id']]);
+                $u['oidc_sub'] = $k['id'];
+            }
+        }
+    } catch (Throwable $e) {
+        $log("relink check for {$u['username']} failed: " . $e->getMessage());
+    }
+}
+unset($u);
 $off = $on = $admin = [];
 foreach ($linked as $u) {
     $member = array_key_exists($u['oidc_sub'], $users);

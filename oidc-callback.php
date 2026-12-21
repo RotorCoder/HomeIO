@@ -24,6 +24,12 @@ try {
 }
 
 $name = (string)($claims['preferred_username'] ?? $claims['sub']);
+// Only members of HomeIO Users (Active Directory, through Keycloak's groups claim) may use HomeIO, linked account or not
+$memberOf = array_map(fn($g) => ltrim((string)$g, '/'), (array)($claims['groups'] ?? []));
+if (!in_array(OIDC_USERS_GROUP, $memberOf, true)) {
+    authLogHistory($name, $ip, 'oidc_no_account');
+    authMessagePage(403, 'Not a HomeIO user', "Keycloak signed you in as \"$name\", but you're not in the HomeIO Users group. An administrator can add you in Keycloak (Users › $name › Groups).");
+}
 $isAdmin = in_array('homeio-admin', (array)($claims['roles'] ?? []), true) ? 1 : 0;
 $mfa = oidcProvedMfa($claims);
 

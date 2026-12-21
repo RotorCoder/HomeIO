@@ -216,23 +216,41 @@ function oidcFinish(array $c, array $query) {
 
 class OidcUserError extends RuntimeException {}
 
-// The HomeIO account for these claims: by subject, else (once) an unlinked account with the same username
+// The HomeIO account for these claims. By subject (Keycloak's user id); else by the Active Directory objectGUID (the
+// ad_guid claim: Keycloak's LDAP_ID), which never changes even if Keycloak re-imports the user under a new id - then the
+// link moves to the new id; else (once) an unlinked account with the same username. The GUID is recorded as it's seen.
 function oidcFindUser(array $claims, &$linked) {
     $pdo = authDb();
     $linked = false;
-    $stmt = $pdo->prepare("SELECT id, username, is_admin FROM users WHERE oidc_sub = ?");
+    $guid = is_string($claims['ad_guid'] ?? null) && preg_match('/^[0-9a-f-]{36}$/i', $claims['ad_guid']) ? strtolower($claims['ad_guid']) : null;
+    $stmt = $pdo->prepare("SELECT id, username, is_admin, oidc_ad_guid FROM users WHERE oidc_sub = ?");
     $stmt->execute([$claims['sub']]);
-    if ($user = $stmt->fetch(PDO::FETCH_ASSOC)) return $user;
-    $name = (string)($claims['preferred_username'] ?? '');
-    if ($name === '') return null;
-    $stmt = $pdo->prepare("SELECT id, username, is_admin FROM users WHERE username = ? AND oidc_sub IS NULL");
-    $stmt->execute([$name]);
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
-    if (!$user) return null;
-    $set = $pdo->prepare("UPDATE users SET oidc_sub = ? WHERE id = ? AND oidc_sub IS NULL");
-    $set->execute([$claims['sub'], $user['id']]);
-    $linked = $set->rowCount() === 1;
-    return $linked ? $user : null;
+    if (!$user && $guid) {
+        $stmt = $pdo->prepare("SELECT id, username, is_admin, oidc_ad_guid FROM users WHERE oidc_ad_guid = ?");
+        $stmt->execute([$guid]);
+        if ($user = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $pdo->prepare("UPDATE users SET oidc_sub = ? WHERE id = ?")->execute([$claims['sub'], $user['id']]);
+            error_log("HomeIO OIDC: {$user['username']} relinked to a new Keycloak id by their AD objectGUID");
+        }
+    }
+    if (!$user) {
+        $name = (string)($claims['preferred_username'] ?? '');
+        if ($name === '') return null;
+        $stmt = $pdo->prepare("SELECT id, username, is_admin, oidc_ad_guid FROM users WHERE username = ? AND oidc_sub IS NULL");
+        $stmt->execute([$name]);
+        $user = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$user) return null;
+        $set = $pdo->prepare("UPDATE users SET oidc_sub = ? WHERE id = ? AND oidc_sub IS NULL");
+        $set->execute([$claims['sub'], $user['id']]);
+        if ($set->rowCount() !== 1) return null;
+        $linked = true;
+    }
+    if ($guid && $user['oidc_ad_guid'] !== $guid) {
+        $pdo->prepare("UPDATE users SET oidc_ad_guid = ? WHERE id = ?")->execute([$guid, $user['id']]);
+    }
+    unset($user['oidc_ad_guid']);
+    return $user;
 }
 
 // ---- Keycloak sessions -> HomeIO sessions (auth_sessions, shared/sessions.php), for back-channel logout
@@ -276,9 +294,10 @@ function oidcProvision(array $claims) {
     if ($exists->fetchColumn()) return null;  // a local account of that name that's linked to someone else: never merged
     $isAdmin = in_array(OIDC_ADMIN_ROLE, (array)($claims['roles'] ?? []), true) ? 1 : 0;
     // No usable password: this account signs in through Keycloak (an administrator can set one later in Users)
-    $pdo->prepare("INSERT INTO users (username, password, is_admin, rooms, cameras, oidc_sub, provisioned_by)
-                   VALUES (?, ?, ?, '[]', '[]', ?, 'keycloak')")
-        ->execute([$name, password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT), $isAdmin, $claims['sub']]);
+    $guid = is_string($claims['ad_guid'] ?? null) && preg_match('/^[0-9a-f-]{36}$/i', $claims['ad_guid']) ? strtolower($claims['ad_guid']) : null;
+    $pdo->prepare("INSERT INTO users (username, password, is_admin, rooms, cameras, oidc_sub, oidc_ad_guid, provisioned_by)
+                   VALUES (?, ?, ?, '[]', '[]', ?, ?, 'keycloak')")
+        ->execute([$name, password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT), $isAdmin, $claims['sub'], $guid]);
     $user = ['id' => (int)$pdo->lastInsertId(), 'username' => $name, 'is_admin' => $isAdmin];
     authLogHistory($name, $_SERVER['REMOTE_ADDR'] ?? '', 'oidc_provisioned');
     require_once __DIR__ . '/notify.php';

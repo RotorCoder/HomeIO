@@ -100,3 +100,25 @@ The realm's user source is the AD domain in `deploy/samba-ad`, configured as the
   `shared/sessions.php`); `users.disabled_at`, `disabled_reason` and `provisioned_by`; and the `login_history.result`
   values `oidc_provisioned`, `account_disabled`, `account_enabled`, `disabled` and `session_ended`.
   `oidc_sessions` was dropped (`auth_sessions.oidc_sid` replaces it).
+
+## One login (2026-12-20)
+
+People have one identity: their AD account. It signs in to HomeIO, the admin tools behind HomeIO's gate, and the
+Keycloak admin console.
+
+- **Admin console:** `https://rotorcoder.com/auth/admin/homeio/console/`, which is the `homeio` realm's own console
+  (HomeIO's admin gate target `keycloak`). The Keycloak group `HomeIO Admins`, from AD, has `realm-management` /
+  `realm-admin`.
+- **Master realm:** no people. Only the automation client `homeio-kcadm` remains, which is also the emergency way in.
+  To add a master admin again, run `kc.sh bootstrap-admin user` in the container.
+- **Writing to AD:**
+  - The LDAP provider has `syncRegistrations=true`, so people created in the console are created in AD under
+    `OU=Users,OU=HomeIO`.
+  - The `homeio-groups` mapper is `LDAP_ONLY`, so group changes made in the console are written to AD.
+  - No custom user filter: all of `OU=Users,OU=HomeIO` is visible to Keycloak. HomeIO itself refuses anyone without
+    `HomeIO Users` in the token's `groups` (`oidc-callback.php`).
+- **Stable link:** the `ad_guid` claim (user attribute `LDAP_ID` = AD objectGUID) goes into the ID token. HomeIO
+  stores it in `users.oidc_ad_guid`. If Keycloak ever re-imports someone under a new id, sign-in and the directory sync
+  move the link by GUID instead of locking them out.
+- **Never** run `user-storage/<id>/remove-imported-users`. It re-imports everyone under new ids and deletes their
+  Keycloak-held authenticators (TOTP, passkeys). To delete a test user, delete that one user.

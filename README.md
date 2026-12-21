@@ -82,7 +82,7 @@ Browser ──► HomeIO ──(OIDC auth code + PKCE)──► Keycloak ──(
 - **Exposure:** the Keycloak admin console and master realm sit behind HomeIO's identity-aware proxy. AD isn't
   reachable from the network at all.
 - **Lifecycle:** AD group membership drives the whole account lifecycle. A new member gets an account at first sign-in, and admin rights follow `HomeIO Admins`. Leaving the group or being disabled in AD turns the HomeIO account off and signs it out everywhere within 5 minutes.
-- **Keycloak administration:** a named admin with MFA. Automation uses client-credentials service clients: a full admin client, plus a read-only one for HomeIO's directory sync. The bootstrap admin is gone.
+- **One identity:** an AD account is the only login a person needs. It signs in to HomeIO and to the admin tools behind HomeIO's gate. Members of `HomeIO Admins` also administer the Keycloak realm with the same login (SSO, no second password); people and group changes made there are written to AD. The master realm has no human accounts, only a client-credentials service client for automation and emergencies. HomeIO also stores AD's objectGUID, so a Keycloak re-import can't break the account link.
 - **Fallback:** local password, TOTP and passkey sign-in still work, as a break-glass path if Keycloak is down.
 
 ### Patch management
