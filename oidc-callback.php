@@ -53,8 +53,15 @@ try {
     authMessagePage(503, 'Not signed in', 'Signing in is temporarily unavailable.');
 }
 if (!$user) {
+    try {
+        $user = oidcProvision($claims);  // a member of HomeIO Users in the directory: their account is made now
+    } catch (PDOException $e) {
+        error_log('HomeIO OIDC provisioning: ' . $e->getMessage());
+    }
+}
+if (!$user) {
     authLogHistory($name, $ip, 'oidc_no_account');
-    authMessagePage(403, 'No HomeIO account', "Keycloak signed you in as \"$name\", but there's no HomeIO account for that user. An administrator can add one in Users.");
+    authMessagePage(403, 'No HomeIO account', "Keycloak signed you in as \"$name\", but there's no HomeIO account for that user and you're not in the HomeIO Users group. An administrator can add you to it in Active Directory.");
 }
 if ($linked) authLogHistory($user['username'], $ip, 'oidc_linked');
 
@@ -68,7 +75,9 @@ if ((int)$user['is_admin'] !== $isAdmin) {
 authClearFailedLogins($user['username'], $ip);
 authLogHistory($user['username'], $ip, 'oidc');
 authDb()->prepare("UPDATE users SET last_login = NOW() WHERE id = ?")->execute([$user['id']]);
-authLoginUser($user);
+if (!authLoginUser($user, 'keycloak')) {
+    authMessagePage(403, 'Account turned off', 'Your HomeIO account is turned off. Ask an administrator.');
+}
 $_SESSION['oidc'] = ['sub' => $claims['sub'], 'sid' => $claims['sid'] ?? null];
 $_SESSION['oidc_id_token'] = $idToken;
 if ($mfa) {
@@ -76,6 +85,6 @@ if ($mfa) {
     $_SESSION['oidc_mfa'] = true;
 }
 // Stay signed in on this device, like the Remember me box (ended with the Keycloak session: back-channel logout)
-$selector = authIssueRememberToken($user['id']);
-oidcRecordSession($claims, (int)$user['id'], $selector);
+authIssueRememberToken($user['id']);
+oidcRecordSession($claims);
 header('Location: ' . oidcSafeReturn($flow['return']));

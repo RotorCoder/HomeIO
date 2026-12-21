@@ -37,7 +37,7 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=202612201602">
+        <link rel="stylesheet" href="assets/css/styles.css?v=202612202200">
         <link rel="stylesheet" href="assets/css/dark.css?v=20261203a">
         <!-- First: binds data-on* handlers (no inline JavaScript is allowed: Content-Security-Policy) -->
         <script src="js/actions.js?v=202612202100"></script>
@@ -123,9 +123,10 @@ curl_close($curl);
         <script src="js/rooms.js?v=202612202100"></script>
         <script src="js/icon-picker.js?v=20261215a"></script>
         <script src="js/remote.js?v=202612202100"></script>
-        <script src="js/users.js?v=202612202100"></script>
+        <script src="js/users.js?v=202612202230"></script>
         <script src="js/webauthn.js?v=202612191306"></script>
-        <script src="js/account.js?v=202612202100"></script>
+        <script src="js/account.js?v=202612202230"></script>
+        <script src="js/sessions.js?v=202612202230"></script>
         <script src="js/reauth.js?v=202612201700"></script>
         <script src="js/fuel.js?v=202612202100"></script>
         <script src="js/activity.js?v=202612202100"></script>

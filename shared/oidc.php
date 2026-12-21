@@ -235,57 +235,57 @@ function oidcFindUser(array $claims, &$linked) {
     return $linked ? $user : null;
 }
 
-// ---- Keycloak sessions -> HomeIO sessions, for back-channel logout
-function oidcSessionTable() {
-    authDb()->exec("CREATE TABLE IF NOT EXISTS oidc_sessions (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        sid VARCHAR(128) NOT NULL,
-        sub VARCHAR(64) NOT NULL,
-        user_id INT NOT NULL,
-        php_session VARCHAR(128) NOT NULL,
-        remember_selector VARCHAR(32) NULL,
-        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        KEY (sid), KEY (sub), KEY (created_at)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
-}
-
-function oidcRecordSession(array $claims, $userId, $rememberSelector) {
-    oidcSessionTable();
-    $pdo = authDb();
-    $pdo->exec("DELETE FROM oidc_sessions WHERE created_at < NOW() - INTERVAL " . (REMEMBER_DAYS + 1) . " DAY");
-    $pdo->prepare("INSERT INTO oidc_sessions (sid, sub, user_id, php_session, remember_selector) VALUES (?, ?, ?, ?, ?)")
-        ->execute([(string)($claims['sid'] ?? ''), $claims['sub'], $userId, session_id(), $rememberSelector]);
+// ---- Keycloak sessions -> HomeIO sessions (auth_sessions, shared/sessions.php), for back-channel logout
+function oidcRecordSession(array $claims) {
+    if (empty($_SESSION['auth_session_id'])) return;
+    authDb()->prepare("UPDATE auth_sessions SET oidc_sid = ?, oidc_sub = ? WHERE id = ?")
+        ->execute([(string)($claims['sid'] ?? ''), $claims['sub'], $_SESSION['auth_session_id']]);
 }
 
 // End the HomeIO side of a Keycloak session (by sid, or every session of a subject). Returns the user ids it signed out.
 function oidcEndSessions($sid, $sub) {
-    oidcSessionTable();
     $pdo = authDb();
     if ($sid !== null && $sid !== '') {
-        $stmt = $pdo->prepare("SELECT * FROM oidc_sessions WHERE sid = ?");
+        $stmt = $pdo->prepare("SELECT * FROM auth_sessions WHERE oidc_sid = ? AND ended_at IS NULL");
         $stmt->execute([$sid]);
     } else {
-        $stmt = $pdo->prepare("SELECT * FROM oidc_sessions WHERE sub = ?");
+        $stmt = $pdo->prepare("SELECT * FROM auth_sessions WHERE oidc_sub = ? AND ended_at IS NULL");
         $stmt->execute([$sub]);
     }
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    foreach ($rows as $row) {
-        if ($row['remember_selector']) {
-            $pdo->prepare("UPDATE user_sessions SET is_active = 0 WHERE token = ?")->execute([$row['remember_selector']]);
-        }
-        // The PHP session itself: opened by its id and destroyed (no cookie is sent: this request is Keycloak's)
-        if (preg_match('/^[A-Za-z0-9,-]{20,128}$/', $row['php_session'])) {
-            ini_set('session.use_cookies', 0);
-            ini_set('session.use_strict_mode', 0);
-            session_id($row['php_session']);
-            if (@session_start()) {
-                $_SESSION = [];
-                session_destroy();
-            }
-        }
-        $pdo->prepare("DELETE FROM oidc_sessions WHERE id = ?")->execute([$row['id']]);
-    }
+    // (Keycloak's own request: no session of its own to keep; no cookie is sent back)
+    ini_set('session.use_cookies', '0');
+    foreach ($rows as $row) sessionsEndRow($row, 'keycloak_logout', 'Keycloak');
     return array_values(array_unique(array_map(fn($r) => (int)$r['user_id'], $rows)));
+}
+
+// ---- Just-in-time provisioning (2026-12-20): someone Keycloak signs in who has no HomeIO account yet gets one, if the
+// directory says they belong (the ID token's groups include OIDC_USERS_GROUP: AD's "HomeIO Users", through Keycloak).
+// It starts with no rooms or cameras (least privilege) until an administrator gives them some; administrators are
+// alerted. Leaving the group, or being disabled in AD, turns the account off again (scripts/directory_sync.php).
+const OIDC_USERS_GROUP = 'HomeIO Users';
+const OIDC_ADMIN_ROLE = 'homeio-admin';
+
+function oidcProvision(array $claims) {
+    $groups = array_map(fn($g) => ltrim((string)$g, '/'), (array)($claims['groups'] ?? []));
+    $name = (string)($claims['preferred_username'] ?? '');
+    if (!in_array(OIDC_USERS_GROUP, $groups, true) || !preg_match('/^[A-Za-z0-9._-]{1,50}$/', $name)) return null;
+    $pdo = authDb();
+    $exists = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username = ?");
+    $exists->execute([$name]);
+    if ($exists->fetchColumn()) return null;  // a local account of that name that's linked to someone else: never merged
+    $isAdmin = in_array(OIDC_ADMIN_ROLE, (array)($claims['roles'] ?? []), true) ? 1 : 0;
+    // No usable password: this account signs in through Keycloak (an administrator can set one later in Users)
+    $pdo->prepare("INSERT INTO users (username, password, is_admin, rooms, cameras, oidc_sub, provisioned_by)
+                   VALUES (?, ?, ?, '[]', '[]', ?, 'keycloak')")
+        ->execute([$name, password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT), $isAdmin, $claims['sub']]);
+    $user = ['id' => (int)$pdo->lastInsertId(), 'username' => $name, 'is_admin' => $isAdmin];
+    authLogHistory($name, $_SERVER['REMOTE_ADDR'] ?? '', 'oidc_provisioned');
+    require_once __DIR__ . '/notify.php';
+    sendNotification('HomeIO account created', "$name signed in with Keycloak for the first time, so HomeIO made their account"
+        . ($isAdmin ? ' (an administrator, from the HomeIO Admins group)' : '') . '. It has no rooms or cameras yet: give them some in Users.',
+        3, ['bust_in_silhouette'], 'security');
+    return $user;
 }
 
 // The end-session URL for logout.php (null when this session didn't come from Keycloak)

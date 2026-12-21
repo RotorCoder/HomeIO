@@ -10535,6 +10535,36 @@ html[data-theme="dark"] .tabs .tab[data-room="config"]:not(.active):hover {
 	color: #22c55e;
 }
 
+/* Signed-in devices and account state (js/sessions.js, js/users.js userRoleHtml) */
+.user-role-off {
+	background: rgba(239, 68, 68, .18);
+	color: #f87171;
+}
+
+.user-role-sso {
+	background: rgba(59, 130, 246, .18);
+	color: #60a5fa;
+}
+
+.session-here {
+	margin-left: .35rem;
+	font-size: .7rem;
+	vertical-align: middle;
+}
+
+.session-list small {
+	display: block;
+}
+
+.session-off {
+	color: #f87171;
+	margin: 0 0 .5rem;
+}
+
+.user-sessions-box .room-actions {
+	margin-top: .5rem;
+}
+
 /* Network > Threats > Blocked addresses (js/threats.js ipBlocksHtml) */
 .ipb-form {
 	display: flex;

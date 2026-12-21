@@ -4370,7 +4370,8 @@ $app->get('/users', function (Request $request, Response $response) use ($config
     try {
         $pdo = getDatabaseConnection($config);
         $stmt = $pdo->query("
-            SELECT id, username, is_admin, rooms, cameras, hidden_pages, temp_unit, room_order, totp_enabled, created_at, last_login
+            SELECT id, username, is_admin, rooms, cameras, hidden_pages, temp_unit, room_order, totp_enabled, created_at, last_login,
+                   disabled_at, disabled_reason, provisioned_by, oidc_sub IS NOT NULL AS keycloak
             FROM users
             ORDER BY username
         ");

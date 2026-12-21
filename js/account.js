@@ -41,12 +41,19 @@ function showAccount() {
                         matching public part. Works at https://rotorcoder.com.</p>
                     <div id="passkey-box"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
                 </div>
+                <div class="account-section">
+                    <h4><i class="fas fa-laptop"></i> Signed-in devices</h4>
+                    <p class="camera-settings-note">Everywhere you're signed in to HomeIO right now. Sign out a device you don't
+                        recognize, or one you've lost, then change your password.</p>
+                    <div id="sessions-box"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
+                </div>
             </div>
         </div>`;
     document.body.appendChild(popup);
     popup.style.display = 'block';
     loadTwoFactor();
     loadPasskeys();
+    if (typeof loadMySessions === 'function') loadMySessions();  // js/sessions.js
 }
 
 // Account > Passkeys (passkey.php, js/webauthn.js)

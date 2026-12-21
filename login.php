@@ -23,7 +23,7 @@ if (demoMode()) {
         $demoUser = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($demoUser) {
             authLoginSucceeded($demoUser);
-            authLoginUser($demoUser);
+            authLoginUser($demoUser, 'demo');
             header('Location: index.php');
             exit;
         }
@@ -57,7 +57,7 @@ if (!demoMode() && $_SERVER['REQUEST_METHOD'] === 'POST' && $pending && isset($_
             $user = ['id' => $pending['id'], 'username' => $pending['username'], 'is_admin' => $pending['is_admin']];
             unset($_SESSION['pending_2fa']);
             authLoginSucceeded($user);
-            authLoginUser($user);
+            authLoginUser($user, 'password+code');
             authMarkMfa();  // a second factor just proven: admin actions need no new check for a while (auth.php)
             if ($pending['remember']) authIssueRememberToken($user['id']);
             if ($used === 'backup') $_SESSION['backup_code_used'] = true;  // index.php could remind them; codes left in Account
@@ -96,7 +96,7 @@ if (!demoMode() && $_SERVER['REQUEST_METHOD'] === 'POST' && $pending && isset($_
                 exit;
             }
             if ($user) {
-                authLoginUser($user);
+                authLoginUser($user, 'password');
                 if ($rememberMe) {
                     authIssueRememberToken($user['id']);
                 }

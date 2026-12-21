@@ -84,7 +84,7 @@ if ($action === 'login_finish') {
     authLoginSucceeded($user);
     authLogHistory($user['username'], $ip, 'passkey');
     unset($_SESSION['pending_2fa']);
-    authLoginUser($user);
+    if (!authLoginUser($user, 'passkey')) passkeyReply(403, ['success' => false, 'error' => 'This account is turned off. Ask an administrator.']);
     authMarkMfa();  // the device's own check (user verification) is the second factor
     if (!empty($data['remember'])) authIssueRememberToken($user['id']);
     passkeyReply(200, ['success' => true]);

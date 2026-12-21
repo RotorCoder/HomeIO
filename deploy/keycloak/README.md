@@ -86,3 +86,17 @@ The realm's user source is the AD domain in `deploy/samba-ad`, configured as the
   `HomeIO Admins` has the realm role `homeio-admin`.
 - **User profile:** email, first name and last name are optional, since AD accounts needn't have them.
 - **Second factor:** TOTP and passkeys stay in Keycloak, not AD.
+
+## Provisioning (joiner / mover / leaver)
+
+- **Groups claim:** the `homeio` client has a `groups` mapper (group membership, short names) for the ID token.
+  `shared/oidc.php` `oidcProvision` creates a HomeIO account at first sign-in for members of `HomeIO Users`, with no
+  rooms or cameras.
+- **Directory sync:** `scripts/directory_sync.php` runs every 5 minutes (`/etc/cron.d/homeio-directory-sync`, from
+  `deploy/cron-homeio-directory-sync`, as www-data). It reads the `HomeIO Users` and `HomeIO Admins` members through
+  the read-only service client `homeio-directory`. Then it turns linked accounts off or on (`users.disabled_at`) and
+  sets `is_admin`. It holds back, and alerts, when the answer looks like a directory fault.
+- **Schema** (applied by hand 2026-12-20, in `homeio` and `homeio_demo`): table `auth_sessions` (see
+  `shared/sessions.php`); `users.disabled_at`, `disabled_reason` and `provisioned_by`; and the `login_history.result`
+  values `oidc_provisioned`, `account_disabled`, `account_enabled`, `disabled` and `session_ended`.
+  `oidc_sessions` was dropped (`auth_sessions.oidc_sid` replaces it).

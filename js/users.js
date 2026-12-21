@@ -276,7 +276,9 @@ function userHeaderHtml(user) {
 
 function userRoleHtml(user) {
     const isAdmin = Number(user.is_admin) === 1;
-    return `<span class="user-role-wrap">${Number(user.totp_enabled) === 1 ? '<span class="user-role user-role-2fa" title="Two-factor sign-in on"><i class="fas fa-key"></i> 2FA</span> ' : ''}`
+    return `<span class="user-role-wrap">${user.disabled_at ? '<span class="user-role user-role-off" title="Turned off: can\'t sign in"><i class="fas fa-ban"></i> Off</span> ' : ''}`
+        + `${Number(user.keycloak) === 1 ? '<span class="user-role user-role-sso" title="Signs in with Keycloak (Active Directory)"><i class="fas fa-building-user"></i> SSO</span> ' : ''}`
+        + `${Number(user.totp_enabled) === 1 ? '<span class="user-role user-role-2fa" title="Two-factor sign-in on"><i class="fas fa-key"></i> 2FA</span> ' : ''}`
         + `<span class="user-role ${isAdmin ? 'user-role-admin' : ''}">${isAdmin ? 'Admin' : 'User'}</span></span>`;
 }
 
@@ -601,6 +603,12 @@ async function loadUserList() {
                                 </button>
                             </div>
                         </div>
+                        <div class="group-rooms-field">
+                            <label>Sessions</label>
+                            <div class="user-sessions-box" data-user-id="${user.id}">
+                                <button type="button" class="devices-btn" data-onclick="loadUserSessions(${user.id}, this)"><i class="fas fa-laptop"></i> Show signed-in devices</button>
+                            </div>
+                        </div>
                         <div class="user-meta">
                             <div><span>Last login</span>${formatUserDate(user.last_login)}${ago ? ` <small>(${ago})</small>` : ''}</div>
                             <div><span>Created</span>${formatUserDate(user.created_at)}</div>
@@ -688,7 +696,17 @@ const LOGIN_RESULT_LABELS = {
     passkey_added: { label: 'Passkey added', cls: 'login-result-success' },
     passkey_removed: { label: 'Passkey removed', cls: 'login-result-blocked' },
     reauth: { label: 'Confirmed it\'s them', cls: 'login-result-success' },
-    reauth_failed: { label: 'Confirm failed', cls: 'login-result-failed' }
+    reauth_failed: { label: 'Confirm failed', cls: 'login-result-failed' },
+    oidc: { label: 'Success (Keycloak)', cls: 'login-result-success' },
+    oidc_failed: { label: 'Keycloak failed', cls: 'login-result-failed' },
+    oidc_linked: { label: 'Linked to Keycloak', cls: 'login-result-success' },
+    oidc_provisioned: { label: 'Account created (Keycloak)', cls: 'login-result-success' },
+    oidc_no_account: { label: 'No account (Keycloak)', cls: 'login-result-unknown' },
+    oidc_logout: { label: 'Signed out by Keycloak', cls: 'login-result-unknown' },
+    disabled: { label: 'Refused: account off', cls: 'login-result-blocked' },
+    account_disabled: { label: 'Account turned off', cls: 'login-result-blocked' },
+    account_enabled: { label: 'Account turned on', cls: 'login-result-success' },
+    session_ended: { label: 'Device signed out', cls: 'login-result-unknown' }
 };
 
 // The Login History tab of Configuration > Users
