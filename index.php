@@ -40,7 +40,7 @@ curl_close($curl);
         <link rel="stylesheet" href="assets/css/styles.css?v=202612202200">
         <link rel="stylesheet" href="assets/css/dark.css?v=20261203a">
         <!-- First: binds data-on* handlers (no inline JavaScript is allowed: Content-Security-Policy) -->
-        <script src="js/actions.js?v=202612202100"></script>
+        <script src="js/actions.js?v=202612202330"></script>
         <script src="assets/vendor/chartjs/chart.min.js" integrity="sha384-7NrRHqlWUj2hJl3a/dZj/a1GxuQc56mJ3aYsEnydBYrY1jR+RSt6SBvK3sHfj+mJ"></script>
         <script src="assets/vendor/chartjs/chartjs-adapter-date-fns.bundle.min.js" integrity="sha384-cVMg8E3QFwTvGCDuK+ET4PD341jF3W8nO1auiXfuZNQkzbUUiBGLsIQUE+b1mxws"></script>
         <script src="js/theme.js?v=20261027d"></script>
@@ -103,7 +103,7 @@ curl_close($curl);
         <script src="js/boot.js?v=202612202100"></script>
         <script src="js/units.js?v=20261217a"></script>
         <script src="js/api-secure.js?v=202612191454"></script>
-        <script src="js/ui.js?v=202612202100"></script>
+        <script src="js/ui.js?v=202612202330"></script>
         <script src="js/custom-icons.js?v=20261215a"></script>
         <script src="js/devices.js?v=202612202100"></script>
         <script src="js/groups.js?v=202612202100"></script>

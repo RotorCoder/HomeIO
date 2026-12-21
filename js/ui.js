@@ -999,8 +999,8 @@ const SETTINGS_ITEMS = [
     { group: 'system', icon: 'fa-users', label: 'Users', action: 'showUserManagement()', admin: true },
     { group: 'account', icon: 'fa-user-shield', label: 'Account', action: 'showAccount()', rooms: true },  // two-factor (js/account.js)
     // The public demo (a made-up home, shared/demo.php), in a new tab
-    { group: 'account', icon: 'fa-flask', label: 'Demo', action: "window.open('/homeio-demo/', '_blank', 'noopener')", rooms: true },
-    { group: 'account', icon: 'fa-right-from-bracket', label: 'Logout', action: "window.location.href='logout.php'", rooms: true }
+    { group: 'account', icon: 'fa-flask', label: 'Demo', action: 'openDemo()', rooms: true },
+    { group: 'account', icon: 'fa-right-from-bracket', label: 'Logout', action: 'signOut()', rooms: true }
 ];
 
 // A user who sees only some rooms (Users > a user > Rooms; the server sends only those rooms' devices)
@@ -1109,4 +1109,13 @@ function generateDesktopSidebar() {
             <i class="fas ${item.icon}"></i>
             <span>${item.label}</span>${menuAlertHtml(item)}
         </button>`).join('')}`)}`;
+}
+
+// Menu actions that leave the page (data-onclick handlers can't reach window or location: js/actions.js)
+function openDemo() {
+    window.open('/homeio-demo/', '_blank', 'noopener');
+}
+
+function signOut() {
+    window.location.href = 'logout.php';
 }

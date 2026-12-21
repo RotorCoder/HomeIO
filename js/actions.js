@@ -301,5 +301,5 @@
     if (document.body) bindTree(document.body);
     document.addEventListener('DOMContentLoaded', () => bindTree(document.documentElement));
 
-    window.homeioActions = { parse, compile };  // for tests
+    window.homeioActions = { parse, compile, isAppGlobal: appGlobal, roots: Object.keys(ROOTS) };  // for tests
 })();
