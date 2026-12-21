@@ -83,7 +83,7 @@ Browser ──► HomeIO ──(OIDC auth code + PKCE)──► Keycloak ──(
   reachable from the network at all.
 - **Lifecycle:** AD group membership drives the whole account lifecycle. A new member gets an account at first sign-in, and admin rights follow `HomeIO Admins`. Leaving the group or being disabled in AD turns the HomeIO account off and signs it out everywhere within 5 minutes.
 - **One identity:** an AD account is the only login a person needs. It signs in to HomeIO and to the admin tools behind HomeIO's gate. Members of `HomeIO Admins` also administer the Keycloak realm with the same login (SSO, no second password); people and group changes made there are written to AD. The master realm has no human accounts, only a client-credentials service client for automation and emergencies. HomeIO also stores AD's objectGUID, so a Keycloak re-import can't break the account link.
-- **Fallback:** local password, TOTP and passkey sign-in still work, as a break-glass path if Keycloak is down.
+- **Keycloak only:** HomeIO accepts no other sign-in. Its own password form, codes and passkeys are switched off, and the sign-in page is a single Keycloak button. Keycloak's flow is username first, then either a passkey (WebAuthn, user verification required, discoverable) or the AD password plus a required authenticator code. Both count as MFA in HomeIO's step-up (`amr` `hwk` / `otp`). The one exception is HomeIO's view-only screenshot account, and only from the server itself.
 
 ### Patch management
 

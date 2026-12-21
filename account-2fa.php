@@ -33,6 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     twoFactorReply(200, ['success' => true, 'enabled' => totpEnabled($pdo, $id), 'backup_left' => totpBackupCodesLeft($pdo, $id)]);
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') twoFactorReply(405, ['success' => false, 'error' => 'POST only']);
+if (authKeycloakOnly()) twoFactorReply(403, ['success' => false, 'error' => 'Authenticator codes are managed in your Keycloak account now.']);
 
 $data = json_decode((string)file_get_contents('php://input'), true) ?: [];
 $action = (string)($data['action'] ?? '');

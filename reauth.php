@@ -34,12 +34,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     reauthReply(200, ['success' => true, 'fresh' => authMfaFresh(),
         'window' => MFA_FRESH_SECONDS,
         'seconds_left' => max(0, MFA_FRESH_SECONDS - (time() - (int)($_SESSION['mfa_at'] ?? 0))),
-        'totp' => totpEnabled($pdo, $id), 'passkeys' => (int)$stmt->fetchColumn(),
+        // Keycloak only: confirming is a fresh Keycloak sign-in, never HomeIO's own code or passkey
+        'totp' => !authKeycloakOnly() && totpEnabled($pdo, $id), 'passkeys' => authKeycloakOnly() ? 0 : (int)$stmt->fetchColumn(),
         'keycloak' => !empty($_SESSION['oidc'])]);  // signed in with Keycloak: it can confirm (oidc-login.php?stepup=1)
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') reauthReply(405, ['success' => false, 'error' => 'POST only']);
 
 $data = json_decode((string)file_get_contents('php://input'), true) ?: [];
+if (authKeycloakOnly()) reauthReply(403, ['success' => false, 'error' => 'Confirm with Keycloak']);
 if (authTooManyFailedLogins($name, $ip)) {
     reauthReply(429, ['success' => false, 'error' => 'Too many failed attempts. Try again in ' . FAILED_LOGIN_WINDOW_MINUTES . ' minutes.']);
 }

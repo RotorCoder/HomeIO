@@ -80,6 +80,26 @@ function authLoginUser(array $user, $method = 'password', $rememberSelector = nu
     return true;
 }
 
+// Keycloak only (2026-12-20, $config['oidc']['only']): people sign in through Keycloak - its password plus an
+// authenticator code, or a passkey - and nowhere else. HomeIO's own password form, codes and passkeys are refused. The
+// one exception: the view-only screenshot account, from this server itself (HomeIO's own screenshot tool).
+function authKeycloakOnly() {
+    global $config;
+    require_once __DIR__ . '/shared/demo.php';
+    return !empty($config['oidc']['enabled']) && !empty($config['oidc']['only']) && !demoMode();
+}
+
+function authFromThisServer() {
+    return in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true);
+}
+
+function authLocalLoginAllowed($username) {
+    global $config;
+    if (!authKeycloakOnly()) return true;
+    $shot = $config['screenshot_user']['username'] ?? null;
+    return $shot !== null && strcasecmp((string)$username, $shot) === 0 && authFromThisServer();
+}
+
 // Turned off (directory sync: left HomeIO Users or disabled in AD; or by an administrator)?
 function authAccountDisabled($userId) {
     try {
@@ -518,6 +538,12 @@ function authAttemptLogin($username, $password, &$error) {
 
     if (!authFromAllowedCountry()) {
         $error = 'Signing in isn\'t available from your location.';
+        authLogHistory($username, $ip, 'blocked');
+        return null;
+    }
+
+    if (!authLocalLoginAllowed($username)) {
+        $error = 'Sign in with Keycloak.';
         authLogHistory($username, $ip, 'blocked');
         return null;
     }

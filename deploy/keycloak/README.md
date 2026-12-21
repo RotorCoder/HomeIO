@@ -129,3 +129,23 @@ Keycloak admin console.
 Keycloak's own `keycloak.v2` theme with one change: in authenticator setup (`login-config-totp.ftl`), phones get the
 key with **Copy key** and **Open authenticator app** (an `otpauth://` link) instead of the QR code. Computers keep the
 QR code. Keycloak caches themes, so restart the container after changing them.
+
+## Sign-in flow: passkey or password + code (2026-12-20)
+
+The realm's browser flow is `homeio-signin`. The old `browser` flow is kept for rollback:
+`kcadm.sh update realms/homeio -s browserFlow=browser`.
+
+```
+Cookie                                   ALTERNATIVE
+homeio-signin-forms                      ALTERNATIVE
+  Username Form                          REQUIRED
+  homeio-signin-method                   REQUIRED
+    WebAuthn Passwordless Authenticator  ALTERNATIVE  (amr hwk; offered only to people with a passkey; "Try another way")
+    homeio-password-and-code             ALTERNATIVE
+      Password Form                      REQUIRED     (amr pwd)
+      OTP Form                           REQUIRED     (amr otp; set up on first sign-in)
+```
+
+People add a passkey in their account console (Account security › Signing in › Passkey). HomeIO's
+`$config['oidc']['only'] = true` makes Keycloak the only way in (`auth.php` `authKeycloakOnly`). To turn local
+sign-in back on in an emergency, set it to false on the server.

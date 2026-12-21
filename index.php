@@ -52,6 +52,7 @@ curl_close($curl);
                 'is_admin' => (bool)$homeioUser['is_admin'] || authViewOnlyAdmin($homeioUser),
                 'view_only' => authViewOnlyAdmin($homeioUser),
                 'demo' => !empty($config['demo']),  // the public demo (shared/demo.php)
+                'keycloak_only' => authKeycloakOnly(),  // sign-in only through Keycloak (auth.php): no local password, codes or passkeys
                 // An administrator with no second factor is asked to set one up (js/reauth.js; auth.php step-up MFA)
                 'mfa_setup' => $homeioUser['is_admin'] && !isset($homeioUser['real_user']) && !authHasMfa((int)$homeioUser['id']),
                 'rooms' => authUserRooms($homeioUser),  // null = every room; else only these (shared/room_access.php)
@@ -123,9 +124,9 @@ curl_close($curl);
         <script src="js/rooms.js?v=202612202100"></script>
         <script src="js/icon-picker.js?v=20261215a"></script>
         <script src="js/remote.js?v=202612202100"></script>
-        <script src="js/users.js?v=202612202230"></script>
+        <script src="js/users.js?v=202612210100"></script>
         <script src="js/webauthn.js?v=202612191306"></script>
-        <script src="js/account.js?v=202612202230"></script>
+        <script src="js/account.js?v=202612210100"></script>
         <script src="js/sessions.js?v=202612202230"></script>
         <script src="js/reauth.js?v=202612201700"></script>
         <script src="js/fuel.js?v=202612202100"></script>

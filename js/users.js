@@ -593,7 +593,7 @@ async function loadUserList() {
                         ${userCamerasFieldHtml(user)}
                         ${userPagesFieldHtml(user)}
                         ${userRoomOrderFieldHtml(user)}
-                        <div class="group-rooms-field">
+                        ${window.homeioUser?.keycloak_only ? '' : `<div class="group-rooms-field">
                             <label>New password</label>
                             <div class="room-input-group">
                                 <input type="password" class="room-input user-password-input" autocomplete="new-password"
@@ -602,7 +602,7 @@ async function loadUserList() {
                                     <i class="fas fa-key"></i> Set
                                 </button>
                             </div>
-                        </div>
+                        </div>`}
                         <div class="group-rooms-field">
                             <label>Sessions</label>
                             <div class="user-sessions-box" data-user-id="${user.id}">
@@ -614,7 +614,7 @@ async function loadUserList() {
                             <div><span>Created</span>${formatUserDate(user.created_at)}</div>
                         </div>
                         <div class="room-actions">
-                            ${Number(user.totp_enabled) === 1 ? `<button data-onclick="adminDisableTwoFactor(${user.id}, this.dataset.name)" data-name="${escapeHtml(user.username)}" class="devices-btn" title="For a lost phone: they sign in with just their password until they set it up again">
+                            ${Number(user.totp_enabled) === 1 && !window.homeioUser?.keycloak_only ? `<button data-onclick="adminDisableTwoFactor(${user.id}, this.dataset.name)" data-name="${escapeHtml(user.username)}" class="devices-btn" title="For a lost phone: they sign in with just their password until they set it up again">
                                 <i class="fas fa-key"></i> Turn off 2FA
                             </button>` : ''}
                             ${user.username !== window.homeioUser?.username ? `<button data-onclick="startViewAs(${user.id})" class="devices-btn" title="See HomeIO exactly as ${escapeHtml(user.username)} does">

@@ -13,6 +13,8 @@ require_once __DIR__ . '/shared/totp.php';
 require_once __DIR__ . '/shared/demo.php';
 require_once __DIR__ . '/shared/oidc.php';
 $oidcOn = (bool)oidcConfig();
+// Keycloak only (auth.php): the password form exists just for HomeIO's screenshot tool, on this server itself
+$localForm = !authKeycloakOnly() || authFromThisServer();
 
 // The public demo (shared/demo.php): one tap signs in as its view-only demo account. No password is checked and
 // nothing here exists outside the demo's own database and config.
@@ -223,6 +225,12 @@ if (!demoMode() && $_SERVER['REQUEST_METHOD'] === 'POST' && $pending && isset($_
             border: 1px solid #444 !important;
             color: #ddd !important;
         }
+        a.keycloak-btn.keycloak-only {
+            background: #d4d4d4 !important; color: #181818 !important; border-color: #d4d4d4 !important; margin-top: 0;
+        }
+        .keycloak-note {
+            text-align: center; color: #9a9a9a; font-size: .85rem; margin-top: .6rem;
+        }
         a.keycloak-btn {
             display: flex; align-items: center; justify-content: center; gap: .5rem; text-decoration: none; margin-top: .6rem;
             width: 100%; padding: 0.75rem; border-radius: 0.375rem; font-size: 1rem; font-weight: 500;
@@ -313,6 +321,7 @@ if (!demoMode() && $_SERVER['REQUEST_METHOD'] === 'POST' && $pending && isset($_
             <p class="twofa-restart"><a href="login.php?restart=1">Sign in as someone else</a></p>
         </form>
         <?php else: ?>
+        <?php if ($localForm): ?>
         <form id="login-form" method="POST" action="login.php">
             <div class="input-group">
                 <label for="username">Username</label>
@@ -335,10 +344,12 @@ if (!demoMode() && $_SERVER['REQUEST_METHOD'] === 'POST' && $pending && isset($_
         </div>
         <script src="js/webauthn.js?v=202612191215"></script>
         <script src="js/login.js?v=202612202100"></script>
+        <?php endif; ?>
         <?php if ($oidcOn): ?>
         <!-- Keycloak (OpenID Connect; shared/oidc.php, oidc-login.php): the realm's own sign-in, with its second factor -->
         <div class="passkey-login">
-            <a class="passkey-btn keycloak-btn" href="oidc-login.php"><i class="fas fa-key"></i> Sign in with Keycloak</a>
+            <a class="passkey-btn keycloak-btn<?= $localForm ? '' : ' keycloak-only' ?>" href="oidc-login.php"><i class="fas fa-key"></i> Sign in with Keycloak</a>
+            <?php if (!$localForm): ?><p class="keycloak-note">Your password and authenticator code, or a passkey.</p><?php endif; ?>
         </div>
         <?php endif; ?>
         <?php endif; ?>

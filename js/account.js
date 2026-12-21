@@ -27,6 +27,14 @@ function showAccount() {
                 <div class="account-section">
                     <h4>Signed in as ${escapeHtml(window.homeioUser?.username || '')}</h4>
                 </div>
+                ${window.homeioUser?.keycloak_only ? `
+                <div class="account-section">
+                    <h4><i class="fas fa-key"></i> Password, authenticator and passkeys</h4>
+                    <p class="camera-settings-note">You sign in to HomeIO through Keycloak, with your password and an authenticator
+                        code, or with a passkey. Change your password, set up a new phone, or add a passkey (Face ID, fingerprint)
+                        in your Keycloak account.</p>
+                    <a class="devices-btn" href="/auth/realms/homeio/account/account-security/signing-in" target="_blank" rel="noopener"><i class="fas fa-up-right-from-square"></i> Open my Keycloak account</a>
+                </div>` : `
                 <div class="account-section">
                     <h4><i class="fas fa-key"></i> Two-factor sign-in</h4>
                     <p class="camera-settings-note">After your password, HomeIO also asks for a 6-digit code from an authenticator app on
@@ -40,7 +48,7 @@ function showAccount() {
                         of your password and code. Add one on each device you use; the device keeps the key, HomeIO only the
                         matching public part. Works at https://rotorcoder.com.</p>
                     <div id="passkey-box"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
-                </div>
+                </div>`}
                 <div class="account-section">
                     <h4><i class="fas fa-laptop"></i> Signed-in devices</h4>
                     <p class="camera-settings-note">Everywhere you're signed in to HomeIO right now. Sign out a device you don't
@@ -51,8 +59,10 @@ function showAccount() {
         </div>`;
     document.body.appendChild(popup);
     popup.style.display = 'block';
-    loadTwoFactor();
-    loadPasskeys();
+    if (!window.homeioUser?.keycloak_only) {
+        loadTwoFactor();
+        loadPasskeys();
+    }
     if (typeof loadMySessions === 'function') loadMySessions();  // js/sessions.js
 }
 

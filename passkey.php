@@ -43,6 +43,10 @@ $webauthn = new \lbuchs\WebAuthn\WebAuthn('HomeIO', $host, ['none', 'packed', 'a
 $pdo = authDb();
 $data = $_SERVER['REQUEST_METHOD'] === 'POST' ? (json_decode((string)file_get_contents('php://input'), true) ?: []) : [];
 $action = (string)($data['action'] ?? '');
+// Keycloak only (auth.php authKeycloakOnly): HomeIO's own passkeys are retired; passkeys live in Keycloak now
+if (authKeycloakOnly() && in_array($action, ['login_options', 'login_finish', 'register_options', 'register_finish', 'reauth_options', 'reauth_finish'], true)) {
+    passkeyReply(403, ['success' => false, 'error' => 'Passkeys are managed in your Keycloak account now.']);
+}
 $ip = $_SERVER['REMOTE_ADDR'] ?? '';
 
 // ---- Signing in (no one signed in yet)
