@@ -122,3 +122,10 @@ Keycloak admin console.
   move the link by GUID instead of locking them out.
 - **Never** run `user-storage/<id>/remove-imported-users`. It re-imports everyone under new ids and deletes their
   Keycloak-held authenticators (TOTP, passkeys). To delete a test user, delete that one user.
+
+## Sign-in theme
+
+`themes/homeio` is mounted at `/opt/keycloak/themes/homeio`, and realm `homeio` has `loginTheme=homeio`. It is
+Keycloak's own `keycloak.v2` theme with one change: in authenticator setup (`login-config-totp.ftl`), phones get the
+key with **Copy key** and **Open authenticator app** (an `otpauth://` link) instead of the QR code. Computers keep the
+QR code. Keycloak caches themes, so restart the container after changing them.

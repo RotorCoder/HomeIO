@@ -1,0 +1,24 @@
+/* HomeIO theme: authenticator setup (login-config-totp.ftl). Phones get the key and the app link; computers the QR code
+   (with the key a tap away). */
+.homeio-totp-key code {
+    display: block;
+    font-size: 1.15rem;
+    letter-spacing: .08em;
+    word-break: break-all;
+    padding: .6rem .75rem;
+    margin: .35rem 0 .6rem;
+    border-radius: 6px;
+    background: var(--pf-v5-global--BackgroundColor--200, rgba(127, 127, 127, .15));
+    user-select: all;
+}
+.homeio-totp-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    margin-bottom: .5rem;
+}
+.homeio-totp-key-only { display: none; }
+@media (max-width: 700px), (hover: none) and (pointer: coarse) {
+    .homeio-totp-qr { display: none; }
+    .homeio-totp-key-only { display: list-item; }
+}
