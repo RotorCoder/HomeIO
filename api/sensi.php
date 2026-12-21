@@ -15,7 +15,8 @@ function queryThermostats($pdo) {
     ensureSensiTable($pdo);
     if (function_exists('ensureSensorRooms')) ensureSensorRooms($pdo);
     $heartbeat = (int)(getSetting($pdo, 'sensi_heartbeat') ?? 0);
-    $connected = time() - $heartbeat < SENSI_HEARTBEAT_SECONDS;
+    // (the public demo has no sensi-monitor service to lose: its made-up thermostat is always connected; shared/demo.php)
+    $connected = time() - $heartbeat < SENSI_HEARTBEAT_SECONDS || (function_exists('demoMode') && demoMode());
     $rows = $pdo->query("
         SELECT id, name, model, temp, humidity, scale, mode, heat_set, cool_set, fan, running, online, rooms, updated, state,
                fan_off_at, fan_timer_minutes, sensor_room, sensor_rooms
