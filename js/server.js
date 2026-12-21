@@ -255,7 +255,7 @@ function renderServerSecurity(justFinished = false) {
             <div class="server-tiles">
                 ${serverTile(updates.length, 'updates pending', updates.length ? (security.length ? 'bad' : 'warn') : 'good')}
                 ${serverTile(security.length, 'security updates', security.length ? 'bad' : 'good')}
-                ${serverTile(cves.fixable ?? '–', 'CVEs fixed by updates', cves.fixable ? 'bad' : 'good')}
+                ${serverTile(cves.fixable ?? '–', 'CVE fixes to install', cves.fixable ? 'bad' : 'good')}
                 ${serverTile(cves.total ?? '–', 'known CVEs in all', '')}
                 ${serverTile(composer?.advisories ? composer.advisories.length : '–', 'PHP library advisories', composer?.advisories?.length ? 'warn' : 'good')}
             </div>
@@ -295,14 +295,18 @@ function renderServerSecurity(justFinished = false) {
         target="_blank" rel="noopener" class="server-cve${c.urgency === 'high' ? ' high' : ''}">${escapeHtml(c.id)}</a>`).join(' ')
         + (list.length > 60 ? ` <small>and ${list.length - 60} more</small>` : '');
     const cvesBody = cves.error ? `<div class="error-message">${escapeHtml(cves.error)}</div>` : `
-        <p class="schedule-hint">From Debian's security tracker. <strong>Fixed by an update</strong> means installing the pending updates
-            closes them; open ones have no fix in Debian ${escapeHtml(os.version_codename || '')} yet (most are minor, or disputed).</p>
+        <p class="schedule-hint">From Debian's security tracker. <strong>Fix to install</strong>: an update for it is available now
+            (the automatic updates install it). <strong>Fix coming</strong>: Debian has fixed it, but not released the fix for
+            ${escapeHtml(os.version_codename || 'this release')} yet - usually it waits for the next point release; it installs by itself
+            when it's out. <strong>Open</strong>: no fix yet (most are minor, or disputed).</p>
         <div class="server-cve-list">${packages.slice(0, 80).map(p => `
             <details class="server-cve-package">
                 <summary><span class="server-cve-name">${escapeHtml(p.package)}</span>
-                    ${p.fixed.length ? `<span class="server-tag bad">${p.fixed.length} fixed by an update</span>` : ''}
+                    ${p.fixed.length ? (p.installable !== false
+                        ? `<span class="server-tag bad">${p.fixed.length} fix${p.fixed.length === 1 ? '' : 'es'} to install</span>`
+                        : `<span class="server-tag warn">${p.fixed.length} fix${p.fixed.length === 1 ? '' : 'es'} coming</span>`) : ''}
                     ${p.open.length ? `<span class="server-tag">${p.open.length} open</span>` : ''}</summary>
-                ${p.fixed.length ? `<div class="server-cve-group"><small>Fixed by an update</small>${cveLinks(p.fixed)}</div>` : ''}
+                ${p.fixed.length ? `<div class="server-cve-group"><small>${p.installable !== false ? 'Fix to install' : 'Fixed by Debian, not released yet'}</small>${cveLinks(p.fixed)}</div>` : ''}
                 ${p.open.length ? `<div class="server-cve-group"><small>No fix yet</small>${cveLinks(p.open)}</div>` : ''}
             </details>`).join('')}</div>
         ${packages.length > 80 ? `<p class="tstat-note">${packages.length - 80} more packages with only a few open CVEs.</p>` : ''}`;
@@ -341,7 +345,7 @@ function renderServerSecurity(justFinished = false) {
             automaticUpdatesHtml(serverSecurity.automatic), automaticUpdatesLevel(serverSecurity.automatic))
         + serverSectionHtml('updates', 'fa-download', 'Pending updates', updates.length ? `${updates.length}${security.length ? ` · ${security.length} security` : ''}` : 'Up to date',
             updatesBody, security.length ? 'bad' : updates.length ? 'warn' : 'good')
-        + serverSectionHtml('cves', 'fa-bug', 'Vulnerabilities (CVEs)', `${cves.fixable ?? 0} fixable · ${cves.total ?? 0} total`, cvesBody, cves.fixable ? 'bad' : '')
+        + serverSectionHtml('cves', 'fa-bug', 'Vulnerabilities (CVEs)', cvesSummary(cves), cvesBody, cves.fixable ? 'bad' : cves.waiting ? 'warn' : '')
         + serverSectionHtml('php', 'fa-code', 'HomeIO PHP libraries', composer?.advisories?.length ? `${composer.advisories.length} advisories` : 'No advisories',
             phpBody, composer?.advisories?.length ? 'warn' : 'good')
         + serverSectionHtml('docker', 'fa-box', 'Docker images', `${docker.length}`, dockerBody);
@@ -437,4 +441,13 @@ async function startServerUpgrade(mode, button) {
         showError(error.message);
         button.disabled = false;
     }
+}
+
+// The CVE section's badge: fixes to install now (red), fixes Debian hasn't released yet, then the total
+function cvesSummary(cves) {
+    const parts = [];
+    if (cves.fixable) parts.push(`${cves.fixable} to install`);
+    if (cves.waiting) parts.push(`${cves.waiting} fix${cves.waiting === 1 ? '' : 'es'} coming`);
+    parts.push(`${cves.total ?? 0} total`);
+    return parts.join(' · ');
 }

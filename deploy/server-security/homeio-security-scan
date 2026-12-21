@@ -138,7 +138,10 @@ def apt_updates():
     return {'updates': updates, 'refreshed': code == 0, 'error': err.strip()[-300:] if code else None}
 
 
-def cves():
+def cves(apt=None):
+    # Debian marks a CVE "fixed" once a fix exists anywhere: it's only installable here when apt has an update for the
+    # package now. The rest are fixed by Debian but not released for this system yet (often waiting for a point release).
+    upgradable = {u['package'] for u in (apt or {}).get('updates', [])}
     code, out, err = run(['debsecan', '--suite', os.environ.get('SUITE', 'trixie'), '--format', 'summary'], 600)
     if code != 0 and not out:
         return {'error': (err or 'debsecan failed').strip()[-300:]}
@@ -148,7 +151,8 @@ def cves():
         if not m:
             continue
         cve, pkg, notes = m[1], m[2], (m[3] or '')
-        entry = by_pkg.setdefault(pkg, {'package': pkg, 'fixed': [], 'open': [], 'remote': 0, 'high': 0})
+        entry = by_pkg.setdefault(pkg, {'package': pkg, 'fixed': [], 'open': [], 'remote': 0, 'high': 0,
+                                        'installable': pkg in upgradable})
         fixed = 'fixed' in notes
         urgency = next((u for u in ('high', 'medium', 'low') if f'{u} urgency' in notes), None)
         (entry['fixed'] if fixed else entry['open']).append({'id': cve, 'urgency': urgency, 'remote': 'remotely' in notes})
@@ -156,13 +160,15 @@ def cves():
         entry['high'] += urgency == 'high'
     packages = list(by_pkg.values())
     ids = {c['id'] for p in packages for c in p['fixed'] + p['open']}
-    fixable_ids = {c['id'] for p in packages for c in p['fixed']}
+    installable_ids = {c['id'] for p in packages if p['installable'] for c in p['fixed']}
+    waiting_ids = {c['id'] for p in packages if not p['installable'] for c in p['fixed']}
     return {
-        'total': len(ids), 'fixable': len(fixable_ids),
+        # fixable: installable now (kept under its old name for older pages); waiting: fixed by Debian, not released yet
+        'total': len(ids), 'fixable': len(installable_ids), 'installable': len(installable_ids), 'waiting': len(waiting_ids),
         'high': len({c['id'] for p in packages for c in p['fixed'] + p['open'] if c['urgency'] == 'high'}),
         'remote': len({c['id'] for p in packages for c in p['fixed'] + p['open'] if c['remote']}),
-        # packages with a fix waiting first, then by how many open CVEs
-        'packages': sorted(packages, key=lambda p: (-len(p['fixed']), -p['high'], -len(p['open']))),
+        # packages with a fix to install first, then fixes still to come, then by how many open CVEs
+        'packages': sorted(packages, key=lambda p: (-(p['installable'] and len(p['fixed'])), -len(p['fixed']), -p['high'], -len(p['open']))),
     }
 
 
@@ -207,7 +213,8 @@ def docker_images():
 
 def main():
     started = time.time()
-    report = {'started': int(started), 'os': os_info(), 'apt': apt_updates(), 'cves': cves(),
+    apt = apt_updates()
+    report = {'started': int(started), 'os': os_info(), 'apt': apt, 'cves': cves(apt),
               'composer': composer(), 'docker': docker_images()}
     report['os'].update(os_info())  # again, after apt-get update
     report['finished'] = int(time.time())
