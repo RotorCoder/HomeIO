@@ -26,12 +26,8 @@ DB=$(ls -1t /var/backups/homeio/homeio-*.sql.gz 2>/dev/null | head -1)
 [ -n "$DB" ] || fail "no database dump in /var/backups/homeio"
 zcat "$DB" | tail -n 1 | grep -q "^-- Dump completed" || fail "the newest database dump ($DB) is incomplete"
 
-KC=$(ls -1t /var/backups/homeio/keycloak-*.sql.gz 2>/dev/null | head -1)
-AD=$(ls -1t /opt/samba-ad/data/lib/backups/samba-backup-*.tar.bz2 2>/dev/null | head -1)
 PATHS=(
-    "$DB" $KC $AD
-    /opt/keycloak/docker-compose.yml /opt/keycloak/.env /opt/keycloak/homeio-client-secret
-    /opt/samba-ad/docker-compose.yml /opt/samba-ad/Dockerfile /opt/samba-ad/entrypoint.sh /opt/samba-ad/tls /opt/samba-ad/secrets
+    "$DB"
     /var/www/html/homeio/config/config.php
     /opt/zigbee2mqtt/data /opt/zigbee2mqtt/docker-compose.yml
     /opt/frigate/docker-compose.yml /opt/frigate/.env /opt/frigate/config

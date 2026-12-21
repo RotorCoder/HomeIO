@@ -45,17 +45,4 @@ $config['cameras'] = [
 ];
 
 
-// Sign in with Keycloak (OpenID Connect; shared/oidc.php, deploy/keycloak). issuer: as in the tokens; internal_issuer:
-// the same realm over the loopback, for the server's own calls. The client secret is a root-owned file www-data can read.
-$config['oidc'] = [
-    'enabled' => false,
-    'issuer' => 'https://example.com/auth/realms/homeio',
-    'internal_issuer' => 'http://127.0.0.1:8180/auth/realms/homeio',
-    'client_id' => 'homeio',
-    'only' => false,  // Keycloak is the only way in: no local passwords, codes or passkeys (auth.php authKeycloakOnly)
-    'secret_file' => '/etc/homeio/oidc-client-secret',
-    'redirect_uri' => 'https://example.com/homeio/oidc-callback.php',
-    'post_logout_redirect_uri' => 'https://example.com/homeio/login.php',
-];
-
 ?>

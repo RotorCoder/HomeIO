@@ -88,8 +88,7 @@ async function loadUserSessions(userId, button) {
                 ${self ? '' : data.disabled
                     ? `<button type="button" class="devices-btn" data-onclick="setUserDisabled(${userId}, false, this)"><i class="fas fa-user-check"></i> Turn account on</button>`
                     : `<button type="button" class="room-delete-btn" data-onclick="setUserDisabled(${userId}, true, this)"><i class="fas fa-user-slash"></i> Turn account off</button>`}
-            </div>
-            ${data.keycloak ? '<small class="user-rooms-note">Signs in with Keycloak: leaving HomeIO Users in Active Directory turns this account off by itself.</small>' : ''}`;
+            </div>`;
     } catch (error) {
         box.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
     }

@@ -60,8 +60,8 @@ function authSetRememberCookie($value, $expires) {
 }
 
 // Establish a fresh session for $user (row with id, username, is_admin). $method: how they proved who they are
-// (password, password+code, passkey, keycloak, demo; remember = a remembered device, $rememberSelector its token).
-// A turned-off account (users.disabled_at: directory sync, an administrator) gets no session: false.
+// (password, password+code, passkey, demo; remember = a remembered device, $rememberSelector its token).
+// A turned-off account (users.disabled_at, set by an administrator) gets no session: false.
 function authLoginUser(array $user, $method = 'password', $rememberSelector = null) {
     authStartSession();
     if (authAccountDisabled($user['id'])) {
@@ -80,27 +80,7 @@ function authLoginUser(array $user, $method = 'password', $rememberSelector = nu
     return true;
 }
 
-// Keycloak only (2026-12-20, $config['oidc']['only']): people sign in through Keycloak - its password plus an
-// authenticator code, or a passkey - and nowhere else. HomeIO's own password form, codes and passkeys are refused. The
-// one exception: the view-only screenshot account, from this server itself (HomeIO's own screenshot tool).
-function authKeycloakOnly() {
-    global $config;
-    require_once __DIR__ . '/shared/demo.php';
-    return !empty($config['oidc']['enabled']) && !empty($config['oidc']['only']) && !demoMode();
-}
-
-function authFromThisServer() {
-    return in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true);
-}
-
-function authLocalLoginAllowed($username) {
-    global $config;
-    if (!authKeycloakOnly()) return true;
-    $shot = $config['screenshot_user']['username'] ?? null;
-    return $shot !== null && strcasecmp((string)$username, $shot) === 0 && authFromThisServer();
-}
-
-// Turned off (directory sync: left HomeIO Users or disabled in AD; or by an administrator)?
+// Turned off by an administrator (Users › a user › Sessions › Turn account off)?
 function authAccountDisabled($userId) {
     try {
         $stmt = authDb()->prepare("SELECT disabled_at IS NOT NULL FROM users WHERE id = ?");
@@ -140,9 +120,7 @@ function authHasMfa($userId) {
                                       (SELECT COUNT(*) FROM user_passkeys WHERE user_id = ?) AS passkeys");
     $stmt->execute([$userId, $userId]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
-    // ...or this session came from Keycloak, whose realm makes everyone set up a second factor (shared/oidc.php): it can
-    // confirm with a fresh Keycloak sign-in (js/reauth.js "Confirm with Keycloak")
-    return !empty($row['totp']) || (int)$row['passkeys'] > 0 || !empty($_SESSION['oidc_mfa']) || !empty($_SESSION['oidc']);
+    return !empty($row['totp']) || (int)$row['passkeys'] > 0;
 }
 
 function authMfaReply(array $body) {
@@ -538,12 +516,6 @@ function authAttemptLogin($username, $password, &$error) {
 
     if (!authFromAllowedCountry()) {
         $error = 'Signing in isn\'t available from your location.';
-        authLogHistory($username, $ip, 'blocked');
-        return null;
-    }
-
-    if (!authLocalLoginAllowed($username)) {
-        $error = 'Sign in with Keycloak.';
         authLogHistory($username, $ip, 'blocked');
         return null;
     }

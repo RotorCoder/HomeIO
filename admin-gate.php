@@ -11,7 +11,6 @@ $to = (string)($_GET['to'] ?? '');
 $targets = [
     'zigbee'     => $config['zigbee2mqtt_url'] ?? null,
     'phpmyadmin' => '/phpMyAdmin/',
-    'keycloak'   => '/auth/admin/homeio/console/',
     'frigate'    => 'frigate-sso.php',
 ];
 if (empty($targets[$to])) authMessagePage(404, 'Not found', 'There\'s no such admin tool.');

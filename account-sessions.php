@@ -33,7 +33,7 @@ $pdo = authDb();
 $ip = $_SERVER['REMOTE_ADDR'] ?? '';
 
 function sessionsTarget(PDO $pdo, $id) {
-    $stmt = $pdo->prepare("SELECT id, username, is_admin, disabled_at, disabled_reason, oidc_sub IS NOT NULL AS keycloak FROM users WHERE id = ?");
+    $stmt = $pdo->prepare("SELECT id, username, is_admin, disabled_at, disabled_reason FROM users WHERE id = ?");
     $stmt->execute([$id]);
     $target = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$target) sessionsReply(404, ['success' => false, 'error' => 'No such user']);
@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $list = sessionsList((int)$target['id']);
         if ((int)$target['id'] !== $me) foreach ($list as &$s) $s['current'] = false;
         sessionsReply(200, ['success' => true, 'sessions' => $list, 'disabled' => $target['disabled_at'] !== null,
-            'disabled_reason' => $target['disabled_reason'], 'keycloak' => (bool)$target['keycloak']]);
+            'disabled_reason' => $target['disabled_reason']]);
     }
     sessionsReply(200, ['success' => true, 'sessions' => sessionsList($me)]);
 }

@@ -1,9 +1,8 @@
 <?php
 // shared/sessions.php - Signed-in devices (2026-12-20). Every sign-in is a row in auth_sessions: who, how (password,
-// password + code, passkey, Keycloak), from where (IP, browser), when, and its remember-me token if it has one. So:
+// password + code, passkey), from where (IP, browser), when, and its remember-me token if it has one. So:
 //   - people see where they're signed in and can sign a device out (account-sessions.php; Account > Signed-in devices),
 //     and administrators can do the same for anyone (Users > a user > Sessions);
-//   - Keycloak's back-channel logout finds the sessions a Keycloak session started (shared/oidc.php);
 //   - a new device, or a sign-in right after failed attempts, sends a Security alert (sessionsSignInAlert).
 // Signing a device out ends its PHP session (the file is destroyed) and its remember-me token, so it's out at once.
 // Tracking never blocks a sign-in: a database problem is logged and the sign-in goes on.

@@ -1,3 +1,0 @@
-# /etc/cron.d/homeio-directory-sync - Keycloak-linked accounts follow Active Directory (scripts/directory_sync.php):
-# turned off when someone leaves HomeIO Users or is disabled, admin rights follow HomeIO Admins. Every 5 minutes.
-*/5 * * * * www-data /usr/bin/php /var/www/html/homeio/scripts/directory_sync.php 2>&1 | logger -t homeio-directory-sync

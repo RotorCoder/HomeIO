@@ -277,7 +277,6 @@ function userHeaderHtml(user) {
 function userRoleHtml(user) {
     const isAdmin = Number(user.is_admin) === 1;
     return `<span class="user-role-wrap">${user.disabled_at ? '<span class="user-role user-role-off" title="Turned off: can\'t sign in"><i class="fas fa-ban"></i> Off</span> ' : ''}`
-        + `${Number(user.keycloak) === 1 ? '<span class="user-role user-role-sso" title="Signs in with Keycloak (Active Directory)"><i class="fas fa-building-user"></i> SSO</span> ' : ''}`
         + `${Number(user.totp_enabled) === 1 ? '<span class="user-role user-role-2fa" title="Two-factor sign-in on"><i class="fas fa-key"></i> 2FA</span> ' : ''}`
         + `<span class="user-role ${isAdmin ? 'user-role-admin' : ''}">${isAdmin ? 'Admin' : 'User'}</span></span>`;
 }
@@ -593,7 +592,7 @@ async function loadUserList() {
                         ${userCamerasFieldHtml(user)}
                         ${userPagesFieldHtml(user)}
                         ${userRoomOrderFieldHtml(user)}
-                        ${window.homeioUser?.keycloak_only ? '' : `<div class="group-rooms-field">
+                        <div class="group-rooms-field">
                             <label>New password</label>
                             <div class="room-input-group">
                                 <input type="password" class="room-input user-password-input" autocomplete="new-password"
@@ -602,7 +601,7 @@ async function loadUserList() {
                                     <i class="fas fa-key"></i> Set
                                 </button>
                             </div>
-                        </div>`}
+                        </div>
                         <div class="group-rooms-field">
                             <label>Sessions</label>
                             <div class="user-sessions-box" data-user-id="${user.id}">
@@ -614,7 +613,7 @@ async function loadUserList() {
                             <div><span>Created</span>${formatUserDate(user.created_at)}</div>
                         </div>
                         <div class="room-actions">
-                            ${Number(user.totp_enabled) === 1 && !window.homeioUser?.keycloak_only ? `<button data-onclick="adminDisableTwoFactor(${user.id}, this.dataset.name)" data-name="${escapeHtml(user.username)}" class="devices-btn" title="For a lost phone: they sign in with just their password until they set it up again">
+                            ${Number(user.totp_enabled) === 1 ? `<button data-onclick="adminDisableTwoFactor(${user.id}, this.dataset.name)" data-name="${escapeHtml(user.username)}" class="devices-btn" title="For a lost phone: they sign in with just their password until they set it up again">
                                 <i class="fas fa-key"></i> Turn off 2FA
                             </button>` : ''}
                             ${user.username !== window.homeioUser?.username ? `<button data-onclick="startViewAs(${user.id})" class="devices-btn" title="See HomeIO exactly as ${escapeHtml(user.username)} does">
