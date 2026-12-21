@@ -103,7 +103,7 @@ curl_close($curl);
         <script src="js/boot.js?v=202612202100"></script>
         <script src="js/units.js?v=20261217a"></script>
         <script src="js/api-secure.js?v=202612191454"></script>
-        <script src="js/ui.js?v=202612202330"></script>
+        <script src="js/ui.js?v=202612202340"></script>
         <script src="js/custom-icons.js?v=20261215a"></script>
         <script src="js/devices.js?v=202612202100"></script>
         <script src="js/groups.js?v=202612202100"></script>

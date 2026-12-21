@@ -29,6 +29,8 @@ function showRoomReadingHistory(mac, name) {
     showTempHistory(mac, name);
 }
 
+let demoTabChosen = false;  // the demo's first drawing picks Favorites; later redraws keep the visitor's tab
+
 async function createTabs() {
     const tabsContainer = document.getElementById('tabs');
     const tabContents = document.getElementById('tab-contents');
@@ -78,8 +80,13 @@ async function createTabs() {
     const savedRoom = shown.find(room => room.id.toString() === savedTab);
     if (savedRoom && hostOf(savedRoom)) selectedTab = hostOf(savedRoom).id.toString();
     if (savedTab && savedTab !== 'config' && !savedRoom) selectedTab = shown.find(room => !hostOf(room))?.id.toString() ?? null;  // hidden now
-    // The public demo opens on its first room, not the config tab (a visitor's browser has nothing saved)
-    if (!selectedTab && window.homeioUser?.demo) selectedTab = shown.find(room => !hostOf(room))?.id.toString() ?? null;
+    // The public demo always opens on Favorites (else its first room) when the page loads: it shares the browser's saved
+    // tab with the real site (same address), which would otherwise land a visitor on the menu or a room the demo lacks
+    if (window.homeioUser?.demo && !demoTabChosen) {
+        const start = shown.find(room => !hostOf(room) && room.room_name === 'Favorites') || shown.find(room => !hostOf(room));
+        if (start) selectedTab = start.id.toString();
+        demoTabChosen = true;
+    }
 
     for (const room of shown) {
         if (hostOf(room)) continue;  // drawn inside its host's tab below
