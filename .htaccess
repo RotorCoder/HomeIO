@@ -14,10 +14,15 @@ RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
     Header always set X-Frame-Options "SAMEORIGIN"
     # Prevent MIME-type sniffing
     Header always set X-Content-Type-Options "nosniff"
-    # Enable XSS protection in browsers
-    Header always set X-XSS-Protection "1; mode=block"
-    # Control resource loading
-    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'unsafe-inline'; style-src 'self' https://cdnjs.cloudflare.com 'unsafe-inline'; font-src 'self' https://cdnjs.cloudflare.com; img-src 'self' data:; media-src 'self' blob:; connect-src 'self';"
+    # The browser's old XSS filter is off (it could itself be abused); the Content-Security-Policy below replaces it
+    Header always set X-XSS-Protection "0"
+    # Control resource loading (strict, 2026-12-20): scripts only from HomeIO's own files - no inline JavaScript, no
+    # eval, no third-party script; inline handlers are data-on* attributes run by js/actions.js. No plugins (object-src),
+    # no <base> hijacking, forms post only to HomeIO, nobody else may frame it. Violations go to csp-report.php (logged).
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests; report-uri csp-report.php"
+    # Don't leak full addresses to other sites; no camera, microphone, location or payment access for any page
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), publickey-credentials-get=(self), publickey-credentials-create=(self)"
     # Enable strict transport security
     Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
 </IfModule>

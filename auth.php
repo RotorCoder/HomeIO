@@ -163,12 +163,12 @@ function authStepUpPage($cancelUrl) {
     session_write_close();
     header('Cache-Control: no-store');
     header('Content-Type: text/html; charset=utf-8');
-    $back = json_encode($cancelUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES);
-    $v = @filemtime(__DIR__ . '/js/reauth.js') . @filemtime(__DIR__ . '/js/webauthn.js');
+    $v = @filemtime(__DIR__ . '/js/reauth.js') . @filemtime(__DIR__ . '/js/webauthn.js') . @filemtime(__DIR__ . '/js/stepup-page.js');
     echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
-       . '<title>Confirm it\'s you - HomeIO</title><style>body{background:#181818;margin:0}</style></head><body>'
+       . '<title>Confirm it\'s you - HomeIO</title><style>body{background:#181818;margin:0}</style></head>'
+       . '<body data-cancel="' . htmlspecialchars($cancelUrl, ENT_QUOTES) . '">'
        . "<script src=\"js/webauthn.js?v=$v\"></script><script src=\"js/reauth.js?v=$v\"></script>"
-       . "<script>reauthPrompt().then(ok => { if (ok) location.reload(); else location.href = $back; });</script>"
+       . "<script src=\"js/stepup-page.js?v=$v\"></script>"
        . '</body></html>';
     exit;
 }

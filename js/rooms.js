@@ -297,7 +297,7 @@ function cameraPickerSection(items, roomId) {
             ${items.join('')}
             <div class="camera-view-adds">
                 ${cameras.map(c => `
-                <button type="button" class="config-icon-reset" data-camera="${escapeHtml(c.id)}" onclick="addCameraView(this.dataset.camera, ${Number(roomId)})">
+                <button type="button" class="config-icon-reset" data-camera="${escapeHtml(c.id)}" data-onclick="addCameraView(this.dataset.camera, ${Number(roomId)})">
                     <i class="fas fa-plus"></i> Another ${escapeHtml(c.name)} card
                 </button>`).join('')}
             </div>
@@ -504,38 +504,38 @@ async function loadRoomList() {
             
             return `
                 <div class="room-card" data-room-id="${room.id}" data-tab-order="${room.tab_order}">
-                    <div class="room-card-header" onclick="toggleRoomCard(${room.id})">
+                    <div class="room-card-header" data-onclick="toggleRoomCard(${room.id})">
                         <div class="room-card-header-content">
                             <i class="fa-solid ${room.icon}"></i>
                             <span>${room.room_name}</span>
                             <i class="fas fa-eye-slash room-my-hidden" title="Not in your tabs" style="${roomHiddenForMe(room.id) ? '' : 'display: none'}"></i>
                         </div>
                         <div class="room-order-buttons">
-                            <button onclick="moveRoom(${room.id}, 'up')" class="order-btn" ${isFirst ? 'disabled' : ''}>
+                            <button data-onclick="moveRoom(${room.id}, 'up')" class="order-btn" ${isFirst ? 'disabled' : ''}>
                                 <i class="fas fa-arrow-up"></i>
                             </button>
-                            <button onclick="moveRoom(${room.id}, 'down')" class="order-btn" ${isLast ? 'disabled' : ''}>
+                            <button data-onclick="moveRoom(${room.id}, 'down')" class="order-btn" ${isLast ? 'disabled' : ''}>
                                 <i class="fas fa-arrow-down"></i>
                             </button>
                         </div>
                     </div>
                     <div class="room-card-content">
                         <div class="room-input-group">
-                            <button type="button" class="icon-preview" title="Change icon" onclick="openIconPicker(this.nextElementSibling)">
+                            <button type="button" class="icon-preview" title="Change icon" data-onclick="openIconPicker(this.nextElementSibling)">
                                 <i class="fa-solid ${escapeHtml(room.icon)}"></i>
                             </button>
                             <input type="hidden" class="room-icon" value="${escapeHtml(room.icon)}">
                             <input type="text" class="room-input room-name" value="${escapeHtml(room.room_name)}"
-                                   data-saved="${escapeHtml(room.room_name)}" placeholder="Room Name" onkeydown="if (event.key === 'Enter') this.blur()">
+                                   data-saved="${escapeHtml(room.room_name)}" placeholder="Room Name" data-onkeydown="if (event.key === 'Enter') this.blur()">
                             <span class="room-saved" aria-live="polite"></span>
                         </div>
                         ${roomTabSettingHtml(room)}
                         ${window.homeioUser?.viewing_as_by ? '' : `<label class="checkbox-item room-my-tabs">
-                            <input type="checkbox" ${roomHiddenForMe(room.id) ? '' : 'checked'} onchange="setRoomInMyTabs(${room.id}, this)">
+                            <input type="checkbox" ${roomHiddenForMe(room.id) ? '' : 'checked'} data-onchange="setRoomInMyTabs(${room.id}, this)">
                             Show in my tabs <small>(only for you: everyone else's tabs stay the same)</small>
                         </label>`}
                         <div class="room-buttons">
-                            <button data-name="${escapeHtml(room.room_name)}" onclick="showRoomDevicePicker(${room.id}, this.dataset.name)" class="devices-btn">
+                            <button data-name="${escapeHtml(room.room_name)}" data-onclick="showRoomDevicePicker(${room.id}, this.dataset.name)" class="devices-btn">
                                 <i class="fas fa-lightbulb"></i> Devices &amp; Groups
                                 <span class="device-count">${deviceCount}</span>
                             </button>
@@ -548,7 +548,7 @@ async function loadRoomList() {
                         <div class="room-contents-title">In this room</div>
                         <div class="room-order-list" id="room-contents-${room.id}"></div>
                         <div class="room-actions">
-                            <button onclick="deleteRoom(${room.id})" class="room-delete-btn">
+                            <button data-onclick="deleteRoom(${room.id})" class="room-delete-btn">
                                 <i class="fas fa-trash"></i> Delete room
                             </button>
                         </div>
@@ -609,7 +609,7 @@ function renderRoomSensors(roomId) {
         const others = sensor.rooms.filter(id => id !== Number(roomId)).map(getRoomName).filter(Boolean);
         return `
             <label class="room-sensor-item">
-                <input type="checkbox" ${here ? 'checked' : ''} onchange="setRoomSensor(${index}, ${Number(roomId)}, this.checked)">
+                <input type="checkbox" ${here ? 'checked' : ''} data-onchange="setRoomSensor(${index}, ${Number(roomId)}, this.checked)">
                 <i class="fas ${sensor.kind === 'thermostat' ? 'fa-temperature-arrow-up' : 'fa-temperature-half'}"></i>
                 <span>${escapeHtml(sensor.name)}</span>
                 ${others.length ? `<small class="picker-sub">${here ? 'also' : ''} in ${escapeHtml(others.join(', '))}</small>` : ''}
@@ -659,18 +659,18 @@ function showNewRoomCard() {
         newRoomForm.innerHTML = `
             <div class="room-card-content">
                 <div class="room-input-group">
-                    <button type="button" class="icon-preview" title="Choose icon" onclick="openIconPicker(this.nextElementSibling)">
+                    <button type="button" class="icon-preview" title="Choose icon" data-onclick="openIconPicker(this.nextElementSibling)">
                         <i class="fa-solid fa-house"></i>
                     </button>
                     <input type="hidden" id="new-room-icon" value="fa-house">
                     <input type="text" id="new-room-name" placeholder="Room Name" class="room-input"
-                           onkeydown="if (event.key === 'Enter') saveNewRoom()">
+                           data-onkeydown="if (event.key === 'Enter') saveNewRoom()">
                 </div>
                 <div class="room-actions">
-                    <button onclick="cancelNewRoom()" class="room-delete-btn">
+                    <button data-onclick="cancelNewRoom()" class="room-delete-btn">
                         <i class="fas fa-times"></i> Cancel
                     </button>
-                    <button onclick="saveNewRoom()" class="room-save-btn">
+                    <button data-onclick="saveNewRoom()" class="room-save-btn">
                         <i class="fas fa-plus"></i> Create
                     </button>
                 </div>
@@ -872,13 +872,13 @@ function drawRoomContents(roomId) {
         <div class="room-order-item">
             <i class="${escapeHtml(item.icon)} room-order-icon"></i>
             <span class="room-order-name">${escapeHtml(item.name)}</span>
-            <button class="order-btn" onclick="moveRoomContentsItem(${roomId}, ${i}, -1)" ${i === 0 ? 'disabled' : ''} title="Move up">
+            <button class="order-btn" data-onclick="moveRoomContentsItem(${roomId}, ${i}, -1)" ${i === 0 ? 'disabled' : ''} title="Move up">
                 <i class="fas fa-arrow-up"></i>
             </button>
-            <button class="order-btn" onclick="moveRoomContentsItem(${roomId}, ${i}, 1)" ${i === items.length - 1 ? 'disabled' : ''} title="Move down">
+            <button class="order-btn" data-onclick="moveRoomContentsItem(${roomId}, ${i}, 1)" ${i === items.length - 1 ? 'disabled' : ''} title="Move down">
                 <i class="fas fa-arrow-down"></i>
             </button>
-            <button class="order-btn remove-from-room-btn" onclick="removeFromRoom(${roomId}, ${i})" title="Remove from this room">
+            <button class="order-btn remove-from-room-btn" data-onclick="removeFromRoom(${roomId}, ${i})" title="Remove from this room">
                 <i class="fas fa-times"></i>
             </button>
         </div>
@@ -1019,14 +1019,14 @@ function roomTabSettingHtml(room) {
     const hosts = rooms.filter(other => other.id !== 1 && Number(other.id) !== Number(room.id) && !other.tab_with);
     return `<div class="room-tab-setting">
             <label for="room-tab-${room.id}">Tab</label>
-            <select id="room-tab-${room.id}" onchange="saveRoomTab(${room.id}, this)">
+            <select id="room-tab-${room.id}" data-onchange="saveRoomTab(${room.id}, this)">
                 <option value="">Its own tab</option>
                 ${hosts.map(host => `<option value="${host.id}" ${Number(room.tab_with) === Number(host.id) ? 'selected' : ''}>
                     Second half of ${escapeHtml(host.room_name)}</option>`).join('')}
             </select>
             <span class="room-saved" aria-live="polite"></span>
             ${room.tab_with ? `<label class="checkbox-item room-tab-icon">
-                <input type="checkbox" ${Number(room.tab_icon ?? 1) !== 0 ? 'checked' : ''} onchange="saveRoomTabIcon(${room.id}, this)">
+                <input type="checkbox" ${Number(room.tab_icon ?? 1) !== 0 ? 'checked' : ''} data-onchange="saveRoomTabIcon(${room.id}, this)">
                 Show its icon on the tab button</label>` : ''}
         </div>`;
 }

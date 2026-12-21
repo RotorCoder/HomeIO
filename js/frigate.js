@@ -5,6 +5,17 @@
 
 const footage = { camera: null, tab: 'events', events: [], days: [], day: null, hour: null, loadingMore: false };
 
+// Called from the footage panel's buttons (data-onclick: js/actions.js can only reach functions, not this object)
+function selectFootageDay(day) {
+    footage.day = day;
+    footage.hour = null;
+    renderFootageDays();
+}
+
+function footagePage(which) {
+    if (footage[which]) footage[which]();
+}
+
 function frigateUrl(params) {
     return `frigate.php?${new URLSearchParams(params)}`;
 }
@@ -43,12 +54,12 @@ function showCameraFootage(id) {
         <div class="popup-container footage-container">
             <div class="popup-header">
                 <h3><i class="fas fa-film"></i> ${escapeHtml(camera?.name || id)} footage</h3>
-                <button onclick="closeCameraFootage()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
+                <button data-onclick="closeCameraFootage()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content">
                 <div class="config-tabs footage-tabs" role="tablist">
-                    <button type="button" role="tab" data-tab="events" onclick="setFootageTab('events')"><i class="fas fa-person-walking"></i> Events</button>
-                    <button type="button" role="tab" data-tab="recordings" onclick="setFootageTab('recordings')"><i class="fas fa-clock-rotate-left"></i> Recordings</button>
+                    <button type="button" role="tab" data-tab="events" data-onclick="setFootageTab('events')"><i class="fas fa-person-walking"></i> Events</button>
+                    <button type="button" role="tab" data-tab="recordings" data-onclick="setFootageTab('recordings')"><i class="fas fa-clock-rotate-left"></i> Recordings</button>
                 </div>
                 <div id="footage-body"></div>
                 <small class="schedule-hint footage-hint">Frigate records full-quality video with sound whenever there's motion: kept 14 days,
@@ -101,7 +112,7 @@ async function loadFootageEvents(more = false) {
                 day = label;
             }
             html += `
-                <button type="button" class="footage-event" onclick="playFootageEvent(${i})">
+                <button type="button" class="footage-event" data-onclick="playFootageEvent(${i})">
                     <img loading="lazy" src="${frigateUrl({ action: 'thumb', id: e.id })}" alt="">
                     <span class="footage-event-info">
                         <span><i class="fas ${FOOTAGE_ICONS[e.label] || 'fa-eye'}"></i> ${escapeHtml(FOOTAGE_LABELS[e.label] || e.label)}${e.sub_label ? ` · ${escapeHtml(e.sub_label)}` : ''}</span>
@@ -111,7 +122,7 @@ async function loadFootageEvents(more = false) {
         });
         html += '</div>';
         if (footage.events.length % 60 === 0) {
-            html += `<button type="button" class="config-icon-reset footage-more" onclick="this.disabled = true; loadFootageEvents(true)">
+            html += `<button type="button" class="config-icon-reset footage-more" data-onclick="this.disabled = true; loadFootageEvents(true)">
                 <i class="fas fa-angles-down"></i> Older events</button>`;
         }
         body.innerHTML = html;
@@ -163,11 +174,11 @@ function renderFootageDays() {
     body.innerHTML = `
         <div class="at-range footage-days" role="group" aria-label="Day">
             ${footage.days.map(d => `<button type="button" class="${d.day === footage.day ? 'active' : ''}"
-                onclick="footage.day = '${d.day}'; footage.hour = null; renderFootageDays()">${escapeHtml(dayLabel(d.day))}</button>`).join('')}
+                data-onclick="selectFootageDay('${d.day}')">${escapeHtml(dayLabel(d.day))}</button>`).join('')}
         </div>
         <div class="footage-hours">
             ${hours.map(h => `
-                <button type="button" class="footage-hour ${footage.hour === h.hour ? 'active' : ''}" onclick="loadFootageHour('${h.hour}')">
+                <button type="button" class="footage-hour ${footage.hour === h.hour ? 'active' : ''}" data-onclick="loadFootageHour('${h.hour}')">
                     <strong>${escapeHtml(hourLabel(h.hour))}</strong>
                     <small>${footageLength(h.duration || 0)} recorded${h.events ? ` · ${h.events} event${h.events === 1 ? '' : 's'}` : ''}</small>
                 </button>`).join('')}
@@ -178,7 +189,7 @@ function renderFootageDays() {
 
 async function loadFootageHour(hour) {
     footage.hour = hour;
-    document.querySelectorAll('#footage-body .footage-hour').forEach(b => b.classList.toggle('active', b.getAttribute('onclick').includes(`'${hour}'`)));
+    document.querySelectorAll('#footage-body .footage-hour').forEach(b => b.classList.toggle('active', b.getAttribute('data-onclick').includes(`'${hour}'`)));
     const box = document.getElementById('footage-stretches');
     box.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div>';
     const start = new Date(`${footage.day}T${hour}:00:00`).getTime() / 1000;
@@ -187,7 +198,7 @@ async function loadFootageHour(hour) {
         footage.stretches = data.stretches;
         box.innerHTML = data.stretches.length ? `
             <div class="footage-stretches">${data.stretches.map((s, i) => `
-                <button type="button" class="footage-stretch" onclick="playFootageStretch(${i})">
+                <button type="button" class="footage-stretch" data-onclick="playFootageStretch(${i})">
                     <i class="fas fa-play"></i>
                     <span>${escapeHtml(footageTime(s.start, false))}</span>
                     <small>${footageLength(s.end - s.start)}${s.objects ? ' · something seen' : ''}</small>
@@ -222,13 +233,13 @@ function openFootagePlayer({ title, src, poster = '', downloads = [], prev = nul
     player.innerHTML = `
         <div class="footage-player-head">
             <span>${escapeHtml(title)}</span>
-            <button type="button" class="close-popup-btn" onclick="closeFootagePlayer()" aria-label="Close"><i class="fas fa-times"></i></button>
+            <button type="button" class="close-popup-btn" data-onclick="closeFootagePlayer()" aria-label="Close"><i class="fas fa-times"></i></button>
         </div>
         <video controls autoplay playsinline preload="auto" ${poster ? `poster="${poster}"` : ''} src="${src}"></video>
         <div class="footage-player-actions">
-            <button type="button" class="config-icon-reset" ${prev ? '' : 'disabled'} onclick="footage.prev && footage.prev()"><i class="fas fa-backward-step"></i> Older</button>
+            <button type="button" class="config-icon-reset" ${prev ? '' : 'disabled'} data-onclick="footagePage('prev')"><i class="fas fa-backward-step"></i> Older</button>
             ${downloads.map(([label, url]) => `<a class="config-icon-reset" href="${url}"><i class="fas fa-download"></i> ${escapeHtml(label)}</a>`).join('')}
-            <button type="button" class="config-icon-reset" ${next ? '' : 'disabled'} onclick="footage.next && footage.next()">Newer <i class="fas fa-forward-step"></i></button>
+            <button type="button" class="config-icon-reset" ${next ? '' : 'disabled'} data-onclick="footagePage('next')">Newer <i class="fas fa-forward-step"></i></button>
         </div>
         <small class="footage-player-note"></small>`;
     document.getElementById('footage-popup')?.appendChild(player);

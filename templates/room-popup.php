@@ -5,10 +5,10 @@
         <div class="popup-header">
             <h3><i class="fas fa-home"></i> Rooms</h3>
             <div class="popup-header-actions">
-                <button onclick="showNewRoomCard()" class="popup-add-btn" title="Add Room">
+                <button data-onclick="showNewRoomCard()" class="popup-add-btn" title="Add Room">
                     <i class="fas fa-plus"></i> <span>Add Room</span>
                 </button>
-                <button onclick="hideRoomPopup()" class="close-popup-btn">
+                <button data-onclick="hideRoomPopup()" class="close-popup-btn">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
@@ -23,18 +23,18 @@
             <div id="new-room-form" class="room-card" style="display: none;">
                 <div class="room-card-content">
                     <div class="room-input-group">
-                        <button type="button" class="icon-preview" title="Choose icon" onclick="openIconPicker(this.nextElementSibling)">
+                        <button type="button" class="icon-preview" title="Choose icon" data-onclick="openIconPicker(this.nextElementSibling)">
                             <i class="fa-solid fa-house"></i>
                         </button>
                         <input type="hidden" id="new-room-icon" value="fa-house">
                         <input type="text" id="new-room-name" placeholder="Room Name" class="room-input"
-                               onkeydown="if (event.key === 'Enter') saveNewRoom()">
+                               data-onkeydown="if (event.key === 'Enter') saveNewRoom()">
                     </div>
                     <div class="room-actions">
-                        <button onclick="cancelNewRoom()" class="room-delete-btn">
+                        <button data-onclick="cancelNewRoom()" class="room-delete-btn">
                             <i class="fas fa-times"></i> Cancel
                         </button>
-                        <button onclick="saveNewRoom()" class="room-save-btn">
+                        <button data-onclick="saveNewRoom()" class="room-save-btn">
                             <i class="fas fa-plus"></i> Create
                         </button>
                     </div>
@@ -49,16 +49,16 @@
     <div class="popup-container">
         <div class="popup-header">
             <h3><i class="fas fa-list-check"></i> Devices &amp; Groups in <span id="device-picker-room-name"></span></h3>
-            <button onclick="hideRoomDevicePicker()" class="close-popup-btn">
+            <button data-onclick="hideRoomDevicePicker()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>
         </div>
         <div class="popup-content">
             <div class="room-picker-tools">
                 <input type="search" id="room-picker-search" class="room-input" placeholder="Search devices, groups or rooms"
-                       oninput="filterRoomPicker()">
+                       data-oninput="filterRoomPicker()">
                 <label class="room-picker-toggle">
-                    <input type="checkbox" id="room-picker-unplaced" onchange="filterRoomPicker()"> Not in other rooms
+                    <input type="checkbox" id="room-picker-unplaced" data-onchange="filterRoomPicker()"> Not in other rooms
                 </label>
             </div>
             <div class="device-list-container">
@@ -68,8 +68,8 @@
             </div>
         </div>
         <div class="device-picker-buttons">
-                <button onclick="hideRoomDevicePicker()" class="cancel-btn">Cancel</button>
-                <button onclick="saveRoomDeviceSelection()" class="save-btn">Save Changes</button>
+                <button data-onclick="hideRoomDevicePicker()" class="cancel-btn">Cancel</button>
+                <button data-onclick="saveRoomDeviceSelection()" class="save-btn">Save Changes</button>
             </div>
     </div>
 </div>

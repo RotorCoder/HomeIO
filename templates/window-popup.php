@@ -4,7 +4,7 @@
     <div class="popup-container">
         <div class="popup-header">
             <h3><i class="fas fa-wind"></i> Windows</h3>
-            <button onclick="hideWindowPopup()" class="close-popup-btn">
+            <button data-onclick="hideWindowPopup()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>
         </div>

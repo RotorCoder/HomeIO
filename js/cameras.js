@@ -122,8 +122,8 @@ async function showCameras() {
     grid.innerHTML = cameraList.filter(camera => !camera.view).map(camera => `
         <figure class="camera-card" data-id="${escapeHtml(camera.id)}">
             <div class="camera-view" role="button" tabindex="0" title="Full screen"
-                 onclick="openCameraViewer(this.closest('.camera-card').dataset.id)"
-                 onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openCameraViewer(this.closest('.camera-card').dataset.id); }">
+                 data-onclick="openCameraViewer(this.closest('.camera-card').dataset.id)"
+                 data-onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openCameraViewer(this.closest('.camera-card').dataset.id); }">
                 ${camera.configured ? '' : '<div class="camera-message">Camera login not set up in config.php</div>'}
             </div>
             <figcaption>
@@ -131,11 +131,11 @@ async function showCameras() {
                 <span class="camera-caption-right">
                     <span class="camera-status"></span>
                     ${camera.recordings ? `<button type="button" class="camera-rec-btn" title="Recordings uploaded by this camera"
-                            onclick="showCameraRecordings(this.closest('.camera-card').dataset.id)"><i class="fas fa-folder-open"></i><span>Recordings</span></button>` : ''}
+                            data-onclick="showCameraRecordings(this.closest('.camera-card').dataset.id)"><i class="fas fa-folder-open"></i><span>Recordings</span></button>` : ''}
                     ${camera.footage ? `<button type="button" class="camera-rec-btn" title="Video recorded on motion, and what was seen (Frigate)"
-                            onclick="showCameraFootage(this.closest('.camera-card').dataset.id)"><i class="fas fa-film"></i><span>Footage</span></button>` : ''}
+                            data-onclick="showCameraFootage(this.closest('.camera-card').dataset.id)"><i class="fas fa-film"></i><span>Footage</span></button>` : ''}
                     ${camera.snapshot_history ? `<button type="button" class="camera-rec-btn" title="Snapshots saved every few seconds"
-                            onclick="showCameraSnapshots(this.closest('.camera-card').dataset.id)"><i class="fas fa-images"></i><span>Snapshots</span></button>` : ''}
+                            data-onclick="showCameraSnapshots(this.closest('.camera-card').dataset.id)"><i class="fas fa-images"></i><span>Snapshots</span></button>` : ''}
                 </span>
             </figcaption>
         </figure>`).join('');
@@ -329,7 +329,7 @@ function openCameraViewer(id) {
                 <span class="camera-status"></span>
             </figcaption>
         </figure>
-        <button type="button" class="camera-viewer-close" onclick="closeCameraViewer()" aria-label="Close"><i class="fas fa-times"></i></button>`;
+        <button type="button" class="camera-viewer-close" data-onclick="closeCameraViewer()" aria-label="Close"><i class="fas fa-times"></i></button>`;
     document.body.appendChild(viewer);
     setupCameraZoom(viewer.querySelector('.camera-view'), camera.id);
     viewer.addEventListener('fullscreenchange', () => {
@@ -825,8 +825,8 @@ function showCameraRecordings(id) {
                 <button type="button" data-filter="video">Videos</button>
                 <button type="button" data-filter="image">Snapshots</button>
             </div>
-            <button type="button" class="camera-rec-icon-btn" title="Refresh" aria-label="Refresh" onclick="loadCameraRecordings()"><i class="fas fa-sync-alt"></i></button>
-            <button type="button" class="camera-rec-icon-btn" title="Close" aria-label="Close" onclick="closeCameraRecordings()"><i class="fas fa-times"></i></button>
+            <button type="button" class="camera-rec-icon-btn" title="Refresh" aria-label="Refresh" data-onclick="loadCameraRecordings()"><i class="fas fa-sync-alt"></i></button>
+            <button type="button" class="camera-rec-icon-btn" title="Close" aria-label="Close" data-onclick="closeCameraRecordings()"><i class="fas fa-times"></i></button>
         </div>
         <div class="camera-rec-disk" hidden></div>
         <div class="camera-rec-body">
@@ -1027,13 +1027,13 @@ function showCameraSettings(tab) {
         <div class="popup-container">
             <div class="popup-header">
                 <h3><i class="fas fa-cog"></i> Camera Settings</h3>
-                <button onclick="closeCameraSettings()" class="close-popup-btn">
+                <button data-onclick="closeCameraSettings()" class="close-popup-btn">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
             <div class="popup-content">
                 <div class="config-tabs" id="camera-settings-tabs" role="tablist" aria-label="Camera Settings">
-                    ${tabs.map(t => `<button type="button" role="tab" data-tab="${t.key}" onclick="setCameraSettingsTab('${t.key}')"><i class="fas ${t.icon}"></i> ${t.label}</button>`).join('')}
+                    ${tabs.map(t => `<button type="button" role="tab" data-tab="${t.key}" data-onclick="setCameraSettingsTab('${t.key}')"><i class="fas ${t.icon}"></i> ${t.label}</button>`).join('')}
                 </div>
                 <div class="camera-settings-panel" data-panel="general" hidden>
                     <div class="camera-settings-section">
@@ -1076,9 +1076,9 @@ function showCameraSettings(tab) {
                         <div class="camera-activity-head">
                             <h4>Who watched live</h4>
                             <div class="at-range camera-activity-range" role="group" aria-label="Time range">
-                                ${[1, 7, 30, 90].map(d => `<button type="button" data-days="${d}" onclick="setCameraActivityDays(${d})">${d === 1 ? '24 h' : d + ' days'}</button>`).join('')}
+                                ${[1, 7, 30, 90].map(d => `<button type="button" data-days="${d}" data-onclick="setCameraActivityDays(${d})">${d === 1 ? '24 h' : d + ' days'}</button>`).join('')}
                             </div>
-                            <button type="button" class="at-toggle camera-activity-auto" onclick="toggleCameraActivityAutomated()"
+                            <button type="button" class="at-toggle camera-activity-auto" data-onclick="toggleCameraActivityAutomated()"
                                 title="Views by the screenshot login and other automated checks"><i class="fas fa-robot"></i> <span>Automated</span></button>
                         </div>
                         <p class="camera-settings-note">Every live view, in the app or on a paired dashboard: room cards and the Cameras page
@@ -1272,6 +1272,10 @@ function footageHtml(report) {
 
 // Camera Settings > Dashboards: paired screens (camera-view.php, shared/camera_viewers.php) and making a code
 let cameraViewers = [];
+function cameraViewerDone() {
+    cameraViewerMade = null;
+    drawCameraViewers();
+}
 let cameraViewerMade = null;  // {id, code, expires, name, cameras} just made, shown until it's used or Done
 let cameraViewerTimer = null;
 const CAMERA_VIEWER_CHECK_MS = 5000;  // while Camera Settings is open: a code being used, screens watching
@@ -1322,7 +1326,7 @@ function drawCameraViewers() {
                 <small>${v.paired ? `Paired ${time(v.paired)}${v.last_used ? ` · last watched ${time(v.last_used)}` : ''}${v.last_ip ? ` · ${escapeHtml(v.last_ip)}` : ''}`
                     : `Code waiting to be used · expires ${new Date(v.code_expires * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`}</small>
             </div>
-            <button type="button" class="camera-privacy-btn" onclick="revokeCameraViewer(${v.id})">
+            <button type="button" class="camera-privacy-btn" data-onclick="revokeCameraViewer(${v.id})">
                 <i class="fas fa-trash"></i> ${v.paired ? 'Remove' : 'Cancel'}</button>
         </div>`).join('') || '<p class="camera-settings-note">No screens paired yet.</p>';
 
@@ -1331,25 +1335,25 @@ function drawCameraViewers() {
         <div class="camera-viewer-code">
             <div class="camera-viewer-paired"><i class="fas fa-circle-check"></i> ${escapeHtml(made.name)} is paired</div>
             <small>The code is used up. That screen now shows ${made.cameras.length === 1 ? 'the camera' : 'the cameras'} on its own.</small>
-            <button type="button" class="camera-privacy-btn" onclick="cameraViewerMade = null; drawCameraViewers()">Done</button>
+            <button type="button" class="camera-privacy-btn" data-onclick="cameraViewerDone()">Done</button>
         </div>` : made ? `
         <div class="camera-viewer-code">
             <div class="camera-viewer-code-value">${escapeHtml(made.code.replace(/(.{4})/, '$1 '))}</div>
             <small>Works once, until ${new Date(made.expires * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.
                 Open this link on the screen (or go to camera-view.php there and type the code):</small>
             <div class="camera-viewer-link">
-                <input type="text" readonly value="${escapeHtml(cameraViewerLink({ code: made.code, ...(made.cameras.length === 1 ? { camera: made.cameras[0] } : {}) }))}" onclick="this.select()">
-                <button type="button" class="camera-privacy-btn" onclick="copyCameraViewerLink(this)"><i class="fas fa-copy"></i> Copy</button>
+                <input type="text" readonly value="${escapeHtml(cameraViewerLink({ code: made.code, ...(made.cameras.length === 1 ? { camera: made.cameras[0] } : {}) }))}" data-onclick="this.select()">
+                <button type="button" class="camera-privacy-btn" data-onclick="copyCameraViewerLink(this)"><i class="fas fa-copy"></i> Copy</button>
             </div>
             <small>Later, on that screen: <code>camera-view.php?camera=driveway</code> shows one camera, <code>&amp;quality=sub</code>
                 uses the small stream, <code>&amp;label=0</code> hides the name.</small>
-            <button type="button" class="camera-privacy-btn" onclick="cameraViewerMade = null; drawCameraViewers()">Done</button>
+            <button type="button" class="camera-privacy-btn" data-onclick="cameraViewerDone()">Done</button>
         </div>` : `
         <div class="camera-viewer-form">
             <input type="text" id="camera-viewer-name" maxlength="64" placeholder="Screen name, e.g. Kitchen tablet">
             <div class="camera-viewer-cams">${cams.map(c => `
                 <label><input type="checkbox" value="${escapeHtml(c.id)}" checked> ${escapeHtml(c.name)}</label>`).join('')}</div>
-            <button type="button" class="camera-privacy-btn show" onclick="makeCameraViewerCode()"><i class="fas fa-key"></i> Make a code</button>
+            <button type="button" class="camera-privacy-btn show" data-onclick="makeCameraViewerCode()"><i class="fas fa-key"></i> Make a code</button>
         </div>`;
 }
 
@@ -1405,9 +1409,9 @@ function drawCameraPrivacy() {
             </div>
             <div class="camera-privacy-buttons">
                 ${privacy
-                    ? `<button type="button" class="camera-privacy-btn show" onclick="setCameraPrivacy('${id}', null)"><i class="fas fa-eye"></i> Show again</button>`
+                    ? `<button type="button" class="camera-privacy-btn show" data-onclick="setCameraPrivacy('${id}', null)"><i class="fas fa-eye"></i> Show again</button>`
                     : CAMERA_PRIVACY_CHOICES.map(([minutes, label]) =>
-                        `<button type="button" class="camera-privacy-btn" onclick="setCameraPrivacy('${id}', ${minutes})">${label}</button>`).join('')}
+                        `<button type="button" class="camera-privacy-btn" data-onclick="setCameraPrivacy('${id}', ${minutes})">${label}</button>`).join('')}
             </div>
         </div>`;
     }).join('');
@@ -1441,10 +1445,10 @@ function drawCameraOrder() {
         <div class="room-order-item">
             <i class="fas fa-video room-order-icon"></i>
             <span class="room-order-name">${escapeHtml(camera.name)}</span>
-            <button class="order-btn" onclick="moveCamera(${i}, -1)" ${i === 0 ? 'disabled' : ''} title="Move up">
+            <button class="order-btn" data-onclick="moveCamera(${i}, -1)" ${i === 0 ? 'disabled' : ''} title="Move up">
                 <i class="fas fa-arrow-up"></i>
             </button>
-            <button class="order-btn" onclick="moveCamera(${i}, 1)" ${i === cameraOrder.length - 1 ? 'disabled' : ''} title="Move down">
+            <button class="order-btn" data-onclick="moveCamera(${i}, 1)" ${i === cameraOrder.length - 1 ? 'disabled' : ''} title="Move down">
                 <i class="fas fa-arrow-down"></i>
             </button>
         </div>`).join('');
@@ -1478,6 +1482,16 @@ function closeCameraSettings() {
 // Snapshots, for cameras that can't upload footage: the server saves one every few seconds (camera-snapshots.php).
 // Pick a day and an hour, then scrub through it with the slider or play it as a time-lapse (on into the next hour).
 let snapView = null;
+
+// The snapshot viewer's buttons (data-onclick: js/actions.js can only reach functions, not snapView itself)
+function stepSnapshot(delta) {
+    pauseSnapshots();
+    showSnapshot(snapView.index + delta);
+}
+
+function setSnapshotSpeed(value) {
+    snapView.speed = +value;
+}
 const SNAP_SPEEDS = [5, 10, 20, 30, 60];  // frames a second when playing (an hour at 1 a second: 1 min at 60)
 
 function snapUrl(extra) {
@@ -1495,25 +1509,25 @@ async function showCameraSnapshots(id) {
         <div class="popup-container">
             <div class="popup-header">
                 <h3><i class="fas fa-images"></i> ${escapeHtml(camera?.name || id)} snapshots</h3>
-                <button onclick="closeCameraSnapshots()" class="close-popup-btn"><i class="fas fa-times"></i></button>
+                <button data-onclick="closeCameraSnapshots()" class="close-popup-btn"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content camera-snap">
-                <select id="camera-snap-day" aria-label="Day" onchange="selectSnapDay(this.value)"></select>
+                <select id="camera-snap-day" aria-label="Day" data-onchange="selectSnapDay(this.value)"></select>
                 <div class="camera-snap-hours" id="camera-snap-hours"></div>
                 <div class="camera-snap-view">
                     <img id="camera-snap-img" alt="">
                     <div class="camera-snap-time" id="camera-snap-time">Loading…</div>
                 </div>
                 <input type="range" id="camera-snap-slider" min="0" max="0" value="0" aria-label="Time"
-                       oninput="pauseSnapshots(); showSnapshot(+this.value)">
+                       data-oninput="pauseSnapshots(); showSnapshot(+this.value)">
                 <div class="camera-snap-controls">
-                    <button type="button" onclick="pauseSnapshots(); showSnapshot(snapView.index - 1)" title="Back"><i class="fas fa-backward-step"></i></button>
-                    <button type="button" id="camera-snap-play" onclick="toggleSnapshots()" title="Play"><i class="fas fa-play"></i></button>
-                    <button type="button" onclick="pauseSnapshots(); showSnapshot(snapView.index + 1)" title="Forward"><i class="fas fa-forward-step"></i></button>
-                    <select id="camera-snap-speed" aria-label="Speed" onchange="snapView.speed = +this.value">
+                    <button type="button" data-onclick="stepSnapshot(-1)" title="Back"><i class="fas fa-backward-step"></i></button>
+                    <button type="button" id="camera-snap-play" data-onclick="toggleSnapshots()" title="Play"><i class="fas fa-play"></i></button>
+                    <button type="button" data-onclick="stepSnapshot(1)" title="Forward"><i class="fas fa-forward-step"></i></button>
+                    <select id="camera-snap-speed" aria-label="Speed" data-onchange="setSnapshotSpeed(this.value)">
                         ${SNAP_SPEEDS.map(s => `<option value="${s}" ${s === 20 ? 'selected' : ''}>${s}×/s</option>`).join('')}
                     </select>
-                    <button type="button" onclick="snapToLatest()" title="Latest"><i class="fas fa-clock-rotate-left fa-flip-horizontal"></i> Latest</button>
+                    <button type="button" data-onclick="snapToLatest()" title="Latest"><i class="fas fa-clock-rotate-left fa-flip-horizontal"></i> Latest</button>
                     <a id="camera-snap-download" class="camera-snap-download" title="Save this snapshot"><i class="fas fa-download"></i></a>
                 </div>
             </div>
@@ -1578,7 +1592,7 @@ async function selectSnapDay(day, hour = null, at = 'first') {
         const hh = String(h).padStart(2, '0');
         const count = info.hours[hh];
         return `<button type="button" data-hour="${hh}" ${count ? '' : 'disabled'} title="${count ? `${count} snapshots` : 'None'}"
-                    onclick="selectSnapHour('${hh}')">${snapHourLabel(hh)}</button>`;
+                    data-onclick="selectSnapHour('${hh}')">${snapHourLabel(hh)}</button>`;
     }).join('');
     await selectSnapHour(hour && info.hours[hour] ? hour : hours[0], at);
 }
@@ -1657,7 +1671,7 @@ function openDemoCameraViewer(camera) {
         <div class="popup-container">
             <div class="popup-header">
                 <h3><i class="fas fa-video"></i> ${escapeHtml(camera.name)}</h3>
-                <button type="button" class="close-popup-btn" aria-label="Close" onclick="this.closest('.popup-overlay').remove()"><i class="fas fa-times"></i></button>
+                <button type="button" class="close-popup-btn" aria-label="Close" data-onclick="this.closest('.popup-overlay').remove()"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content">
                 <video src="${escapeHtml(camera.demo_video)}" poster="${escapeHtml(camera.demo_poster || '')}" autoplay muted loop playsinline

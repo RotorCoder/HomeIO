@@ -15,7 +15,7 @@ function roomTempHtml(thermometers) {
         const hasHumidity = therm.humidity !== null && therm.humidity !== undefined;
         return `<span class="room-temp-info" 
                      data-mac="${escapeHtml(therm.mac)}" data-name="${escapeHtml(displayName)}"
-                     onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"
+                     data-onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"
                      title="${escapeHtml(displayName)}"
                      style="cursor: pointer; margin-left: 10px;">
             <span class="room-reading-temp"${comfortColorStyle(therm.temp)}>${tempText(therm.temp)}</span>${hasHumidity ? `<span class="room-reading-humidity"${humidityColorStyle(therm.humidity)}>${Math.round(therm.humidity)}%</span>` : ''}
@@ -64,7 +64,7 @@ async function createTabs() {
         const room_icon = room.icon || 'fa-house';
         return `
                     <h2 class="room-header">
-                        <button type="button" class="room-title" onclick="openRoomSettings(${Number(room.id)})" title="Edit ${escapeHtml(room.room_name)}">
+                        <button type="button" class="room-title" data-onclick="openRoomSettings(${Number(room.id)})" title="Edit ${escapeHtml(room.room_name)}">
                             ${room_icon === 'none' ? '' : `<i class="fa-solid ${room_icon}"></i> `}${room.room_name}
                         </button>
                         <span class="room-header-right">
@@ -108,10 +108,10 @@ async function createTabs() {
     
     // The House Map and Cameras, opened from the tab bar (phones; the desktop sidebar has them too), then the config tab
     tabsHtml += `
-        ${userPageHidden('map') ? '' : `<button type="button" class="tab tab-action" data-page="map" onclick="openTabPage('map')" title="House Map" aria-label="House Map">
+        ${userPageHidden('map') ? '' : `<button type="button" class="tab tab-action" data-page="map" data-onclick="openTabPage('map')" title="House Map" aria-label="House Map">
             <i class="fas fa-xl fa-map"></i>
         </button>`}
-        ${userPageHidden('cameras') ? '' : `<button type="button" class="tab tab-action" data-page="cameras" onclick="openTabPage('cameras')" title="Cameras" aria-label="Cameras">
+        ${userPageHidden('cameras') ? '' : `<button type="button" class="tab tab-action" data-page="cameras" data-onclick="openTabPage('cameras')" title="Cameras" aria-label="Cameras">
             <i class="fas fa-xl fa-video"></i>
         </button>`}`;
 
@@ -251,10 +251,10 @@ function showDefaultRoomDevices() {
                 <h3><i class="fas fa-list"></i> Devices</h3>
                 <div class="popup-header-actions">
                     <div class="devices-view-toggle" role="group" aria-label="View">
-                        <button type="button" data-view="cards" onclick="setDevicesView('cards')" title="Cards"><i class="fas fa-grip"></i> <span>Cards</span></button>
-                        <button type="button" data-view="table" onclick="setDevicesView('table')" title="Table"><i class="fas fa-table-list"></i> <span>Table</span></button>
+                        <button type="button" data-view="cards" data-onclick="setDevicesView('cards')" title="Cards"><i class="fas fa-grip"></i> <span>Cards</span></button>
+                        <button type="button" data-view="table" data-onclick="setDevicesView('table')" title="Table"><i class="fas fa-table-list"></i> <span>Table</span></button>
                     </div>
-                    <button onclick="hideAllDevices()" class="close-popup-btn">
+                    <button data-onclick="hideAllDevices()" class="close-popup-btn">
                         <i class="fas fa-times"></i>
                     </button>
                 </div>
@@ -366,14 +366,14 @@ function renderDevicesTable() {
     rows.sort((a, b) => (key(a) > key(b) ? 1 : key(a) < key(b) ? -1 : 0) * devicesSort.dir);
     const head = [['name', 'Device'], ['rooms', 'Room'], ['brand', 'Brand · model'], ['state', 'State'], ['watts', 'Power'],
                   ['connection', 'Connection'], ['ip', 'Address'], ['added', 'Added']]
-        .map(([k, label]) => `<th><button type="button" onclick="sortDevicesTable('${k}')">${label}${devicesSort.key === k
+        .map(([k, label]) => `<th><button type="button" data-onclick="sortDevicesTable('${k}')">${label}${devicesSort.key === k
             ? ` <i class="fas fa-caret-${devicesSort.dir > 0 ? 'up' : 'down'}"></i>` : ''}</button></th>`).join('');
     box.innerHTML = `
         <table class="devices-table">
             <thead><tr>${head}</tr></thead>
             <tbody>${rows.map(r => `
-                <tr tabindex="0" onclick="showConfigMenu('${escapeHtml(r.device.device)}')"
-                    onkeydown="if (event.key === 'Enter') showConfigMenu('${escapeHtml(r.device.device)}')" title="Settings">
+                <tr tabindex="0" data-onclick="showConfigMenu('${escapeHtml(r.device.device)}')"
+                    data-onkeydown="if (event.key === 'Enter') showConfigMenu('${escapeHtml(r.device.device)}')" title="Settings">
                     <td class="devices-name"><i class="${getDeviceIcon(r.device).replace('fa-2x', '')}"></i><span>${escapeHtml(r.name)}</span></td>
                     <td>${escapeHtml(r.rooms) || '<span class="devices-muted">—</span>'}</td>
                     <td>${escapeHtml(r.brand)}<small>${escapeHtml(r.model)}</small></td>
@@ -537,7 +537,7 @@ async function showServiceLogs(serviceName) {
             <div class="popup-container">
                 <div class="popup-header">
                     <h3><i class="fas fa-file-alt"></i> Logs for ${serviceName}</h3>
-                    <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn">
+                    <button data-onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn">
                         <i class="fas fa-times"></i>
                     </button>
                 </div>
@@ -547,7 +547,7 @@ async function showServiceLogs(serviceName) {
                         <pre id="service-logs" class="service-logs"></pre>
                     </div>
                     <div class="logs-actions">
-                        <button onclick="refreshServiceLogs('${serviceName}')" class="refresh-logs-btn">
+                        <button data-onclick="refreshServiceLogs('${serviceName}')" class="refresh-logs-btn">
                             <i class="fas fa-sync"></i> Refresh
                         </button>
                     </div>
@@ -728,7 +728,7 @@ function updateServicesList(servicesList, services) {
         const name = escapeHtml(service.name);
         return `
             <div class="room-card service-room-card" data-service-card="${name}">
-                <div class="room-card-header" onclick="toggleServiceCard('${name}')">
+                <div class="room-card-header" data-onclick="toggleServiceCard('${name}')">
                     <div class="room-card-header-content">
                         <i class="fas ${running ? 'fa-circle-check' : 'fa-circle-xmark'} service-state-icon ${statusClass}"></i>
                         <span>${escapeHtml(service.title)}</span>
@@ -742,16 +742,16 @@ function updateServicesList(servicesList, services) {
                     ${running ? `<div class="service-since">${serviceSinceText(service.since)}</div>` : ''}
                     <div class="service-usage" data-service-usage="${name}"></div>
                     <div class="service-actions">
-                        <button onclick="controlService('${name}', 'start')" class="service-btn start-btn" ${running ? 'disabled' : ''}>
+                        <button data-onclick="controlService('${name}', 'start')" class="service-btn start-btn" ${running ? 'disabled' : ''}>
                             <i class="fas fa-play"></i> Start
                         </button>
-                        <button onclick="controlService('${name}', 'stop')" class="service-btn stop-btn" ${running ? '' : 'disabled'}>
+                        <button data-onclick="controlService('${name}', 'stop')" class="service-btn stop-btn" ${running ? '' : 'disabled'}>
                             <i class="fas fa-stop"></i> Stop
                         </button>
-                        <button onclick="controlService('${name}', 'restart')" class="service-btn restart-btn">
+                        <button data-onclick="controlService('${name}', 'restart')" class="service-btn restart-btn">
                             <i class="fas fa-redo"></i> Restart
                         </button>
-                        <button onclick="showServiceLogs('${name}')" class="service-btn logs-btn">
+                        <button data-onclick="showServiceLogs('${name}')" class="service-btn logs-btn">
                             <i class="fas fa-file-alt"></i> Logs
                         </button>
                     </div>
@@ -1062,7 +1062,7 @@ function generateConfigContent(active = false) {
             ${settingsByGroup((items, key, title) => !items.some(item => !item.tabBar) ? '' : `
             ${title ? `<div class="config-group-title">${title}</div>` : '<div class="config-group-title config-group-gap"></div>'}
             ${items.filter(item => !item.tabBar).map(item => `
-            <button class="config-button" onclick="${item.action}">
+            <button class="config-button" data-onclick="${item.action}">
                 <i class="fas fa-xl ${item.icon}"></i>
                 <span>${item.label}${menuAlertHtml(item)}</span>
             </button>`).join('')}`)}
@@ -1098,14 +1098,14 @@ function toggleDesktopSidebar() {
 }
 
 function generateDesktopSidebar() {
-    return `<button class="desktop-sidebar-item desktop-sidebar-toggle" onclick="toggleDesktopSidebar()" title="Show or hide labels">
+    return `<button class="desktop-sidebar-item desktop-sidebar-toggle" data-onclick="toggleDesktopSidebar()" title="Show or hide labels">
             <i class="fas fa-bars"></i>
             <span>HomeIO</span>
         </button>
         ${settingsByGroup((items, key, title) => `
         ${key !== 'account' ? `<div class="desktop-sidebar-group">${title}</div>` : ''}
         ${items.map(item => `
-        <button class="desktop-sidebar-item" onclick="${item.action}" title="${item.label}">
+        <button class="desktop-sidebar-item" data-onclick="${item.action}" title="${item.label}">
             <i class="fas ${item.icon}"></i>
             <span>${item.label}</span>${menuAlertHtml(item)}
         </button>`).join('')}`)}`;

@@ -115,7 +115,7 @@ async function loadRemoteButtonMappings() {
             .filter(([remoteName]) => showHiddenRemotes || !remoteHidden.has(remoteName))
             .map(([remoteName, mappings]) => `
                 <div class="room-card ${remoteHidden.has(remoteName) ? 'remote-is-hidden' : ''}" data-remote="${escapeHtml(remoteName)}">
-                    <div class="room-card-header" onclick="toggleRemoteCard(this.parentElement.dataset.remote)">
+                    <div class="room-card-header" data-onclick="toggleRemoteCard(this.parentElement.dataset.remote)">
                         <div class="room-card-header-content">
                             ${remoteIconHtml(remoteName, mappings)}
                             <span class="remote-title">${escapeHtml(remoteDisplayNames[remoteName] || remoteName)}</span>
@@ -131,17 +131,17 @@ async function loadRemoteButtonMappings() {
                                        value="${escapeHtml(remoteDisplayNames[remoteName] || '')}"
                                        data-saved="${escapeHtml(remoteDisplayNames[remoteName] || '')}"
                                        data-remote="${escapeHtml(remoteName)}"
-                                       onkeydown="if (event.key === 'Enter') this.blur()"
-                                       onchange="if (this.value.trim() !== this.dataset.saved) saveRemoteName(this.dataset.remote, this.value)">
+                                       data-onkeydown="if (event.key === 'Enter') this.blur()"
+                                       data-onchange="if (this.value.trim() !== this.dataset.saved) saveRemoteName(this.dataset.remote, this.value)">
                                 <span class="room-saved" aria-live="polite"></span>
                             </div>
                         </div>
                         <div class="remote-card-buttons">
-                            <button class="remote-history-btn" data-remote="${escapeHtml(remoteName)}" onclick="showRemoteHistory(this.dataset.remote)">
+                            <button class="remote-history-btn" data-remote="${escapeHtml(remoteName)}" data-onclick="showRemoteHistory(this.dataset.remote)">
                                 <i class="fas fa-clock-rotate-left"></i> Press History
                             </button>
                             <button class="remote-hide-btn" data-remote="${escapeHtml(remoteName)}"
-                                    onclick="setRemoteHidden(this.dataset.remote, ${remoteHidden.has(remoteName) ? 'false' : 'true'})"
+                                    data-onclick="setRemoteHidden(this.dataset.remote, ${remoteHidden.has(remoteName) ? 'false' : 'true'})"
                                     title="${remoteHidden.has(remoteName) ? 'Show this remote in the list again' : 'Leave this remote out of the list; its buttons keep working'}">
                                 <i class="fas ${remoteHidden.has(remoteName) ? 'fa-eye' : 'fa-eye-slash'}"></i> ${remoteHidden.has(remoteName) ? 'Unhide' : 'Hide'}
                             </button>
@@ -367,7 +367,7 @@ function copyFromHtml(remoteName, remoteGroups) {
     return `
         <div class="group-rooms-field remote-copy-field">
             <label>Copy settings</label>
-            <select class="room-input" data-remote="${escapeHtml(remoteName)}" onchange="copyRemoteSettings(this)">
+            <select class="room-input" data-remote="${escapeHtml(remoteName)}" data-onchange="copyRemoteSettings(this)">
                 <option value="">Copy all button actions from…</option>
                 ${sources.map(source => `<option value="${escapeHtml(source.name)}">${escapeHtml(source.label)} (${source.actions} action${source.actions === 1 ? '' : 's'})</option>`).join('')}
             </select>
@@ -413,7 +413,7 @@ function createButtonMappingHtml(mapping) {
     const hue = onBridge ? null : hueAction(mapping);
     const gear = `
             <button class="config-btn" data-remote="${escapeHtml(mapping.remote_name)}"
-                    onclick="showButtonTargetPicker(this.dataset.remote, ${mapping.button_number})" title="Configure ${buttonLabel(mapping.button_number).toLowerCase()}">
+                    data-onclick="showButtonTargetPicker(this.dataset.remote, ${mapping.button_number})" title="Configure ${buttonLabel(mapping.button_number).toLowerCase()}">
                 <i class="fas fa-lg fa-cog"></i>
             </button>`;
 
@@ -678,7 +678,7 @@ function renderPickerActions() {
             : 'No target yet';
         return `
             <div class="button-action-item ${index === pickerEditing ? 'editing' : ''}">
-                <button type="button" class="button-action-text" onclick="editPickerAction(${index})" title="Edit">
+                <button type="button" class="button-action-text" data-onclick="editPickerAction(${index})" title="Edit">
                     <span class="button-action-number">${index + 1}</span>
                     <span class="button-action-target">
                         <i class="fas ${action.target_type === 'group' ? 'fa-object-group' : 'fa-plug'}"></i> ${escapeHtml(target)}
@@ -686,7 +686,7 @@ function renderPickerActions() {
                     <span class="button-action-command">${escapeHtml(describePickerAction(action))}</span>
                 </button>
                 ${pickerActions.length > 1 ? `
-                    <button type="button" class="schedule-delete" title="Remove this action" onclick="removePickerAction(${index})">
+                    <button type="button" class="schedule-delete" title="Remove this action" data-onclick="removePickerAction(${index})">
                         <i class="fas fa-trash-alt"></i>
                     </button>` : ''}
             </div>`;
@@ -872,7 +872,7 @@ async function showRemoteHistory(remoteName) {
         <div class="popup-container">
             <div class="popup-header">
                 <h3><i class="fas fa-clock-rotate-left"></i> ${escapeHtml(remoteDisplayNames[remoteName] || remoteName)} History</h3>
-                <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn">
+                <button data-onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn">
                     <i class="fas fa-times"></i>
                 </button>
             </div>

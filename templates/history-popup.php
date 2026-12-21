@@ -6,7 +6,7 @@
             <h3><i class="fas fa-chart-line"></i> <span id="history-device-title">Sensor History</span></h3>
             <!-- The reading now, like a room's header (js/temperature.js renderHistoryNow) -->
             <span class="room-temp-info history-now" id="history-now"></span>
-            <button onclick="hideHistoryPopup()" class="close-popup-btn">
+            <button data-onclick="hideHistoryPopup()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>
         </div>
@@ -14,16 +14,16 @@
             <div class="tstat-history">
                 <div class="history-controls">
                     <div class="at-range" id="history-range" role="group" aria-label="Time range">
-                        <button type="button" class="login-range-btn active" data-hours="24" onclick="setTempHistoryRange(24)">24 hours</button>
-                        <button type="button" class="login-range-btn" data-hours="168" onclick="setTempHistoryRange(168)">7 days</button>
-                        <button type="button" class="login-range-btn" data-hours="720" onclick="setTempHistoryRange(720)">30 days</button>
+                        <button type="button" class="login-range-btn active" data-hours="24" data-onclick="setTempHistoryRange(24)">24 hours</button>
+                        <button type="button" class="login-range-btn" data-hours="168" data-onclick="setTempHistoryRange(168)">7 days</button>
+                        <button type="button" class="login-range-btn" data-hours="720" data-onclick="setTempHistoryRange(720)">30 days</button>
                     </div>
                 </div>
                 <!-- Temp & Humidity / Battery & Signal / Settings (js/temperature.js setHistoryTab) -->
                 <div class="config-tabs history-tabs" id="history-tabs" role="tablist" aria-label="History" hidden>
-                    <button type="button" role="tab" data-tab="climate" onclick="setHistoryTab('climate')"><i class="fas fa-temperature-half"></i> Temp &amp; Humidity</button>
-                    <button type="button" role="tab" data-tab="device" onclick="setHistoryTab('device')"><i class="fas fa-battery-three-quarters"></i> Battery &amp; Signal</button>
-                    <button type="button" role="tab" data-tab="settings" onclick="setHistoryTab('settings')"><i class="fas fa-gear"></i> Settings</button>
+                    <button type="button" role="tab" data-tab="climate" data-onclick="setHistoryTab('climate')"><i class="fas fa-temperature-half"></i> Temp &amp; Humidity</button>
+                    <button type="button" role="tab" data-tab="device" data-onclick="setHistoryTab('device')"><i class="fas fa-battery-three-quarters"></i> Battery &amp; Signal</button>
+                    <button type="button" role="tab" data-tab="settings" data-onclick="setHistoryTab('settings')"><i class="fas fa-gear"></i> Settings</button>
                 </div>
                 <!-- Settings tab: the sensor's name, rooms and options (js/temperature.js sensorSettingsHtml) -->
                 <div id="history-settings" class="history-settings" hidden></div>

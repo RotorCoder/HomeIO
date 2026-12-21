@@ -69,11 +69,11 @@ function activityViewHtml() {
                 <div class="at-range" id="activity-range" role="group" aria-label="Time range">
                     ${[...(activityTarget?.runs ? [[ACTIVITY_HOUR, '60 min']] : []),
                        [1, '24 hours'], [7, '7 days'], [30, '30 days']].map(([days, label]) => `
-                        <button type="button" data-days="${days}" onclick="loadActivity(${days})">${label}</button>`).join('')}
+                        <button type="button" data-days="${days}" data-onclick="loadActivity(${days})">${label}</button>`).join('')}
                 </div>
                 <div class="at-range" id="activity-filter" role="group" aria-label="Who">
                     ${[['all', 'All'], ...Object.entries(ACTIVITY_SOURCES).map(([key, s]) => [key, s.label])].map(([key, label]) => `
-                        <button type="button" data-filter="${key}" onclick="setActivityFilter('${key}')">${label}</button>`).join('')}
+                        <button type="button" data-filter="${key}" data-onclick="setActivityFilter('${key}')">${label}</button>`).join('')}
                 </div>
             </div>
             ${activityTarget?.loads || activityTarget?.runs ? '<div id="activity-loads"></div>' : ''}
@@ -121,7 +121,7 @@ function showActivity(target = null) {
         <div class="popup-container">
             <div class="popup-header">
                 <h3><i class="fas fa-clock-rotate-left"></i> ${target ? `${escapeHtml(target.name)} activity` : 'Activity'}</h3>
-                <button onclick="unmountActivityView(); this.closest('.popup-overlay').remove()" class="close-popup-btn">
+                <button data-onclick="unmountActivityView(); this.closest('.popup-overlay').remove()" class="close-popup-btn">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
@@ -196,6 +196,7 @@ function renderActivity() {
     document.querySelectorAll('#activity-filter button').forEach(button =>
         button.classList.toggle('active', button.dataset.filter === activityFilter));
     const list = document.getElementById('activity-list');
+    if (!list) return;  // the Activity view was closed while its data loaded
     const entries = activityEntries.filter(e => activityFilter === 'all' || e.source_type === activityFilter);
     if (!entries.length) {
         list.innerHTML = '<div class="login-all-clear">No activity in this period.</div>';

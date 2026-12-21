@@ -37,7 +37,7 @@ function laundryHalfHtml({ role, label, icon }) {
     }
     return `
         <div class="laundry-half appliance-${status.state}" role="button" tabindex="0" data-role="${role}" ${data}
-             onclick="${action}" onkeydown="laundryHalfKey(event, this)" title="${label}">
+             data-onclick="${action}" data-onkeydown="laundryHalfKey(event, this)" title="${label}">
             ${plug ? energyBadge(plug) : ''}
             <span class="appliance-icon">${customIconHtml(icon, false)}</span>
             <span class="laundry-text">
@@ -66,7 +66,7 @@ function laundryCardHtml() {
                 <div class="device-details"><h3>Washer &amp; Dryer</h3></div>
             </div>
             <div class="laundry-halves">${LAUNDRY_ROLES.map(laundryHalfHtml).join('')}</div>
-            <button onclick="showLaundryEditor()" class="config-btn laundry-config" aria-label="Washer and dryer settings">
+            <button data-onclick="showLaundryEditor()" class="config-btn laundry-config" aria-label="Washer and dryer settings">
                 <i class="fas fa-cog"></i>
             </button>
         </div>`;
@@ -124,21 +124,21 @@ function showLaundryEditor(tab = null) {
         <div class="popup-container">
             <div class="popup-header">
                 <h3><i class="fas fa-jug-detergent"></i> Washer &amp; Dryer</h3>
-                <button onclick="hideLaundryEditor()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
+                <button data-onclick="hideLaundryEditor()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content">
                 <div class="config-tabs" role="tablist" aria-label="Washer and dryer">
-                    <button type="button" role="tab" data-tab="washer" onclick="setLaundryTab('washer')"><i class="fas fa-shirt"></i> Washer</button>
-                    <button type="button" role="tab" data-tab="dryer" onclick="setLaundryTab('dryer')"><i class="fas fa-wind"></i> Dryer</button>
-                    <button type="button" role="tab" data-tab="alerts" onclick="setLaundryTab('alerts')"><i class="fas fa-bell"></i> Alerts</button>
-                    <button type="button" role="tab" data-tab="setup" onclick="setLaundryTab('setup')"><i class="fas fa-sliders"></i> Setup</button>
+                    <button type="button" role="tab" data-tab="washer" data-onclick="setLaundryTab('washer')"><i class="fas fa-shirt"></i> Washer</button>
+                    <button type="button" role="tab" data-tab="dryer" data-onclick="setLaundryTab('dryer')"><i class="fas fa-wind"></i> Dryer</button>
+                    <button type="button" role="tab" data-tab="alerts" data-onclick="setLaundryTab('alerts')"><i class="fas fa-bell"></i> Alerts</button>
+                    <button type="button" role="tab" data-tab="setup" data-onclick="setLaundryTab('setup')"><i class="fas fa-sliders"></i> Setup</button>
                 </div>
                 ${['washer', 'dryer'].map(role => `
                 <div class="config-tab-panel" data-tab="${role}">
                     <div class="laundry-done-note" data-role="${role}" hidden></div>
                     <div class="config-tabs laundry-subtabs" role="tablist" aria-label="${role === 'washer' ? 'Washer' : 'Dryer'} history">
-                        <button type="button" role="tab" data-view="activity" onclick="setLaundryView('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
-                        <button type="button" role="tab" data-view="power" onclick="setLaundryView('power')"><i class="fas fa-bolt"></i> Power</button>
+                        <button type="button" role="tab" data-view="activity" data-onclick="setLaundryView('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
+                        <button type="button" role="tab" data-view="power" data-onclick="setLaundryView('power')"><i class="fas fa-bolt"></i> Power</button>
                     </div>
                     <div class="laundry-power" data-role="${role}"></div>
                 </div>`).join('')}
@@ -226,7 +226,7 @@ function setLaundryTab(tab) {
             mountPowerView(box, plug.device, 168);  // a week of loads
         } else {
             box.innerHTML = `<p class="config-tab-empty">No ${tab} plug chosen yet.
-                <button type="button" class="config-icon-reset" onclick="setLaundryTab('setup')">Choose it in Setup</button></p>`;
+                <button type="button" class="config-icon-reset" data-onclick="setLaundryTab('setup')">Choose it in Setup</button></p>`;
         }
     }
 }
@@ -242,7 +242,7 @@ function showLaundryDoneNote(note, role, plug) {
     note.innerHTML = `
         <span><i class="fas fa-circle-check"></i> Showing <strong>Done</strong> (${escapeHtml(status.detail)}).
             Took the load out already?</span>
-        <button type="button" class="laundry-emptied-btn" onclick="markLaundryEmptied('${role}', this)">
+        <button type="button" class="laundry-emptied-btn" data-onclick="markLaundryEmptied('${role}', this)">
             <i class="fas fa-box-open"></i> Mark ${machine} as emptied</button>`;
 }
 
@@ -397,8 +397,8 @@ function laundryAlertsHtml(settings, recipients, lights = []) {
                 ? 'Sent to ' + recipients.map(r => `<strong>${escapeHtml(r.name)}</strong>${r.washer && r.dryer ? '' : r.washer ? ' (washer only)' : ' (dryer only)'}`).join(', ') + '.'
                 : 'Nobody gets washer or dryer alerts yet.'}
                 Who gets which alerts is set in Configuration &gt; Notifications.</small>
-            ${window.homeioUser?.is_admin ? `<button type="button" class="config-icon-reset" onclick="showNotificationSettings()"><i class="fas fa-bell"></i> Notifications</button>` : ''}
-            ${recipients.length ? `<button type="button" class="config-icon-reset" onclick="sendTestNotification(this)"><i class="fas fa-paper-plane"></i> Send a test</button>` : ''}
+            ${window.homeioUser?.is_admin ? `<button type="button" class="config-icon-reset" data-onclick="showNotificationSettings()"><i class="fas fa-bell"></i> Notifications</button>` : ''}
+            ${recipients.length ? `<button type="button" class="config-icon-reset" data-onclick="sendTestNotification(this)"><i class="fas fa-paper-plane"></i> Send a test</button>` : ''}
             <span class="room-saved" id="laundry-test-status" aria-live="polite"></span>
         </div>`;
 }

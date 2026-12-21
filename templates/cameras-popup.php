@@ -9,11 +9,11 @@
             <div class="popup-header-actions">
                 <!-- Camera Settings (js/cameras.js showCameraSettings); not for a user limited to some rooms or cameras -->
                 <?php if (authUserRooms($homeioUser) === null && authUserCameras($homeioUser) === null): ?>
-                <button type="button" class="popup-add-btn popup-secondary-btn" onclick="showCameraSettings()" title="Camera settings">
+                <button type="button" class="popup-add-btn popup-secondary-btn" data-onclick="showCameraSettings()" title="Camera settings">
                     <i class="fas fa-cog"></i> <span>Settings</span>
                 </button>
                 <?php endif; ?>
-                <button onclick="hideCameras()" class="close-popup-btn">
+                <button data-onclick="hideCameras()" class="close-popup-btn">
                     <i class="fas fa-times"></i>
                 </button>
             </div>

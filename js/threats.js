@@ -19,7 +19,7 @@ function threatsPanelHtml() {
                     <div class="at-range" role="group" aria-label="Time range">
                         ${Object.entries(THREAT_PERIODS).map(([key, [label]]) => `
                             <button type="button" class="login-range-btn${key === threatPeriod ? ' active' : ''}" data-period="${key}"
-                                onclick="setThreatPeriod('${key}')">${label}</button>`).join('')}
+                                data-onclick="setThreatPeriod('${key}')">${label}</button>`).join('')}
                     </div>
                 </div>
                 <div id="threats-body"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>`;
@@ -130,18 +130,18 @@ function ipBlocksHtml() {
             allowlist are never blocked.</p>
         <div class="ipb-form">
             <input type="text" id="ipb-input" class="room-input" placeholder="1.2.3.4 (or 1.2.3.0/24 to allow)" autocomplete="off">
-            <button type="button" class="room-delete-btn" onclick="ipBlockAction('block')"><i class="fas fa-ban"></i> Block</button>
-            <button type="button" class="devices-btn" onclick="ipBlockAction('allow')"><i class="fas fa-check"></i> Always allow</button>
+            <button type="button" class="room-delete-btn" data-onclick="ipBlockAction('block')"><i class="fas fa-ban"></i> Block</button>
+            <button type="button" class="devices-btn" data-onclick="ipBlockAction('allow')"><i class="fas fa-check"></i> Always allow</button>
         </div>
         ${bans.length ? `<ul class="threat-list ipb-list">${bans.map(b => `
             <li>
                 <div><strong>${escapeHtml(b.ip)}</strong> ${b.country ? threatCountry(b.country) : ''} <span class="threat-sev ${b.reason === 'login' ? 'bad' : 'warn'}">${escapeHtml(IP_BLOCK_REASONS[b.reason] || b.reason)}</span>
-                    <button type="button" class="devices-btn ipb-unblock" onclick="ipBlockAction('unblock', '${escapeHtml(b.ip)}')">Unblock</button></div>
+                    <button type="button" class="devices-btn ipb-unblock" data-onclick="ipBlockAction('unblock', '${escapeHtml(b.ip)}')">Unblock</button></div>
                 <small>${when(b.at)} · ${escapeHtml(b.detail || '')}${b.by && b.by !== 'auto' ? ` · by ${escapeHtml(b.by)}` : ''}</small>
             </li>`).join('')}</ul>` : '<p class="tstat-note">Nothing blocked right now.</p>'}
         ${(data.allow || []).length ? `<h4 class="threat-list-title">Always allowed</h4><ul class="threat-list">${data.allow.map(a => `
             <li><div><strong>${escapeHtml(a.ip)}</strong>${a.note ? ` <small>${escapeHtml(a.note)}</small>` : ''}
-                <button type="button" class="devices-btn ipb-unblock" onclick="ipBlockAction('unallow', '${escapeHtml(a.ip)}')">Remove</button></div></li>`).join('')}</ul>` : ''}
+                <button type="button" class="devices-btn ipb-unblock" data-onclick="ipBlockAction('unallow', '${escapeHtml(a.ip)}')">Remove</button></div></li>`).join('')}</ul>` : ''}
         ${history.length ? `<details class="ipb-history"><summary>Recent blocks and unblocks</summary><ul class="threat-list">${history.map(h => `
             <li><small>${when(h.at)} · <strong>${escapeHtml(h.ip)}</strong> ${h.country ? threatCountry(h.country, false) : ''} · ${escapeHtml(IP_BLOCK_REASONS[h.reason] || h.reason)}
                 · ${escapeHtml(h.detail || '')}</small></li>`).join('')}</ul></details>` : ''}`;

@@ -188,7 +188,7 @@ function houseMapItems() {
 
 function houseMapRemoveButton() {
     return houseMapEditing ? `<button type="button" class="hm-remove" title="Take off the map"
-        onpointerdown="event.stopPropagation()" onclick="unplaceHouseMapItem(this.parentElement.dataset.id)">
+        data-onpointerdown="event.stopPropagation()" data-onclick="unplaceHouseMapItem(this.parentElement.dataset.id)">
         <i class="fas fa-times"></i></button>` : '';
 }
 
@@ -291,7 +291,7 @@ function renderHouseMap() {
                     ${temps ? `<strong>${item.temp !== null && item.temp !== undefined ? tempText(item.temp) : '–'}</strong>` : ''}
                     ${houseMapEditing ? Object.entries(HOUSE_MAP_FLOORS).map(([floor, label]) => `
                         <button type="button" class="hm-add" data-id="${escapeHtml(item.id)}" data-floor="${floor}"
-                            onclick="placeHouseMapItem(this.dataset.id, this.dataset.floor)" title="Add to the ${label.toLowerCase()} plan">
+                            data-onclick="placeHouseMapItem(this.dataset.id, this.dataset.floor)" title="Add to the ${label.toLowerCase()} plan">
                             <i class="fas fa-plus"></i> ${label}</button>`).join('') : ''}
                 </span>`).join('')}
         </div>` : '';

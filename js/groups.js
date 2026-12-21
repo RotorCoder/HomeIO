@@ -99,13 +99,13 @@ function showNewGroupCard() {
             <div class="room-card-content">
                 <div class="room-input-group">
                     <input type="text" id="new-group-name" placeholder="Group Name" class="room-input"
-                           onkeydown="if (event.key === 'Enter') saveNewGroup()">
+                           data-onkeydown="if (event.key === 'Enter') saveNewGroup()">
                 </div>
                 <div class="room-actions">
-                    <button onclick="cancelNewGroup()" class="room-delete-btn">
+                    <button data-onclick="cancelNewGroup()" class="room-delete-btn">
                         <i class="fas fa-times"></i> Cancel
                     </button>
-                    <button onclick="saveNewGroup()" class="room-save-btn">
+                    <button data-onclick="saveNewGroup()" class="room-save-btn">
                         <i class="fas fa-plus"></i> Create
                     </button>
                 </div>
@@ -227,11 +227,11 @@ function groupMembersHtml(group) {
                 <i class="fas ${escapeHtml(info.icon)} room-order-icon"></i>
                 <span class="room-order-name">${escapeHtml(info.name)}${i === 0 && devices.length > 1 ? ' <small>main</small>' : ''}</span>
                 ${devices.length > 1 ? `
-                <button class="order-btn group-main-btn" onclick="makeGroupMain(${group.id}, '${escapeHtml(id)}')" ${i === 0 ? 'disabled' : ''}
+                <button class="order-btn group-main-btn" data-onclick="makeGroupMain(${group.id}, '${escapeHtml(id)}')" ${i === 0 ? 'disabled' : ''}
                         title="${i === 0 ? 'Main device: the group card shows its state and buttons' : 'Make this the main device'}">
                     <i class="${i === 0 ? 'fas' : 'far'} fa-star"></i>
                 </button>` : ''}
-                <button class="order-btn remove-from-room-btn" onclick="removeFromGroup(${group.id}, '${escapeHtml(id)}')" title="Remove from this group">
+                <button class="order-btn remove-from-room-btn" data-onclick="removeFromGroup(${group.id}, '${escapeHtml(id)}')" title="Remove from this group">
                     <i class="fas fa-times"></i>
                 </button>
             </div>`;
@@ -508,16 +508,16 @@ async function loadGroups() {
         // Build the group cards HTML
         const groupCardsHtml = sortedGroups.map((group, index) => `
             <div class="room-card" data-groups-group-id="${group.id}">
-                <div class="room-card-header" onclick="toggleGroupCard(${group.id})">
+                <div class="room-card-header" data-onclick="toggleGroupCard(${group.id})">
                     <div class="room-card-header-content">
                         <i class="fas fa-layer-group"></i>
                         <span class="group-name">${escapeHtml(group.name)}</span>
                     </div>
                     <div class="room-order-buttons">
-                        <button onclick="moveGroup(${group.id}, 'up')" class="order-btn" ${index === 0 ? 'disabled' : ''}>
+                        <button data-onclick="moveGroup(${group.id}, 'up')" class="order-btn" ${index === 0 ? 'disabled' : ''}>
                             <i class="fas fa-arrow-up"></i>
                         </button>
-                        <button onclick="moveGroup(${group.id}, 'down')" class="order-btn" ${index === sortedGroups.length - 1 ? 'disabled' : ''}>
+                        <button data-onclick="moveGroup(${group.id}, 'down')" class="order-btn" ${index === sortedGroups.length - 1 ? 'disabled' : ''}>
                             <i class="fas fa-arrow-down"></i>
                         </button>
                     </div>
@@ -525,7 +525,7 @@ async function loadGroups() {
                 <div class="room-card-content">  
                     <div class="room-input-group">
                         <input type="text" class="room-input group-name" value="${escapeHtml(group.name)}" data-saved="${escapeHtml(group.name)}"
-                               placeholder="Group Name" onkeydown="if (event.key === 'Enter') this.blur()">
+                               placeholder="Group Name" data-onkeydown="if (event.key === 'Enter') this.blur()">
                         <span class="room-saved" aria-live="polite"></span>
                     </div>
                     <div class="group-rooms-field">
@@ -533,7 +533,7 @@ async function loadGroups() {
                         <div class="checkbox-list group-rooms">${roomCheckboxes(group)}</div>
                     </div>
                     <div class="room-buttons">
-                        <button data-name="${escapeHtml(group.name)}" onclick="showGroupDevicePicker(${group.id}, this.dataset.name)" class="devices-btn">
+                        <button data-name="${escapeHtml(group.name)}" data-onclick="showGroupDevicePicker(${group.id}, this.dataset.name)" class="devices-btn">
                             <i class="fas fa-lightbulb"></i> Devices
                             <span class="device-count">${groupDevices(group).length}</span>
                         </button>
@@ -541,7 +541,7 @@ async function loadGroups() {
                     <div class="room-contents-title">In this group</div>
                     <div class="room-order-list group-members-list">${groupMembersHtml(group)}</div>
                     <div class="room-actions">
-                        <button onclick="deleteGroup(${group.id})" class="room-delete-btn">
+                        <button data-onclick="deleteGroup(${group.id})" class="room-delete-btn">
                             <i class="fas fa-trash"></i> Delete group
                         </button>
                     </div>

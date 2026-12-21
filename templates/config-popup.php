@@ -4,7 +4,7 @@
     <div class="popup-container">
         <div class="popup-header">
             <h3><i class="fas fa-cog"></i> <span id="config-device-title">Device Settings</span></h3>
-            <button onclick="hideConfigMenu()" class="close-popup-btn">
+            <button data-onclick="hideConfigMenu()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>
         </div>
@@ -12,13 +12,13 @@
         <div class="popup-content">
             <!-- Tabs for the groups of settings (js/config.js setConfigTab); tabs that don't apply are hidden -->
             <div class="config-tabs" id="config-tabs" role="tablist" aria-label="Settings">
-                <button type="button" role="tab" data-tab="activity" onclick="setConfigTab('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
-                <button type="button" role="tab" data-tab="power" onclick="setConfigTab('power')"><i class="fas fa-bolt"></i> Power</button>
-                <button type="button" role="tab" data-tab="fuel" onclick="setConfigTab('fuel')"><i class="fas fa-gas-pump"></i> Fuel</button>
-                <button type="button" role="tab" data-tab="schedules" onclick="setConfigTab('schedules')"><i class="fas fa-clock"></i> Automations</button>
-                <button type="button" role="tab" data-tab="alerts" onclick="setConfigTab('alerts')"><i class="fas fa-bell"></i> Alerts</button>
-                <button type="button" role="tab" data-tab="rooms" onclick="setConfigTab('rooms')"><i class="fas fa-door-open"></i> Rooms</button>
-                <button type="button" role="tab" data-tab="general" onclick="setConfigTab('general')"><i class="fas fa-sliders"></i> General</button>
+                <button type="button" role="tab" data-tab="activity" data-onclick="setConfigTab('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
+                <button type="button" role="tab" data-tab="power" data-onclick="setConfigTab('power')"><i class="fas fa-bolt"></i> Power</button>
+                <button type="button" role="tab" data-tab="fuel" data-onclick="setConfigTab('fuel')"><i class="fas fa-gas-pump"></i> Fuel</button>
+                <button type="button" role="tab" data-tab="schedules" data-onclick="setConfigTab('schedules')"><i class="fas fa-clock"></i> Automations</button>
+                <button type="button" role="tab" data-tab="alerts" data-onclick="setConfigTab('alerts')"><i class="fas fa-bell"></i> Alerts</button>
+                <button type="button" role="tab" data-tab="rooms" data-onclick="setConfigTab('rooms')"><i class="fas fa-door-open"></i> Rooms</button>
+                <button type="button" role="tab" data-tab="general" data-onclick="setConfigTab('general')"><i class="fas fa-sliders"></i> General</button>
             </div>
             <form id="device-config-form">
                 <!-- Hidden inputs -->
@@ -32,7 +32,7 @@
                         <label for="config-preferred-name">Name</label>
                         <div class="room-input-group">
                             <input type="text" id="config-preferred-name" class="room-input" placeholder="Name from the app"
-                                   onkeydown="if (event.key === 'Enter') this.blur()">
+                                   data-onkeydown="if (event.key === 'Enter') this.blur()">
                             <span class="room-saved" id="config-saved" aria-live="polite"></span>
                         </div>
                     </div>
@@ -41,11 +41,11 @@
                     <div class="form-group device-icon-setting">
                         <label>Icon</label>
                         <div class="room-input-group">
-                            <button type="button" class="icon-preview" title="Change icon" onclick="openIconPicker(this.nextElementSibling)">
+                            <button type="button" class="icon-preview" title="Change icon" data-onclick="openIconPicker(this.nextElementSibling)">
                                 <i id="config-icon-preview" class="fa-solid fa-plug"></i>
                             </button>
                             <input type="hidden" id="config-icon">
-                            <button type="button" class="config-icon-reset" onclick="resetConfigIcon()">Use default</button>
+                            <button type="button" class="config-icon-reset" data-onclick="resetConfigIcon()">Use default</button>
                         </div>
                         <label class="config-checkbox">
                             <input type="checkbox" id="config-spin"> Spin icon when on
@@ -62,7 +62,7 @@
                     <!-- Plugs that measure power: a fuel-burning device's refills and cost to run, on the Fuel tab (js/fuel.js) -->
                     <div class="form-group fuel-setting">
                         <label class="config-checkbox">
-                            <input type="checkbox" id="config-track-fuel" onchange="setFuelTracking(this.checked)"> Track fuel use (a kerosene heater, a generator...)
+                            <input type="checkbox" id="config-track-fuel" data-onchange="setFuelTracking(this.checked)"> Track fuel use (a kerosene heater, a generator...)
                         </label>
                     </div>
 
@@ -155,7 +155,7 @@
                         <div class="room-input-group config-actions">
                             <!-- Re-read this device's state from its app now (not shown for groups) -->
                             <span class="device-refresh-setting config-refresh-wrap">
-                                <button type="button" id="config-refresh-btn" class="config-icon-reset" onclick="refreshConfigDevice()">
+                                <button type="button" id="config-refresh-btn" class="config-icon-reset" data-onclick="refreshConfigDevice()">
                                     <i class="fas fa-sync-alt"></i> Refresh
                                 </button>
                                 <span class="room-saved" id="config-refresh-status" aria-live="polite"></span>
@@ -210,24 +210,24 @@
                         <label>Timer <span class="room-saved" id="config-timer-status" aria-live="polite"></span></label>
                         <div class="timer-active" id="config-timer-active" hidden>
                             <span><i class="fas fa-hourglass-half"></i> <span id="config-timer-left"></span></span>
-                            <button type="button" class="config-icon-reset" onclick="setConfigTimer(0)">Cancel</button>
+                            <button type="button" class="config-icon-reset" data-onclick="setConfigTimer(0)">Cancel</button>
                         </div>
                         <div class="at-range timer-run-as" id="config-timer-run-as" role="group" aria-label="Run as" hidden>
-                            <button type="button" data-run-as="on" class="active" onclick="setTimerRunAs('on')">Run as On</button>
-                            <button type="button" data-run-as="auto" onclick="setTimerRunAs('auto')">Run as Auto</button>
+                            <button type="button" data-run-as="on" class="active" data-onclick="setTimerRunAs('on')">Run as On</button>
+                            <button type="button" data-run-as="auto" data-onclick="setTimerRunAs('auto')">Run as Auto</button>
                         </div>
                         <div class="timer-choices">
                             <div class="at-range timer-presets" role="group" aria-label="Timer length">
-                                <button type="button" onclick="setConfigTimer(5)">5 min</button>
-                                <button type="button" onclick="setConfigTimer(15)">15 min</button>
-                                <button type="button" onclick="setConfigTimer(30)">30 min</button>
-                                <button type="button" onclick="setConfigTimer(60)">1 h</button>
-                                <button type="button" onclick="setConfigTimer(120)">2 h</button>
+                                <button type="button" data-onclick="setConfigTimer(5)">5 min</button>
+                                <button type="button" data-onclick="setConfigTimer(15)">15 min</button>
+                                <button type="button" data-onclick="setConfigTimer(30)">30 min</button>
+                                <button type="button" data-onclick="setConfigTimer(60)">1 h</button>
+                                <button type="button" data-onclick="setConfigTimer(120)">2 h</button>
                             </div>
                             <div class="timer-custom">
                                 <select id="config-timer-hours" aria-label="Hours"></select>
                                 <select id="config-timer-minutes" aria-label="Minutes"></select>
-                                <button type="button" class="config-icon-reset" onclick="startCustomTimer()">Start</button>
+                                <button type="button" class="config-icon-reset" data-onclick="startCustomTimer()">Start</button>
                             </div>
                         </div>
                         <small class="schedule-hint" id="config-timer-hint">Turns it on now and off again when the time is up.</small>
@@ -237,7 +237,7 @@
                         <label>Automations</label>
                         <div id="config-schedules" class="schedule-list"></div>
                         <div class="schedule-add-row">
-                            <button type="button" class="config-icon-reset" onclick="openScheduleEditor()">
+                            <button type="button" class="config-icon-reset" data-onclick="openScheduleEditor()">
                                 <i class="fas fa-plus"></i> Add automation
                             </button>
                             <span class="room-saved" id="schedule-status" aria-live="polite"></span>
@@ -259,7 +259,7 @@
                      settings behind the gear (the electricity rate is set in Configuration > Electricity only) -->
                 <div class="config-tab-panel" data-tab="power">
                     <div class="config-power-head">
-                        <button type="button" class="config-power-gear" id="config-power-gear" onclick="toggleConfigPowerSettings()"
+                        <button type="button" class="config-power-gear" id="config-power-gear" data-onclick="toggleConfigPowerSettings()"
                                 aria-expanded="false" aria-controls="config-power-settings" title="Power settings">
                             <i class="fas fa-gear"></i>
                         </button>
@@ -296,7 +296,7 @@
                                 <input type="number" id="config-appliance-door" min="0.5" max="200" step="0.1" inputmode="decimal" placeholder="none">
                                 <span>W</span>
                             </label>
-                            <button type="button" class="config-icon-reset appliance-door-field" id="config-door-measure" onclick="measureDoorLight()">
+                            <button type="button" class="config-icon-reset appliance-door-field" id="config-door-measure" data-onclick="measureDoorLight()">
                                 <i class="fas fa-door-open"></i> Measure now
                             </button>
                             <span class="room-saved" id="config-door-status" aria-live="polite"></span>
@@ -325,7 +325,7 @@
                     <span class="schedule-switch-track" aria-hidden="true"></span>
                     <span class="schedule-switch-text"></span>
                 </label>
-                <button type="button" onclick="closeScheduleEditor()" class="close-popup-btn" aria-label="Close">
+                <button type="button" data-onclick="closeScheduleEditor()" class="close-popup-btn" aria-label="Close">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
@@ -333,8 +333,8 @@
         <div class="popup-content">
             <!-- An automation that exists: its settings, or its own history (js/config.js setScheduleEditorTab) -->
             <div class="config-tabs schedule-editor-tabs" id="schedule-editor-tabs" role="tablist" hidden>
-                <button type="button" role="tab" data-tab="settings" onclick="setScheduleEditorTab('settings')"><i class="fas fa-sliders"></i> Settings</button>
-                <button type="button" role="tab" data-tab="activity" onclick="setScheduleEditorTab('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
+                <button type="button" role="tab" data-tab="settings" data-onclick="setScheduleEditorTab('settings')"><i class="fas fa-sliders"></i> Settings</button>
+                <button type="button" role="tab" data-tab="activity" data-onclick="setScheduleEditorTab('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
             </div>
             <div class="schedule-editor-activity" id="schedule-editor-activity" hidden></div>
             <div class="form-group schedule-setting" id="schedule-editor-form">
@@ -342,13 +342,13 @@
                     <!-- Only when adding from the Automations screen: which device or group -->
                     <div class="schedule-target-row" id="schedule-target-row" style="display: none;">
                         <label for="schedule-target">For</label>
-                        <select id="schedule-target" onchange="pickScheduleTarget()"></select>
+                        <select id="schedule-target" data-onchange="pickScheduleTarget()"></select>
                     </div>
                     <!-- An automation reads as a statement: WHEN its trigger, IF its conditions, THEN its action -->
                     <section class="auto-section">
                         <div class="auto-section-label">When</div>
                     <div class="schedule-add-row">
-                        <select id="schedule-trigger" aria-label="When" onchange="scheduleTriggerChanged()">
+                        <select id="schedule-trigger" aria-label="When" data-onchange="scheduleTriggerChanged()">
                             <option value="time">At a time</option>
                             <option value="sunrise">At sunrise</option>
                             <option value="sunset">At sunset</option>
@@ -360,32 +360,32 @@
                              The 24-hour time the schedule saves is kept in the hidden input. -->
                         <div class="schedule-time-picker" id="schedule-time-picker" data-prefix="schedule">
                             <span class="schedule-time-label"><span class="schedule-keep-only">From</span></span>
-                            <select id="schedule-hour" aria-label="Hour" onchange="updateScheduleTime('schedule')">
+                            <select id="schedule-hour" aria-label="Hour" data-onchange="updateScheduleTime('schedule')">
                                 <?php for ($h = 1; $h <= 12; $h++): ?><option value="<?= $h ?>"><?= $h ?></option><?php endfor; ?>
                             </select>
                             <span class="schedule-time-colon">:</span>
-                            <select id="schedule-minute" aria-label="Minute" onchange="updateScheduleTime('schedule')">
+                            <select id="schedule-minute" aria-label="Minute" data-onchange="updateScheduleTime('schedule')">
                                 <?php for ($m = 0; $m < 60; $m++): ?><option value="<?= $m ?>"><?= sprintf('%02d', $m) ?></option><?php endfor; ?>
                             </select>
                             <div class="schedule-ampm" role="group" aria-label="AM or PM">
-                                <button type="button" data-half="AM" onclick="setScheduleHalf('AM', 'schedule')">AM</button>
-                                <button type="button" data-half="PM" onclick="setScheduleHalf('PM', 'schedule')">PM</button>
+                                <button type="button" data-half="AM" data-onclick="setScheduleHalf('AM', 'schedule')">AM</button>
+                                <button type="button" data-half="PM" data-onclick="setScheduleHalf('PM', 'schedule')">PM</button>
                             </div>
                             <input type="hidden" id="schedule-time" value="18:00">
                         </div>
                         <!-- Keep during: when the window ends -->
                         <div class="schedule-time-picker" id="schedule-end-time-picker" data-prefix="schedule-end">
                             <span class="schedule-time-label">Until</span>
-                            <select id="schedule-end-hour" aria-label="Hour" onchange="updateScheduleTime('schedule-end')">
+                            <select id="schedule-end-hour" aria-label="Hour" data-onchange="updateScheduleTime('schedule-end')">
                                 <?php for ($h = 1; $h <= 12; $h++): ?><option value="<?= $h ?>"><?= $h ?></option><?php endfor; ?>
                             </select>
                             <span class="schedule-time-colon">:</span>
-                            <select id="schedule-end-minute" aria-label="Minute" onchange="updateScheduleTime('schedule-end')">
+                            <select id="schedule-end-minute" aria-label="Minute" data-onchange="updateScheduleTime('schedule-end')">
                                 <?php for ($m = 0; $m < 60; $m++): ?><option value="<?= $m ?>"><?= sprintf('%02d', $m) ?></option><?php endfor; ?>
                             </select>
                             <div class="schedule-ampm" role="group" aria-label="AM or PM">
-                                <button type="button" data-half="AM" onclick="setScheduleHalf('AM', 'schedule-end')">AM</button>
-                                <button type="button" data-half="PM" onclick="setScheduleHalf('PM', 'schedule-end')">PM</button>
+                                <button type="button" data-half="AM" data-onclick="setScheduleHalf('AM', 'schedule-end')">AM</button>
+                                <button type="button" data-half="PM" data-onclick="setScheduleHalf('PM', 'schedule-end')">PM</button>
                             </div>
                             <input type="hidden" id="schedule-end-time" value="10:00">
                         </div>
@@ -408,7 +408,7 @@
                         <!-- A sensor reading crossing a value (shared/schedules.php runReadingAutomations) -->
                         <div class="schedule-motion-fields" id="schedule-reading-fields" style="display: none;">
                             <div class="condition-fields">
-                                <select id="schedule-reading" aria-label="Reading" onchange="renderReadingSensors()">
+                                <select id="schedule-reading" aria-label="Reading" data-onchange="renderReadingSensors()">
                                     <option value="temp">Temperature</option>
                                     <option value="humidity">Humidity</option>
                                     <option value="light">Light level</option>
@@ -459,8 +459,8 @@
                         <!-- Steps in order: actions, and waits between them (js/config.js renderScheduleSteps) -->
                         <div id="schedule-steps" class="schedule-steps"></div>
                         <div class="condition-add" id="schedule-step-add">
-                            <button type="button" class="config-icon-reset" onclick="addScheduleStep('set')"><i class="fas fa-plus"></i> Add action</button>
-                            <button type="button" class="config-icon-reset" onclick="addScheduleStep('wait')"><i class="fas fa-hourglass-half"></i> Add wait</button>
+                            <button type="button" class="config-icon-reset" data-onclick="addScheduleStep('set')"><i class="fas fa-plus"></i> Add action</button>
+                            <button type="button" class="config-icon-reset" data-onclick="addScheduleStep('wait')"><i class="fas fa-hourglass-half"></i> Add wait</button>
                         </div>
                     <div class="schedule-add-row">
                         <select id="schedule-action" aria-label="Action"></select>
@@ -473,9 +473,9 @@
             </div>
         </div>
         <div class="device-picker-buttons">
-            <button type="button" id="schedule-delete-btn" class="cancel-btn schedule-delete-btn" onclick="deleteEditedSchedule()">Delete</button>
-            <button type="button" class="cancel-btn" onclick="closeScheduleEditor()">Cancel</button>
-            <button type="button" id="schedule-save-btn" class="save-btn" onclick="saveConfigSchedule()">Save</button>
+            <button type="button" id="schedule-delete-btn" class="cancel-btn schedule-delete-btn" data-onclick="deleteEditedSchedule()">Delete</button>
+            <button type="button" class="cancel-btn" data-onclick="closeScheduleEditor()">Cancel</button>
+            <button type="button" id="schedule-save-btn" class="save-btn" data-onclick="saveConfigSchedule()">Save</button>
         </div>
     </div>
 </div>

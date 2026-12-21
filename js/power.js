@@ -15,7 +15,7 @@ function powerViewHtml() {
             <div class="history-controls">
                 <div class="at-range pv-range" role="group" aria-label="Time range">
                     ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days']].map(([hours, label]) => `
-                        <button type="button" data-hours="${hours}" onclick="loadPowerHistory(${hours})">${label}</button>`).join('')}
+                        <button type="button" data-hours="${hours}" data-onclick="loadPowerHistory(${hours})">${label}</button>`).join('')}
                 </div>
             </div>
             <div class="history-stats pv-stats"></div>
@@ -68,7 +68,7 @@ function showPowerHistory(deviceId, name) {
         <div class="popup-container">
             <div class="popup-header">
                 <h3><i class="fas fa-bolt"></i> ${escapeHtml(name)} power</h3>
-                <button onclick="hidePowerHistory()" class="close-popup-btn" aria-label="Close">
+                <button data-onclick="hidePowerHistory()" class="close-popup-btn" aria-label="Close">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
@@ -104,7 +104,7 @@ async function showElectricitySettings() {
         <div class="popup-container electricity-container">
             <div class="popup-header">
                 <h3><i class="fas fa-bolt"></i> Electricity</h3>
-                <button onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
+                <button data-onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content">
                 <div class="house-line">
@@ -112,7 +112,7 @@ async function showElectricitySettings() {
                         <h4><i class="fas fa-wave-square"></i> House power</h4>
                         <div class="at-range house-line-range" role="group" aria-label="Time range">
                             ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days']].map(([hours, label]) => `
-                                <button type="button" data-hours="${hours}" onclick="loadHouseLine(${hours})">${label}</button>`).join('')}
+                                <button type="button" data-hours="${hours}" data-onclick="loadHouseLine(${hours})">${label}</button>`).join('')}
                         </div>
                     </div>
                     <small class="schedule-hint">The voltage and frequency of the house's power, averaged across the plugs that measure them.
@@ -127,7 +127,7 @@ async function showElectricitySettings() {
                     <div class="room-input-group electricity-rate-group">
                         <span class="electricity-currency">$</span>
                         <input type="number" id="electricity-rate" class="room-input" min="0" max="5" step="0.01" inputmode="decimal"
-                               onkeydown="if (event.key === 'Enter') saveElectricityRate()" oninput="electricityRateChanged()">
+                               data-onkeydown="if (event.key === 'Enter') saveElectricityRate()" data-oninput="electricityRateChanged()">
                         <span class="room-saved" id="electricity-saved" aria-live="polite"></span>
                     </div>
                     <small class="schedule-hint">Used for the costs in each plug's Power view and on washer and dryer loads.
@@ -135,8 +135,8 @@ async function showElectricitySettings() {
                 </div>
             </div>
             <div class="device-picker-buttons">
-                <button type="button" class="cancel-btn" onclick="this.closest('.popup-overlay').remove()">Close</button>
-                <button type="button" class="save-btn" id="electricity-save" onclick="saveElectricityRate()" hidden>Save</button>
+                <button type="button" class="cancel-btn" data-onclick="this.closest('.popup-overlay').remove()">Close</button>
+                <button type="button" class="save-btn" id="electricity-save" data-onclick="saveElectricityRate()" hidden>Save</button>
             </div>
         </div>`;
     popup.addEventListener('click', event => {

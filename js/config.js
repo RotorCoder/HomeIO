@@ -289,8 +289,8 @@ function conditionListHtml(list, path, match, depth) {
     }).join('');
     return `${rows}
         <div class="condition-add">
-            <button type="button" class="config-icon-reset" onclick="addScheduleCondition('${path}')"><i class="fas fa-plus"></i> Add condition</button>
-            ${depth < CONDITION_MAX_DEPTH ? `<button type="button" class="config-icon-reset" onclick="addConditionGroup('${path}')"><i class="fas fa-layer-group"></i> Add group</button>` : ''}
+            <button type="button" class="config-icon-reset" data-onclick="addScheduleCondition('${path}')"><i class="fas fa-plus"></i> Add condition</button>
+            ${depth < CONDITION_MAX_DEPTH ? `<button type="button" class="config-icon-reset" data-onclick="addConditionGroup('${path}')"><i class="fas fa-layer-group"></i> Add group</button>` : ''}
         </div>`;
 }
 
@@ -300,11 +300,11 @@ function conditionGroupHtml(group, path, depth) {
         <div class="condition-group" data-path="${path}">
             <div class="condition-group-head">
                 <span>Group:</span>
-                <select data-f="match" onchange="collectScheduleConditions(); renderScheduleConditions()">
+                <select data-f="match" data-onchange="collectScheduleConditions(); renderScheduleConditions()">
                     <option value="all" ${group.match !== 'any' ? 'selected' : ''}>all of these (AND)</option>
                     <option value="any" ${group.match === 'any' ? 'selected' : ''}>any of these (OR)</option>
                 </select>
-                <button type="button" class="condition-remove" onclick="removeScheduleCondition('${path}')" aria-label="Remove group"><i class="fas fa-times"></i></button>
+                <button type="button" class="condition-remove" data-onclick="removeScheduleCondition('${path}')" aria-label="Remove group"><i class="fas fa-times"></i></button>
             </div>
             ${conditionListHtml(group.conditions || [], path, group.match, depth + 1)}
         </div>`;
@@ -346,9 +346,9 @@ function conditionRowHtml(c, path) {
     const kind = c.type === 'sensor' ? c.reading : c.type;  // a sensor condition shows as its reading
     return `
         <div class="condition-fields" data-path="${path}">
-            <select data-f="type" onchange="changeConditionType('${path}', this.value)">${kinds.map(([k, label]) => opt(k, label, kind)).join('')}</select>
+            <select data-f="type" data-onchange="changeConditionType('${path}', this.value)">${kinds.map(([k, label]) => opt(k, label, kind)).join('')}</select>
             ${fields}
-            <button type="button" class="condition-remove" onclick="removeScheduleCondition('${path}')" aria-label="Remove condition"><i class="fas fa-times"></i></button>
+            <button type="button" class="condition-remove" data-onclick="removeScheduleCondition('${path}')" aria-label="Remove condition"><i class="fas fa-times"></i></button>
         </div>`;
 }
 
@@ -429,7 +429,7 @@ function renderScheduleSteps() {
             ${step.type === 'wait'
                 ? `<span>Wait</span><select data-f="minutes">${STEP_WAITS.map(m => `<option value="${m}" ${m === Number(step.minutes) ? 'selected' : ''}>${formatStepWait(m)}</option>`).join('')}</select>`
                 : `<select data-f="action">${choices}</select>`}
-            ${scheduleSteps.length > 1 ? `<button type="button" class="condition-remove" onclick="removeScheduleStep(${i})" aria-label="Remove step"><i class="fas fa-times"></i></button>` : ''}
+            ${scheduleSteps.length > 1 ? `<button type="button" class="condition-remove" data-onclick="removeScheduleStep(${i})" aria-label="Remove step"><i class="fas fa-times"></i></button>` : ''}
         </div>`).join('');
     document.querySelectorAll('#schedule-steps [data-f="action"]').forEach((select, i) => {
         const step = scheduleSteps.filter(s => s.type === 'set')[i];
@@ -729,7 +729,7 @@ function renderConfigSchedules() {
     }
     list.innerHTML = sortSchedulesByTime(scheduleState.schedules).map(schedule => `
         <div class="schedule-item ${schedule.enabled ? '' : 'disabled'} ${schedule.id === scheduleState.editingId ? 'editing' : ''}">
-            <button type="button" class="schedule-item-text" title="Edit" onclick="openScheduleEditor(${schedule.id})">
+            <button type="button" class="schedule-item-text" title="Edit" data-onclick="openScheduleEditor(${schedule.id})">
                 <span class="schedule-item-time">${formatScheduleWhen(schedule)}</span>
                 <span class="schedule-item-action">${scheduleItemAction(schedule)}</span>
                 <span class="schedule-item-days">${formatScheduleDays(schedule)}${escapeHtml(describeConditions(schedule))}${scheduleLockedTag(schedule)}</span>
@@ -745,7 +745,7 @@ function scheduleSwitchHtml(schedule) {
     return `
         <label class="schedule-switch ${schedule.locked ? 'schedule-switch-locked' : ''}" title="${title}">
             <input type="checkbox" ${schedule.enabled && !schedule.locked ? 'checked' : ''} ${schedule.locked ? 'disabled' : ''}
-                   onchange="toggleConfigSchedule(${schedule.id}, this.checked)">
+                   data-onchange="toggleConfigSchedule(${schedule.id}, this.checked)">
             <span class="schedule-switch-track" aria-hidden="true"></span>
             <span class="schedule-switch-text"></span>
         </label>`;
@@ -1375,12 +1375,12 @@ function showScheduleManager() {
         <div class="popup-container">
             <div class="popup-header">
                 <h3><i class="fas fa-clock"></i> Automations</h3>
-                <button onclick="hideScheduleManager()" class="close-popup-btn"><i class="fas fa-times"></i></button>
+                <button data-onclick="hideScheduleManager()" class="close-popup-btn"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content">
                 <div class="schedule-manager">
                     <div class="schedule-add-row">
-                        <button type="button" class="config-icon-reset" onclick="addScheduleFromManager()">
+                        <button type="button" class="config-icon-reset" data-onclick="addScheduleFromManager()">
                             <i class="fas fa-plus"></i> Add automation
                         </button>
                     </div>
@@ -1438,7 +1438,7 @@ function renderScheduleManager() {
                 <div class="schedule-list">
                     ${sortSchedulesByTime(items).map(schedule => `
                     <div class="schedule-item ${schedule.enabled ? '' : 'disabled'}">
-                        <button type="button" class="schedule-item-text" title="Edit" onclick="editScheduleFromManager(${schedule.id})">
+                        <button type="button" class="schedule-item-text" title="Edit" data-onclick="editScheduleFromManager(${schedule.id})">
                             <span class="schedule-item-time">${formatScheduleWhen(schedule)}</span>
                             <span class="schedule-item-action">${escapeHtml(scheduleItemAction(schedule, action => scheduleManagerActionLabel(action, presets, schedule.trigger === 'keep')))}</span>
                             <span class="schedule-item-days">${formatScheduleDays(schedule)}${escapeHtml(describeConditions(schedule))}${scheduleLockedTag(schedule)}</span>

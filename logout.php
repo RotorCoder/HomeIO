@@ -90,17 +90,6 @@ if ($keycloakLogout) {
         <a href="login.php" class="login-link">Log In Again</a>
     </div>
     
-    <script>
-        // Remove tokens the old login system kept in browser storage
-        ['homeio_username', 'homeio_token', 'homeio_login_time'].forEach(key => {
-            localStorage.removeItem(key);
-            sessionStorage.removeItem(key);
-        });
-        
-        // Redirect to login page after 3 seconds
-        setTimeout(function() {
-            window.location.href = 'login.php';
-        }, 3000);
-    </script>
+    <script src="js/logout.js?v=202612202100"></script>
 </body>
 </html>

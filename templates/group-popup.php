@@ -5,10 +5,10 @@
         <div class="popup-header">
             <h3><i class="fas fa-layer-group"></i> Groups</h3>
             <div class="popup-header-actions">
-                <button onclick="showNewGroupCard()" class="popup-add-btn" title="Add Group">
+                <button data-onclick="showNewGroupCard()" class="popup-add-btn" title="Add Group">
                     <i class="fas fa-plus"></i> <span>Add Group</span>
                 </button>
-                <button onclick="hideGroupPopup()" class="close-popup-btn">
+                <button data-onclick="hideGroupPopup()" class="close-popup-btn">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
@@ -24,13 +24,13 @@
                 <div class="room-card-content">
                     <div class="room-input-group">
                         <input type="text" id="new-group-name" placeholder="Group Name" class="room-input"
-                               onkeydown="if (event.key === 'Enter') saveNewGroup()">
+                               data-onkeydown="if (event.key === 'Enter') saveNewGroup()">
                     </div>
                     <div class="room-actions">
-                        <button onclick="cancelNewGroup()" class="room-delete-btn">
+                        <button data-onclick="cancelNewGroup()" class="room-delete-btn">
                             <i class="fas fa-times"></i> Cancel
                         </button>
-                        <button onclick="saveNewGroup()" class="room-save-btn">
+                        <button data-onclick="saveNewGroup()" class="room-save-btn">
                             <i class="fas fa-plus"></i> Create
                         </button>
                     </div>
@@ -45,16 +45,16 @@
     <div class="popup-container">
         <div class="popup-header">
             <h3><i class="fas fa-list-check"></i> Devices in <span id="device-picker-group-name"></span></h3>
-            <button onclick="hideGroupDevicePicker()" class="close-popup-btn">
+            <button data-onclick="hideGroupDevicePicker()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>
         </div>
         <div class="popup-content">
             <div class="room-picker-tools">
                 <input type="search" id="group-picker-search" class="room-input" placeholder="Search devices or groups"
-                       oninput="filterGroupPicker()">
+                       data-oninput="filterGroupPicker()">
                 <label class="room-picker-toggle">
-                    <input type="checkbox" id="group-picker-ungrouped" onchange="filterGroupPicker()"> Not in a group
+                    <input type="checkbox" id="group-picker-ungrouped" data-onchange="filterGroupPicker()"> Not in a group
                 </label>
             </div>
             <div class="device-list-container">
@@ -64,8 +64,8 @@
             </div>
         </div>
         <div class="device-picker-buttons">
-            <button onclick="hideGroupDevicePicker()" class="cancel-btn">Cancel</button>
-            <button onclick="saveGroupDeviceSelection()" class="save-btn">Save Changes</button>
+            <button data-onclick="hideGroupDevicePicker()" class="cancel-btn">Cancel</button>
+            <button data-onclick="saveGroupDeviceSelection()" class="save-btn">Save Changes</button>
         </div>
     </div>
 </div>

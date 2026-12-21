@@ -4,7 +4,7 @@
     <div class="popup-container">
         <div class="popup-header">
             <h3><i class="fas fa-icons"></i> Choose an Icon</h3>
-            <button onclick="hideIconPicker()" class="close-popup-btn">
+            <button data-onclick="hideIconPicker()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>
         </div>

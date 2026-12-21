@@ -39,13 +39,16 @@ curl_close($curl);
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
         <link rel="stylesheet" href="assets/css/styles.css?v=202612201602">
         <link rel="stylesheet" href="assets/css/dark.css?v=20261203a">
+        <!-- First: binds data-on* handlers (no inline JavaScript is allowed: Content-Security-Policy) -->
+        <script src="js/actions.js?v=202612202100"></script>
         <script src="assets/vendor/chartjs/chart.min.js" integrity="sha384-7NrRHqlWUj2hJl3a/dZj/a1GxuQc56mJ3aYsEnydBYrY1jR+RSt6SBvK3sHfj+mJ"></script>
         <script src="assets/vendor/chartjs/chartjs-adapter-date-fns.bundle.min.js" integrity="sha384-cVMg8E3QFwTvGCDuK+ET4PD341jF3W8nO1auiXfuZNQkzbUUiBGLsIQUE+b1mxws"></script>
         <script src="js/theme.js?v=20261027d"></script>
-        <script>
-            // The logged-in user, so the menu can leave out admin-only screens (the server enforces it too)
-            // A view-only admin (the screenshot login) sees the admin menus too; the server still refuses its admin actions
-            window.homeioUser = <?= json_encode(['username' => $homeioUser['username'],
+        <!-- Data for js/boot.js (JSON, not script: the Content-Security-Policy allows no inline JavaScript) -->
+        <script type="application/json" id="homeio-user">
+            <?php // The logged-in user, so the menu can leave out admin-only screens (the server enforces it too).
+                  // A view-only admin (the screenshot login) sees the admin menus too; the server still refuses its admin actions ?>
+            <?= json_encode(['username' => $homeioUser['username'],
                 'is_admin' => (bool)$homeioUser['is_admin'] || authViewOnlyAdmin($homeioUser),
                 'view_only' => authViewOnlyAdmin($homeioUser),
                 'demo' => !empty($config['demo']),  // the public demo (shared/demo.php)
@@ -56,7 +59,7 @@ curl_close($curl);
                 'hidden_pages' => authUserHiddenPages($homeioUser),  // Users > Pages: 'cameras', 'map', 'map-<view>'
                 'hidden_rooms' => authUserMyHiddenRooms($homeioUser),  // Rooms > Show in my tabs (my-rooms.php)
                 'temp_unit' => ($homeioUser['temp_unit'] ?? null) === 'C' ? 'C' : 'F',
-                'page_time' => microtime(true)]) ?>;  // the server's clock when this page was made (live room updates)  // Users > Temperature (js/units.js)
+                'page_time' => microtime(true)], JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE) ?>
         </script>
     </head>
     <body>
@@ -66,7 +69,7 @@ curl_close($curl);
         <div class="view-as-bar" role="status">
             <i class="fas fa-user-secret"></i>
             <span>Viewing as <strong><?= htmlspecialchars($homeioUser['username']) ?></strong></span>
-            <button type="button" onclick="stopViewAs()"><i class="fas fa-arrow-rotate-left"></i> Back to <?= htmlspecialchars($homeioUser['real_user']['username']) ?></button>
+            <button type="button" data-onclick="stopViewAs()"><i class="fas fa-arrow-rotate-left"></i> Back to <?= htmlspecialchars($homeioUser['real_user']['username']) ?></button>
         </div>
         <?php endif; ?>
         <?php if (!empty($config['demo'])): ?>
@@ -96,47 +99,43 @@ curl_close($curl);
         <?php require __DIR__ . '/templates/window-popup.php'; ?>
         <?php require __DIR__ . '/templates/weather-popup.php'; ?>
         
-        <script>
-            const API_CONFIG = {
-                apiProxy: "api-proxy.php"
-            };
-            window.homeioStart = <?= json_encode($pageStart, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
-        </script>
+        <script type="application/json" id="homeio-start"><?= json_encode($pageStart, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?></script>
+        <script src="js/boot.js?v=202612202100"></script>
         <script src="js/units.js?v=20261217a"></script>
         <script src="js/api-secure.js?v=202612191454"></script>
-        <script src="js/ui.js?v=202612201328"></script>
+        <script src="js/ui.js?v=202612202100"></script>
         <script src="js/custom-icons.js?v=20261215a"></script>
-        <script src="js/devices.js?v=202612191619"></script>
-        <script src="js/groups.js?v=20261101j"></script>
-        <script src="js/config.js?v=202612191737"></script>
-        <script src="js/timer-popup.js?v=20261204t"></script>
+        <script src="js/devices.js?v=202612202100"></script>
+        <script src="js/groups.js?v=202612202100"></script>
+        <script src="js/config.js?v=202612202100"></script>
+        <script src="js/timer-popup.js?v=202612202100"></script>
         <script src="js/comfort-zones.js?v=20261217u"></script>
-        <script src="js/temperature.js?v=202612190917"></script>
+        <script src="js/temperature.js?v=202612202100"></script>
         <script src="js/all-temps.js?v=20261217u"></script>
-        <script src="js/house-map.js?v=20261217u"></script>
+        <script src="js/house-map.js?v=202612202100"></script>
         <script src="js/live-video.js?v=20261216a"></script>
-        <script src="js/cameras.js?v=202612201328"></script>
-        <script src="js/frigate.js?v=202612191320"></script>
+        <script src="js/cameras.js?v=202612202100"></script>
+        <script src="js/frigate.js?v=202612202100"></script>
         <script src="js/weather.js?v=20261217u"></script>
-        <script src="js/windows.js?v=20261217u"></script>
-        <script src="js/thermostat.js?v=20261217u"></script>
+        <script src="js/windows.js?v=202612202100"></script>
+        <script src="js/thermostat.js?v=202612202100"></script>
         <script src="js/main.js?v=20261212a"></script>
-        <script src="js/rooms.js?v=202612172038b"></script>
+        <script src="js/rooms.js?v=202612202100"></script>
         <script src="js/icon-picker.js?v=20261215a"></script>
-        <script src="js/remote.js?v=20261130d"></script>
-        <script src="js/users.js?v=202612191306"></script>
+        <script src="js/remote.js?v=202612202100"></script>
+        <script src="js/users.js?v=202612202100"></script>
         <script src="js/webauthn.js?v=202612191306"></script>
-        <script src="js/account.js?v=202612191306"></script>
+        <script src="js/account.js?v=202612202100"></script>
         <script src="js/reauth.js?v=202612201700"></script>
-        <script src="js/fuel.js?v=202612191740"></script>
-        <script src="js/activity.js?v=20261212a"></script>
-        <script src="js/power.js?v=202612181858d"></script>
-        <script src="js/network.js?v=20261214b"></script>
-        <script src="js/threats.js?v=202612191210"></script>
-        <script src="js/zigbee-map.js?v=20261214b"></script>
-        <script src="js/laundry.js?v=20261212d"></script>
-        <script src="js/notifications.js?v=20261214b"></script>
-        <script src="js/server.js?v=202612201602"></script>
+        <script src="js/fuel.js?v=202612202100"></script>
+        <script src="js/activity.js?v=202612202100"></script>
+        <script src="js/power.js?v=202612202100"></script>
+        <script src="js/network.js?v=202612202100"></script>
+        <script src="js/threats.js?v=202612202100"></script>
+        <script src="js/zigbee-map.js?v=202612202100"></script>
+        <script src="js/laundry.js?v=202612202100"></script>
+        <script src="js/notifications.js?v=202612202100"></script>
+        <script src="js/server.js?v=202612202100"></script>
         <script src="js/popups.js?v=20261127a"></script>
     </body>
 </html>

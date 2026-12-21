@@ -34,17 +34,17 @@ function showServerPage(tab) {
             <div class="popup-header">
                 <h3><i class="fas fa-server"></i> Server</h3>
                 <div class="popup-header-actions">
-                    ${admin ? `<button id="restart-all-services" class="popup-add-btn popup-secondary-btn" onclick="restartAllServices()">
+                    ${admin ? `<button id="restart-all-services" class="popup-add-btn popup-secondary-btn" data-onclick="restartAllServices()">
                         <i class="fas fa-redo"></i> <span>Restart all</span>
                     </button>` : ''}
-                    <button onclick="hideServerPage()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
+                    <button data-onclick="hideServerPage()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
                 </div>
             </div>
             <div class="popup-content">
                 <div class="config-tabs" id="server-tabs" role="tablist" aria-label="Server"${admin ? '' : ' hidden'}>
-                    <button type="button" role="tab" data-tab="server" onclick="setServerTab('server')"><i class="fas fa-microchip"></i> Server</button>
-                    <button type="button" role="tab" data-tab="services" onclick="setServerTab('services')"><i class="fas fa-gears"></i> Services</button>
-                    <button type="button" role="tab" data-tab="updates" onclick="setServerTab('updates')"><i class="fas fa-shield-halved"></i> Updates</button>
+                    <button type="button" role="tab" data-tab="server" data-onclick="setServerTab('server')"><i class="fas fa-microchip"></i> Server</button>
+                    <button type="button" role="tab" data-tab="services" data-onclick="setServerTab('services')"><i class="fas fa-gears"></i> Services</button>
+                    <button type="button" role="tab" data-tab="updates" data-onclick="setServerTab('updates')"><i class="fas fa-shield-halved"></i> Updates</button>
                 </div>
                 <div id="server-services-panel" hidden>${servicesPanelHtml()}</div>
                 <div id="server-server-panel" hidden>${admin ? serverPanelHtml() : ''}</div>
@@ -108,7 +108,7 @@ function serverPanelHtml() {
                     </div>
                     <div id="server-stats" class="server-stats"></div>
                     <div class="service-actions server-actions">
-                        <button onclick="rebootHost()" class="service-btn stop-btn"><i class="fas fa-power-off"></i> Restart Server</button>
+                        <button data-onclick="rebootHost()" class="service-btn stop-btn"><i class="fas fa-power-off"></i> Restart Server</button>
                     </div>
                 </div>
                 <div class="server-section" id="ups-card" hidden>
@@ -186,7 +186,7 @@ function toggleServerSection(name) {
 function serverSectionHtml(name, icon, title, summary, body, level = '') {
     return `
         <div class="server-section collapsible${serverOpenSections.has(name) ? ' open' : ''}" data-section="${name}">
-            <button type="button" class="server-section-head" onclick="toggleServerSection('${name}')">
+            <button type="button" class="server-section-head" data-onclick="toggleServerSection('${name}')">
                 <h4><i class="fas ${icon}"></i> ${title}</h4>
                 <span class="server-badge ${level}">${summary}</span>
                 <i class="fas fa-chevron-down server-chevron"></i>
@@ -206,7 +206,7 @@ function renderServerSecurity(justFinished = false) {
 
     if (!report) {
         box.innerHTML = `<div class="server-section"><p class="tstat-note">No scan yet${scanning ? ': one is running now.' : '.'}</p>
-            <button type="button" class="config-icon-reset" onclick="startServerScan(this)" ${scanning ? 'disabled' : ''}>
+            <button type="button" class="config-icon-reset" data-onclick="startServerScan(this)" ${scanning ? 'disabled' : ''}>
                 <i class="fas fa-magnifying-glass"></i> Check now</button></div>`;
         return;
     }
@@ -220,7 +220,7 @@ function renderServerSecurity(justFinished = false) {
     // At a glance: the OS, when it was checked, and anything that needs doing
     const notices = [];
     if (os.reboot_needed) notices.push(`<div class="server-notice warn"><i class="fas fa-rotate"></i> A restart is needed to run the updated kernel
-        (${escapeHtml(os.kernel_installed || '')}).<button type="button" class="service-btn stop-btn" onclick="rebootHost()">Restart Server</button></div>`);
+        (${escapeHtml(os.kernel_installed || '')}).<button type="button" class="service-btn stop-btn" data-onclick="rebootHost()">Restart Server</button></div>`);
     // Updates installed but not in use yet (programs still running the version from before them): what each one is,
     // which update, and that a restart clears it (the scan's os.pending; an older report has only the service names)
     const pending = os.pending || (os.services_to_restart || []).map(service => ({ service, processes: [], packages: [], containers: [] }));
@@ -239,7 +239,7 @@ function renderServerSecurity(justFinished = false) {
         (os.reboot_packages || []).forEach(p => items.push(`<li><strong>${escapeHtml(p)}</strong>: asks for a server restart.</li>`));
         notices.push(`<div class="server-notice server-pending"><i class="fas fa-arrows-rotate"></i>
             <div><strong>Waiting for a restart</strong> (installed updates not in use yet):<ul>${items.join('')}</ul></div>
-            <button type="button" class="service-btn stop-btn" onclick="rebootHost()">Restart Server</button></div>`);
+            <button type="button" class="service-btn stop-btn" data-onclick="rebootHost()">Restart Server</button></div>`);
     }
     if (upgrade && upgrade.state === 'done' && upgrade.result === 'failed' && !upgrading) notices.push(`<div class="server-notice bad">
         <i class="fas fa-triangle-exclamation"></i> The last update (${escapeHtml(upgrade.mode)}) didn't finish cleanly: see its output below.</div>`);
@@ -249,7 +249,7 @@ function renderServerSecurity(justFinished = false) {
             <div class="server-overview-row">
                 <div><strong>${escapeHtml(os.pretty_name || 'Linux')}</strong>
                     <small class="server-summary">Kernel ${escapeHtml(os.kernel || '')} · checked ${serverAgo(report.finished)}${scanning ? ' · checking now…' : ''}</small></div>
-                <button type="button" class="config-icon-reset" onclick="startServerScan(this)" ${scanning || upgrading ? 'disabled' : ''}>
+                <button type="button" class="config-icon-reset" data-onclick="startServerScan(this)" ${scanning || upgrading ? 'disabled' : ''}>
                     <i class="fas ${scanning ? 'fa-spinner fa-spin' : 'fa-magnifying-glass'}"></i> Check now</button>
             </div>
             <div class="server-tiles">
@@ -265,9 +265,9 @@ function renderServerSecurity(justFinished = false) {
     // Pending updates, with the install buttons and, while installing, the output
     const updatesBody = `
         <div class="server-update-actions">
-            <button type="button" class="save-btn" onclick="startServerUpgrade('security', this)" ${upgrading || !security.length ? 'disabled' : ''}>
+            <button type="button" class="save-btn" data-onclick="startServerUpgrade('security', this)" ${upgrading || !security.length ? 'disabled' : ''}>
                 <i class="fas fa-shield-halved"></i> Install security updates${security.length ? ` (${security.length})` : ''}</button>
-            <button type="button" class="cancel-btn" onclick="startServerUpgrade('all', this)" ${upgrading || !updates.length ? 'disabled' : ''}>
+            <button type="button" class="cancel-btn" data-onclick="startServerUpgrade('all', this)" ${upgrading || !updates.length ? 'disabled' : ''}>
                 <i class="fas fa-download"></i> Install all updates${updates.length ? ` (${updates.length})` : ''}</button>
         </div>
         ${serverSecurity.auto_security ? `<small class="tstat-note"><i class="fas fa-robot"></i> Security updates install by themselves within 5 minutes of their

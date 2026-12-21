@@ -85,8 +85,8 @@ function renderFuelTab(data) {
             <div class="fuel-form-row">
                 <label>When<input type="datetime-local" class="room-input" id="fuel-when" value="${fuelNowLocal()}" max="${fuelNowLocal()}" required></label>
                 <label>Amount (${escapeHtml(unit)})<input type="number" class="room-input" id="fuel-amount" min="0.01" step="0.01" inputmode="decimal" required
-                    oninput="updateFuelPrice()"></label>
-                <label>Total cost ($)<input type="number" class="room-input" id="fuel-cost" min="0" step="0.01" inputmode="decimal" oninput="updateFuelPrice()"></label>
+                    data-oninput="updateFuelPrice()"></label>
+                <label>Total cost ($)<input type="number" class="room-input" id="fuel-cost" min="0" step="0.01" inputmode="decimal" data-oninput="updateFuelPrice()"></label>
             </div>
             <div class="fuel-form-row">
                 <label class="config-checkbox"><input type="checkbox" id="fuel-full" checked> Filled to full</label>
@@ -94,7 +94,7 @@ function renderFuelTab(data) {
             </div>
             <div class="fuel-form-row">
                 <input type="text" id="fuel-note" maxlength="100" placeholder="Note (optional)" class="room-input">
-                <button type="button" class="save-btn" onclick="addFuelFill()"><i class="fas fa-plus"></i> Add</button>
+                <button type="button" class="save-btn" data-onclick="addFuelFill()"><i class="fas fa-plus"></i> Add</button>
             </div>
         </div>
 
@@ -107,7 +107,7 @@ function renderFuelTab(data) {
                     <small class="fuel-when">${escapeHtml(new Date(f.filled_at.replace(' ', 'T')).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}
                         ${f.run_hours !== null ? ` · burned ${fuelHours(f.run_hours)} before it` : ' · the starting point'}${f.note ? ` · ${escapeHtml(f.note)}` : ''}</small>
                 </div>
-                <button type="button" class="room-delete-btn" onclick="deleteFuelFill(${f.id})" title="Remove this fill-up" aria-label="Remove"><i class="fas fa-trash"></i></button>
+                <button type="button" class="room-delete-btn" data-onclick="deleteFuelFill(${f.id})" title="Remove this fill-up" aria-label="Remove"><i class="fas fa-trash"></i></button>
             </li>`).join('')}</ul>` : '<p class="camera-settings-note">No fill-ups yet.</p>'}
 
         <details class="fuel-settings">
@@ -123,7 +123,7 @@ function renderFuelTab(data) {
             </div>
             <p class="camera-settings-note">It counts as burning while its plug draws more than this (the Power tab shows what it
                 draws running). The tank size gives an estimate of what's left after a full fill.</p>
-            <button type="button" class="save-btn" onclick="saveFuelSettings()">Save settings</button>
+            <button type="button" class="save-btn" data-onclick="saveFuelSettings()">Save settings</button>
         </details>`;
 }
 

@@ -18,7 +18,7 @@ function zigbeeMapPanelHtml() {
     return `
                 <div class="zigbee-map-bar">
                     <small class="tstat-note" id="zigbee-map-when"></small>
-                    <button type="button" class="config-icon-reset" id="zigbee-map-scan" onclick="scanZigbeeMap()"><i class="fas fa-satellite-dish"></i> Scan</button>
+                    <button type="button" class="config-icon-reset" id="zigbee-map-scan" data-onclick="scanZigbeeMap()"><i class="fas fa-satellite-dish"></i> Scan</button>
                 </div>
                 <div id="zigbee-map-note"></div>
                 <div id="zigbee-map-body"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>`;

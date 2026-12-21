@@ -6,21 +6,21 @@
         <div class="popup-header">
             <h3><i class="fas fa-temperature-half"></i> Sensors</h3>
             <div class="popup-header-actions">
-                <button id="sensor-hidden-toggle" class="popup-add-btn popup-secondary-btn" onclick="toggleShowHiddenSensors()" hidden></button>
+                <button id="sensor-hidden-toggle" class="popup-add-btn popup-secondary-btn" data-onclick="toggleShowHiddenSensors()" hidden></button>
                 <!-- The Sensors tab as cards (name, place, settings) or a table (js/temperature.js setSensorsView) -->
                 <div class="devices-view-toggle sensors-view-toggle" role="group" aria-label="View">
-                    <button type="button" data-view="cards" onclick="setSensorsView('cards')" title="Cards"><i class="fas fa-grip"></i> <span>Cards</span></button>
-                    <button type="button" data-view="table" onclick="setSensorsView('table')" title="Table"><i class="fas fa-table-list"></i> <span>Table</span></button>
+                    <button type="button" data-view="cards" data-onclick="setSensorsView('cards')" title="Cards"><i class="fas fa-grip"></i> <span>Cards</span></button>
+                    <button type="button" data-view="table" data-onclick="setSensorsView('table')" title="Table"><i class="fas fa-table-list"></i> <span>Table</span></button>
                 </div>
-                <button onclick="hideAllTempsPopup()" class="close-popup-btn">
+                <button data-onclick="hideAllTempsPopup()" class="close-popup-btn">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
         </div>
         <div class="popup-content">
             <div class="config-tabs" id="sensors-tabs" role="tablist" aria-label="Sensors">
-                <button type="button" role="tab" data-tab="data" onclick="setSensorsTab('data')"><i class="fas fa-chart-line"></i> Sensor Data</button>
-                <button type="button" role="tab" data-tab="list" onclick="setSensorsTab('list')"><i class="fas fa-tower-broadcast"></i> Sensors</button>
+                <button type="button" role="tab" data-tab="data" data-onclick="setSensorsTab('data')"><i class="fas fa-chart-line"></i> Sensor Data</button>
+                <button type="button" role="tab" data-tab="list" data-onclick="setSensorsTab('list')"><i class="fas fa-tower-broadcast"></i> Sensors</button>
             </div>
             <div id="sensors-list-panel" hidden>
                 <div class="room-cards-container" id="thermometer-list">

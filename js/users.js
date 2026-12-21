@@ -84,7 +84,7 @@ function showNewUserCard() {
                 <div class="group-rooms-field">
                     <label for="new-user-password">Password</label>
                     <input type="password" id="new-user-password" class="room-input" autocomplete="new-password"
-                           onkeydown="if (event.key === 'Enter') saveNewUser()">
+                           data-onkeydown="if (event.key === 'Enter') saveNewUser()">
                 </div>
                 <div class="group-rooms-field">
                     <label for="new-user-admin">Role</label>
@@ -94,10 +94,10 @@ function showNewUserCard() {
                     </select>
                 </div>
                 <div class="room-actions">
-                    <button onclick="cancelNewUser()" class="room-delete-btn">
+                    <button data-onclick="cancelNewUser()" class="room-delete-btn">
                         <i class="fas fa-times"></i> Cancel
                     </button>
-                    <button onclick="saveNewUser()" class="room-save-btn">
+                    <button data-onclick="saveNewUser()" class="room-save-btn">
                         <i class="fas fa-plus"></i> Create
                     </button>
                 </div>
@@ -420,11 +420,11 @@ function userRoomOrderFieldHtml(user) {
                 <div class="room-order-item" data-room-id="${room.id}">
                     <i class="fa-solid room-order-icon ${escapeHtml(room.icon || 'fa-house')}"></i>
                     <span class="room-order-name">${escapeHtml(room.room_name)}</span>
-                    <button type="button" class="order-btn" onclick="moveUserRoom(${user.id}, ${room.id}, -1)" ${i === 0 ? 'disabled' : ''} aria-label="Up"><i class="fas fa-arrow-up"></i></button>
-                    <button type="button" class="order-btn" onclick="moveUserRoom(${user.id}, ${room.id}, 1)" ${i === list.length - 1 ? 'disabled' : ''} aria-label="Down"><i class="fas fa-arrow-down"></i></button>
+                    <button type="button" class="order-btn" data-onclick="moveUserRoom(${user.id}, ${room.id}, -1)" ${i === 0 ? 'disabled' : ''} aria-label="Up"><i class="fas fa-arrow-up"></i></button>
+                    <button type="button" class="order-btn" data-onclick="moveUserRoom(${user.id}, ${room.id}, 1)" ${i === list.length - 1 ? 'disabled' : ''} aria-label="Down"><i class="fas fa-arrow-down"></i></button>
                 </div>`).join('')}
             </div>
-            <small class="user-rooms-note">${Array.isArray(user.room_order) ? `Their own order. <button type="button" class="link-btn" onclick="saveUserRoomOrder(${user.id}, null)">Use the shared order</button>`
+            <small class="user-rooms-note">${Array.isArray(user.room_order) ? `Their own order. <button type="button" class="link-btn" data-onclick="saveUserRoomOrder(${user.id}, null)">Use the shared order</button>`
                 : 'The shared order. Moving a room gives them their own.'}</small>
         </div>`;
 }
@@ -557,7 +557,7 @@ async function loadUserList() {
             const ago = timeAgo(user.last_login);
             return `
                 <div class="room-card" data-user-id="${user.id}">
-                    <div class="room-card-header" onclick="toggleUserCard(${user.id})">
+                    <div class="room-card-header" data-onclick="toggleUserCard(${user.id})">
                         <div class="room-card-header-content">${userHeaderHtml(user)}</div>
                         <div class="user-header-right">
                             ${ago ? `<small class="user-last-seen" title="Last login">${ago}</small>` : ''}
@@ -569,7 +569,7 @@ async function loadUserList() {
                             <label>Username</label>
                             <div class="room-input-group">
                                 <input type="text" class="room-input user-name-input" value="${escapeHtml(user.username)}"
-                                       autocomplete="off" onkeydown="if (event.key === 'Enter') this.blur()">
+                                       autocomplete="off" data-onkeydown="if (event.key === 'Enter') this.blur()">
                                 <span class="room-saved" aria-live="polite"></span>
                             </div>
                         </div>
@@ -595,8 +595,8 @@ async function loadUserList() {
                             <label>New password</label>
                             <div class="room-input-group">
                                 <input type="password" class="room-input user-password-input" autocomplete="new-password"
-                                       onkeydown="if (event.key === 'Enter') setUserPassword(${user.id})">
-                                <button onclick="setUserPassword(${user.id})" class="devices-btn user-password-btn">
+                                       data-onkeydown="if (event.key === 'Enter') setUserPassword(${user.id})">
+                                <button data-onclick="setUserPassword(${user.id})" class="devices-btn user-password-btn">
                                     <i class="fas fa-key"></i> Set
                                 </button>
                             </div>
@@ -606,13 +606,13 @@ async function loadUserList() {
                             <div><span>Created</span>${formatUserDate(user.created_at)}</div>
                         </div>
                         <div class="room-actions">
-                            ${Number(user.totp_enabled) === 1 ? `<button onclick="adminDisableTwoFactor(${user.id}, this.dataset.name)" data-name="${escapeHtml(user.username)}" class="devices-btn" title="For a lost phone: they sign in with just their password until they set it up again">
+                            ${Number(user.totp_enabled) === 1 ? `<button data-onclick="adminDisableTwoFactor(${user.id}, this.dataset.name)" data-name="${escapeHtml(user.username)}" class="devices-btn" title="For a lost phone: they sign in with just their password until they set it up again">
                                 <i class="fas fa-key"></i> Turn off 2FA
                             </button>` : ''}
-                            ${user.username !== window.homeioUser?.username ? `<button onclick="startViewAs(${user.id})" class="devices-btn" title="See HomeIO exactly as ${escapeHtml(user.username)} does">
+                            ${user.username !== window.homeioUser?.username ? `<button data-onclick="startViewAs(${user.id})" class="devices-btn" title="See HomeIO exactly as ${escapeHtml(user.username)} does">
                                 <i class="fas fa-user-secret"></i> View as ${escapeHtml(user.username)}
                             </button>` : ''}
-                            <button onclick="deleteUser(${user.id})" class="room-delete-btn">
+                            <button data-onclick="deleteUser(${user.id})" class="room-delete-btn">
                                 <i class="fas fa-trash"></i> Delete user
                             </button>
                         </div>

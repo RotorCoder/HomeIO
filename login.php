@@ -334,21 +334,7 @@ if (!demoMode() && $_SERVER['REQUEST_METHOD'] === 'POST' && $pending && isset($_
             <button type="button" class="passkey-btn" id="passkey-btn"><i class="fas fa-fingerprint"></i> Sign in with a passkey</button>
         </div>
         <script src="js/webauthn.js?v=202612191215"></script>
-        <script>
-            if (passkeySupported()) {
-                document.getElementById('passkey-login').hidden = false;
-                document.getElementById('passkey-btn').addEventListener('click', async () => {
-                    const message = document.getElementById('error-message');
-                    try {
-                        await passkeySignIn(document.getElementById('remember_me')?.checked);
-                        window.location.href = 'index.php';
-                    } catch (error) {
-                        message.textContent = passkeyErrorText(error);
-                        message.style.display = 'block';
-                    }
-                });
-            }
-        </script>
+        <script src="js/login.js?v=202612202100"></script>
         <?php if ($oidcOn): ?>
         <!-- Keycloak (OpenID Connect; shared/oidc.php, oidc-login.php): the realm's own sign-in, with its second factor -->
         <div class="passkey-login">

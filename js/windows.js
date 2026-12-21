@@ -10,7 +10,7 @@ const WINDOW_STATE_TEXT = {
 
 // Header button; ui.js puts one in every room header
 function windowIndicatorHtml() {
-    return `<button type="button" class="window-indicator${windowAdvice && windowAdvice.close_soon ? ' close-soon' : ''}" onclick="showWindowPopup()"
+    return `<button type="button" class="window-indicator${windowAdvice && windowAdvice.close_soon ? ' close-soon' : ''}" data-onclick="showWindowPopup()"
                 data-state="${windowAdvice ? windowAdvice.state : 'unknown'}"
                 title="${windowAdvice ? escapeHtml(windowIndicatorTitle()) : 'Windows'}">
             <i class="fas fa-wind"></i>

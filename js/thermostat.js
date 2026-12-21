@@ -65,7 +65,7 @@ function thermostatReadingHtml(t) {
     const humidity = t.humidity === null || t.humidity === undefined ? ''
         : `<small class="card-climate-other"${humidityColorStyle(t.humidity)}>${Math.round(t.humidity)}%</small>`;
     return `<button type="button" class="card-climate-reading" data-mac="thermostat:${escapeHtml(t.id)}" data-name="${escapeHtml(t.name)}"
-                title="${escapeHtml(t.name)} history" onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span${comfortColorStyle(t.temp)}>${tempText(t.temp)}</span>${humidity}</button>`;
+                title="${escapeHtml(t.name)} history" data-onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span${comfortColorStyle(t.temp)}>${tempText(t.temp)}</span>${humidity}</button>`;
 }
 
 // The card's icon: a flickering flame while heating, tiny falling snowflakes while cooling (animated in styles.css,
@@ -101,19 +101,19 @@ function thermostatCardHtml(t) {
                     <h3>${escapeHtml(t.name)}</h3>
                     <p class="device-status">${escapeHtml(thermostatStatus(t))}${thermostatReadingHtml(t)}</p>
                 </div>
-                <button onclick="showThermostatSettings('${id}')" class="config-btn" title="Settings">
+                <button data-onclick="showThermostatSettings('${id}')" class="config-btn" title="Settings">
                     <i class="fas fa-xl fa-cog"></i>
                 </button>
             </div>
             <div class="device-controls device-controls-power">
-                <button class="btn thermostat-setpoint" onclick="showThermostatTempPicker('${id}')"
+                <button class="btn thermostat-setpoint" data-onclick="showThermostatTempPicker('${id}')"
                         ${usable && setpoint !== null ? '' : 'disabled'} title="Set temperature">
                     <span>${setpointLabel}</span>
                     ${usable && thermostatHoldNote(t) ? `<small class="thermostat-hold">${escapeHtml(thermostatHoldNote(t))}</small>` : ''}
                 </button>
-                <button class="btn ${t.fan === 'on' ? 'active' : ''}" data-level="fan" onclick="toggleThermostatFan('${id}')"
+                <button class="btn ${t.fan === 'on' ? 'active' : ''}" data-level="fan" data-onclick="toggleThermostatFan('${id}')"
                         ${usable ? '' : 'disabled'} title="Fan on or auto"><i class="fas fa-fan ${thermostatFanSpinning(t) ? 'fa-spin' : ''}"></i> ${t.fan === 'on' ? 'On' : 'Auto'}${t.fan === 'on' && t.fan_until ? ` <small class="thermostat-fan-timer" data-fan-until="${t.fan_until}">${thermostatFanTimeLeft(t.fan_until)}</small>` : ''}</button>
-                <button class="btn" onclick="showThermostatModePicker('${id}')" ${usable ? '' : 'disabled'}
+                <button class="btn" data-onclick="showThermostatModePicker('${id}')" ${usable ? '' : 'disabled'}
                         title="Mode">${escapeHtml(thermostatModeLabel(t))}</button>
             </div>
         </div>`;
@@ -264,16 +264,16 @@ function showThermostatSettings(id) {
         <div class="popup-container">
             <div class="popup-header">
                 <h3><i class="fas fa-cog"></i> ${escapeHtml(t.name)}</h3>
-                <button onclick="hideThermostatSettings()" class="close-popup-btn"><i class="fas fa-times"></i></button>
+                <button data-onclick="hideThermostatSettings()" class="close-popup-btn"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content">
                 <div class="config-tabs" role="tablist" aria-label="Settings">
-                    <button type="button" role="tab" data-tab="history" onclick="setThermostatTab('history')"><i class="fas fa-chart-line"></i> History</button>
-                    <button type="button" role="tab" data-tab="activity" onclick="setThermostatTab('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
-                    <button type="button" role="tab" data-tab="rooms" onclick="setThermostatTab('rooms')"><i class="fas fa-door-open"></i> Rooms</button>
-                    <button type="button" role="tab" data-tab="general" onclick="setThermostatTab('general')"><i class="fas fa-sliders"></i> General</button>
+                    <button type="button" role="tab" data-tab="history" data-onclick="setThermostatTab('history')"><i class="fas fa-chart-line"></i> History</button>
+                    <button type="button" role="tab" data-tab="activity" data-onclick="setThermostatTab('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
+                    <button type="button" role="tab" data-tab="rooms" data-onclick="setThermostatTab('rooms')"><i class="fas fa-door-open"></i> Rooms</button>
+                    <button type="button" role="tab" data-tab="general" data-onclick="setThermostatTab('general')"><i class="fas fa-sliders"></i> General</button>
                 </div>
-                <div id="thermostat-config-form" onchange="saveThermostatSettings('${tid}')">
+                <div id="thermostat-config-form" data-onchange="saveThermostatSettings('${tid}')">
                     <div class="config-tab-panel" data-tab="general">
                         <div class="form-group">
                             <label for="tstat-fan-timer">Fan On runs for <span class="room-saved" id="tstat-fan-saved" aria-live="polite"></span></label>
@@ -420,7 +420,7 @@ function thermostatHistoryHtml(id) {
             <div class="history-controls">
                 <div class="at-range" role="group" aria-label="Time range">
                     ${[[24, '24 hours'], [168, '7 days'], [720, '30 days']].map(([hours, label]) => `
-                        <button type="button" class="login-range-btn" data-hours="${hours}" onclick="loadThermostatHistory('${escapeHtml(id)}', ${hours})">${label}</button>
+                        <button type="button" class="login-range-btn" data-hours="${hours}" data-onclick="loadThermostatHistory('${escapeHtml(id)}', ${hours})">${label}</button>
                     `).join('')}
                 </div>
             </div>
@@ -462,7 +462,7 @@ function showThermostatHistory(id) {
         <div class="popup-container">
             <div class="popup-header">
                 <h3><i class="fas fa-chart-line"></i> ${escapeHtml(t ? t.name : 'Thermostat')} History</h3>
-                <button onclick="unmountThermostatHistory(); this.closest('.popup-overlay').remove()" class="close-popup-btn">
+                <button data-onclick="unmountThermostatHistory(); this.closest('.popup-overlay').remove()" class="close-popup-btn">
                     <i class="fas fa-times"></i>
                 </button>
             </div>

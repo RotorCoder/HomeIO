@@ -4,7 +4,17 @@ HomeIO can sign people in through Keycloak 26.8 (Authorization Code flow with PK
 It runs in Docker on the HomeIO server.
 
 - **Files:** `/opt/keycloak` (root 700). `docker-compose.yml` is a copy of the file in this folder. `.env` holds
-  `KC_DB_PASSWORD`, `KC_BOOTSTRAP_ADMIN_USERNAME` and `KC_BOOTSTRAP_ADMIN_PASSWORD`; it never goes in git.
+  `KC_DB_PASSWORD` and never goes in git.
+- **Administrators** (since 2026-12-20; the temporary bootstrap admin was deleted):
+  - People: master-realm user `sjones`, with the `admin` role, TOTP required, a 14+ character password and a
+    15-minute idle timeout. Brute-force protection and admin events are on.
+  - Automation: the master-realm client `homeio-kcadm` (client credentials, secret in
+    `/opt/keycloak/kcadm-client-secret`). Run
+    `kcadm.sh config credentials --server http://127.0.0.1:8180/auth --realm master --client homeio-kcadm --secret ...`.
+  - Read-only directory access for HomeIO: the `homeio` realm client `homeio-directory` (view/query users and groups;
+    secret in `/etc/homeio/oidc-directory-secret`).
+  - Keycloak 26.8 accepts admin-API tokens only with the admin API as audience, so service clients need the
+    `kc-admin-api` client scope.
 - **Listening:** 127.0.0.1:8180 for HTTP and 9180 for management/health only. Apache serves it at
   `https://rotorcoder.com/auth/`:
   ```apache

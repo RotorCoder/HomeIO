@@ -342,7 +342,7 @@ function renderHistorySeriesToggles() {
     const icons = { Signal: 'fa-signal', Battery: 'fa-battery-three-quarters' };
     box.innerHTML = sets.map(({ set, i }) => {
         const shown = chart.isDatasetVisible(i);
-        return `<button type="button" class="history-series-chip${shown ? '' : ' off'}" aria-pressed="${shown}" onclick="toggleHistorySeries(${i})"
+        return `<button type="button" class="history-series-chip${shown ? '' : ' off'}" aria-pressed="${shown}" data-onclick="toggleHistorySeries(${i})"
                     style="--series-color: ${set.borderColor}" title="${shown ? 'Hide' : 'Show'} ${escapeHtml(set.label)}">
                     <span class="history-series-swatch${set.borderDash ? ' dashed' : ''}"></span>${icons[set.label] ? `<i class="fas ${icons[set.label]}"></i> ` : ''}${escapeHtml(set.label)}</button>`;
     }).join('');
@@ -464,7 +464,7 @@ function renderSensorTable() {
     // The readings first (on a phone they're in view; the rest scrolls sideways)
     const head = [['name', 'Sensor'], ['temp', 'Temp'], ['humidity', 'Humidity'], ['battery', 'Battery'], ['rssi', 'Signal'],
                   ['age', 'Updated'], ['rooms', 'Room'], ['model', 'Type'], ['address', 'Address']]
-        .map(([k, label]) => `<th><button type="button" onclick="sortSensorTable('${k}')">${label}${sensorTableSort.key === k
+        .map(([k, label]) => `<th><button type="button" data-onclick="sortSensorTable('${k}')">${label}${sensorTableSort.key === k
             ? ` <i class="fas fa-caret-${sensorTableSort.dir > 0 ? 'up' : 'down'}"></i>` : ''}</button></th>`).join('');
     box.innerHTML = `
         <table class="devices-table sensor-table">
@@ -473,8 +473,8 @@ function renderSensorTable() {
                 const stale = r.age === null || r.age >= SENSOR_STALE_MINUTES;
                 return `
                 <tr tabindex="0" data-mac="${escapeHtml(r.mac)}" data-name="${escapeHtml(r.name)}" title="History"
-                    onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"
-                    onkeydown="if (event.key === 'Enter') showRoomReadingHistory(this.dataset.mac, this.dataset.name)">
+                    data-onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"
+                    data-onkeydown="if (event.key === 'Enter') showRoomReadingHistory(this.dataset.mac, this.dataset.name)">
                     <td class="devices-name"><span>${escapeHtml(r.name)}</span>${r.hidden ? ' <small class="sensor-hidden-tag">Hidden</small>' : ''}</td>
                     <td><span${r.temp !== null ? comfortColorStyle(r.temp) : ''}>${r.temp !== null ? `${Math.round(tempValue(r.temp))}${tempUnitLabel()}` : muted('—')}</span></td>
                     <td>${r.humidity !== null ? `<span${humidityColorStyle(r.humidity)}>${Math.round(r.humidity)}%</span>` : muted('—')}</td>
@@ -631,7 +631,7 @@ async function loadThermometerList() {
 
             return { name: displayName, html: `
                 <div class="room-card ${stale ? 'sensor-stale' : ''} ${therm.hidden ? 'remote-is-hidden' : ''}" data-mac="${therm.mac}">
-                    <div class="room-card-header" onclick="toggleThermometerCard('${therm.mac}')">
+                    <div class="room-card-header" data-onclick="toggleThermometerCard('${therm.mac}')">
                         <div class="room-card-header-content">
                             <i class="fas fa-temperature-half"></i>
                             <span class="thermometer-title">${escapeHtml(displayName)}</span>${therm.hidden ? ' <small class="sensor-hidden-tag">Hidden</small>' : ''}
@@ -645,7 +645,7 @@ async function loadThermometerList() {
                         </div>
                     </div>
                     ${stale ? `
-                    <div class="sensor-stale-strip" onclick="toggleThermometerCard('${therm.mac}')" title="No update in over ${SENSOR_STALE_MINUTES} minutes">
+                    <div class="sensor-stale-strip" data-onclick="toggleThermometerCard('${therm.mac}')" title="No update in over ${SENSOR_STALE_MINUTES} minutes">
                         <i class="fas fa-triangle-exclamation"></i> ${age === null ? 'No data received yet' : 'No update for ' + formatAge(age)}${therm.alert_muted ? ' · muted on the menu' : ''}
                     </div>` : ''}
                     <div class="room-card-content">${sensorSettingsHtml(therm, data.rooms)}
@@ -753,7 +753,7 @@ function thermostatSensorCardHtml(t, rooms = []) {
     const reading = (value, unit) => value === null || value === undefined ? '–' : `${Math.round(value)}${unit}`;
     return `
         <div class="room-card thermostat-sensor-card ${offline ? 'sensor-stale' : ''}" data-mac="thermostat:${id}">
-            <div class="room-card-header" onclick="toggleThermometerCard('thermostat:${id}')">
+            <div class="room-card-header" data-onclick="toggleThermometerCard('thermostat:${id}')">
                 <div class="room-card-header-content">
                     <i class="fas fa-temperature-arrow-up"></i>
                     <span class="thermometer-title">${name}</span>${/thermostat/i.test(t.name || 'Thermostat') ? '' : ' <small class="sensor-hidden-tag">Thermostat</small>'}
@@ -765,7 +765,7 @@ function thermostatSensorCardHtml(t, rooms = []) {
                 </div>
             </div>
             ${offline ? `
-            <div class="sensor-stale-strip" onclick="toggleThermometerCard('thermostat:${id}')">
+            <div class="sensor-stale-strip" data-onclick="toggleThermometerCard('thermostat:${id}')">
                 <i class="fas fa-triangle-exclamation"></i> Thermostat offline
             </div>` : ''}
             <div class="room-card-content">
@@ -776,10 +776,10 @@ function thermostatSensorCardHtml(t, rooms = []) {
                     <small>Its name, and the rooms that show its controls, are in the thermostat's settings.</small>
                 </div>
                 <div class="room-actions">
-                    <button onclick="showThermostatHistory('${id}')" class="history-btn">
+                    <button data-onclick="showThermostatHistory('${id}')" class="history-btn">
                         <i class="fas fa-chart-line"></i> History
                     </button>
-                    <button class="remote-hide-btn" onclick="showThermostatSettings('${id}')">
+                    <button class="remote-hide-btn" data-onclick="showThermostatSettings('${id}')">
                         <i class="fas fa-gear"></i> Settings
                     </button>
                 </div>
@@ -800,19 +800,19 @@ function sensorSettingsHtml(therm, rooms) {
                             <div class="room-input-group">
                                 <input type="text" class="room-input thermometer-name" value="${escapeHtml(displayName)}"
                                        data-saved="${escapeHtml(displayName)}" placeholder="Display Name"
-                                       onkeydown="if (event.key === 'Enter') this.blur()">
+                                       data-onkeydown="if (event.key === 'Enter') this.blur()">
                                 <span class="room-saved" aria-live="polite"></span>
                             </div>
                         </div>
                         ${sensorRoomsPickerHtml(rooms, therm.rooms || [])}
                         ${isOutsideSensor(displayName) || therm.hidden ? '' : `
                         <label class="window-inside-toggle" title="Compared with the Outside sensor and the forecast to suggest when to open windows. Tick another sensor to switch.">
-                            <input type="checkbox" class="window-inside-check" data-mac="${escapeHtml(therm.mac)}" onchange="toggleWindowSensor(this)">
+                            <input type="checkbox" class="window-inside-check" data-mac="${escapeHtml(therm.mac)}" data-onchange="toggleWindowSensor(this)">
                             <i class="fas fa-wind"></i> Use for window indicator
                         </label>`}
                         <label class="window-inside-toggle" title="Stops this sensor turning on the warning on the Sensors menu. The warning on this card stays.">
                             <input type="checkbox" class="sensor-mute-check" ${therm.alert_muted ? 'checked' : ''}
-                                   onchange="muteSensorAlert('${escapeHtml(therm.mac)}', this.checked)">
+                                   data-onchange="muteSensorAlert('${escapeHtml(therm.mac)}', this.checked)">
                             <i class="fas fa-bell-slash"></i> Mute menu warning
                         </label>
                         <div class="sensor-details">
@@ -823,7 +823,7 @@ function sensorSettingsHtml(therm, rooms) {
                             <small>Last Update: ${age === null ? 'Never' : new Date(String(therm.updated).replace(' ', 'T')).toLocaleString() + ' (' + formatAge(age) + ' ago)'}</small>
                         </div>
                         <div class="room-actions">
-                            <button class="remote-hide-btn" onclick="setSensorHidden('${escapeHtml(therm.mac)}', ${therm.hidden ? 'false' : 'true'})"
+                            <button class="remote-hide-btn" data-onclick="setSensorHidden('${escapeHtml(therm.mac)}', ${therm.hidden ? 'false' : 'true'})"
                                     title="${therm.hidden ? 'Show this sensor again everywhere' : 'Leave this sensor out of this list and the rest of HomeIO'}">
                                 <i class="fas ${therm.hidden ? 'fa-eye' : 'fa-eye-slash'}"></i> ${therm.hidden ? 'Unhide' : 'Hide'}
                             </button>

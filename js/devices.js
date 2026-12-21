@@ -311,7 +311,7 @@ function climateReadingHtml(id) {
         : `<small class="card-climate-other"${climate.measure === 'humidity' ? comfortColorStyle(otherValue) : humidityColorStyle(otherValue)}>${climate.measure === 'humidity' ? tempText(otherValue) : `${Math.round(otherValue)}%`}</small>`;
     return `<button type="button" class="card-climate-reading${climate.stale ? ' stale' : ''}" data-mac="${escapeHtml(climate.sensor)}"
                 data-name="${escapeHtml(name)}" title="${escapeHtml(climate.stale ? `${name} isn't updating: Auto keeps it off` : `${name} history`)}"
-                onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span${climate.measure === 'humidity' ? humidityColorStyle(climate.value) : comfortColorStyle(climate.value)}>${climate.stale ? '<i class="fas fa-triangle-exclamation"></i>' : ''}${valueText}</span>${other}</button>`;
+                data-onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span${climate.measure === 'humidity' ? humidityColorStyle(climate.value) : comfortColorStyle(climate.value)}>${climate.stale ? '<i class="fas fa-triangle-exclamation"></i>' : ''}${valueText}</span>${other}</button>`;
 }
 
 // A device with a sensor chosen just to show its humidity (its General settings): the humidity, colored by how near
@@ -322,7 +322,7 @@ function cardSensorHtml(id) {
     const name = reading.sensor_name || 'Sensor';
     return `<button type="button" class="card-climate-reading${reading.stale ? ' stale' : ''}" data-mac="${escapeHtml(reading.sensor)}"
                 data-name="${escapeHtml(name)}" title="${escapeHtml(reading.stale ? `${name} isn't updating` : `${name} history`)}"
-                onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span${humidityColorStyle(reading.humidity)}>${reading.stale ? '<i class="fas fa-triangle-exclamation"></i>' : ''}${Math.round(reading.humidity)}%</span></button>`;
+                data-onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span${humidityColorStyle(reading.humidity)}>${reading.stale ? '<i class="fas fa-triangle-exclamation"></i>' : ''}${Math.round(reading.humidity)}%</span></button>`;
 }
 
 // Cards already showing: add, update or remove the reading as the dashboard data changes
@@ -703,7 +703,7 @@ function createDeviceCard(device, roomName = null) {
         if (isOnline && preferredPowerState === 'off') {
             controlButtons = `
                 <div class="device-controls device-controls-locked">
-                    <button onclick="sendCommand('device', '${device.device}', 'turn', 'on')" class="btn" data-power="on">
+                    <button data-onclick="sendCommand('device', '${device.device}', 'turn', 'on')" class="btn" data-power="on">
                         <i class="fas fa-lock"></i>&nbsp;Turn on</button>
                 </div>`;
         } else if (isOnline && supportedCmds.includes('brightness')) {
@@ -711,7 +711,7 @@ function createDeviceCard(device, roomName = null) {
             controlButtons = `
                 <div class="device-controls device-controls-locked">
                     ${[['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([level, label]) => `
-                    <button onclick="sendCommand('device', '${device.device}', 'brightness', ${device[level]})"
+                    <button data-onclick="sendCommand('device', '${device.device}', 'brightness', ${device[level]})"
                             class="btn ${activePreset === Number(device[level]) ? 'active' : ''}"
                             data-brightness="${device[level]}" data-level="${level}">${label}</button>`).join('')}
                 </div>`;
@@ -737,31 +737,31 @@ function createDeviceCard(device, roomName = null) {
                 : null;
             controlButtons = `
                 <div class="device-controls">
-                    <button onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'turn', 'off')" 
+                    <button data-onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'turn', 'off')" 
                             class="btn ${preferredPowerState === 'off' ? 'active' : ''}"
                             data-power="off">Off</button>
-                    <button onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'brightness', ${device.low})" 
+                    <button data-onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'brightness', ${device.low})" 
                             class="btn ${activePreset === Number(device.low) ? 'active' : ''}"
                             data-brightness="${device.low}" data-level="low">Low</button>
-                    <button onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'brightness', ${device.medium})" 
+                    <button data-onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'brightness', ${device.medium})" 
                             class="btn ${activePreset === Number(device.medium) ? 'active' : ''}"
                             data-brightness="${device.medium}" data-level="medium">Medium</button>
-                    <button onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'brightness', ${device.high})" 
+                    <button data-onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'brightness', ${device.high})" 
                             class="btn ${activePreset === Number(device.high) ? 'active' : ''}"
                             data-brightness="${device.high}" data-level="high">High</button>
                 </div>`;
         } else {
             controlButtons = `
                 <div class="device-controls device-controls-power">
-                    <button onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'turn', 'off')"
+                    <button data-onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'turn', 'off')"
                             class="btn ${preferredPowerState === 'off' && !inAuto ? 'active' : ''}"
                             data-power="off">Off</button>
-                    <button onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'turn', 'on')"
+                    <button data-onclick="sendCommand('${device.isGroup ? 'group' : 'device'}', '${device.device}', 'turn', 'on')"
                             class="btn ${preferredPowerState === 'on' && !inAuto ? 'active' : ''}"
                             data-power="on">On</button>
-                    ${canAuto ? `<button onclick="sendCommand('device', '${device.device}', 'auto', 'on')"
+                    ${canAuto ? `<button data-onclick="sendCommand('device', '${device.device}', 'auto', 'on')"
                             class="btn ${inAuto ? 'active' : ''}" data-auto="1">Auto</button>
-                    <button onclick="showTimerPopup('device', '${device.device}', ${escapeHtml(JSON.stringify(displayName))})"
+                    <button data-onclick="showTimerPopup('device', '${device.device}', ${escapeHtml(JSON.stringify(displayName))})"
                             class="btn ${deviceTimers[`device:${device.device}`] ? 'active' : ''}" data-timer="1">${timerButtonText(device.device)}</button>` : ''}
                 </div>`;
         }
@@ -827,7 +827,7 @@ function createDeviceCard(device, roomName = null) {
                         ${statusText}${preferredPowerState !== 'off' && isOnline ? deviceTimerHtml(device.isGroup ? 'group' : 'device', device.device) : ''}${device.isGroup ? '' : deviceClimateHtml(device.device) + (device.ac ? acReadingHtml(device) : climateReadingHtml(device.device))}
                     </p>
                 </div>
-                <button onclick="showConfigMenu('${deviceId}')" class="config-btn">
+                <button data-onclick="showConfigMenu('${deviceId}')" class="config-btn">
                     <i class="fas fa-xl fa-cog"></i>
                 </button>
             </div>
@@ -857,7 +857,7 @@ function acReadingHtml(device) {
     if (t === null || t === undefined || !device.online) return '';
     const name = `${device.preferredName || device.device_name || 'Air conditioner'}`;
     return `<button type="button" class="card-climate-reading" data-mac="${escapeHtml(device.ac.sensor || '')}" data-name="${escapeHtml(name)}"
-                title="Room temperature at the unit: history" onclick="event.stopPropagation(); showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span${comfortColorStyle(t)}>${tempText(t)}</span></button>`;
+                title="Room temperature at the unit: history" data-onclick="event.stopPropagation(); showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span${comfortColorStyle(t)}>${tempText(t)}</span></button>`;
 }
 
 function acControlsHtml(device) {
@@ -867,16 +867,16 @@ function acControlsHtml(device) {
     const target = acPending[device.device]?.target ?? ac.target_f;
     return `
         <div class="device-controls ac-modes">
-            <button onclick="sendCommand('device', '${id}', 'turn', 'off')" class="btn ${on ? '' : 'active'}" data-power="off">Off</button>
+            <button data-onclick="sendCommand('device', '${id}', 'turn', 'off')" class="btn ${on ? '' : 'active'}" data-power="off">Off</button>
             ${AC_MODES.map(([key, label]) => `
-            <button onclick="sendAcCommand('${id}', { mode: '${key}' })" class="btn ${on && ac.mode === key ? 'active' : ''}">${label}</button>`).join('')}
+            <button data-onclick="sendAcCommand('${id}', { mode: '${key}' })" class="btn ${on && ac.mode === key ? 'active' : ''}">${label}</button>`).join('')}
         </div>
         <div class="device-controls ac-settings${on ? '' : ' ac-off'}">
-            <button onclick="stepAcTarget('${id}', -1)" class="btn" ${on && ac.mode !== 'FAN' ? '' : 'disabled'} aria-label="Cooler">−</button>
+            <button data-onclick="stepAcTarget('${id}', -1)" class="btn" ${on && ac.mode !== 'FAN' ? '' : 'disabled'} aria-label="Cooler">−</button>
             <span class="ac-target" data-ac-target="${id}">${target ? tempText(target) : '—'}</span>
-            <button onclick="stepAcTarget('${id}', 1)" class="btn" ${on && ac.mode !== 'FAN' ? '' : 'disabled'} aria-label="Warmer">+</button>
+            <button data-onclick="stepAcTarget('${id}', 1)" class="btn" ${on && ac.mode !== 'FAN' ? '' : 'disabled'} aria-label="Warmer">+</button>
             ${AC_FANS.filter(([key]) => !(key === 'AUTO' && device.brand === 'lg')).map(([key, label]) => `
-            <button onclick="sendAcCommand('${id}', { fan: '${key}' })" class="btn ${on && ac.fan === key ? 'active' : ''}" ${on ? '' : 'disabled'}>${label}</button>`).join('')}
+            <button data-onclick="sendAcCommand('${id}', { fan: '${key}' })" class="btn ${on && ac.fan === key ? 'active' : ''}" ${on ? '' : 'disabled'}>${label}</button>`).join('')}
         </div>`;
 }
 
@@ -888,11 +888,11 @@ async function sendAcCommand(id, change) {
         // Shown straight away; the unit's own report follows within a couple of seconds
         document.querySelectorAll(`#device-${CSS.escape(id)}`).forEach(card => {
             if (change.mode) {
-                card.querySelectorAll('.ac-modes .btn').forEach(b => b.classList.toggle('active', b.getAttribute('onclick')?.includes(`'${change.mode}'`)));
+                card.querySelectorAll('.ac-modes .btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-onclick')?.includes(`'${change.mode}'`)));
                 card.querySelectorAll('.ac-settings .btn').forEach(b => { b.disabled = false; });
             }
             if (change.fan) card.querySelectorAll('.ac-settings .btn').forEach(b => {
-                if (b.getAttribute('onclick')?.includes('fan:')) b.classList.toggle('active', b.getAttribute('onclick').includes(`'${change.fan}'`));
+                if (b.getAttribute('data-onclick')?.includes('fan:')) b.classList.toggle('active', b.getAttribute('data-onclick').includes(`'${change.fan}'`));
             });
         });
         if (device && change.mode) deviceStates.set(id, { ...device, preferredPowerState: 'on' });

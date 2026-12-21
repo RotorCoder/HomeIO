@@ -16,7 +16,7 @@ async function startNotificationSettings() {
                     own topic in the app (tap +, enter the topic); tick the alerts each one gets. Keep topics private: anyone who
                     knows one can read its alerts.</p>
                 <div id="notify-list"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
-                <button type="button" class="config-icon-reset notify-add" onclick="addNotifyRecipient()">
+                <button type="button" class="config-icon-reset notify-add" data-onclick="addNotifyRecipient()">
                     <i class="fas fa-plus"></i> Add a person
                 </button>
                 <div class="notify-camera-alerts camera-alerts-box" id="notify-camera-alerts"></div>`;
@@ -43,9 +43,9 @@ function renderNotifyRecipients() {
         <div class="notify-card${r.enabled ? '' : ' notify-off'}" data-index="${i}">
             <div class="notify-card-head">
                 <input type="text" class="room-input notify-name" value="${escapeHtml(r.name)}" maxlength="40" placeholder="Name"
-                       aria-label="Name" onchange="updateNotifyRecipient(${i}, 'name', this.value)">
+                       aria-label="Name" data-onchange="updateNotifyRecipient(${i}, 'name', this.value)">
                 <label class="schedule-switch" title="Alerts on or off for this person">
-                    <input type="checkbox" ${r.enabled ? 'checked' : ''} onchange="updateNotifyRecipient(${i}, 'enabled', this.checked)">
+                    <input type="checkbox" ${r.enabled ? 'checked' : ''} data-onchange="updateNotifyRecipient(${i}, 'enabled', this.checked)">
                     <span class="schedule-switch-track" aria-hidden="true"></span>
                 </label>
             </div>
@@ -53,26 +53,26 @@ function renderNotifyRecipients() {
                 <span>Topic</span>
                 <span class="notify-topic-row">
                     <input type="text" class="room-input notify-topic" value="${escapeHtml(r.topic)}" maxlength="64" spellcheck="false"
-                           autocapitalize="off" onchange="updateNotifyRecipient(${i}, 'topic', this.value)">
-                    <button type="button" class="config-icon-reset" title="Copy" onclick="copyNotifyTopic(${i}, this)"><i class="fas fa-copy"></i></button>
-                    <button type="button" class="config-icon-reset" title="Make a new random topic" onclick="newNotifyTopic(${i})"><i class="fas fa-shuffle"></i></button>
+                           autocapitalize="off" data-onchange="updateNotifyRecipient(${i}, 'topic', this.value)">
+                    <button type="button" class="config-icon-reset" title="Copy" data-onclick="copyNotifyTopic(${i}, this)"><i class="fas fa-copy"></i></button>
+                    <button type="button" class="config-icon-reset" title="Make a new random topic" data-onclick="newNotifyTopic(${i})"><i class="fas fa-shuffle"></i></button>
                 </span>
             </label>
             <label class="notify-field">
                 <span>Server</span>
                 <input type="text" class="room-input notify-server" value="${r.server && r.server !== notifyState.defaultServer ? escapeHtml(r.server) : ''}"
                        placeholder="${escapeHtml(notifyState.defaultServer.replace(/^https?:\/\//, ''))} (the usual)" spellcheck="false" autocapitalize="off"
-                       onchange="updateNotifyRecipient(${i}, 'server', this.value)">
+                       data-onchange="updateNotifyRecipient(${i}, 'server', this.value)">
             </label>
             <div class="notify-categories">
                 <span>Gets</span>
                 ${Object.entries(notifyState.categories).map(([key, label]) => `
                     <label class="config-checkbox"><input type="checkbox" ${r.categories.includes(key) ? 'checked' : ''}
-                        onchange="toggleNotifyCategory(${i}, '${key}', this.checked)"> ${escapeHtml(label)}</label>`).join('')}
+                        data-onchange="toggleNotifyCategory(${i}, '${key}', this.checked)"> ${escapeHtml(label)}</label>`).join('')}
             </div>
             <div class="notify-actions">
-                <button type="button" class="config-icon-reset" onclick="testNotifyRecipient(${i}, this)"><i class="fas fa-paper-plane"></i> Send a test</button>
-                <button type="button" class="config-icon-reset notify-delete" onclick="deleteNotifyRecipient(${i})"><i class="fas fa-trash"></i> Remove</button>
+                <button type="button" class="config-icon-reset" data-onclick="testNotifyRecipient(${i}, this)"><i class="fas fa-paper-plane"></i> Send a test</button>
+                <button type="button" class="config-icon-reset notify-delete" data-onclick="deleteNotifyRecipient(${i})"><i class="fas fa-trash"></i> Remove</button>
                 <span class="room-saved notify-test-status" aria-live="polite"></span>
             </div>
         </div>`).join('');
@@ -215,13 +215,13 @@ function renderCameraAlertsBox(box) {
                 <span class="laundry-remind-choices">
                     ${camera.labels.map(label => `
                         <label class="laundry-remind-choice"><input type="checkbox" data-camera="${escapeHtml(camera.id)}" value="${escapeHtml(label)}"
-                            ${(settings.cameras[camera.id] || []).includes(label) ? 'checked' : ''} onchange="saveCameraAlerts(this)">
+                            ${(settings.cameras[camera.id] || []).includes(label) ? 'checked' : ''} data-onchange="saveCameraAlerts(this)">
                             ${escapeHtml(names[label] || label)}</label>`).join('')}
                 </span>
                 ${cameraSnoozeHtml(camera.id)}
             </div>`).join('')}
         <div class="laundry-alert-row"><span>Then quiet for that camera</span>
-            <select class="camera-alert-cooldown" onchange="saveCameraAlerts(this)">
+            <select class="camera-alert-cooldown" data-onchange="saveCameraAlerts(this)">
                 ${[0, 1, 2, 5, 10, 15, 30, 60].map(m => `<option value="${m}" ${settings.cooldown_minutes === m ? 'selected' : ''}>${m ? `${m} min` : 'Not at all'}</option>`).join('')}
             </select>
         </div>`;
@@ -235,9 +235,9 @@ function cameraSnoozeHtml(id) {
         const when = at.toDateString() === new Date().toDateString() ? at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
             : at.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
         return `<span class="camera-snooze on"><i class="fas fa-bell-slash"></i> Snoozed until ${escapeHtml(when)}
-            <button type="button" class="config-icon-reset" onclick="snoozeCamera('${id}', 0)">Resume</button></span>`;
+            <button type="button" class="config-icon-reset" data-onclick="snoozeCamera('${id}', 0)">Resume</button></span>`;
     }
-    return `<select class="camera-snooze" aria-label="Snooze" onchange="if (this.value) snoozeCamera('${id}', this.value)">
+    return `<select class="camera-snooze" aria-label="Snooze" data-onchange="if (this.value) snoozeCamera('${id}', this.value)">
         <option value="">Snooze…</option><option value="1">1 hour</option><option value="4">4 hours</option>
         <option value="8">8 hours</option><option value="morning">Until 7 AM</option></select>`;
 }

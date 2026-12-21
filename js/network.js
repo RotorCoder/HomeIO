@@ -78,12 +78,12 @@ function showNetwork(tab) {
         <div class="popup-container">
             <div class="popup-header">
                 <h3><i class="fas fa-network-wired"></i> Network</h3>
-                <button onclick="hideNetwork()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
+                <button data-onclick="hideNetwork()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content">
                 <div class="config-tabs" id="network-tabs" role="tablist" aria-label="Network">
                     ${Object.entries(NETWORK_TABS).map(([key, [icon, label]]) => `
-                        <button type="button" role="tab" data-tab="${key}" onclick="setNetworkTab('${key}')"><i class="fas ${icon}"></i> ${label}</button>`).join('')}
+                        <button type="button" role="tab" data-tab="${key}" data-onclick="setNetworkTab('${key}')"><i class="fas ${icon}"></i> ${label}</button>`).join('')}
                 </div>
                 <div id="network-clients-panel" class="network-panel" hidden>${networkClientsHtml()}</div>
                 <div id="network-threats-panel" class="network-panel" hidden>${threatsPanelHtml()}</div>
@@ -131,7 +131,7 @@ function networkClientsHtml() {
                     <div class="at-range" role="group" aria-label="Time range">
                         ${Object.entries(NETWORK_PERIODS).map(([key, label]) => `
                             <button type="button" class="login-range-btn${key === networkPeriod ? ' active' : ''}" data-period="${key}"
-                                onclick="setNetworkPeriod('${key}')">${label}</button>`).join('')}
+                                data-onclick="setNetworkPeriod('${key}')">${label}</button>`).join('')}
                     </div>
                 </div>
                 <div id="network-summary" class="network-summary"></div>
@@ -203,7 +203,7 @@ function renderNetworkClients() {
         const open = c.mac === networkOpen;
         return `
             <li class="network-client${open ? ' open' : ''}" data-mac="${escapeHtml(c.mac)}">
-                <button type="button" class="network-client-row" onclick="toggleNetworkClient('${escapeHtml(c.mac)}')">
+                <button type="button" class="network-client-row" data-onclick="toggleNetworkClient('${escapeHtml(c.mac)}')">
                     <i class="fas ${c.wired ? 'fa-ethernet' : 'fa-wifi'}" title="${c.wired ? 'Wired' : 'Wi-Fi'}"></i>
                     <span class="network-client-name"><span><span class="network-dot${c.online ? ' online' : ''}"></span> ${escapeHtml(networkClientName(c))}${
                         c.homeio ? ' <i class="fas fa-house-signal network-homeio" title="A HomeIO device"></i>' : ''}</span>

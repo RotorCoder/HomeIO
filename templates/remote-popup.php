@@ -5,8 +5,8 @@
         <div class="popup-header">
             <h3><i class="fas fa-gamepad"></i> Remotes</h3>
             <div class="popup-header-actions">
-                <button id="remote-hidden-toggle" class="popup-add-btn popup-secondary-btn" onclick="toggleShowHiddenRemotes()" hidden></button>
-                <button onclick="hideRemotePopup()" class="close-popup-btn">
+                <button id="remote-hidden-toggle" class="popup-add-btn popup-secondary-btn" data-onclick="toggleShowHiddenRemotes()" hidden></button>
+                <button data-onclick="hideRemotePopup()" class="close-popup-btn">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
@@ -25,7 +25,7 @@
     <div class="popup-container">
         <div class="popup-header">
             <h3><i class="fas fa-gamepad"></i> <span id="button-target-remote-name"></span> &middot; <span id="button-target-number"></span></h3>
-            <button onclick="hideButtonTargetPicker()" class="close-popup-btn">
+            <button data-onclick="hideButtonTargetPicker()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>
         </div>
@@ -35,14 +35,14 @@
             <div class="form-group">
                 <label>Actions (run in order):</label>
                 <div id="button-actions-list" class="button-actions-list"></div>
-                <button type="button" id="button-add-action-btn" class="config-icon-reset" onclick="addPickerAction()">
+                <button type="button" id="button-add-action-btn" class="config-icon-reset" data-onclick="addPickerAction()">
                     <i class="fas fa-plus"></i> Add another action
                 </button>
             </div>
             <h4 class="button-action-editing" id="button-action-editing">Action</h4>
             <div class="form-group">
                 <label>Target Type:</label>
-                <select id="button-target-type" class="room-input" onchange="handleTargetTypeChange()">
+                <select id="button-target-type" class="room-input" data-onchange="handleTargetTypeChange()">
                     <option value="device">Device</option>
                     <option value="group">Group</option>
                 </select>
@@ -53,7 +53,7 @@
             </div>
             <div class="form-group">
                 <label>Command Type:</label>
-                <select id="button-command-type" class="room-input" onchange="handleCommandTypeChange()">
+                <select id="button-command-type" class="room-input" data-onchange="handleCommandTypeChange()">
                     <option value="toggle">Toggle</option>
                     <option value="turn">On/Off</option>
                     <option value="brightness">Brightness</option>
@@ -79,7 +79,7 @@
             <!-- Low/Medium/High use the target's own presets when pressed, so they follow its settings -->
             <div id="brightness-value-container" class="form-group" style="display: none;">
                 <label>Brightness:</label>
-                <select id="button-brightness-level" class="room-input" onchange="handleBrightnessLevelChange()">
+                <select id="button-brightness-level" class="room-input" data-onchange="handleBrightnessLevelChange()">
                     <option value="low">Low</option>
                     <option value="medium">Medium</option>
                     <option value="high">High</option>
@@ -92,9 +92,9 @@
           </div>
         </div>
         <div class="device-picker-buttons">
-            <button onclick="clearButtonMapping()" class="cancel-btn" title="Remove every action from this button">Clear button</button>
-            <button onclick="hideButtonTargetPicker()" class="cancel-btn">Cancel</button>
-            <button onclick="saveButtonMapping()" class="save-btn">Save Changes</button>
+            <button data-onclick="clearButtonMapping()" class="cancel-btn" title="Remove every action from this button">Clear button</button>
+            <button data-onclick="hideButtonTargetPicker()" class="cancel-btn">Cancel</button>
+            <button data-onclick="saveButtonMapping()" class="save-btn">Save Changes</button>
         </div>
     </div>
 </div>

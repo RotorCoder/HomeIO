@@ -17,27 +17,27 @@ function showTimerPopup(type, id, name) {
         <div class="popup-container">
             <div class="popup-header">
                 <h3><i class="fas fa-hourglass-half"></i> ${escapeHtml(name)} timer</h3>
-                <button type="button" class="close-popup-btn" onclick="hideTimerPopup()" aria-label="Close"><i class="fas fa-times"></i></button>
+                <button type="button" class="close-popup-btn" data-onclick="hideTimerPopup()" aria-label="Close"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content">
                 <div class="form-group timer-setting">
                     <div class="timer-active" id="tp-active" hidden>
                         <span><i class="fas fa-hourglass-half"></i> <span id="tp-left"></span></span>
-                        <button type="button" class="config-icon-reset" onclick="setPopupTimer(0)">Cancel</button>
+                        <button type="button" class="config-icon-reset" data-onclick="setPopupTimer(0)">Cancel</button>
                     </div>
                     <div class="at-range timer-run-as" id="tp-run-as" role="group" aria-label="Run as" ${canAuto ? '' : 'hidden'}>
-                        <button type="button" data-run-as="on" class="active" onclick="setPopupRunAs('on')">Run as On</button>
-                        <button type="button" data-run-as="auto" onclick="setPopupRunAs('auto')">Run as Auto</button>
+                        <button type="button" data-run-as="on" class="active" data-onclick="setPopupRunAs('on')">Run as On</button>
+                        <button type="button" data-run-as="auto" data-onclick="setPopupRunAs('auto')">Run as Auto</button>
                     </div>
                     <div class="timer-choices">
                         <div class="at-range timer-presets" role="group" aria-label="Timer length">
                             ${[[5, '5 min'], [15, '15 min'], [30, '30 min'], [60, '1 h'], [120, '2 h']].map(([m, label]) =>
-                                `<button type="button" onclick="setPopupTimer(${m})">${label}</button>`).join('')}
+                                `<button type="button" data-onclick="setPopupTimer(${m})">${label}</button>`).join('')}
                         </div>
                         <div class="timer-custom">
                             <select id="tp-hours" aria-label="Hours">${hours}</select>
                             <select id="tp-minutes" aria-label="Minutes">${minutes}</select>
-                            <button type="button" class="config-icon-reset" onclick="startPopupCustomTimer()">Start</button>
+                            <button type="button" class="config-icon-reset" data-onclick="startPopupCustomTimer()">Start</button>
                         </div>
                     </div>
                     <small class="schedule-hint" id="tp-hint">Turns it on now and off again when the time is up.</small>

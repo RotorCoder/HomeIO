@@ -21,7 +21,7 @@ function showAccount() {
         <div class="popup-container account-container">
             <div class="popup-header">
                 <h3><i class="fas fa-user-shield"></i> Account</h3>
-                <button onclick="document.getElementById('account-popup').remove()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
+                <button data-onclick="document.getElementById('account-popup').remove()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content">
                 <div class="account-section">
@@ -65,10 +65,10 @@ async function loadPasskeys(list) {
                 <li>
                     <i class="fas fa-key"></i>
                     <div><strong>${escapeHtml(p.name)}</strong><small>Added ${when(p.created)} · last used ${when(p.used)}</small></div>
-                    <button type="button" class="devices-btn" onclick="renamePasskey(${p.id}, this.dataset.name)" data-name="${escapeHtml(p.name)}">Rename</button>
-                    <button type="button" class="room-delete-btn" onclick="removePasskey(${p.id}, this.dataset.name)" data-name="${escapeHtml(p.name)}">Remove</button>
+                    <button type="button" class="devices-btn" data-onclick="renamePasskey(${p.id}, this.dataset.name)" data-name="${escapeHtml(p.name)}">Rename</button>
+                    <button type="button" class="room-delete-btn" data-onclick="removePasskey(${p.id}, this.dataset.name)" data-name="${escapeHtml(p.name)}">Remove</button>
                 </li>`).join('')}</ul>` : '<p class="twofa-status"><i class="fas fa-circle-minus"></i> None yet</p>'}
-            <button type="button" class="devices-btn" onclick="addPasskey()"><i class="fas fa-plus"></i> Add a passkey on this device</button>`;
+            <button type="button" class="devices-btn" data-onclick="addPasskey()"><i class="fas fa-plus"></i> Add a passkey on this device</button>`;
     } catch (error) {
         box.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
     }
@@ -120,13 +120,13 @@ async function loadTwoFactor() {
             ${status.backup_left <= 3 ? '<p class="camera-settings-note"><strong>Few backup codes left:</strong> make new ones.</p>' : ''}
             <div class="twofa-row">
                 <input type="text" id="twofa-code" class="room-input" inputmode="numeric" autocomplete="one-time-code" placeholder="Code from your app" maxlength="11">
-                <button type="button" class="devices-btn" onclick="twoFactorAction('backup')"><i class="fas fa-list-ol"></i> New backup codes</button>
-                <button type="button" class="room-delete-btn" onclick="twoFactorAction('disable')"><i class="fas fa-power-off"></i> Turn off</button>
+                <button type="button" class="devices-btn" data-onclick="twoFactorAction('backup')"><i class="fas fa-list-ol"></i> New backup codes</button>
+                <button type="button" class="room-delete-btn" data-onclick="twoFactorAction('disable')"><i class="fas fa-power-off"></i> Turn off</button>
             </div>
             <div id="twofa-codes"></div>`
             : `
             <p class="twofa-status"><i class="fas fa-circle-minus"></i> Off</p>
-            <button type="button" class="devices-btn" onclick="startTwoFactor()"><i class="fas fa-shield-halved"></i> Set up two-factor sign-in</button>`;
+            <button type="button" class="devices-btn" data-onclick="startTwoFactor()"><i class="fas fa-shield-halved"></i> Set up two-factor sign-in</button>`;
     } catch (error) {
         box.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
     }
@@ -145,9 +145,9 @@ async function startTwoFactor() {
                 <li>Enter the 6-digit code the app shows for HomeIO:
                     <div class="twofa-row">
                         <input type="text" id="twofa-code" class="room-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"
-                               onkeydown="if (event.key === 'Enter') confirmTwoFactor()">
-                        <button type="button" class="save-btn" onclick="confirmTwoFactor()">Turn on</button>
-                        <button type="button" class="cancel-btn" onclick="loadTwoFactor()">Cancel</button>
+                               data-onkeydown="if (event.key === 'Enter') confirmTwoFactor()">
+                        <button type="button" class="save-btn" data-onclick="confirmTwoFactor()">Turn on</button>
+                        <button type="button" class="cancel-btn" data-onclick="loadTwoFactor()">Cancel</button>
                     </div>
                 </li>
             </ol>`;
@@ -163,9 +163,9 @@ function twoFactorCodesHtml(codes, title) {
             <p><strong>${title}</strong> Each works once, in place of a code from the app (if you lose your phone). Save them
                 somewhere safe now: they aren't shown again.</p>
             <pre>${codes.map(escapeHtml).join('\n')}</pre>
-            <button type="button" class="devices-btn" onclick="navigator.clipboard?.writeText(this.previousElementSibling.textContent); this.textContent = 'Copied'">
+            <button type="button" class="devices-btn" data-onclick="navigator.clipboard?.writeText(this.previousElementSibling.textContent); this.textContent = 'Copied'">
                 <i class="fas fa-copy"></i> Copy</button>
-            <button type="button" class="devices-btn" onclick="downloadTwoFactorCodes(this.parentElement.querySelector('pre').textContent)">
+            <button type="button" class="devices-btn" data-onclick="downloadTwoFactorCodes(this.parentElement.querySelector('pre').textContent)">
                 <i class="fas fa-download"></i> Download</button>
         </div>`;
 }
@@ -185,7 +185,7 @@ async function confirmTwoFactor() {
         document.getElementById('twofa-box').innerHTML = `
             <p class="twofa-status on"><i class="fas fa-circle-check"></i> Two-factor sign-in is on</p>
             ${twoFactorCodesHtml(result.backup_codes, 'Your backup codes.')}
-            <button type="button" class="save-btn" onclick="loadTwoFactor()">Done</button>`;
+            <button type="button" class="save-btn" data-onclick="loadTwoFactor()">Done</button>`;
     } catch (error) {
         showError(error.message);
     }
