@@ -31,19 +31,20 @@ function reauthStyles() {
 }
 
 // Ask for a second factor: true once confirmed, false if cancelled. Requests refused together share one prompt.
-function reauthPrompt() {
-    if (!reauthWaiting) reauthWaiting = reauthShow().finally(() => { reauthWaiting = null; });
+// now: ask even if one was confirmed a few minutes ago (unlocking a device that's locked off needs it just then)
+function reauthPrompt(now = false) {
+    if (!reauthWaiting) reauthWaiting = reauthShow(now).finally(() => { reauthWaiting = null; });
     return reauthWaiting;
 }
 
 // For a refused reply: true when the caller should send its request again
 async function reauthHandle(data) {
-    if (data?.reauth) return reauthPrompt();
+    if (data?.reauth) return reauthPrompt(Boolean(data.reauth_now));
     if (data?.mfa_setup) reauthSetupGate();
     return false;
 }
 
-async function reauthShow() {
+async function reauthShow(now = false) {
     let status;
     try {
         status = await (await fetch('reauth.php', { credentials: 'same-origin', cache: 'no-store' })).json();
@@ -51,7 +52,7 @@ async function reauthShow() {
         return false;
     }
     if (!status?.success) return false;
-    if (status.fresh) return true;  // confirmed in another tab meanwhile
+    if (status.fresh && !now) return true;  // confirmed in another tab meanwhile
     const passkeys = status.passkeys > 0 && typeof passkeySupported === 'function' && passkeySupported();
     if (!passkeys && !status.totp) {
         reauthSetupGate();
@@ -67,8 +68,8 @@ async function reauthShow() {
         overlay.innerHTML = `
             <div class="reauth-box">
                 <h3>Confirm it's you</h3>
-                <p>This change needs ${[passkeys && 'your passkey', status.totp && 'a code from your authenticator app'].filter(Boolean).join(' or ')}.
-                   You won't be asked again for ${Math.round((status.window || 600) / 60)} minutes.</p>
+                <p>${now ? `To unlock it, confirm with ${[passkeys && 'your passkey', status.totp && 'a code from your authenticator app'].filter(Boolean).join(' or ')} now.` : `This change needs ${[passkeys && 'your passkey', status.totp && 'a code from your authenticator app'].filter(Boolean).join(' or ')}.
+                   You won't be asked again for ${Math.round((status.window || 600) / 60)} minutes.`}</p>
                 ${passkeys ? '<button type="button" class="reauth-main" data-act="passkey">Use a passkey</button>' : ''}
                 ${passkeys && status.totp ? '<div class="reauth-or">or</div>' : ''}
                 ${status.totp ? `

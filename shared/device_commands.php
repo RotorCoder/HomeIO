@@ -2,14 +2,18 @@
 // Queue an on/off or brightness command for a device or group: used by the /queue-command API route
 // (the dashboard buttons) and by the schedule runner. The caller logs the activity.
 
-// Devices that must stay on (the "On/off" choice in device settings), in devices.power_lock:
-//   'locked'  - no on/off buttons on its card, and nothing in HomeIO can switch it off
-//   'keep_on' - the same, and if it's switched off some other way (its app, its button, a power blip) the
-//               schedule runner switches it back on (runKeepOnDevices)
-// The database itself refuses the "off": a trigger marks any turn-off command for such a device as skipped as it's
-// queued, whatever queued it (dashboard, groups, schedules, remotes), and the state synchronizer then shows it on.
+// The "On/off" choice in device settings, in devices.power_lock:
+//   'locked'   - must stay on: no on/off buttons on its card, and nothing in HomeIO can switch it off
+//   'keep_on'  - the same, and if it's switched off some other way (its app, its button, a power blip) the
+//                schedule runner switches it back on (runKeepOnDevices)
+//   'lock_off' - must stay OFF (2026-12-21, e.g. a shop heater while nobody's there): nothing in HomeIO can switch it
+//                on or change its brightness, and if it's switched on some other way the schedule runner switches it
+//                back off and sends an alert. Unlocking it needs a second factor proven just then (api-proxy.php).
+// The database itself refuses: a trigger marks any refused command (an off for a device kept on; an on or a
+// brightness for one locked off) as skipped as it's queued, whatever queued it (dashboard, groups, schedules, Auto,
+// remotes), and the state synchronizer then shows it as it really is. Any lock also stops its schedules, timer and Auto.
 require_once __DIR__ . '/schema_cache.php';  // ensure*() run once (not every request)
-const POWER_LOCKS = ['locked', 'keep_on'];
+const POWER_LOCKS = ['locked', 'keep_on', 'lock_off'];
 const KEEP_ON_RETRY_SECONDS = 120;
 
 // Whether the devices table already has these columns. Asked before any ALTER: even an ALTER that adds nothing
@@ -35,11 +39,18 @@ function ensurePowerLock($pdo) {
             ADD COLUMN IF NOT EXISTS power_lock VARCHAR(8) NULL,
             ADD COLUMN IF NOT EXISTS power_lock_retry DATETIME NULL");
     }
-    $pdo->exec("CREATE TRIGGER IF NOT EXISTS homeio_power_lock BEFORE INSERT ON command_queue FOR EACH ROW
+    // (replaced as a whole when it changes: CREATE TRIGGER can't alter one)
+    $pdo->exec("DROP TRIGGER IF EXISTS homeio_power_lock");
+    $pdo->exec("CREATE TRIGGER homeio_power_lock BEFORE INSERT ON command_queue FOR EACH ROW
         BEGIN
-            IF JSON_VALUE(NEW.command, '$.name') = 'turn' AND JSON_VALUE(NEW.command, '$.value') = 'off'
-               AND EXISTS (SELECT 1 FROM devices WHERE device = NEW.device AND power_lock IS NOT NULL) THEN
+            DECLARE lock_kind VARCHAR(8);
+            SELECT power_lock INTO lock_kind FROM devices WHERE device = NEW.device LIMIT 1;
+            IF lock_kind IN ('locked', 'keep_on')
+               AND JSON_VALUE(NEW.command, '$.name') = 'turn' AND JSON_VALUE(NEW.command, '$.value') = 'off' THEN
                 SET NEW.status = 'skipped', NEW.error_message = 'Kept on (device settings)';
+            ELSEIF lock_kind = 'lock_off'
+               AND NOT (JSON_VALUE(NEW.command, '$.name') = 'turn' AND JSON_VALUE(NEW.command, '$.value') = 'off') THEN
+                SET NEW.status = 'skipped', NEW.error_message = 'Locked off (device settings)';
             END IF;
         END");
     $done = true;
@@ -90,11 +101,11 @@ function runKeepOnDevices($pdo, $log) {
     if (mt_rand(1, 1440) === 1) {
         $pdo->exec("DELETE FROM device_state_log WHERE changed_at < NOW() - INTERVAL " . STATE_LOG_KEEP_DAYS . " DAY");
     }
+    $count = runLockOffDevices($pdo, $log);
     $stmt = $pdo->prepare("SELECT device FROM devices
         WHERE power_lock = 'keep_on' AND online = 1 AND powerState = 'off'
           AND (power_lock_retry IS NULL OR power_lock_retry < NOW() - INTERVAL " . KEEP_ON_RETRY_SECONDS . " SECOND)");
     $stmt->execute();
-    $count = 0;
     foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $deviceId) {
         $pdo->prepare("UPDATE devices SET power_lock_retry = NOW() WHERE device = ?")->execute([$deviceId]);
         try {
@@ -106,6 +117,36 @@ function runKeepOnDevices($pdo, $log) {
             $log->logErrorMsg("Keep on failed for $deviceId: " . $e->getMessage());
         }
     }
+    return $count;
+}
+
+// Lock off: a device found on (its own button, its app, someone at the plug) is switched straight back off, and an
+// alert says so (once per time it's found on). Every minute, from the schedule runner, with runKeepOnDevices.
+function runLockOffDevices($pdo, $log) {
+    $stmt = $pdo->prepare("SELECT device, COALESCE(NULLIF(preferredName, ''), device_name) AS name, power_lock_retry FROM devices
+        WHERE power_lock = 'lock_off' AND online = 1 AND powerState = 'on'
+          AND (power_lock_retry IS NULL OR power_lock_retry < NOW() - INTERVAL " . KEEP_ON_RETRY_SECONDS . " SECOND)");
+    $stmt->execute();
+    $count = 0;
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $first = $row['power_lock_retry'] === null;
+        $pdo->prepare("UPDATE devices SET power_lock_retry = NOW() WHERE device = ?")->execute([$row['device']]);
+        try {
+            queueDeviceCommand($pdo, 'device', $row['device'], 'turn', 'off');
+            logActivity($pdo, 'auto', 'Lock off', 'device', $row['device'], $row['name'], ['name' => 'turn', 'value' => 'off']);
+            $log->logInfoMsg("Lock off: {$row['name']} was on: switched it back off");
+            if ($first && function_exists('sendNotification')) {
+                sendNotification("{$row['name']} was turned on while locked off",
+                    "Something turned {$row['name']} on (its own button, its app, or someone at the plug). HomeIO switched it back off. "
+                    . 'It stays locked off until you unlock it in HomeIO.', 4, ['lock', 'warning'], 'security');
+            }
+            $count++;
+        } catch (Exception $e) {
+            $log->logErrorMsg("Lock off failed for {$row['device']}: " . $e->getMessage());
+        }
+    }
+    // Back off: ready to report the next time
+    $pdo->exec("UPDATE devices SET power_lock_retry = NULL WHERE power_lock = 'lock_off' AND powerState = 'off' AND power_lock_retry IS NOT NULL");
     return $count;
 }
 
@@ -126,12 +167,13 @@ function queueDeviceCommand($pdo, $type, $id, $name, $value) {
     }
 
     ensurePowerLock($pdo);
-    $locked = $pdo->prepare("SELECT power_lock IS NOT NULL FROM devices WHERE device = ?");
+    $locked = $pdo->prepare("SELECT power_lock FROM devices WHERE device = ?");
     foreach ($devices as $deviceId) {
-        if ($name === 'turn' && $value === 'off') {
-            $locked->execute([$deviceId]);
-            if ($locked->fetchColumn()) continue;  // stays on (a group's other members still turn off)
-        }
+        $locked->execute([$deviceId]);
+        $lock = $locked->fetchColumn() ?: null;
+        $turningOff = $name === 'turn' && $value === 'off';
+        if ($turningOff && in_array($lock, ['locked', 'keep_on'], true)) continue;  // stays on (a group's other members still turn off)
+        if (!$turningOff && $lock === 'lock_off') continue;  // locked off: never on (a group's other members still turn on)
         switch ($name) {
             case 'brightness':
                 $pdo->prepare("UPDATE devices SET preferredBrightness = ?, preferredPowerState = 'on' WHERE device = ?")

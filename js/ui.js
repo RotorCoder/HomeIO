@@ -330,7 +330,7 @@ function deviceStateText(device) {
     const cmds = JSON.parse(device.supportCmds || '[]') || [];
     let text = on ? 'On' : 'Off';
     if (on && cmds.includes('brightness') && device.preferredBrightness != null) text += ` · ${device.preferredBrightness}%`;
-    if (device.power_lock) text += device.power_lock === 'keep_on' ? ' · kept on' : ' · locked on';
+    if (device.power_lock) text += { keep_on: ' · kept on', lock_off: ' · locked off' }[device.power_lock] || ' · locked on';
     return { text, cls: on ? 'on' : '' };
 }
 

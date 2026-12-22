@@ -1625,7 +1625,7 @@ $app->post('/save-device-schedule', function (Request $request, Response $respon
             $stmt = $pdo->prepare("SELECT power_lock FROM devices WHERE device = ?");
             $stmt->execute([$target]);
             if ($stmt->fetchColumn()) {
-                throw new Exception('This device is set to stay on (On/off in its settings), so its schedules stay off');
+                throw new Exception('This device is locked on or off (On/off in its settings), so its schedules stay off');
             }
         }
 
@@ -1849,6 +1849,14 @@ $app->post('/update-device-config', function (Request $request, Response $respon
                 ensureScheduleTable($pdo);
                 $pdo->prepare("UPDATE device_schedules SET enabled = 0 WHERE target_type = 'device' AND target_id = ?")
                     ->execute([$data['device']]);
+            }
+            // Lock off: off now, out of Auto, no timer (unlocking is checked by api-proxy.php: a fresh second factor)
+            if ($data['power_lock'] === 'lock_off') {
+                ensureClimateTable($pdo);
+                $pdo->prepare("UPDATE plug_climate SET auto = 0 WHERE device = ?")->execute([$data['device']]);
+                cancelTimer($pdo, 'device', $data['device']);
+                $name = queueDeviceCommand($pdo, 'device', $data['device'], 'turn', 'off');
+                logActivity($pdo, 'user', requestUser($request), 'device', $data['device'], $name, ['name' => 'turn', 'value' => 'off']);
             }
         }
 

@@ -57,7 +57,7 @@ function startTimer($pdo, $type, $id, $minutes, $user, $runAs = 'on') {
         $stmt->execute([$id]);
         $lock = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$lock) throw new Exception('Device not found');
-        if ($lock['power_lock'] !== null) throw new Exception('This device is set to stay on, so it has no timer');
+        if ($lock['power_lock'] !== null) throw new Exception('This device is locked on or off (On/off in its settings), so it has no timer');
     }
     if ($runAs === 'auto' && ($type !== 'device' || !plugCanAuto($pdo, $id))) {
         throw new Exception('Set up thermostat mode in its settings (General tab) to run a timer as Auto');

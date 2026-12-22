@@ -149,6 +149,18 @@ function authRequireRecentMfa(array $user, $setupRequired = true) {
     authMfaReply(['reauth' => true, 'error' => 'Confirm it\'s you first']);
 }
 
+// Something that needs a second factor proven just now (not within the usual window): unlocking a device that's
+// locked off (api-proxy.php). The reply asks js/reauth.js to confirm even if it was confirmed a few minutes ago.
+const MFA_NOW_SECONDS = 120;
+function authRequireMfaNow(array $user, $what) {
+    authStartSession();
+    if (time() - (int)($_SESSION['mfa_at'] ?? 0) <= MFA_NOW_SECONDS) return;
+    if (!authHasMfa(authRealUserId($user))) {
+        authMfaReply(['mfa_setup' => true, 'error' => "$what needs two-factor sign-in or a passkey: set one up in Account"]);
+    }
+    authMfaReply(['reauth' => true, 'reauth_now' => true, 'error' => "$what needs your code or passkey"]);
+}
+
 // ---- Admin gate (zero trust, 2026-12-19): the admin tools that aren't HomeIO pages - Frigate (:8971), Zigbee2MQTT
 // (:8090) and phpMyAdmin (/phpMyAdmin) - sit behind Apache, which lets a request through only with this cookie: an
 // HMAC-signed "user id + expiry" that HomeIO hands an administrator after a fresh second factor (admin-gate.php,

@@ -79,6 +79,7 @@
                             <option value="">Normal</option>
                             <option value="locked">Lock on: hide the off button</option>
                             <option value="keep_on">Keep on: switch it back on if it's turned off</option>
+                            <option value="lock_off">Lock off: nothing can turn it on until unlocked (needs your code or passkey)</option>
                         </select>
                     </div>
 

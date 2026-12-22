@@ -39,6 +39,15 @@ if (in_array($endpointName, ADMIN_ENDPOINTS, true) && $user['is_admin']) {
     if ($_SERVER['REQUEST_METHOD'] === 'GET') authRequireMfaEnrolled($user);
     else authRequireRecentMfa($user);
 }
+// Lock off (shared/device_commands.php): unlocking a device that's locked off needs a second factor proven just now
+if ($endpointName === 'update-device-config' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $sent = json_decode((string)file_get_contents('php://input'), true);
+    if (is_array($sent) && array_key_exists('power_lock', $sent) && $sent['power_lock'] !== 'lock_off' && isset($sent['device'])) {
+        $stmt = authDb()->prepare("SELECT power_lock FROM devices WHERE device = ?");
+        $stmt->execute([(string)$sent['device']]);
+        if ($stmt->fetchColumn() === 'lock_off') authRequireMfaNow($user, 'Unlocking this device');
+    }
+}
 // The public demo answers only its own reads and device switching (shared/demo.php)
 if (($refusal = demoRefusal($endpointName, $_SERVER['REQUEST_METHOD'])) !== null) {
     http_response_code(403);

@@ -697,7 +697,14 @@ function createDeviceCard(device, roomName = null) {
     );
                     
     let controlButtons = '';
-    if (device.power_lock && !device.isGroup) {
+    if (device.power_lock === 'lock_off' && !device.isGroup) {
+        // Locked off (shared/device_commands.php): nothing can switch it on; unlocking asks for a code or passkey
+        controlButtons = `
+            <div class="device-controls device-controls-locked">
+                <span class="locked-note locked-off-note"><i class="fas fa-lock"></i> Locked off</span>
+                <button data-onclick="unlockDevice('${device.device}', this)" class="btn"><i class="fas fa-lock-open"></i>&nbsp;Unlock</button>
+            </div>`;
+    } else if (device.power_lock && !device.isGroup) {
         // Set to stay on: no Off button. A light can still change brightness; one found off can be switched on.
         const note = device.power_lock === 'keep_on' ? 'Kept on' : 'Locked on';
         if (isOnline && preferredPowerState === 'off') {
@@ -994,3 +1001,17 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
         if (configButton) configButton.click();
     });
 })();
+
+// A device locked off (Unlock on its card): back to Normal. The server wants a code or passkey proven just now
+// (api-proxy.php), so this asks "Confirm it's you" (js/reauth.js via apiFetch) and then unlocks.
+async function unlockDevice(deviceId, button) {
+    if (button) button.disabled = true;
+    try {
+        const response = await apiFetch('update-device-config', { method: 'POST', body: JSON.stringify({ device: deviceId, power_lock: '' }) });
+        if (!response?.success) throw new Error(response?.error || 'Not unlocked');
+        if (typeof checkForUpdates === 'function') await checkForUpdates();
+    } catch (error) {
+        showError(error.message);
+        if (button) button.disabled = false;
+    }
+}

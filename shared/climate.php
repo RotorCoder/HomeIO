@@ -112,7 +112,7 @@ function savePlugClimate($pdo, $device, $data, $user) {
     if ($rest !== null && ($rest < 3 || $rest > 720)) throw new Exception('Rest: 3 to 720 minutes');
     if (($maxOn === null) !== ($rest === null)) throw new Exception('Set both the run time and the rest, or neither');
     if ($enabled) {
-        if ($row['power_lock'] !== null) throw new Exception('This device is set to stay on, so it can\'t use thermostat mode');
+        if ($row['power_lock'] !== null) throw new Exception('This device is locked on or off (On/off in its settings), so it can\'t use thermostat mode');
         if (!climateSensor($pdo, $sensor)) throw new Exception('Choose a sensor');
         if ($low === null || $high === null) throw new Exception('Set the low and high of the range');
         [$min, $max] = CLIMATE_MODES[$mode]['measure'] === 'temp' ? [32, 100] : [5, 95];

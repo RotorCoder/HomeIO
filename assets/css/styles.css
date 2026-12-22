@@ -5833,6 +5833,13 @@ html[data-theme="dark"] .button-bridge-note {
 	text-align: center;
 }
 
+/* Locked off (device settings, On/off): the note on the left, Unlock on the right */
+.device-controls-locked .locked-off-note {
+	border-radius: 0 0 0 .5rem;
+	color: #f87171;
+	font-weight: 600;
+}
+
 /* An offline device's card says so where its buttons would be */
 .device-controls .locked-note {
 	display: flex;
