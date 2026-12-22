@@ -203,7 +203,7 @@ async function loadTempHistory() {
             throw new Error(data.error || 'Failed to load temperature history');
         }
 
-        // The battery level at the top
+        // The battery level in the header, just before the reading now
         const thermResponse = await apiFetch('thermometer-list');
         const therm = thermResponse.success ? thermResponse.thermometers.find(t => t.mac === mac) : null;
         let nowEl = document.getElementById('history-battery');
@@ -211,7 +211,8 @@ async function loadTempHistory() {
             nowEl = document.createElement('div');
             nowEl.id = 'history-battery';
             nowEl.className = 'history-battery';
-            popup.querySelector('.history-controls').appendChild(nowEl);
+            const reading = document.getElementById('history-now');
+            reading.parentNode.insertBefore(nowEl, reading);
         }
         const acSensor = isAcSensor(therm);  // an air conditioner's own sensor: Wi-Fi signal, no battery
         historyWifiSignal = acSensor;
