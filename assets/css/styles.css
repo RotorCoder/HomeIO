@@ -745,6 +745,29 @@ body {
 	color: #6b7280;
 }
 
+/* Sensor history (js/temperature.js renderHistoryStats): Temperature and Humidity in the same three columns (label, high,
+   low), so their readings line up; on a phone each time goes on its own line, under its reading */
+#history-stats .history-stat {
+	display: grid;
+	grid-template-columns: 7.5rem 1fr 1fr;
+	gap: .25rem .75rem;
+	align-items: baseline;
+}
+
+#history-stats .history-stat-label {
+	margin-right: 0;
+}
+
+@media (max-width: 700px) {
+	#history-stats .history-stat {
+		grid-template-columns: 6.6rem 1fr 1fr;
+	}
+	#history-stats .history-stat small {
+		display: block;
+		padding-left: 1.2em;  /* under the number, past the arrow */
+	}
+}
+
 
 .chart-container {
 	background: white;
