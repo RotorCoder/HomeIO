@@ -10,7 +10,7 @@ devices you can switch on and off. It runs walled off from the real system and r
 only accepts visitors from the US.)
 
 <p align="center">
-    <img src="assets/images/readme/security/sign-in.png" width="250" alt="Sign-in with password or passkey">
+    <img src="assets/images/readme/security/login-screen.png" width="250" alt="Sign-in with password or passkey">
     &nbsp;
     <img src="assets/images/readme/security/account-security.png" width="250" alt="Account: two-factor and passkeys">
     &nbsp;
@@ -84,7 +84,7 @@ for this release (which wait for a point release and then install by themselves)
 there's something to install.
 
 <p align="center">
-    <img src="assets/images/readme/security/sign-in-code.png" width="200" alt="Two-factor code step">
+    <img src="assets/images/readme/security/login-code.png" width="200" alt="Two-factor code step">
     &nbsp;
     <img src="assets/images/readme/security/users-access.png" width="200" alt="Per-user rooms and cameras">
     &nbsp;
