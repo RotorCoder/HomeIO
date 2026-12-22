@@ -162,7 +162,8 @@ function calculateHourlyAverages(data, hours = 24) {
         const startTime = averagedData[0].timestamp;
         const endTime = averagedData[averagedData.length - 1].timestamp;
         
-        for (let time = startTime; time <= endTime;) {
+        // (a copy: stepping must not move the first bucket's own timestamp, which made it a duplicate of the last)
+        for (let time = new Date(startTime); time <= endTime;) {
             const existingData = averagedData.find(d => d.timestamp.getTime() === time.getTime());
             if (existingData) {
                 filledData.push(existingData);
@@ -176,12 +177,13 @@ function calculateHourlyAverages(data, hours = 24) {
                 });
             }
             
+            time = new Date(time);  // never change a Date that's already in the list
             if (interval === 15) {
-                time = new Date(time.setMinutes(time.getMinutes() + 15));
+                time.setMinutes(time.getMinutes() + 15);
             } else if (interval === 240) {
-                time = new Date(time.setHours(time.getHours() + 4));
+                time.setHours(time.getHours() + 4);
             } else {
-                time = new Date(time.setHours(time.getHours() + 1));
+                time.setHours(time.getHours() + 1);
             }
         }
         return filledData;

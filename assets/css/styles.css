@@ -10471,6 +10471,12 @@ html[data-theme="dark"] .tabs .tab[data-room="config"]:not(.active):hover {
 	margin-left: 0;
 }
 
+/* The battery's text sits on the same line as the reading's (its bottom level with the temperature and humidity) */
+#history-popup .popup-header .history-battery,
+#history-popup .popup-header .history-now {
+	align-self: baseline;
+}
+
 /* Account > Two-factor sign-in (js/account.js) */
 .account-section {
 	margin-bottom: 1.25rem;
