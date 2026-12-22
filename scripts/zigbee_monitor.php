@@ -20,6 +20,7 @@ require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
 require_once __DIR__ . '/../shared/power.php';
 require_once __DIR__ . '/../shared/mqtt.php';
+require_once __DIR__ . '/../shared/zigbee_sensors.php';  // temperature/humidity sensors become thermometers
 
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
@@ -46,6 +47,7 @@ function getDatabaseConnection($config) {
 
 $pdo = null;
 $byName = [];       // Zigbee2MQTT name => ['ieee', 'device', 'power' => bool, 'frequency' => bool]
+$sensorsByName = [];  // Zigbee2MQTT name => thermometer key (shared/zigbee_sensors.php)
 $lastPower = [];    // device id => [unix time saved, watts, volts, kWh today]
 $offline = [];      // Zigbee2MQTT name => true while it isn't answering
 $lastHeard = [];    // Zigbee2MQTT name => unix time of its last message
@@ -92,9 +94,11 @@ function exposedFeatures($exposes) {
     return $out;
 }
 
-// Zigbee2MQTT's device list: add new switchable devices, refresh names and abilities, rebuild the name map
+// Zigbee2MQTT's device list: add new switchable devices, refresh names and abilities, rebuild the name map; sensors
+// that report temperature become thermometers (shared/zigbee_sensors.php)
 function handleDeviceList($list) {
-    global $byName, $log;
+    global $byName, $sensorsByName, $log;
+    $sensors = [];
     $pdo = db();
     $known = [];
     foreach ($pdo->query("SELECT ieee, device FROM zigbee_devices") as $row) $known[$row['ieee']] = $row['device'];
@@ -104,7 +108,11 @@ function handleDeviceList($list) {
         if (($dev['type'] ?? '') === 'Coordinator' || empty($dev['definition'])) continue;
         $features = exposedFeatures($dev['definition']['exposes'] ?? []);
         $switchable = isset($features['state']) && (($features['state']['access'] ?? 0) & 2);
-        if (!$switchable) continue;  // remotes and sensors aren't devices to switch
+        if (!$switchable && isset($features['temperature'])) {
+            $sensors[$dev['friendly_name']] = zigbeeSensorRegister($pdo, $dev['ieee_address'], $dev['friendly_name'], $dev['definition']['model'] ?? 'zigbee');
+            continue;
+        }
+        if (!$switchable) continue;  // remotes and other sensors aren't devices to switch
 
         $ieee = $dev['ieee_address'];
         $name = $dev['friendly_name'];
@@ -137,7 +145,11 @@ function handleDeviceList($list) {
     if (array_keys($map) !== array_keys($byName)) {
         $log->logInfoMsg("Zigbee devices: " . (implode(', ', array_keys($map)) ?: 'none'));
     }
+    if (array_keys($sensors) !== array_keys($sensorsByName)) {
+        $log->logInfoMsg("Zigbee sensors: " . (implode(', ', array_keys($sensors)) ?: 'none'));
+    }
     $byName = $map;
+    $sensorsByName = $sensors;
     homeioNudge('zigbee-devices');
 }
 
@@ -321,7 +333,7 @@ function handleAction($name, $action) {
 }
 
 function handleMessage($topic, $payload) {
-    global $byName;
+    global $byName, $sensorsByName;
     $prefix = BASE_TOPIC . '/';
     if (strncmp($topic, $prefix, strlen($prefix)) !== 0) return;
     $name = substr($topic, strlen($prefix));
@@ -344,6 +356,9 @@ function handleMessage($topic, $payload) {
     if (!is_array($data)) return;
     if (isset($byName[$name])) {
         handleState($byName[$name], $data, $name);
+    }
+    if (isset($sensorsByName[$name])) {
+        zigbeeSensorReading(db(), $sensorsByName[$name], $data);
     }
     $action = $data['action'] ?? '';
     if (is_string($action) && $action !== '') {
