@@ -1635,7 +1635,7 @@ function setupConfigClimate(device, available) {
     box.style.display = available ? '' : 'none';
     document.getElementById('config-climate-status').textContent = '';
     if (!available) return;
-    const fields = ['enabled', 'mode', 'sensor', 'low', 'high'].map(name => document.getElementById(`config-climate-${name}`));
+    const fields = ['enabled', 'mode', 'sensor', 'low', 'high', 'max-on', 'rest'].map(name => document.getElementById(`config-climate-${name}`));
     if (!box.dataset.wired) {
         box.dataset.wired = '1';
         fields.forEach(field => field.addEventListener('change', () => saveConfigClimate(field)));
@@ -1655,6 +1655,9 @@ function setupConfigClimate(device, available) {
         const [low, high] = CLIMATE_DEFAULTS[climate.mode];
         document.getElementById('config-climate-low').value = climate.low ?? low;
         document.getElementById('config-climate-high').value = climate.high ?? high;
+        document.getElementById('config-climate-max-on').value = climate.max_on ?? '';
+        document.getElementById('config-climate-rest').value = climate.rest ?? '';
+        configClimate.restingUntil = climate.resting_until || null;
         showConfigClimate();
     }).catch(error => console.error('Thermostat mode load error:', error));
 }
@@ -1676,8 +1679,14 @@ function showConfigClimate() {
         humidify: `On below ${low}${unit}, off once it reaches ${high}${unit}.`,
         dehumidify: `On above ${high}${unit}, off once it's down to ${low}${unit}.`
     }[mode];
+    const maxOn = document.getElementById('config-climate-max-on').value;
+    const rest = document.getElementById('config-climate-rest').value;
+    const resting = configClimate.restingUntil && new Date(configClimate.restingUntil.replace(' ', 'T')) > new Date()
+        ? ` Resting now, until ${new Date(configClimate.restingUntil.replace(' ', 'T')).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : '';
+    const limit = maxOn && rest ? ` Runs at most ${maxOn} minutes at a stretch, then rests at least ${rest} minutes before Auto can start it again.${resting}`
+        : ' Leave the run limit blank to let it run as long as it needs.';
     document.getElementById('config-climate-hint').textContent =
-        `Adds Auto to the card, timer and automations. In Auto: ${rule.charAt(0).toLowerCase()}${rule.slice(1)} ` +
+        `Adds Auto to the card, timer and automations. In Auto: ${rule.charAt(0).toLowerCase()}${rule.slice(1)}${limit} ` +
         `${value !== null && value !== undefined ? `${sensor.name} reads ${value}${unit} now. ` : ''}` +
         'Switches off if the sensor stops updating.';
 }
@@ -1691,6 +1700,13 @@ async function saveConfigClimate(changed) {
     showConfigClimate();
     const enabled = document.getElementById('config-climate-enabled');
     const status = document.getElementById('config-climate-status');
+    // The run limit needs both numbers: wait for the second before saving
+    const maxOn = document.getElementById('config-climate-max-on').value;
+    const rest = document.getElementById('config-climate-rest').value;
+    if ((changed.id === 'config-climate-max-on' || changed.id === 'config-climate-rest') && Boolean(maxOn) !== Boolean(rest)) {
+        status.textContent = maxOn ? 'Now the rest' : 'Now the run time';
+        return;
+    }
     try {
         const response = await apiFetch('plug-climate', {
             method: 'POST',
@@ -1700,7 +1716,9 @@ async function saveConfigClimate(changed) {
                 mode,
                 sensor: document.getElementById('config-climate-sensor').value,
                 low: document.getElementById('config-climate-low').value,
-                high: document.getElementById('config-climate-high').value
+                high: document.getElementById('config-climate-high').value,
+                max_on: maxOn,
+                rest
             })
         });
         if (!response.success) throw new Error(response.error || 'Not saved');

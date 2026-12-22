@@ -104,6 +104,13 @@
                                 <input type="number" id="config-climate-high" step="1" aria-label="High">
                                 <span class="climate-unit" id="config-climate-unit">°F</span>
                             </div>
+                            <!-- Run limit (optional): at most this long at a stretch, then a rest before Auto may start it again -->
+                            <div class="climate-range climate-limit">
+                                <span class="climate-limit-part">Run at most
+                                    <input type="number" id="config-climate-max-on" min="3" max="720" step="1" placeholder="–" aria-label="Run at most, minutes"> min,</span>
+                                <span class="climate-limit-part">then rest
+                                    <input type="number" id="config-climate-rest" min="3" max="720" step="1" placeholder="–" aria-label="Rest, minutes"> min</span>
+                            </div>
                             <small class="schedule-hint" id="config-climate-hint"></small>
                         </div>
                     </div>

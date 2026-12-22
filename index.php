@@ -37,7 +37,7 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=202612212000">
+        <link rel="stylesheet" href="assets/css/styles.css?v=202612212040">
         <link rel="stylesheet" href="assets/css/dark.css?v=20261203a">
         <!-- First: binds data-on* handlers (no inline JavaScript is allowed: Content-Security-Policy) -->
         <script src="js/actions.js?v=202612202330"></script>
@@ -107,7 +107,7 @@ curl_close($curl);
         <script src="js/custom-icons.js?v=20261215a"></script>
         <script src="js/devices.js?v=202612202100"></script>
         <script src="js/groups.js?v=202612202100"></script>
-        <script src="js/config.js?v=202612202100"></script>
+        <script src="js/config.js?v=202612212030"></script>
         <script src="js/timer-popup.js?v=202612202100"></script>
         <script src="js/comfort-zones.js?v=20261217u"></script>
         <script src="js/temperature.js?v=202612211955"></script>

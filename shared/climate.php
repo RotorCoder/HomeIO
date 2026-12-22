@@ -10,6 +10,9 @@
 //   mode 'humidify'   humidity: on below the low, off once it reaches the high (a humidifier)
 //   mode 'dehumidify' humidity: on above the high, off once it's down to the low (a dehumidifier)
 //
+// Run limit (optional, max_on_minutes + rest_minutes): in Auto it runs at most max_on minutes at a stretch, then is
+// switched off and rests rest_minutes before Auto may switch it on again, whatever the reading (e.g. a kerosene
+// heater: 10 minutes on, at least 5 off). on_since: when this run started; rest_until: the end of the rest.
 // Safety: a sensor that hasn't updated for CLIMATE_STALE_MINUTES switches the plug off (and sends an alert), so a
 // heater never runs on a reading that has stopped (it stays in Auto and carries on once the sensor reads again).
 // Devices set to stay on (Lock on / Keep on) can't use it.
@@ -44,6 +47,8 @@ function ensureClimateTable($pdo) {
         stale_since DATETIME NULL
     )");
     $pdo->exec("ALTER TABLE plug_climate ADD COLUMN IF NOT EXISTS auto TINYINT(1) NOT NULL DEFAULT 0 AFTER enabled");
+    $pdo->exec("ALTER TABLE plug_climate ADD COLUMN IF NOT EXISTS max_on_minutes SMALLINT NULL, ADD COLUMN IF NOT EXISTS rest_minutes SMALLINT NULL,
+                ADD COLUMN IF NOT EXISTS on_since DATETIME NULL, ADD COLUMN IF NOT EXISTS rest_until DATETIME NULL");
     $done = true;
     schemaMarkReady(__FUNCTION__, __FILE__);
 }
@@ -76,12 +81,15 @@ function climateSensor($pdo, $id) {
 
 function getPlugClimate($pdo, $device) {
     ensureClimateTable($pdo);
-    $stmt = $pdo->prepare("SELECT enabled, auto, sensor, mode, low, high FROM plug_climate WHERE device = ?");
+    $stmt = $pdo->prepare("SELECT enabled, auto, sensor, mode, low, high, max_on_minutes, rest_minutes, rest_until FROM plug_climate WHERE device = ?");
     $stmt->execute([$device]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$row) return null;
     return ['enabled' => (bool)$row['enabled'], 'auto' => (bool)$row['auto'], 'sensor' => $row['sensor'], 'mode' => $row['mode'],
-            'low' => $row['low'] !== null ? (float)$row['low'] : null, 'high' => $row['high'] !== null ? (float)$row['high'] : null];
+            'low' => $row['low'] !== null ? (float)$row['low'] : null, 'high' => $row['high'] !== null ? (float)$row['high'] : null,
+            'max_on' => $row['max_on_minutes'] !== null ? (int)$row['max_on_minutes'] : null,
+            'rest' => $row['rest_minutes'] !== null ? (int)$row['rest_minutes'] : null,
+            'resting_until' => $row['rest_until'] && strtotime($row['rest_until']) > time() ? $row['rest_until'] : null];
 }
 
 function savePlugClimate($pdo, $device, $data, $user) {
@@ -97,6 +105,12 @@ function savePlugClimate($pdo, $device, $data, $user) {
     $low = isset($data['low']) && $data['low'] !== '' ? (float)$data['low'] : null;
     $high = isset($data['high']) && $data['high'] !== '' ? (float)$data['high'] : null;
     $sensor = (string)($data['sensor'] ?? '');
+    // Run limit: both or neither (blank or 0 = no limit)
+    $maxOn = isset($data['max_on']) && $data['max_on'] !== '' && (int)$data['max_on'] > 0 ? (int)$data['max_on'] : null;
+    $rest = isset($data['rest']) && $data['rest'] !== '' && (int)$data['rest'] > 0 ? (int)$data['rest'] : null;
+    if ($maxOn !== null && ($maxOn < 3 || $maxOn > 720)) throw new Exception('Run at most: 3 to 720 minutes');
+    if ($rest !== null && ($rest < 3 || $rest > 720)) throw new Exception('Rest: 3 to 720 minutes');
+    if (($maxOn === null) !== ($rest === null)) throw new Exception('Set both the run time and the rest, or neither');
     if ($enabled) {
         if ($row['power_lock'] !== null) throw new Exception('This device is set to stay on, so it can\'t use thermostat mode');
         if (!climateSensor($pdo, $sensor)) throw new Exception('Choose a sensor');
@@ -106,11 +120,13 @@ function savePlugClimate($pdo, $device, $data, $user) {
         if ($high - $low < 1) throw new Exception('The high must be at least 1 above the low');
     }
     // Taking thermostat mode away also leaves Auto (the plug stays as it is)
-    $pdo->prepare("INSERT INTO plug_climate (device, enabled, sensor, mode, low, high) VALUES (?, ?, ?, ?, ?, ?)
+    $pdo->prepare("INSERT INTO plug_climate (device, enabled, sensor, mode, low, high, max_on_minutes, rest_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                    ON DUPLICATE KEY UPDATE enabled = VALUES(enabled), sensor = VALUES(sensor), mode = VALUES(mode),
                                            low = VALUES(low), high = VALUES(high), stale_since = NULL,
+                                           max_on_minutes = VALUES(max_on_minutes), rest_minutes = VALUES(rest_minutes),
+                                           rest_until = IF(VALUES(max_on_minutes) IS NULL, NULL, rest_until),
                                            auto = IF(VALUES(enabled) = 1, auto, 0)")
-        ->execute([$device, $enabled ? 1 : 0, $sensor ?: null, $mode, $low, $high]);
+        ->execute([$device, $enabled ? 1 : 0, $sensor ?: null, $mode, $low, $high, $maxOn, $rest]);
     return getPlugClimate($pdo, $device);
 }
 
@@ -126,7 +142,7 @@ function plugCanAuto($pdo, $device) {
 // Put a plug in Auto: it switches for its sensor straight away. sourceType/sourceName: who, for Activity.
 function enterPlugAuto($pdo, $device, $sourceType, $sourceName, $log = null) {
     if (!plugCanAuto($pdo, $device)) throw new Exception('Set up thermostat mode in its settings (General tab) first');
-    $pdo->prepare("UPDATE plug_climate SET auto = 1, last_switch = NULL WHERE device = ?")->execute([$device]);
+    $pdo->prepare("UPDATE plug_climate SET auto = 1, last_switch = NULL, on_since = NULL, rest_until = NULL WHERE device = ?")->execute([$device]);
     $stmt = $pdo->prepare("SELECT COALESCE(NULLIF(preferredName, ''), device_name) FROM devices WHERE device = ?");
     $stmt->execute([$device]);
     logActivity($pdo, $sourceType, $sourceName, 'device', $device, $stmt->fetchColumn() ?: null, ['name' => 'auto', 'value' => 'on']);
@@ -246,6 +262,23 @@ function runPlugClimate($pdo, $log, $only = null) {
         if ($row['stale_since'] !== null) {
             $pdo->prepare("UPDATE plug_climate SET stale_since = NULL WHERE device = ?")->execute([$row['device']]);
         }
+        // Run limit: a run that has lasted max_on minutes is ended and rests; while resting it stays off
+        $limited = $row['max_on_minutes'] !== null && $row['rest_minutes'] !== null;
+        if ($limited && $isOn) {
+            $since = $row['on_since'] ?: $row['last_switch'];
+            if (!$row['on_since']) {  // on already when this started counting (e.g. it went to Auto while on)
+                $since = $since ?: date('Y-m-d H:i:s');
+                $pdo->prepare("UPDATE plug_climate SET on_since = ? WHERE device = ?")->execute([$since, $row['device']]);
+            }
+            if (time() - strtotime($since) >= (int)$row['max_on_minutes'] * 60) {
+                $pdo->prepare("UPDATE plug_climate SET rest_until = NOW() + INTERVAL ? MINUTE WHERE device = ?")
+                    ->execute([(int)$row['rest_minutes'], $row['device']]);
+                $switched += climateSwitch($pdo, $log, $row, 'off',
+                    "ran {$row['max_on_minutes']} min: resting {$row['rest_minutes']} min");
+                continue;
+            }
+        }
+        $resting = $limited && $row['rest_until'] && strtotime($row['rest_until']) > time();
         if ($row['last_switch'] && time() - strtotime($row['last_switch']) < CLIMATE_MIN_SWITCH_SECONDS) continue;
 
         $low = (float)$row['low'];
@@ -258,6 +291,7 @@ function runPlugClimate($pdo, $log, $only = null) {
             if (!$isOn && $value > $high) $want = 'on';
             elseif ($isOn && $value <= $low) $want = 'off';
         }
+        if ($want === 'on' && $resting) $want = null;  // resting after a full run: not yet
         if ($want) {
             $unit = $mode['measure'] === 'temp' ? '°' : '%';
             $switched += climateSwitch($pdo, $log, $row, $want, "{$value}{$unit}, range {$low}–{$high}{$unit}");
@@ -268,7 +302,9 @@ function runPlugClimate($pdo, $log, $only = null) {
 
 function climateSwitch($pdo, $log, $row, $state, $why) {
     try {
-        $pdo->prepare("UPDATE plug_climate SET last_switch = NOW() WHERE device = ?")->execute([$row['device']]);
+        // A run starts when it's switched on (the run limit counts from here) and ends when it's switched off
+        $pdo->prepare("UPDATE plug_climate SET last_switch = NOW(), on_since = IF(? = 'on', NOW(), NULL) WHERE device = ?")
+            ->execute([$state, $row['device']]);
         $name = queueDeviceCommand($pdo, 'device', $row['device'], 'turn', $state);
         logActivity($pdo, 'auto', 'Auto', 'device', $row['device'], $name, ['name' => 'turn', 'value' => $state]);
         $log->logInfoMsg("Thermostat mode: {$row['name']} $state ($why)");

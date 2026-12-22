@@ -6683,6 +6683,24 @@ html[data-theme="dark"] .timer-active {
 	width: 5rem;
 }
 
+/* Run limit row (thermostat mode): smaller boxes, wraps on a phone */
+.climate-limit {
+	flex-wrap: wrap;
+	margin-top: .5rem;
+	font-size: .9rem;
+}
+
+.climate-limit input {
+	width: 4rem;
+}
+
+.climate-limit-part {
+	display: inline-flex;
+	align-items: center;
+	gap: .4rem;
+	white-space: nowrap;
+}
+
 /* A thermostat-mode plug's sensor reading: centered vertically in the name row (.device-info, its positioned
    parent) and horizontally over its Auto button, the card's right third (tap: the sensor's history). The name row
    sits 10px in from the card's sides, so the third's middle is 5/6 of the card less those 10px. */
