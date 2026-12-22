@@ -144,13 +144,6 @@ if (!demoMode() && $_SERVER['REQUEST_METHOD'] === 'POST' && $pending && isset($_
             min-height: 100vh;
             padding: 1rem;
         }
-        /* On a phone: at the top, not floating in the middle of a tall screen */
-        @media (max-width: 600px) {
-            body {
-                align-items: flex-start;
-                padding-top: 1.5rem;
-            }
-        }
         .login-container {
             background-color: #242424;
             border: 1px solid #3a3a3a;
