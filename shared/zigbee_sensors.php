@@ -4,7 +4,8 @@
 // thermostat mode, alerts. scripts/zigbee_monitor.php finds them in Zigbee2MQTT's device list (anything that reports
 // temperature and can't be switched) and passes each reading here.
 // A sensor's thermometer key is "Z" + its 16-digit IEEE address (thermometers.mac holds 17). Readings come in Celsius
-// and are kept in Fahrenheit, as the other thermometers are. Zigbee has no RSSI: link quality isn't comparable, rssi 0.
+// and are kept in Fahrenheit, as the other thermometers are. Zigbee has no RSSI (rssi 0): its link quality (0-255, as
+// the receiving Zigbee device heard it) is kept in its own column, lqi, and charted on its own scale.
 require_once __DIR__ . '/mqtt.php';
 
 const ZIGBEE_SENSOR_HISTORY_SECONDS = 60;  // history at most this often (like the other thermometers)
@@ -30,8 +31,9 @@ function zigbeeSensorReading($pdo, $mac, array $data) {
     $f = (int)round((float)$data['temperature'] * 9 / 5 + 32);
     $humidity = isset($data['humidity']) && is_numeric($data['humidity']) ? (int)round((float)$data['humidity']) : null;
     $battery = isset($data['battery']) && is_numeric($data['battery']) ? (int)$data['battery'] : null;
-    $pdo->prepare("UPDATE thermometers SET temp = ?, humidity = ?, battery = COALESCE(?, battery), updated = NOW() WHERE mac = ?")
-        ->execute([$f, $humidity, $battery, $mac]);
+    $lqi = isset($data['linkquality']) && is_numeric($data['linkquality']) ? max(0, min(255, (int)$data['linkquality'])) : null;
+    $pdo->prepare("UPDATE thermometers SET temp = ?, humidity = ?, battery = COALESCE(?, battery), lqi = COALESCE(?, lqi), updated = NOW() WHERE mac = ?")
+        ->execute([$f, $humidity, $battery, $lqi, $mac]);
     homeioPublish("homeio/reading/$mac", json_encode(['temp' => $f, 'humidity' => $humidity]));
     homeioNudge('zigbee-sensor');
 
@@ -42,7 +44,7 @@ function zigbeeSensorReading($pdo, $mac, array $data) {
         $stmt = $pdo->prepare("SELECT COALESCE(NULLIF(display_name, ''), name), battery FROM thermometers WHERE mac = ?");
         $stmt->execute([$mac]);
         [$name, $batt] = $stmt->fetch(PDO::FETCH_NUM) ?: [$mac, $battery];
-        $pdo->prepare("INSERT INTO thermometer_history (mac, name, rssi, temperature, humidity, battery, timestamp)
-                       VALUES (?, ?, 0, ?, ?, ?, NOW())")->execute([$mac, mb_substr((string)$name, 0, 50), $f, $humidity, $batt]);
+        $pdo->prepare("INSERT INTO thermometer_history (mac, name, rssi, temperature, humidity, battery, lqi, timestamp)
+                       VALUES (?, ?, 0, ?, ?, ?, ?, NOW())")->execute([$mac, mb_substr((string)$name, 0, 50), $f, $humidity, $batt, $lqi]);
     }
 }

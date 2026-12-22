@@ -54,7 +54,8 @@ let historyTab = 'climate';
 try { historyTab = ['device', 'settings'].includes(localStorage.getItem('historyTab')) ? localStorage.getItem('historyTab') : 'climate'; } catch (e) { /* not remembered */ }
 let historyTableData = null;
 let historyWifiSignal = false;  // the sensor's signal is Wi-Fi (an air conditioner's), rated on that scale
-const HISTORY_TAB_SERIES = { climate: ['Temperature', 'Humidity'], device: ['Battery', 'Signal'], settings: [] };
+// Signal: Bluetooth or Wi-Fi strength in dBm; Link quality: a Zigbee sensor's (0-255, its own scale)
+const HISTORY_TAB_SERIES = { climate: ['Temperature', 'Humidity'], device: ['Battery', 'Signal', 'Link quality'], settings: [] };
 
 function setHistoryTab(tab) {
     historyTab = tab;
@@ -87,7 +88,9 @@ function updateHistoryTable(historyData) {
     const columns = historyTab === 'device'
         ? [has('battery') && ['Battery', r => fmt(r.battery, '%', 0)],
            has('rssi') && ['Signal', r => r.rssi === null || isNaN(r.rssi) ? '-'
-               : `<span class="signal-level ${signalLevel(r.rssi, historyWifiSignal)}">${Math.round(r.rssi)} dBm</span>`]]
+               : `<span class="signal-level ${signalLevel(r.rssi, historyWifiSignal)}">${Math.round(r.rssi)} dBm</span>`],
+           has('lqi') && ['Link quality', r => r.lqi === null || isNaN(r.lqi) ? '-'
+               : `<span class="signal-level ${lqiLevel(r.lqi)}">${Math.round(r.lqi)}</span>`]]
         : [['Temperature', r => fmt(tempValue(r.temperature), tempUnitLabel())], has('humidity') && ['Humidity', r => fmt(r.humidity, '%')]];
     const shown = columns.filter(Boolean);
     thead.innerHTML = `<th>Time</th>${shown.map(([label]) => `<th>${label}</th>`).join('')}`;
@@ -107,7 +110,7 @@ function calculateHourlyAverages(data, hours = 24) {
         return data.map(record => {
             const rssi = num(record.rssi);
             return { timestamp: parseLocalTimestamp(record.timestamp), temperature: num(record.temperature), humidity: num(record.humidity),
-                     battery: num(record.battery), rssi: rssi !== null && rssi < 0 ? rssi : null };
+                     battery: num(record.battery), rssi: rssi !== null && rssi < 0 ? rssi : null, lqi: num(record.lqi) };
         }).filter(r => r.timestamp).sort((a, b) => a.timestamp - b.timestamp);
     }
     const timeGroups = {};
@@ -133,6 +136,7 @@ function calculateHourlyAverages(data, hours = 24) {
                 temps: [],
                 humidities: [],
                 rssis: [],
+                lqis: [],
                 batteries: [],
                 timestamp: date
             };
@@ -143,6 +147,8 @@ function calculateHourlyAverages(data, hours = 24) {
         // signal strength: 0 or missing means none was recorded (e.g. a Hue sensor)
         const rssi = parseFloat(record.rssi);
         if (!isNaN(rssi) && rssi < 0) timeGroups[timeKey].rssis.push(rssi);
+        const lqi = parseFloat(record.lqi);
+        if (!isNaN(lqi)) timeGroups[timeKey].lqis.push(lqi);
         const battery = parseFloat(record.battery);
         if (!isNaN(battery)) timeGroups[timeKey].batteries.push(battery);
     });
@@ -152,6 +158,7 @@ function calculateHourlyAverages(data, hours = 24) {
         temperature: data.temps.reduce((a, b) => a + b, 0) / data.temps.length,
         humidity: data.humidities.reduce((a, b) => a + b, 0) / data.humidities.length,
         rssi: data.rssis.length ? data.rssis.reduce((a, b) => a + b, 0) / data.rssis.length : null,
+        lqi: data.lqis.length ? data.lqis.reduce((a, b) => a + b, 0) / data.lqis.length : null,
         battery: data.batteries.length ? data.batteries.reduce((a, b) => a + b, 0) / data.batteries.length : null
     }));
 
@@ -173,6 +180,7 @@ function calculateHourlyAverages(data, hours = 24) {
                     temperature: null,
                     humidity: null,
                     rssi: null,
+                    lqi: null,
                     battery: null
                 });
             }
@@ -227,7 +235,7 @@ async function loadTempHistory() {
         const has = field => hourlyData.some(record => record[field] !== null && !isNaN(record[field]));
         const hasHumidity = has('humidity');
         // The Battery & Signal tab only for sensors that report either (an AC's: its Wi-Fi signal; not the thermostat)
-        const hasDevice = has('battery') || has('rssi');
+        const hasDevice = has('battery') || has('rssi') || has('lqi');
         const deviceTab = document.querySelector('#history-tabs [data-tab="device"]');
         if (deviceTab) deviceTab.innerHTML = acSensor || !has('battery') ? '<i class="fas fa-wifi"></i> Signal'
             : '<i class="fas fa-battery-three-quarters"></i> Battery &amp; Signal';
@@ -267,7 +275,8 @@ async function loadTempHistory() {
             line('Temperature', 'temperature', `hsl(${hue}, 70%, 50%)`),
             ...(hasHumidity ? [line('Humidity', 'humidity', `hsl(${(hue + 120) % 360}, 70%, 50%)`, { borderDash: [5, 5] })] : []),
             ...(has('battery') && hasDevice && !acSensor ? [line('Battery', 'battery', '#22c55e', { yAxisID: 'pct', stepped: true, tension: 0, pointRadius: 0 })] : []),
-            ...(has('rssi') && hasDevice ? [line('Signal', 'rssi', '#94a3b8', { yAxisID: 'rssi', borderDash: [2, 3], pointRadius: 1.5 })] : [])
+            ...(has('rssi') && hasDevice ? [line('Signal', 'rssi', '#94a3b8', { yAxisID: 'rssi', borderDash: [2, 3], pointRadius: 1.5 })] : []),
+            ...(has('lqi') && hasDevice ? [line('Link quality', 'lqi', '#38bdf8', { yAxisID: 'lqi', borderDash: [2, 3], pointRadius: 1.5 })] : [])
         ];
 
         window.tempHistoryChart = new Chart(ctx, {
@@ -287,6 +296,9 @@ async function loadTempHistory() {
                     // Battery, 0-100 %
                     pct: { position: 'left', display: false, suggestedMin: 0, suggestedMax: 100, title: { display: true, text: 'Battery (%)' } },
                     // Signal strength in dBm: about -60 is strong, -90 weak, near -100 at the edge of reception
+                    // A Zigbee sensor's link quality, 0-255 (higher is better)
+                    lqi: { position: 'right', display: false, min: 0, max: 255,
+                           grid: { drawOnChartArea: false }, title: { display: true, text: 'Link quality (0-255)' } },
                     rssi: { position: 'right', display: false, suggestedMin: -105, suggestedMax: -55,
                             grid: { drawOnChartArea: false }, title: { display: true, text: 'Signal (dBm)' } }
                 },
@@ -299,6 +311,7 @@ async function loadTempHistory() {
                                 const label = context.dataset.label;
                                 const y = context.parsed.y;
                                 if (y === null) return `${label}: -`;
+                                if (label === 'Link quality') return `${label}: ${Math.round(y)} of 255`;
                                 return `${label}: ${label === 'Signal' ? `${Math.round(y)} dBm` : label === 'Battery' ? `${Math.round(y)}%`
                                     : y.toFixed(1) + (label === 'Temperature' ? tempUnitLabel() : '%')}`;
                             }
@@ -339,6 +352,8 @@ function applyHistoryHiddenSeries() {
     chart.options.scales.pct.display = !climate && shown('Battery');
     chart.options.scales.rssi.display = !climate && shown('Signal');
     chart.options.scales.rssi.position = shown('Battery') ? 'right' : 'left';
+    chart.options.scales.lqi.display = !climate && shown('Link quality');
+    chart.options.scales.lqi.position = shown('Battery') ? 'right' : 'left';
     chart.$noComfort = !climate;
     chart.update('none');
 }
@@ -395,6 +410,11 @@ const WIFI_SIGNAL_LEVELS = [
 
 function signalLevel(dbm, wifi = false) {
     return (wifi ? WIFI_SIGNAL_LEVELS : SIGNAL_LEVELS).find(level => dbm >= level.min).cls;
+}
+
+// A Zigbee link quality's level, for its color: roughly what Zigbee2MQTT's map shows as good, fair, poor
+function lqiLevel(lqi) {
+    return lqi >= 150 ? 'good' : lqi >= 80 ? 'fair' : 'weak';
 }
 
 // An air conditioner's own sensor (shared/lg.php acSensorReading): its signal is the unit's Wi-Fi, it has no battery
@@ -463,10 +483,11 @@ function renderSensorTable() {
         ...sensorTableData.thermometers.map(t => {
             const ac = /^AC/.test(t.mac) && / AC$/.test(t.model || '');
             const rssi = num(t.rssi) < 0 ? num(t.rssi) : null;
+            const lqi = rssi === null ? num(t.lqi) : null;  // a Zigbee sensor: its link quality instead
             return { mac: t.mac, name: t.display_name || t.name, hidden: t.hidden, wifi: ac,
                      rooms: (t.rooms || []).map(roomName).filter(Boolean).join(', '),
                      model: ac ? (t.model === 'LG AC' ? 'LG air conditioner' : 'Air conditioner') : t.mac.startsWith('HUE') ? `Hue ${t.model}` : t.model,
-                     temp: num(t.temp), humidity: num(t.humidity), battery: ac ? null : num(t.battery), rssi, age: minutesSince(t.updated),
+                     temp: num(t.temp), humidity: num(t.humidity), battery: ac ? null : num(t.battery), rssi, lqi, age: minutesSince(t.updated),
                      address: ac ? (t.address || '').toUpperCase() : t.mac.startsWith('HUE') ? '' : t.mac };  // an AC's: its Wi-Fi MAC
         }),
         ...(window.thermostats || []).map(t => ({ mac: `thermostat:${t.id}`, name: t.name || 'Thermostat', rooms: '', model: /sensi/i.test(t.model || '') ? t.model : `Sensi ${t.model || 'thermostat'}`,
@@ -497,7 +518,8 @@ function renderSensorTable() {
                     <td><span${r.temp !== null ? comfortColorStyle(r.temp) : ''}>${r.temp !== null ? `${Math.round(tempValue(r.temp))}${tempUnitLabel()}` : muted('—')}</span></td>
                     <td>${r.humidity !== null ? `<span${humidityColorStyle(r.humidity)}>${Math.round(r.humidity)}%</span>` : muted('—')}</td>
                     <td>${r.battery !== null ? `<span style="color: ${getBatteryColor(r.battery)}">${r.battery}% <i class="fas ${getBatteryIcon(r.battery)}"></i></span>` : muted('<i class="fas fa-plug"></i>')}</td>
-                    <td>${r.rssi !== null ? `<span class="signal-level ${signalLevel(r.rssi, r.wifi)}"${r.wifi ? ' title="Wi-Fi"' : ''}>${r.wifi ? '<i class="fas fa-wifi"></i> ' : ''}${r.rssi} dBm</span>` : muted('—')}</td>
+                    <td>${r.rssi !== null ? `<span class="signal-level ${signalLevel(r.rssi, r.wifi)}"${r.wifi ? ' title="Wi-Fi"' : ''}>${r.wifi ? '<i class="fas fa-wifi"></i> ' : ''}${r.rssi} dBm</span>`
+                        : r.lqi !== null && r.lqi !== undefined ? `<span class="signal-level ${lqiLevel(r.lqi)}" title="Zigbee link quality, 0-255">LQI ${r.lqi}</span>` : muted('—')}</td>
                     <td class="${stale ? 'sensor-table-stale' : ''}">${r.age === null ? 'never' : r.age < 1 ? 'just now' : `${formatAge(r.age)} ago`}</td>
                     <td>${escapeHtml(r.rooms) || muted('—')}</td>
                     <td>${escapeHtml(r.model || '') || muted('—')}</td>

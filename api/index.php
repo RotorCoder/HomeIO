@@ -2283,6 +2283,7 @@ $app->get('/thermometer-list', function (Request $request, Response $response) u
                 t.temp,
                 t.humidity,
                 t.rssi,
+                t.lqi,
                 t.battery,
                 t.updated
             FROM thermometers t
@@ -2424,7 +2425,8 @@ $app->get('/thermometer-history', function (Request $request, Response $response
                        ROUND(SUM(temp_sum) / NULLIF(SUM(temp_n), 0), 2) AS temperature,
                        ROUND(SUM(humidity_sum) / NULLIF(SUM(humidity_n), 0), 2) AS humidity,
                        ROUND(SUM(rssi_sum) / NULLIF(SUM(rssi_n), 0), 1) AS rssi,
-                       ROUND(SUM(battery_sum) / NULLIF(SUM(battery_n), 0), 1) AS battery
+                       ROUND(SUM(battery_sum) / NULLIF(SUM(battery_n), 0), 1) AS battery,
+                       ROUND(SUM(lqi_sum) / NULLIF(SUM(lqi_n), 0)) AS lqi
                 FROM thermometer_history_15min
                 WHERE mac = ? AND timestamp >= $since
                 GROUP BY 1
@@ -2432,7 +2434,7 @@ $app->get('/thermometer-history', function (Request $request, Response $response
             ");
             $stmt->execute([$mac, $hours]);
             $history = array_map(fn($row) => ['temperature' => $row['temperature'], 'humidity' => $row['humidity'],
-                'battery' => $row['battery'], 'rssi' => $row['rssi'], 'timestamp' => $row['bucket']], $stmt->fetchAll(PDO::FETCH_ASSOC));
+                'battery' => $row['battery'], 'rssi' => $row['rssi'], 'lqi' => $row['lqi'], 'timestamp' => $row['bucket']], $stmt->fetchAll(PDO::FETCH_ASSOC));
 
             $stats = [];
             foreach (['temperature' => ['temp_max', 'temp_min'], 'humidity' => ['humidity_max', 'humidity_min']] as $field => [$maxCol, $minCol]) {
@@ -2462,6 +2464,7 @@ $app->get('/thermometer-history', function (Request $request, Response $response
                     humidity,
                     battery,
                     rssi,
+                    lqi,
                     DATE_FORMAT(timestamp, '%Y-%m-%d %H:%i:%s') as timestamp
                 FROM thermometer_history 
                 WHERE mac = ? 
@@ -2475,6 +2478,7 @@ $app->get('/thermometer-history', function (Request $request, Response $response
                     humidity,
                     battery,
                     rssi,
+                    lqi,
                     DATE_FORMAT(timestamp, '%Y-%m-%d %H:%i') as timestamp
                 FROM thermometer_history 
                 WHERE mac = ? 
