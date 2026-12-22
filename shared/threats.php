@@ -16,7 +16,21 @@ function webProbeReport() {
 
 function threatReport() {
     $report = json_decode(@file_get_contents(THREATS_FILE) ?: 'null', true);
-    return is_array($report) ? $report : null;
+    if (!is_array($report)) return null;
+    // Left out entirely (2026-12-22, the owner's choice): internet-wide scanners knocking on this server from outside.
+    // UniFi calls them "Threat detected (known destination client)": a scanning service on its threat list (Palo Alto
+    // Networks, Shadowserver...) contacting the forwarded web ports. They get nothing (non-US addresses are dropped,
+    // probes are blacked out, HomeIO needs a sign-in), and the USG can't block them without falling over. Anything
+    // else still shows and alerts - including a device inside the network contacting a known-bad address.
+    $report['alerts'] = array_values(array_filter($report['alerts'] ?? [], fn($a) => !threatIsInboundScanner($a)));
+    return $report;
+}
+
+function threatIsInboundScanner(array $a) {
+    if (stripos((string)($a['signature'] ?? ''), 'known destination client') === false) return false;
+    $src = (string)($a['src_ip'] ?? '');
+    // From outside the network (a public address), to one of ours
+    return filter_var($src, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
 }
 
 // Once: Security alerts go to whoever already gets System alerts
