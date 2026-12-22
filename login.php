@@ -15,13 +15,18 @@ require_once __DIR__ . '/shared/demo.php';
 // The public demo (shared/demo.php): one tap signs in as its view-only demo account. No password is checked and
 // nothing here exists outside the demo's own database and config.
 if (demoMode()) {
+    require_once __DIR__ . '/shared/demo_visits.php';  // visits are recorded (the page says so)
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') demoVisitLanding();
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = authDb()->prepare("SELECT id, username, is_admin FROM users WHERE username = ?");
         $stmt->execute([$config['demo_user'] ?? 'demo']);
         $demoUser = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($demoUser) {
+            authStartSession();
+            $landing = $_SESSION['demo_landing'] ?? [];
             authLoginSucceeded($demoUser);
             authLoginUser($demoUser, 'demo');
+            demoVisitStart($landing);
             header('Location: index.php');
             exit;
         }
@@ -282,6 +287,8 @@ if (!demoMode() && $_SERVER['REQUEST_METHOD'] === 'POST' && $pending && isset($_
         <form id="login-form" method="POST" action="login.php">
             <p class="twofa-note">This is a <strong>demo</strong> with made-up rooms and devices, separate from any real home.
                 Switch things on and off as you like; settings are read-only and everything resets every 30 minutes.</p>
+            <p class="twofa-note demo-privacy">Visits are recorded to see how the demo is used: your IP address, browser and
+                device details, where you came from, and what you do here.</p>
             <div class="input-group">
                 <label for="username">Username</label>
                 <input type="text" id="username" name="username" value="demo" readonly>

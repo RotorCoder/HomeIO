@@ -2368,6 +2368,29 @@ $app->post('/update-thermometer', function (Request $request, Response $response
     }
 });
 
+// Users > Demo visitors (admin; js/demo-visitors.js): who used the public demo, from its own database
+// (shared/demo_visits.php; this account may only read that one table). Newest first, the last 500 visits.
+$app->get('/demo-visitors', function (Request $request, Response $response) use ($config) {
+    try {
+        require_once __DIR__ . '/../shared/sessions.php';
+        $pdo = getDatabaseConnection($config);
+        $db = preg_replace('/[^A-Za-z0-9_]/', '', $config['demo_database'] ?? 'homeio_demo');
+        $rows = $pdo->query("SELECT *, UNIX_TIMESTAMP(started_at) AS started, UNIX_TIMESTAMP(last_seen_at) AS last_seen,
+                                    UNIX_TIMESTAMP(landed_at) AS landed
+                             FROM `$db`.demo_visits ORDER BY started_at DESC LIMIT 500")->fetchAll(PDO::FETCH_ASSOC);
+        $own = ['127.0.0.1', '::1', (string)gethostbyname('rotorcoder.com')];
+        foreach ($rows as &$row) {
+            $row['device'] = sessionsDeviceName($row['user_agent']);
+            $row['where'] = in_array($row['ip_address'], $own, true) ? 'this server (HomeIO\'s own tests)' : sessionsPlace($row['ip_address']);
+            $row['action_counts'] = json_decode((string)$row['action_counts'], true) ?: [];
+            $row['changes'] = json_decode((string)$row['changes'], true) ?: [];
+        }
+        return sendSuccessResponse($response, ['visits' => $rows]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
 $app->get('/thermometer-history', function (Request $request, Response $response) use ($config) {
     try {
         validateRequiredParams($request->getQueryParams(), ['mac']);

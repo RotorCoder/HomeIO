@@ -98,8 +98,10 @@ if (($argv[2] ?? '') === '--tick') {
     exit;
 }
 
-// ---- Start clean: every table empty (schema stays)
+// ---- Start clean: every table empty (schema stays) - except who visited (shared/demo_visits.php), which the real
+// HomeIO shows in Users > Demo visitors
 foreach ($pdo->query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'")->fetchAll(PDO::FETCH_COLUMN) as $table) {
+    if ($table === 'demo_visits') continue;
     $pdo->exec("DELETE FROM `$table`");
 }
 

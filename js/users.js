@@ -10,7 +10,10 @@ function showUserManagement(tab) {
     }
     let saved = null;
     try { saved = localStorage.getItem('usersTab'); } catch (e) { /* storage blocked */ }
-    const tabs = ['users', 'logins', 'notify'];
+    // (the public demo itself has no Demo visitors tab)
+    const demoTab = popup.querySelector('#user-tabs [data-tab="demo"]');
+    if (demoTab) demoTab.hidden = Boolean(window.homeioUser?.demo);
+    const tabs = window.homeioUser?.demo ? ['users', 'logins', 'notify'] : ['users', 'logins', 'notify', 'demo'];
     tab = tabs.includes(tab) ? tab : (tabs.includes(saved) ? saved : 'users');
     popup.querySelectorAll('[id$="-panel"]').forEach(panel => delete panel.dataset.loaded);  // fresh on each opening
     popup.style.display = 'block';
@@ -23,13 +26,14 @@ function setUserTab(tab) {
         b.classList.toggle('active', b.dataset.tab === tab);
         b.setAttribute('aria-selected', b.dataset.tab === tab);
     });
-    ['users', 'logins', 'notify'].forEach(key => { document.getElementById(`user-${key}-panel`).hidden = key !== tab; });
+    ['users', 'logins', 'notify', 'demo'].forEach(key => { document.getElementById(`user-${key}-panel`).hidden = key !== tab; });
     document.getElementById('user-add-btn').hidden = tab !== 'users';  // Add User belongs to the Users tab
     const panel = document.getElementById(`user-${tab}-panel`);
     if (panel.dataset.loaded) return;
     panel.dataset.loaded = '1';
     if (tab === 'users') loadUserList();
     else if (tab === 'logins') loadLoginHistory(7);
+    else if (tab === 'demo') loadDemoVisitors();
     else startNotificationSettings();
 }
 

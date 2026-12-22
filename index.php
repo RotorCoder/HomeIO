@@ -37,7 +37,7 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=202612212100">
+        <link rel="stylesheet" href="assets/css/styles.css?v=202612221005">
         <link rel="stylesheet" href="assets/css/dark.css?v=20261203a">
         <!-- First: binds data-on* handlers (no inline JavaScript is allowed: Content-Security-Policy) -->
         <script src="js/actions.js?v=202612202330"></script>
@@ -101,6 +101,7 @@ curl_close($curl);
         
         <script type="application/json" id="homeio-start"><?= json_encode($pageStart, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?></script>
         <script src="js/boot.js?v=202612202100"></script>
+        <?php if (!empty($config['demo'])): ?><script src="js/demo-visit.js?v=202612221000"></script><?php endif; ?>
         <script src="js/units.js?v=20261217a"></script>
         <script src="js/api-secure.js?v=202612191454"></script>
         <script src="js/ui.js?v=202612212100"></script>
@@ -123,10 +124,11 @@ curl_close($curl);
         <script src="js/rooms.js?v=202612202100"></script>
         <script src="js/icon-picker.js?v=20261215a"></script>
         <script src="js/remote.js?v=202612202100"></script>
-        <script src="js/users.js?v=202612210200"></script>
+        <script src="js/users.js?v=202612221005"></script>
         <script src="js/webauthn.js?v=202612191306"></script>
         <script src="js/account.js?v=202612210200"></script>
         <script src="js/sessions.js?v=202612210200"></script>
+        <script src="js/demo-visitors.js?v=202612221000"></script>
         <script src="js/reauth.js?v=202612212100"></script>
         <script src="js/fuel.js?v=202612202100"></script>
         <script src="js/activity.js?v=202612202100"></script>
