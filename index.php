@@ -128,7 +128,7 @@ curl_close($curl);
         <script src="js/webauthn.js?v=202612191306"></script>
         <script src="js/account.js?v=202612210200"></script>
         <script src="js/sessions.js?v=202612210200"></script>
-        <script src="js/demo-visitors.js?v=202612221000"></script>
+        <script src="js/demo-visitors.js?v=202612221030"></script>
         <script src="js/reauth.js?v=202612212100"></script>
         <script src="js/fuel.js?v=202612202100"></script>
         <script src="js/activity.js?v=202612202100"></script>

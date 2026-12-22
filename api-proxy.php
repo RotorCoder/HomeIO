@@ -50,11 +50,6 @@ if ($endpointName === 'update-device-config' && $_SERVER['REQUEST_METHOD'] === '
         if ($stmt->fetchColumn() === 'lock_off') authRequireMfaNow($user, 'Unlocking this device');
     }
 }
-// The public demo: each call counted for the visit, device switches noted (shared/demo_visits.php)
-if (demoMode()) {
-    require_once __DIR__ . '/shared/demo_visits.php';
-    demoVisitAction($endpointName, $_SERVER['REQUEST_METHOD'], $_SERVER['REQUEST_METHOD'] === 'POST' ? file_get_contents('php://input') : null);
-}
 // The public demo answers only its own reads and device switching (shared/demo.php)
 if (($refusal = demoRefusal($endpointName, $_SERVER['REQUEST_METHOD'])) !== null) {
     http_response_code(403);

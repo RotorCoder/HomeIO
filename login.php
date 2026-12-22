@@ -23,10 +23,10 @@ if (demoMode()) {
         $demoUser = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($demoUser) {
             authStartSession();
-            $landing = $_SESSION['demo_landing'] ?? [];
+            $visitId = (int)($_SESSION['demo_visit_id'] ?? 0);
             authLoginSucceeded($demoUser);
             authLoginUser($demoUser, 'demo');
-            demoVisitStart($landing);
+            demoVisitStart($visitId);
             header('Location: index.php');
             exit;
         }
@@ -287,8 +287,8 @@ if (!demoMode() && $_SERVER['REQUEST_METHOD'] === 'POST' && $pending && isset($_
         <form id="login-form" method="POST" action="login.php">
             <p class="twofa-note">This is a <strong>demo</strong> with made-up rooms and devices, separate from any real home.
                 Switch things on and off as you like; settings are read-only and everything resets every 30 minutes.</p>
-            <p class="twofa-note demo-privacy">Visits are recorded to see how the demo is used: your IP address, browser and
-                device details, where you came from, and what you do here.</p>
+            <p class="twofa-note demo-privacy">Visits are recorded: your IP address, browser and device details, and where
+                you came from.</p>
             <div class="input-group">
                 <label for="username">Username</label>
                 <input type="text" id="username" name="username" value="demo" readonly>
