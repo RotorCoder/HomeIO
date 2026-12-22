@@ -79,7 +79,9 @@ having it is kept short, without letting an update break the house:
 
 Each install, rollback or update waiting for a person sends a phone alert, and the Server page's Updates tab shows
 what each updater last did and when it runs next. A CVE report (Debian's security tracker, Composer audit, image ages)
-refreshes every 6 hours.
+refreshes every 6 hours. It separates fixes that can be installed now from fixes Debian has made but not yet released
+for this release (which wait for a point release and then install by themselves), so the alarm only goes red when
+there's something to install.
 
 <p align="center">
     <img src="assets/images/readme/security/login-2fa.png" width="200" alt="Two-factor code step">
@@ -121,8 +123,11 @@ refreshes every 6 hours.
 - Two-factor sign-in and passkeys managed by each user under **Account**.
 
 ### Climate
-- Govee Bluetooth thermometers, Hue motion sensors' temperature, air conditioners' own sensors and the Sensi
-  thermostat, with history charts, comfort-zone colors, high/low, and a stale-sensor alert.
+- Govee Bluetooth thermometers, Zigbee temperature/humidity sensors, Hue motion sensors' temperature, air
+  conditioners' own sensors and the Sensi thermostat, with history charts, comfort-zone colors, high/low, and a
+  stale-sensor alert.
+- **History**: 60 minutes (every reading at the second it arrived), 24 hours, 7 and 30 days (averaged from 15-minute
+  summaries, with the exact high and low and when they happened); battery and signal for sensors that report them.
 - Air conditioners: LG (ThinQ) and Midea / Arctic King units, with modes, fan and target temperature.
 - Smart plugs used as thermostats (a heater or fan plug with Auto mode and a timer).
 - **House Map**: a floor plan with three views (temperatures, cameras, devices), each arranged by dragging.
@@ -179,7 +184,7 @@ refreshes every 6 hours.
 
 | Brand / system | How HomeIO talks to it |
 |---|---|
-| Zigbee (Innr, Third Reality, Hue dimmer switches, ...) | [Zigbee2MQTT](https://www.zigbee2mqtt.io) over MQTT; plugs are set to report on their own (on/off at once, power and voltage on small changes, every 60 s at most) |
+| Zigbee (Innr, Third Reality, SONOFF, Hue dimmer switches, ...) | [Zigbee2MQTT](https://www.zigbee2mqtt.io) over MQTT; plugs are set to report on their own (on/off at once, power and voltage on small changes, every 60 s at most); temperature/humidity sensors (e.g. SONOFF SNZB-02DR2) become thermometers by themselves, reporting on small changes and every minute |
 | Philips Hue | Hue Bridge local API, with its event stream for instant updates |
 | Govee | Local LAN API for lights with LAN Control on, else the Govee cloud API; Bluetooth for thermometers and remotes (decoded with [govee-ble](https://github.com/Bluetooth-Devices/govee-ble)) |
 | Kasa / TP-Link | Local network, through the `homeio-kasa` Python service (including newer TPAP firmware) |
