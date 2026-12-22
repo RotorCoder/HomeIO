@@ -235,6 +235,13 @@ if (!demoMode() && $_SERVER['REQUEST_METHOD'] === 'POST' && $pending && isset($_
             font-size: .95rem;
             line-height: 1.4;
         }
+        /* The demo's "Visits are recorded" line: smaller, right under the note above it (the form's gap and the
+           note's margin would otherwise both apply) */
+        .twofa-note.demo-privacy {
+            margin-top: -1.5rem;
+            font-size: .8rem;
+            color: #8a8a8a;
+        }
         .twofa-restart {
             margin-top: 1rem;
             text-align: center;
