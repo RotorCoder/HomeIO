@@ -76,9 +76,13 @@ function demoVisitAction($endpoint, $method, $body) {
             $stmt->execute([(string)($data['id'] ?? '')]);
             $change = ['at' => date('Y-m-d H:i:s'), 'target' => $stmt->fetchColumn() ?: (string)($data['id'] ?? ''),
                        'command' => (string)($data['command'] ?? ''), 'value' => is_scalar($data['value'] ?? null) ? $data['value'] : null];
-            $pdo->prepare("UPDATE demo_visits SET changes = JSON_ARRAY_APPEND(COALESCE(changes, '[]'), '$', CAST(? AS JSON))
-                           WHERE id = ? AND JSON_LENGTH(COALESCE(changes, '[]')) < " . DEMO_VISIT_CHANGES_KEPT)
-                ->execute([json_encode($change), $id]);
+            $stmt = $pdo->prepare("SELECT changes FROM demo_visits WHERE id = ?");
+            $stmt->execute([$id]);
+            $changes = json_decode((string)$stmt->fetchColumn(), true) ?: [];
+            if (count($changes) < DEMO_VISIT_CHANGES_KEPT) {
+                $changes[] = $change;
+                $pdo->prepare("UPDATE demo_visits SET changes = ? WHERE id = ?")->execute([json_encode($changes), $id]);
+            }
         }
     } catch (Throwable $e) {
         error_log('HomeIO demo visit: ' . $e->getMessage());
