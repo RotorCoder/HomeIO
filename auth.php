@@ -319,8 +319,9 @@ function authCurrentUser() {
         }
     }
 
-    // Not signed in: start clean, but keep a sign-in waiting for its two-factor code (login.php, shared/totp.php)
-    $_SESSION = isset($_SESSION['pending_2fa']) ? ['pending_2fa' => $_SESSION['pending_2fa']] : [];
+    // Not signed in: start clean, but keep a sign-in waiting for its two-factor code (login.php, shared/totp.php) and,
+    // in the public demo, which visit this is (shared/demo_visits.php)
+    $_SESSION = array_intersect_key($_SESSION, ['pending_2fa' => 1, 'demo_visit_id' => 1]);
     return authTryRememberCookie();
 }
 
