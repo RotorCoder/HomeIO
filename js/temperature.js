@@ -10,7 +10,7 @@ async function showTempHistory(mac, deviceName) {
     await loadTempHistory();
 }
 
-// Range buttons (24 hours / 7 days / 30 days): highlight the chosen one and reload unless told not to
+// Range buttons (60 min / 24 hours / 7 days / 30 days): highlight the chosen one and reload unless told not to
 function setTempHistoryRange(hours, reload = true) {
     const popup = document.getElementById('history-popup');
     popup.dataset.hours = hours;
@@ -92,12 +92,24 @@ function updateHistoryTable(historyData) {
     const shown = columns.filter(Boolean);
     thead.innerHTML = `<th>Time</th>${shown.map(([label]) => `<th>${label}</th>`).join('')}`;
     tbody.innerHTML = [...historyData].reverse().map(record => {
-        const when = record.timestamp.toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        // 60 minutes: to the second (each reading as it came); longer ranges: the averaged time slot
+        const when = record.timestamp.toLocaleString([], historyTableSeconds()
+            ? { hour: 'numeric', minute: '2-digit', second: '2-digit' }
+            : { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
         return `<tr><td>${when}</td>${shown.map(([, cell]) => `<td>${cell(record)}</td>`).join('')}</tr>`;
     }).join('');
 }
 
 function calculateHourlyAverages(data, hours = 24) {
+    // 60 minutes: every reading as it was recorded, at its own time (to the second) - nothing averaged
+    if (String(hours) === '1') {
+        const num = v => (v === null || v === undefined || v === '' ? null : parseFloat(v));
+        return data.map(record => {
+            const rssi = num(record.rssi);
+            return { timestamp: parseLocalTimestamp(record.timestamp), temperature: num(record.temperature), humidity: num(record.humidity),
+                     battery: num(record.battery), rssi: rssi !== null && rssi < 0 ? rssi : null };
+        }).filter(r => r.timestamp).sort((a, b) => a.timestamp - b.timestamp);
+    }
     const timeGroups = {};
     const interval = hours == 24 ? 15 : (hours == 720 ? 240 : 60);
     
@@ -246,7 +258,7 @@ async function loadTempHistory() {
         const line = (label, field, color, extra = {}) => ({
             // temperatures in the person's unit (js/units.js); the comfort bands follow (chart.$tempC)
             label, data: hourlyData.map(record => ({ x: record.timestamp, y: field === 'temperature' ? tempValue(record[field]) : record[field] })),
-            borderColor: color, tension: 0.3, pointRadius: 2, spanGaps: true, ...extra
+            borderColor: color, tension: hours === '1' ? 0 : 0.3, pointRadius: hours === '1' ? 3 : 2, spanGaps: true, ...extra
         });
         const datasets = [
             line('Temperature', 'temperature', `hsl(${hue}, 70%, 50%)`),
@@ -264,7 +276,10 @@ async function loadTempHistory() {
                 maintainAspectRatio: false,
                 interaction: { mode: 'nearest', intersect: false },
                 scales: {
-                    x: { type: 'time', time: { unit: hours === '24' ? 'hour' : 'day' }, display: true },
+                    // The whole range, ending now: readings sit where they happened (a sensor that only just started
+                    // reporting is at the right, not stretched across the chart)
+                    x: { type: 'time', time: { unit: hours === '1' ? 'minute' : hours === '24' ? 'hour' : 'day', stepSize: hours === '1' ? 10 : undefined },
+                         min: Date.now() - Number(hours) * 3600000, max: Date.now(), display: true },
                     y: { display: true, title: { display: true, text: `Temperature (${tempUnitLabel()})` } },
                     // Battery, 0-100 %
                     pct: { position: 'left', display: false, suggestedMin: 0, suggestedMax: 100, title: { display: true, text: 'Battery (%)' } },
@@ -494,7 +509,9 @@ function renderSensorTable() {
 // stats (7 and 30 days, whose history comes averaged): the exact highs and lows, worked out on the server
 function renderHistoryStats(history, hours, stats = null) {
     const container = document.getElementById('history-stats');
-    const when = record => parseLocalTimestamp(record.timestamp).toLocaleString([], hours === '24'
+    const when = record => parseLocalTimestamp(record.timestamp).toLocaleString([], hours === '1'
+        ? { hour: 'numeric', minute: '2-digit', second: '2-digit' }
+        : hours === '24'
         ? { hour: 'numeric', minute: '2-digit' }
         : { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -524,6 +541,10 @@ function renderHistoryStats(history, hours, stats = null) {
 
 function isOutsideSensor(name) {
     return /outside|outdoor/i.test(name);
+}
+
+function historyTableSeconds() {
+    return document.getElementById('history-popup')?.dataset.hours === '1';
 }
 
 function parseLocalTimestamp(value) {

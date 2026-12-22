@@ -14,6 +14,7 @@
             <div class="tstat-history">
                 <div class="history-controls">
                     <div class="at-range" id="history-range" role="group" aria-label="Time range">
+                        <button type="button" class="login-range-btn" data-hours="1" data-onclick="setTempHistoryRange(1)">60 min</button>
                         <button type="button" class="login-range-btn active" data-hours="24" data-onclick="setTempHistoryRange(24)">24 hours</button>
                         <button type="button" class="login-range-btn" data-hours="168" data-onclick="setTempHistoryRange(168)">7 days</button>
                         <button type="button" class="login-range-btn" data-hours="720" data-onclick="setTempHistoryRange(720)">30 days</button>
