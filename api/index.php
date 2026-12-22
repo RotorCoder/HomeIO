@@ -2373,15 +2373,20 @@ $app->post('/update-thermometer', function (Request $request, Response $response
 $app->get('/demo-visitors', function (Request $request, Response $response) use ($config) {
     try {
         require_once __DIR__ . '/../shared/sessions.php';
+        require_once __DIR__ . '/../shared/ip_intel.php';
         $pdo = getDatabaseConnection($config);
         $db = preg_replace('/[^A-Za-z0-9_]/', '', $config['demo_database'] ?? 'homeio_demo');
         $rows = $pdo->query("SELECT *, UNIX_TIMESTAMP(COALESCE(landed_at, started_at)) AS started, UNIX_TIMESTAMP(last_seen_at) AS last_seen,
                                     UNIX_TIMESTAMP(signed_in_at) AS signed_in
-                             FROM `$db`.demo_visits ORDER BY started_at DESC LIMIT 500")->fetchAll(PDO::FETCH_ASSOC);
+                             FROM `$db`.demo_visits ORDER BY COALESCE(landed_at, started_at) DESC, id DESC LIMIT 500")->fetchAll(PDO::FETCH_ASSOC);
         $own = ['127.0.0.1', '::1', (string)gethostbyname('rotorcoder.com')];
+        // Where each address is and what kind of network (shared/ip_intel.php; cached 30 days)
+        $intel = ipIntelMany($pdo, array_column($rows, 'ip_address'));
         foreach ($rows as &$row) {
+            $row['intel'] = $intel[$row['ip_address']] ?? null;
             $row['device'] = sessionsDeviceName($row['user_agent']);
-            $row['where'] = in_array($row['ip_address'], $own, true) ? 'this server (HomeIO\'s own tests)' : sessionsPlace($row['ip_address']);
+            $row['where'] = in_array($row['ip_address'], $own, true) ? 'this server (HomeIO\'s own tests)'
+                : (filter_var($row['ip_address'], FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) ? null : 'home network');
         }
         return sendSuccessResponse($response, ['visits' => $rows]);
     } catch (Exception $e) {
