@@ -9,8 +9,6 @@
 // temperature or fan speed while the unit is on.
 
 require_once __DIR__ . '/mqtt.php';
-require_once __DIR__ . '/climate_limits.php';  // ACs kept to the house's temperature limits
-require_once __DIR__ . '/activity.php';        // ...with an Activity entry when one is put back
 
 const LG_API_KEY = 'v6GFvkweNo7DK7yD3ylIZ9w52aKBU0eJ7wLXkSR3';  // the public key LG's own SDK (thinqconnect) sends
 const LG_POLL_SECONDS = 15;
@@ -137,16 +135,6 @@ function lgSync(PDO $pdo, $config, ?string $only = null) {
                 ->execute([$id, $parsed['mode'], $parsed['target_f'], $parsed['current_f'], $parsed['fan'], $parsed['filter_used'], $parsed['filter_life']]);
             foreach (['mode', 'target_f', 'current_f', 'fan'] as $k) if ((string)($old[$k] ?? '') !== (string)$parsed[$k]) $changed = true;
             if ($parsed['current_f'] !== null) acSensorReading($pdo, $id, $parsed['current_f']);
-            // Set outside the house's temperature limits (its remote, the LG app): put back (shared/climate_limits.php)
-            $limited = climateLimitAcTarget(climateLimits($pdo), $parsed['mode'], $parsed['target_f']);
-            if ($parsed['power'] === 'on' && $limited !== null && $limited !== $parsed['target_f'] && acLimitDue($id)) {
-                try {
-                    lgSendCommand($config, $id, ['name' => 'ac', 'value' => ['target' => $limited]]);
-                    acLimitLog($pdo, $id, $parsed['target_f'], $limited);
-                } catch (Exception $e) {
-                    error_log("HomeIO: couldn't put {$id} back to {$limited}°: " . $e->getMessage());
-                }
-            }
         }
     }
     return $changed;
@@ -157,24 +145,6 @@ function lgSync(PDO $pdo, $config, ?string $only = null) {
 // value, and history at most every AC_SENSOR_HISTORY_SECONDS, so it's in Sensor Data, its rooms and the 15-minute
 // summary. The unit measures at its air intake: near the unit, and pulled toward its output while it runs.
 const AC_SENSOR_HISTORY_SECONDS = 60;
-
-// An AC set outside the temperature limits is put back at most once a minute each (one that won't take it isn't asked
-// every poll), with an Activity entry saying why
-function acLimitDue(string $device) {
-    static $last = [];
-    if (time() - ($last[$device] ?? 0) < 60) return false;
-    $last[$device] = time();
-    return true;
-}
-
-function acLimitLog(PDO $pdo, string $device, $from, int $to) {
-    $stmt = $pdo->prepare("SELECT COALESCE(NULLIF(preferredName, ''), device_name) FROM devices WHERE device = ?");
-    $stmt->execute([$device]);
-    if (function_exists('logActivity')) {
-        logActivity($pdo, 'auto', 'Temperature limits', 'device', $device, $stmt->fetchColumn() ?: null, ['name' => 'ac', 'value' => ['target' => $to]]);
-    }
-    error_log("HomeIO: $device was set to {$from}°, outside the temperature limits: put back to {$to}°");
-}
 
 function acSensorKey(string $device) {
     return 'AC' . strtoupper(substr(md5($device), 0, 15));

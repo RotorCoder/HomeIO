@@ -4,7 +4,6 @@ use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
 require_once __DIR__ . '/../shared/sensi.php';
-require_once __DIR__ . '/../shared/climate_limits.php';
 
 const SENSI_MODES = ['off', 'heat', 'cool', 'auto', 'aux'];
 const SENSI_FAN_MODES = ['auto', 'on'];
@@ -96,9 +95,6 @@ class SensiRoutes {
                         }
                         $value = (int)$value;
                         [$low, $high] = SENSI_SETPOINT_RANGES[$mode];
-                        // ...and inside the house's temperature limits (shared/climate_limits.php)
-                        $limits = climateLimits($pdo);
-                        if ($mode === 'heat') $high = min($high, $limits['heat_max']); else $low = max($low, $limits['cool_min']);
                         if ($value < $low || $value > $high) {
                             throw new Exception(ucfirst($mode) . " temperature must be between $low and $high");
                         }

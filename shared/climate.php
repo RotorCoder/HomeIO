@@ -20,7 +20,7 @@
 // plug_climate.enabled: thermostat mode is set up (the Auto button shows); auto: the plug is in Auto now.
 
 require_once __DIR__ . '/schema_cache.php';  // ensure*() run once (not every request)
-require_once __DIR__ . '/climate_limits.php';  // nothing heats above / cools below the house's limits
+require_once __DIR__ . '/climate_limits.php';  // heaters keep to the heating limit
 const CLIMATE_MODES = [
     'heat' => ['measure' => 'temp', 'on_when' => 'low', 'label' => 'heating'],
     'cool' => ['measure' => 'temp', 'on_when' => 'high', 'label' => 'cooling'],
@@ -119,13 +119,10 @@ function savePlugClimate($pdo, $device, $data, $user) {
         [$min, $max] = CLIMATE_MODES[$mode]['measure'] === 'temp' ? [32, 100] : [5, 95];
         if ($low < $min || $high > $max) throw new Exception("The range must be within $min to $max");
         if ($high - $low < 1) throw new Exception('The high must be at least 1 above the low');
-        // The house's temperature limits (shared/climate_limits.php)
+        // The heating limit (shared/climate_limits.php)
         $limits = climateLimits($pdo);
         if ($mode === 'heat' && $high > $limits['heat_max']) {
-            throw new Exception("The high can't be above {$limits['heat_max']}°: nothing heats above that (Configuration > Temperature limits)");
-        }
-        if ($mode === 'cool' && $low < $limits['cool_min']) {
-            throw new Exception("The low can't be below {$limits['cool_min']}°: nothing cools below that (Configuration > Temperature limits)");
+            throw new Exception("The high can't be above {$limits['heat_max']}°: no heater heats above that (Configuration > Temperature limits)");
         }
     }
     // Taking thermostat mode away also leaves Auto (the plug stays as it is)
@@ -292,16 +289,11 @@ function runPlugClimate($pdo, $log, $only = null) {
 
         $low = (float)$row['low'];
         $high = (float)$row['high'];
-        // Kept to the house's temperature limits, also for a range saved before them (shared/climate_limits.php)
-        if ($row['mode'] === 'heat' || $row['mode'] === 'cool') {
+        // Kept to the heating limit, also for a range saved before it (shared/climate_limits.php)
+        if ($row['mode'] === 'heat') {
             $limits ??= climateLimits($pdo);
-            if ($row['mode'] === 'heat') {
-                $high = min($high, (float)$limits['heat_max']);
-                $low = min($low, $high - 1);
-            } else {
-                $low = max($low, (float)$limits['cool_min']);
-                $high = max($high, $low + 1);
-            }
+            $high = min($high, (float)$limits['heat_max']);
+            $low = min($low, $high - 1);
         }
         $want = null;
         if ($mode['on_when'] === 'low') {

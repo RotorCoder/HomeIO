@@ -53,6 +53,7 @@ try {
     }
     if (date('H:i') === '04:35') pruneGoveeCallLog($pdo, $log);  // the Govee call log kept to 2 days (shared/notify.php)
     runPlugClimate($pdo, $log);    // plugs in thermostat mode (shared/climate.php)
+    runHeaterCutoff($pdo, $log);   // heaters on smart plugs off at the heating limit (shared/climate_limits.php)
     // Hue remotes on the bridge (shared/hue_sync.php): after a preset or group change, and hourly to catch edits
     $huePending = $pdo->query("SELECT value FROM settings WHERE name = 'hue_sync_pending'")->fetchColumn();
     try {
@@ -75,6 +76,7 @@ try {
     $fastChecks = function () use ($pdo, $log, &$lastFast) {
         $lastFast = microtime(true);
         runPlugClimate($pdo, $log);
+        runHeaterCutoff($pdo, $log);
         runReadingAutomations($pdo, $log);
         runKeepOnDevices($pdo, $log);
         runLaundryLight($pdo, $log);

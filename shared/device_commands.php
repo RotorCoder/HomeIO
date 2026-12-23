@@ -13,7 +13,7 @@
 // brightness for one locked off) as skipped as it's queued, whatever queued it (dashboard, groups, schedules, Auto,
 // remotes), and the state synchronizer then shows it as it really is. Any lock also stops its schedules, timer and Auto.
 require_once __DIR__ . '/schema_cache.php';  // ensure*() run once (not every request)
-require_once __DIR__ . '/climate_limits.php';  // an AC's target kept to the house's temperature limits
+require_once __DIR__ . '/climate_limits.php';  // heaters can't be switched on at the heating limit
 const POWER_LOCKS = ['locked', 'keep_on', 'lock_off'];
 const KEEP_ON_RETRY_SECONDS = 120;
 
@@ -175,6 +175,19 @@ function queueDeviceCommand($pdo, $type, $id, $name, $value) {
         $turningOff = $name === 'turn' && $value === 'off';
         if ($turningOff && in_array($lock, ['locked', 'keep_on'], true)) continue;  // stays on (a group's other members still turn off)
         if (!$turningOff && $lock === 'lock_off') continue;  // locked off: never on (a group's other members still turn on)
+        // A heater at the heating limit can't be switched on (shared/climate_limits.php): said when it's the only one,
+        // skipped in a group (the group's other members still turn on)
+        if ($name === 'turn' && $value === 'on') {
+            try {
+                $over = heaterOverLimit($pdo, (string)$deviceId);
+            } catch (PDOException $e) {
+                $over = null;  // a database without these tables (the demo)
+            }
+            if ($over) {
+                if ($type === 'device') throw new Exception("It's {$over[0]}° ({$over[1]}): heaters can't be switched on at the {$over[2]}° heating limit");
+                continue;
+            }
+        }
         switch ($name) {
             case 'brightness':
                 $pdo->prepare("UPDATE devices SET preferredBrightness = ?, preferredPowerState = 'on' WHERE device = ?")
@@ -189,15 +202,6 @@ function queueDeviceCommand($pdo, $type, $id, $name, $value) {
                 if (isset($value['mode']) || ($value['power'] ?? null) === 'on') {
                     $value['power'] = 'on';
                     $pdo->prepare("UPDATE devices SET preferredPowerState = 'on' WHERE device = ?")->execute([$deviceId]);
-                }
-                if (isset($value['target'])) {  // not below the house's limit (shared/climate_limits.php), in the mode it'll be in
-                    $acMode = $value['mode'] ?? null;
-                    if ($acMode === null) {
-                        $modeStmt = $pdo->prepare("SELECT mode FROM ac_state WHERE device = ?");
-                        $modeStmt->execute([$deviceId]);
-                        $acMode = $modeStmt->fetchColumn() ?: 'COOL';
-                    }
-                    $value['target'] = climateLimitAcTarget(climateLimits($pdo), $acMode, $value['target']);
                 }
                 break;
             default:

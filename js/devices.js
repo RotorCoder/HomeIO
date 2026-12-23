@@ -280,13 +280,11 @@ const APPLIANCE_DONE_SENSED_HOURS = 48;  // ...or, for a machine that can tell i
 let deviceTimers = {};
 let plugClimates = {};  // plugs in thermostat mode (shared/climate.php): device -> {mode, measure, low, high, value}
 let cardSensors = {};   // devices showing a sensor's humidity just for reading: device -> {sensor, sensor_name, humidity, stale}
-// The house's temperature limits (shared/climate_limits.php; Configuration > Temperature limits): pickers offer only
-// temperatures inside them (the server enforces them whatever is sent)
-let houseClimateLimits = { cool_min: 65, heat_max: 75 };
+// The heating limit for heaters on smart plugs (shared/climate_limits.php; Configuration > Temperature limits), for
+// the thermostat-mode settings' hint (the server enforces it)
+let houseClimateLimits = { heat_max: 75 };
 function setClimateLimits(limits) {
-    if (limits && Number.isFinite(Number(limits.cool_min)) && Number.isFinite(Number(limits.heat_max))) {
-        houseClimateLimits = { cool_min: Number(limits.cool_min), heat_max: Number(limits.heat_max) };
-    }
+    if (limits && Number.isFinite(Number(limits.heat_max))) houseClimateLimits = { heat_max: Number(limits.heat_max) };
 }
 
 function setDeviceTimers(timers, climates, sensors) {
@@ -924,7 +922,7 @@ function stepAcTarget(id, step) {
     const span = document.querySelector(`[data-ac-target="${CSS.escape(id)}"]`);
     const now = acPending[id]?.target ?? parseInt(span?.textContent, 10);
     if (!Number.isFinite(now)) return;
-    const target = Math.max(60, houseClimateLimits.cool_min, Math.min(86, now + step));  // not below the cooling limit
+    const target = Math.max(60, Math.min(86, now + step));
     clearTimeout(acPending[id]?.timer);
     acPending[id] = { target, timer: setTimeout(() => {
         sendAcCommand(id, { target });

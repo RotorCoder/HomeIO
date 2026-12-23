@@ -1,21 +1,11 @@
-// js/climate-limits.js - Configuration > Temperature limits (administrators): nothing cools the house below one
-// temperature or heats it above another, whoever asks - cards, automations, Auto, remotes, or the units' own apps
-// (shared/climate_limits.php enforces them; the pickers keep inside them, js/devices.js houseClimateLimits).
+// js/climate-limits.js - Configuration > Temperature limits (administrators): the heating limit for heaters on smart
+// plugs. Any heater that's on is switched off once its temperature reaches it, whatever switched it on, and can't be
+// switched on while it's there (shared/climate_limits.php). Air conditioners and the thermostat aren't limited.
 async function showClimateLimits() {
     document.getElementById('climate-limits-popup')?.remove();
     const popup = document.createElement('div');
     popup.className = 'popup-overlay';
     popup.id = 'climate-limits-popup';
-    const field = (id, label, icon, hint) => `
-        <div class="form-group">
-            <label for="${id}"><i class="fas ${icon}"></i> ${label}</label>
-            <div class="room-input-group">
-                <input type="number" id="${id}" class="room-input" min="50" max="90" step="1" inputmode="numeric"
-                       data-onkeydown="if (event.key === 'Enter') saveClimateLimits()" data-oninput="climateLimitsChanged()">
-                <span class="climate-unit">°F</span>
-            </div>
-            <small class="schedule-hint">${hint}</small>
-        </div>`;
     popup.innerHTML = `
         <div class="popup-container climate-limits-container">
             <div class="popup-header">
@@ -23,11 +13,19 @@ async function showClimateLimits() {
                 <button data-onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content">
-                ${field('climate-limit-cool', "Don't cool below", 'fa-snowflake',
-                    'Air conditioners and fans or ACs on thermostat-mode plugs. An AC set lower (its remote, its app) is put back.')}
-                ${field('climate-limit-heat', "Don't heat above", 'fa-fire-flame-curved',
-                    "Heaters on thermostat-mode plugs turn off at this temperature in Auto, and the thermostat can't be set higher (it's put back if set higher on the wall or in the Sensi app).")}
-                <span class="room-saved" id="climate-limits-saved" aria-live="polite"></span>
+                <div class="form-group">
+                    <label for="climate-limit-heat"><i class="fas fa-fire-flame-curved"></i> Heaters: don't heat above</label>
+                    <div class="room-input-group">
+                        <input type="number" id="climate-limit-heat" class="room-input" min="50" max="90" step="1" inputmode="numeric"
+                               data-onkeydown="if (event.key === 'Enter') saveClimateLimits()" data-oninput="climateLimitsChanged()">
+                        <span class="climate-unit">°F</span>
+                        <span class="room-saved" id="climate-limits-saved" aria-live="polite"></span>
+                    </div>
+                    <small class="schedule-hint">For heaters on smart plugs (thermostat mode as a heater, or a flame icon). Once its
+                        temperature reaches this, a heater is switched off, however it was turned on, and can't be turned on until
+                        it's cooler. Its temperature: its thermostat-mode sensor, else the sensor on its card, else the warmest
+                        sensor in its room.</small>
+                </div>
             </div>
             <div class="device-picker-buttons">
                 <button type="button" class="cancel-btn" data-onclick="this.closest('.popup-overlay').remove()">Close</button>
@@ -39,10 +37,7 @@ async function showClimateLimits() {
     popup.style.display = 'block';
     try {
         const response = await apiFetch('climate-limits');
-        if (response.success) {
-            document.getElementById('climate-limit-cool').value = response.limits.cool_min;
-            document.getElementById('climate-limit-heat').value = response.limits.heat_max;
-        }
+        if (response.success) document.getElementById('climate-limit-heat').value = response.limits.heat_max;
     } catch (error) {
         showError('Temperature limits: ' + error.message);
     }
@@ -54,10 +49,9 @@ function climateLimitsChanged() {
 }
 
 async function saveClimateLimits() {
-    const body = { cool_min: Number(document.getElementById('climate-limit-cool').value),
-                   heat_max: Number(document.getElementById('climate-limit-heat').value) };
     try {
-        const response = await apiFetch('climate-limits', { method: 'POST', body: JSON.stringify(body) });
+        const response = await apiFetch('climate-limits', { method: 'POST',
+            body: JSON.stringify({ heat_max: Number(document.getElementById('climate-limit-heat').value) }) });
         if (!response.success) throw new Error(response.error || 'Not saved');
         setClimateLimits(response.limits);
         document.getElementById('climate-limits-save').hidden = true;

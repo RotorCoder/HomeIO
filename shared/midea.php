@@ -50,16 +50,6 @@ function mideaStore(PDO $pdo, array $s) {
             ->execute([$id, $s['mode'], $s['target_f'], $s['current_f'], $s['fan']]);
         foreach (['mode', 'target_f', 'current_f', 'fan'] as $k) if ((string)($old[$k] ?? '') !== (string)$s[$k]) $changed = true;
         if ($s['current_f'] !== null) acSensorReading($pdo, $id, (int)$s['current_f']);
-        // Set outside the house's temperature limits (its remote, the app): put back (shared/climate_limits.php)
-        $limited = climateLimitAcTarget(climateLimits($pdo), $s['mode'], $s['target_f']);
-        if (($s['power'] ?? '') === 'on' && $limited !== null && $limited !== (int)$s['target_f'] && acLimitDue($id)) {
-            try {
-                mideaBridge(['op' => 'set', 'id' => (string)$s['id'], 'target_f' => $limited]);
-                acLimitLog($pdo, $id, $s['target_f'], $limited);
-            } catch (Exception $e) {
-                error_log("HomeIO: couldn't put {$id} back to {$limited}°: " . $e->getMessage());
-            }
-        }
     } else {
         $pdo->prepare("UPDATE devices SET online = 0 WHERE device = ?")->execute([$id]);
         if ((int)$row['online']) $changed = true;
