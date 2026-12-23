@@ -13,6 +13,7 @@
 // brightness for one locked off) as skipped as it's queued, whatever queued it (dashboard, groups, schedules, Auto,
 // remotes), and the state synchronizer then shows it as it really is. Any lock also stops its schedules, timer and Auto.
 require_once __DIR__ . '/schema_cache.php';  // ensure*() run once (not every request)
+require_once __DIR__ . '/climate_limits.php';  // an AC's target kept to the house's temperature limits
 const POWER_LOCKS = ['locked', 'keep_on', 'lock_off'];
 const KEEP_ON_RETRY_SECONDS = 120;
 
@@ -188,6 +189,15 @@ function queueDeviceCommand($pdo, $type, $id, $name, $value) {
                 if (isset($value['mode']) || ($value['power'] ?? null) === 'on') {
                     $value['power'] = 'on';
                     $pdo->prepare("UPDATE devices SET preferredPowerState = 'on' WHERE device = ?")->execute([$deviceId]);
+                }
+                if (isset($value['target'])) {  // not below the house's limit (shared/climate_limits.php), in the mode it'll be in
+                    $acMode = $value['mode'] ?? null;
+                    if ($acMode === null) {
+                        $modeStmt = $pdo->prepare("SELECT mode FROM ac_state WHERE device = ?");
+                        $modeStmt->execute([$deviceId]);
+                        $acMode = $modeStmt->fetchColumn() ?: 'COOL';
+                    }
+                    $value['target'] = climateLimitAcTarget(climateLimits($pdo), $acMode, $value['target']);
                 }
                 break;
             default:

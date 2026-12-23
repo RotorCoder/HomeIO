@@ -18,7 +18,7 @@ function demoMode() {
 const DEMO_API_READS = [
     'activity', 'activity-version', 'all-devices', 'all-schedules', 'all-thermometer-history', 'automation-activity',
     'available-groups', 'camera-order', 'camera-rooms', 'cameras', 'dashboard-update', 'dashboard-version',
-    'device-config', 'device-schedules', 'fuel', 'device-state-history', 'electricity-rate', 'group-devices',
+    'device-config', 'device-schedules', 'fuel', 'device-state-history', 'electricity-rate', 'climate-limits', 'group-devices',
     'house-map-layout', 'laundry-card', 'login-history', 'page-start', 'plug-climate', 'power-history', 'power-now',
     'remote-history', 'remote-mapping', 'remote-mappings', 'room-tab', 'room-temperature', 'rooms',
     'thermometer-history', 'thermometer-list', 'thermostat-history', 'thermostat-settings', 'thermostats', 'timer',

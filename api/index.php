@@ -2150,7 +2150,8 @@ function dashboardData($pdo) {
         'thermostats' => queryThermostats($pdo),
         'timers' => (object)activeTimers($pdo),
         'climates' => (object)activePlugClimates($pdo),
-        'card_sensors' => (object)cardSensorReadings($pdo)
+        'card_sensors' => (object)cardSensorReadings($pdo),
+        'climate_limits' => climateLimits($pdo)  // the pickers offer only temperatures inside them
     ];
 }
 
@@ -2820,7 +2821,8 @@ function allDevicesData($pdo) {
         'thermostats' => queryThermostats($pdo),
         'timers' => (object)activeTimers($pdo),
         'climates' => (object)activePlugClimates($pdo),
-        'card_sensors' => (object)cardSensorReadings($pdo)
+        'card_sensors' => (object)cardSensorReadings($pdo),
+        'climate_limits' => climateLimits($pdo)  // the pickers offer only temperatures inside them
     ];
 }
 
@@ -3228,6 +3230,29 @@ $app->post('/line-alerts', function (Request $request, Response $response) use (
     try {
         $data = json_decode($request->getBody()->getContents(), true) ?: [];
         return sendSuccessResponse($response, ['alerts' => linePowerSaveSettings(getDatabaseConnection($config), $data)]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+// Temperature limits for everything that heats or cools (shared/climate_limits.php; Configuration > Temperature
+// limits): GET -> {limits: {cool_min, heat_max}}; POST {cool_min, heat_max} (administrators, api-proxy.php)
+$app->get('/climate-limits', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        return sendSuccessResponse($response, ['limits' => climateLimits(getDatabaseConnection($config))]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+$app->post('/climate-limits', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        $pdo = getDatabaseConnection($config);
+        $limits = climateSaveLimits($pdo, $data);
+        $log->logInfoMsg('Temperature limits set by ' . requestUser($request) . ": cool to {$limits['cool_min']}, heat to {$limits['heat_max']}");
+        homeioNudge('climate-limits');
+        return sendSuccessResponse($response, ['limits' => $limits]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }

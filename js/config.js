@@ -1688,7 +1688,9 @@ function showConfigClimate() {
     document.getElementById('config-climate-hint').textContent =
         `Adds Auto to the card, timer and automations. In Auto: ${rule.charAt(0).toLowerCase()}${rule.slice(1)}${limit} ` +
         `${value !== null && value !== undefined ? `${sensor.name} reads ${value}${unit} now. ` : ''}` +
-        'Switches off if the sensor stops updating.';
+        'Switches off if the sensor stops updating.' +
+        (mode === 'heat' ? ` Never heats above ${houseClimateLimits.heat_max}°F (Configuration > Temperature limits).`
+            : mode === 'cool' ? ` Never cools below ${houseClimateLimits.cool_min}°F (Configuration > Temperature limits).` : '');
 }
 
 async function saveConfigClimate(changed) {

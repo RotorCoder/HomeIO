@@ -14,6 +14,7 @@ async function loadInitialData() {
         setThermostats(response.thermostats);
         setCameras(response.cameras);
         if (typeof setLaundry === 'function') setLaundry(response.laundry);
+        setClimateLimits(response.climate_limits);
         setDeviceTimers(response.timers, response.climates, response.card_sensors);
         handleDevicesUpdate(response.devices);
         document.getElementById('error-message').style.display = 'none';

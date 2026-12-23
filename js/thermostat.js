@@ -224,7 +224,9 @@ function showThermostatTempPicker(id) {
     const t = thermostatById(id);
     const current = t && thermostatSetpoint(t);
     if (current === null || current === undefined) return;
-    const [low, high] = THERMOSTAT_RANGES[t.mode === 'cool' ? 'cool' : 'heat'];
+    let [low, high] = THERMOSTAT_RANGES[t.mode === 'cool' ? 'cool' : 'heat'];
+    // inside the house's temperature limits too (js/devices.js houseClimateLimits)
+    if (t.mode === 'cool') low = Math.max(low, houseClimateLimits.cool_min); else high = Math.min(high, houseClimateLimits.heat_max);
     const options = [];
     for (let temp = low; temp <= high; temp++) {
         options.push([temp, tempUnitC() ? tempText(temp, 1) : `${temp}°`]);  // set in °F; shown in the person's unit

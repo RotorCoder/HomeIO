@@ -13,6 +13,7 @@ require_once __DIR__ . '/../shared/command_wake.php';
 require_once __DIR__ . '/../shared/activity.php';
 require_once __DIR__ . '/../shared/sensi.php';
 require_once __DIR__ . '/../shared/mqtt.php';
+require_once __DIR__ . '/../shared/climate_limits.php';
 
 const SENSI_OAUTH_URL = 'https://oauth.sensiapi.io/token';
 const SENSI_CLIENT_ID = 'fleet';
@@ -187,6 +188,7 @@ class SensiSocket {
 // Store the state Sensi sent; rooms (set in HomeIO) are left alone. Returns whether it included any state.
 function storeSensiState($pdo, $devices, $log) {
     static $lastLogged = [];
+    static $limitSent = [];  // thermostat + heat/cool -> when a setpoint was last put back
     $found = false;
     $stmt = $pdo->prepare("
         INSERT INTO sensi_thermostats (id, name, model, temp, humidity, scale, mode, heat_set, cool_set, fan, running, online, rooms, state)
@@ -246,6 +248,24 @@ function storeSensiState($pdo, $devices, $log) {
                 ELSE fan_off_at END
             WHERE id = ?
         ")->execute([$device['icd_id']]);
+        // A setpoint outside the house's temperature limits (set at the thermostat or in the Sensi app): put back
+        // (shared/climate_limits.php), at most once a minute each so one the thermostat won't take isn't sent every refresh
+        $limits = climateLimits($pdo);
+        $opMode = $s['operating_mode'] ?? '';
+        foreach ([['heat', $s['current_heat_temp'] ?? null, in_array($opMode, ['heat', 'aux', 'auto'], true)],
+                  ['cool', $s['current_cool_temp'] ?? null, in_array($opMode, ['cool', 'auto'], true)]] as [$kind, $set, $applies]) {
+            if (!$applies || !is_numeric($set)) continue;
+            $to = $kind === 'heat' ? min((int)$set, $limits['heat_max']) : max((int)$set, $limits['cool_min']);
+            $key = $device['icd_id'] . $kind;
+            if ($to === (int)$set || time() - ($limitSent[$key] ?? 0) < 60) continue;
+            $limitSent[$key] = time();
+            $pdo->prepare("INSERT INTO command_queue (device, model, command, brand) VALUES (?, 'sensi', ?, 'sensi')")
+                ->execute([$device['icd_id'], json_encode(['set_temperature', ['target_temp' => $to, 'mode' => $kind,
+                    'scale' => $s['display_scale'] ?? 'f', 'icd_id' => $device['icd_id']]])]);
+            $log->logInfoMsg("$kind setpoint {$set}° is outside the temperature limits: putting it back to {$to}°");
+            logActivity($pdo, 'auto', 'Temperature limits', 'thermostat', $device['icd_id'], $device['registration']['name'] ?? null,
+                ['name' => 'setpoint', 'value' => $to]);
+        }
         if (($lastLogged[$device['icd_id']] ?? '') !== $line) {
             $log->logInfoMsg($line);
             $lastLogged[$device['icd_id']] = $line;
