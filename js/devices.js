@@ -60,6 +60,9 @@ function refreshFlameIcons() {
     document.querySelectorAll('.device-card:not([data-group-id]) .device-icon[data-base-icon]').forEach(box => {
         if (!FLAME_ICONS.includes(box.dataset.baseIcon)) return;
         const id = box.closest('.device-card').id.replace(/^device-/, '');
+        // A thermostat-mode heater's icon is the Auto animation's (refreshClimateIcons): its flame keeps its own class
+        // (toggling it here turned the flame white after every power reading, until the card was drawn again)
+        if (typeof plugClimates !== 'undefined' && plugClimates[id]) return;
         const state = deviceStates.get(id);
         box.querySelector('i')?.classList.toggle('thermostat-flame',
             flameIconBurning(id, box.dataset.baseIcon, state?.online, state?.preferredPowerState));

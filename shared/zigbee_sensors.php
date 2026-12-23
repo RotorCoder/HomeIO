@@ -10,6 +10,44 @@ require_once __DIR__ . '/mqtt.php';
 
 const ZIGBEE_SENSOR_HISTORY_SECONDS = 60;  // history at most this often (like the other thermometers)
 
+// How often the sensors report (2026-12-22): on a 0.2 °C or 0.5 % change, and at least every minute anyway. A firmware
+// update (or a re-pair) puts a sensor back on its factory settings (1 °C / 1 %, hourly), so HomeIO checks every sensor's
+// settings in Zigbee2MQTT's device list and, if they differ, sends these right after the sensor's next report - the
+// moment it's awake to take them (scripts/zigbee_monitor.php). Change: hundredths of a degree / percent.
+const ZIGBEE_SENSOR_REPORTING = [
+    'msTemperatureMeasurement' => ['min' => 10, 'max' => 60, 'change' => 20],
+    'msRelativeHumidity'       => ['min' => 10, 'max' => 60, 'change' => 50],
+];
+
+// The clusters whose reporting differs from ZIGBEE_SENSOR_REPORTING (from a device-list entry)
+function zigbeeSensorReportingToFix(array $dev) {
+    $have = [];
+    foreach ($dev['endpoints'] ?? [] as $endpoint) {
+        foreach ($endpoint['configured_reportings'] ?? [] as $r) {
+            if (($r['attribute'] ?? '') === 'measuredValue') $have[$r['cluster']] = $r;
+        }
+    }
+    $fix = [];
+    foreach (ZIGBEE_SENSOR_REPORTING as $cluster => $want) {
+        $r = $have[$cluster] ?? null;
+        if (!$r && $cluster === 'msRelativeHumidity' && !isset($have['msTemperatureMeasurement'])) continue;  // not this kind of sensor
+        if (!$r || (int)$r['minimum_report_interval'] !== $want['min'] || (int)$r['maximum_report_interval'] !== $want['max']
+            || (int)$r['reportable_change'] !== $want['change']) $fix[] = $cluster;
+    }
+    return $fix;
+}
+
+// Send the settings for these clusters (the sensor has just reported, so it's awake for a few seconds)
+function zigbeeSensorSendReporting($name, array $clusters) {
+    foreach ($clusters as $cluster) {
+        $want = ZIGBEE_SENSOR_REPORTING[$cluster];
+        homeioPublish('zigbee2mqtt/bridge/request/device/configure_reporting', json_encode([
+            'id' => $name, 'endpoint' => 1, 'cluster' => $cluster, 'attribute' => 'measuredValue',
+            'minimum_report_interval' => $want['min'], 'maximum_report_interval' => $want['max'], 'reportable_change' => $want['change'],
+        ]));
+    }
+}
+
 function zigbeeSensorKey($ieee) {
     return 'Z' . strtoupper(substr(preg_replace('/^0x/i', '', (string)$ieee), 0, 16));
 }

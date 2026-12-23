@@ -106,7 +106,7 @@ curl_close($curl);
         <script src="js/api-secure.js?v=202612191454"></script>
         <script src="js/ui.js?v=202612212100"></script>
         <script src="js/custom-icons.js?v=20261215a"></script>
-        <script src="js/devices.js?v=202612212100"></script>
+        <script src="js/devices.js?v=202612222110"></script>
         <script src="js/groups.js?v=202612202100"></script>
         <script src="js/config.js?v=202612212030"></script>
         <script src="js/timer-popup.js?v=202612202100"></script>

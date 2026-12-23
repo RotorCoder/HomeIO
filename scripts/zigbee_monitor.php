@@ -48,6 +48,8 @@ function getDatabaseConnection($config) {
 $pdo = null;
 $byName = [];       // Zigbee2MQTT name => ['ieee', 'device', 'power' => bool, 'frequency' => bool]
 $sensorsByName = [];  // Zigbee2MQTT name => thermometer key (shared/zigbee_sensors.php)
+$sensorReportingFix = [];  // Zigbee2MQTT name => clusters whose report settings need correcting
+$sensorFixSentAt = [];     // Zigbee2MQTT name => when they were last sent
 $lastPower = [];    // device id => [unix time saved, watts, volts, kWh today]
 $offline = [];      // Zigbee2MQTT name => true while it isn't answering
 $lastHeard = [];    // Zigbee2MQTT name => unix time of its last message
@@ -97,7 +99,7 @@ function exposedFeatures($exposes) {
 // Zigbee2MQTT's device list: add new switchable devices, refresh names and abilities, rebuild the name map; sensors
 // that report temperature become thermometers (shared/zigbee_sensors.php)
 function handleDeviceList($list) {
-    global $byName, $sensorsByName, $log;
+    global $byName, $sensorsByName, $sensorReportingFix, $log;
     $sensors = [];
     $pdo = db();
     $known = [];
@@ -110,6 +112,10 @@ function handleDeviceList($list) {
         $switchable = isset($features['state']) && (($features['state']['access'] ?? 0) & 2);
         if (!$switchable && isset($features['temperature'])) {
             $sensors[$dev['friendly_name']] = zigbeeSensorRegister($pdo, $dev['ieee_address'], $dev['friendly_name'], $dev['definition']['model'] ?? 'zigbee');
+            // Its report settings drifted (a firmware update resets them): fix them at its next report
+            $fix = zigbeeSensorReportingToFix($dev);
+            if ($fix) $sensorReportingFix[$dev['friendly_name']] = $fix;
+            else unset($sensorReportingFix[$dev['friendly_name']]);
             continue;
         }
         if (!$switchable) continue;  // remotes and other sensors aren't devices to switch
@@ -333,7 +339,7 @@ function handleAction($name, $action) {
 }
 
 function handleMessage($topic, $payload) {
-    global $byName, $sensorsByName;
+    global $byName, $sensorsByName, $sensorReportingFix, $sensorFixSentAt, $log;
     $prefix = BASE_TOPIC . '/';
     if (strncmp($topic, $prefix, strlen($prefix)) !== 0) return;
     $name = substr($topic, strlen($prefix));
@@ -359,6 +365,13 @@ function handleMessage($topic, $payload) {
     }
     if (isset($sensorsByName[$name])) {
         zigbeeSensorReading(db(), $sensorsByName[$name], $data);
+        // Awake right now: the moment to correct its report settings (at most every 5 minutes, until the device list
+        // shows them right)
+        if (!empty($sensorReportingFix[$name]) && time() - ($sensorFixSentAt[$name] ?? 0) > 300) {
+            $sensorFixSentAt[$name] = time();
+            zigbeeSensorSendReporting($name, $sensorReportingFix[$name]);
+            $log->logInfoMsg("Zigbee sensor $name: report settings were off (" . implode(', ', $sensorReportingFix[$name]) . "): sent the right ones");
+        }
     }
     $action = $data['action'] ?? '';
     if (is_string($action) && $action !== '') {
