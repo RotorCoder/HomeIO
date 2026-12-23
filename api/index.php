@@ -2758,17 +2758,13 @@ function queryRoomTemperatures($pdo, $room = null) {
             t.mac,
             t.name,
             t.display_name,
-            th.temperature as temp,
-            th.humidity,
-            th.timestamp as updated
+            t.temp,
+            t.humidity,
+            t.updated
+        -- the sensor's live reading (2026-12-22), as on the cards of plugs it runs (shared/climate.php), not the last
+        -- history row (kept at most once a minute): the room header and a heater's card showed different numbers
         FROM thermometers t
-        LEFT JOIN thermometer_history th ON t.mac = th.mac
-        INNER JOIN (
-            SELECT mac, MAX(timestamp) as max_timestamp
-            FROM thermometer_history
-            GROUP BY mac
-        ) latest ON th.mac = latest.mac AND th.timestamp = latest.max_timestamp
-        WHERE t.rooms IS NOT NULL AND t.rooms <> '[]'
+        WHERE t.rooms IS NOT NULL AND t.rooms <> '[]' AND t.temp IS NOT NULL
         ORDER BY t.display_name, t.name
     ");
     $stmt->execute();
