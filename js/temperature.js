@@ -355,6 +355,8 @@ function applyHistoryHiddenSeries() {
     chart.options.scales.lqi.display = !climate && shown('Link quality');
     chart.options.scales.lqi.position = shown('Battery') ? 'right' : 'left';
     chart.$noComfort = !climate;
+    // Stop the opening animation first: left running, it finishes on the old scale and the points sit at the wrong height
+    chart.stop();
     chart.update('none');
 }
 

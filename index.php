@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/shared/api_sign.php';
+require_once __DIR__ . '/shared/app_build.php';
 $homeioUser = authRequirePage();
 
 // If we got here, the user is logged in
@@ -31,6 +32,7 @@ curl_close($curl);
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
         <meta name="theme-color" content="#181818">
+        <meta name="homeio-build" content="<?php echo htmlspecialchars(homeioBuild()); ?>">
         <title>HomeIO</title>
         <link rel="stylesheet" href="assets/vendor/fontawesome/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g">
         <link rel="apple-touch-icon" sizes="180x180" href="assets/images/apple-touch-icon.png">
@@ -106,12 +108,12 @@ curl_close($curl);
         <script src="js/api-secure.js?v=202612191454"></script>
         <script src="js/ui.js?v=202612212100"></script>
         <script src="js/custom-icons.js?v=20261215a"></script>
-        <script src="js/devices.js?v=202612222110"></script>
+        <script src="js/devices.js?v=202612222140"></script>
         <script src="js/groups.js?v=202612202100"></script>
         <script src="js/config.js?v=202612212030"></script>
         <script src="js/timer-popup.js?v=202612202100"></script>
         <script src="js/comfort-zones.js?v=20261217u"></script>
-        <script src="js/temperature.js?v=202612220015"></script>
+        <script src="js/temperature.js?v=202612222130"></script>
         <script src="js/all-temps.js?v=20261217u"></script>
         <script src="js/house-map.js?v=202612202100"></script>
         <script src="js/live-video.js?v=20261216a"></script>
@@ -140,5 +142,6 @@ curl_close($curl);
         <script src="js/notifications.js?v=202612202100"></script>
         <script src="js/server.js?v=202612210900"></script>
         <script src="js/popups.js?v=20261127a"></script>
+        <script src="js/app-build.js?v=202612222140"></script>
     </body>
 </html>
