@@ -277,7 +277,7 @@ function renderHouseLineAlerts(box, alerts) {
         <div class="house-line-alert">
             <span>for at least</span>
             <input type="number" class="room-input hl-seconds" value="${alerts.seconds}" min="5" max="3600" step="5" ${admin ? '' : 'disabled'} aria-label="Seconds">
-            <span>seconds. Sent to everyone with Power alerts (Users › Notifications), and again when it's back to normal.</span>
+            <span>seconds. Sent to everyone with Power alerts (Notifications › Settings), and again when it's back to normal.</span>
         </div>`;
     if (!admin) return;
     box.querySelector('.house-line-alerts').onchange = () => saveHouseLineAlerts(box);

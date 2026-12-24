@@ -8544,7 +8544,7 @@ html[data-theme="dark"] .timer-active {
 /* Configuration > Notifications (js/notifications.js): a card per person who gets alerts */
 .notify-panel {
 	max-width: 640px;
-	margin: 0 auto;  /* the Notifications tab of Users: a readable column */
+	margin: 0 auto;  /* a readable column */
 }
 
 .notify-intro {
@@ -11052,11 +11052,6 @@ html[data-theme="dark"] .tabs .tab[data-room="config"]:not(.active):hover {
 	align-items: flex-start;
 }
 
-.notify-log-settings {
-	margin-left: auto;
-	margin-right: .75rem;
-}
-
 #notify-log-category {
 	width: auto;
 }
@@ -11094,3 +11089,8 @@ html[data-theme="dark"] .tabs .tab[data-room="config"]:not(.active):hover {
 .notify-sent { color: #22c55e; }
 .notify-held { color: #9ca3af; }
 .notify-failed { color: #f87171; }
+
+#notify-recent-panel[hidden],
+#notify-settings-panel[hidden] {
+	display: none;
+}

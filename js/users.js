@@ -1,6 +1,6 @@
 // js/users.js
 
-// Configuration > Users: three tabs, Users, Login History and Notifications (templates/user-popup.php). Each loads when first shown
+// Configuration > Users: three tabs, Users, Login History and Demo visitors (templates/user-popup.php). Each loads when first shown
 // after opening; the last tab used opens next time.
 function showUserManagement(tab) {
     const popup = document.getElementById('user-popup');
@@ -13,7 +13,7 @@ function showUserManagement(tab) {
     // (the public demo itself has no Demo visitors tab)
     const demoTab = popup.querySelector('#user-tabs [data-tab="demo"]');
     if (demoTab) demoTab.hidden = Boolean(window.homeioUser?.demo);
-    const tabs = window.homeioUser?.demo ? ['users', 'logins', 'notify'] : ['users', 'logins', 'notify', 'demo'];
+    const tabs = window.homeioUser?.demo ? ['users', 'logins'] : ['users', 'logins', 'demo'];
     tab = tabs.includes(tab) ? tab : (tabs.includes(saved) ? saved : 'users');
     popup.querySelectorAll('[id$="-panel"]').forEach(panel => delete panel.dataset.loaded);  // fresh on each opening
     popup.style.display = 'block';
@@ -26,15 +26,14 @@ function setUserTab(tab) {
         b.classList.toggle('active', b.dataset.tab === tab);
         b.setAttribute('aria-selected', b.dataset.tab === tab);
     });
-    ['users', 'logins', 'notify', 'demo'].forEach(key => { document.getElementById(`user-${key}-panel`).hidden = key !== tab; });
+    ['users', 'logins', 'demo'].forEach(key => { document.getElementById(`user-${key}-panel`).hidden = key !== tab; });
     document.getElementById('user-add-btn').hidden = tab !== 'users';  // Add User belongs to the Users tab
     const panel = document.getElementById(`user-${tab}-panel`);
     if (panel.dataset.loaded) return;
     panel.dataset.loaded = '1';
     if (tab === 'users') loadUserList();
     else if (tab === 'logins') loadLoginHistory(7);
-    else if (tab === 'demo') loadDemoVisitors();
-    else startNotificationSettings();
+    else loadDemoVisitors();
 }
 
 function hideUserPopup() {

@@ -1,17 +1,16 @@
-// js/notifications.js - Configuration > Users, Notifications tab (administrators): who gets HomeIO's phone alerts. Each recipient
-// is an ntfy topic that someone's ntfy app subscribes to, with the kinds of alert it gets (shared/notify.php
+// js/notifications.js - Configuration > Notifications (administrators), two tabs: Recent, the alerts sent lately (below),
+// and Settings, who gets HomeIO's phone alerts and when. Each recipient is an ntfy topic that someone's ntfy app subscribes to, with the kinds of alert it gets (shared/notify.php
 // NOTIFY_CATEGORIES). Changes save as they're made.
 
 let notifyState = { recipients: [], categories: {}, defaultServer: 'https://ntfy.sh' };
 let notifySaveTimer = null;
 
-// The Notifications tab of Configuration > Users (js/users.js setUserTab)
 function showNotificationSettings() {
-    showUserManagement('notify');
+    showNotifications('settings');
 }
 
 async function startNotificationSettings() {
-    document.getElementById('user-notify-panel').innerHTML = `
+    document.getElementById('notify-settings-panel').innerHTML = `
                 <p class="schedule-hint notify-intro">Alerts go to phones through the free <strong>ntfy</strong> app. Each person subscribes to their
                     own topic in the app (tap +, enter the topic); tick the alerts each one gets. Keep topics private: anyone who
                     knows one can read its alerts.</p>
@@ -80,7 +79,7 @@ function renderNotifyRecipients() {
                 </span>
                 <label class="config-checkbox"><input type="checkbox" class="notify-quiet-urgent" ${r.quiet_urgent === false ? '' : 'checked'} data-onchange="setNotifyBlackout(${i}, this)">
                     Urgent alerts still come through (sump pump off or stuck on, UPS battery nearly empty, a machine running too long)</label>
-                <small class="schedule-hint">No alerts are sent between these times, every day. What was kept back is in Configuration &gt; Notifications.</small>
+                <small class="schedule-hint">No alerts are sent between these times, every day. What was kept back is in the Recent tab.</small>
             </div>
             <div class="notify-actions">
                 <button type="button" class="config-icon-reset" data-onclick="testNotifyRecipient(${i}, this)"><i class="fas fa-paper-plane"></i> Send a test</button>
@@ -205,8 +204,8 @@ async function testNotifyRecipient(index, button) {
 }
 
 // ---- Camera alerts (Frigate, scripts/frigate_monitor.php): which objects on which camera alert anyone with Cameras
-// ticked, and how long a camera stays quiet after an alert. Shown in two places, the same settings: Users >
-// Notifications and Camera Settings (each a .camera-alerts-box; data-where="cameras" for Camera Settings).
+// ticked, and how long a camera stays quiet after an alert. Shown in two places, the same settings: Notifications >
+// Settings and Camera Settings (each a .camera-alerts-box; data-where="cameras" for Camera Settings).
 let cameraAlertState = null;
 
 async function loadCameraAlerts() {
@@ -232,7 +231,7 @@ function renderCameraAlertsBox(box) {
     const { settings, cameras, frigate_running: running } = cameraAlertState;
     const names = { person: 'Person', car: 'Car', dog: 'Dog', cat: 'Cat' };
     const who = box.dataset.where === 'cameras'
-        ? 'everyone with <strong>Cameras</strong> ticked in Users &gt; Notifications'
+        ? 'everyone with <strong>Cameras</strong> ticked in Notifications &gt; Settings'
         : 'everyone with <strong>Cameras</strong> ticked above';
     box.innerHTML = `
         <h4><i class="fas fa-video"></i> Camera alerts <span class="room-saved camera-alerts-saved" aria-live="polite"></span></h4>
@@ -312,26 +311,29 @@ async function saveCameraAlerts(control) {
 }
 
 
-// ---- Configuration > Notifications (administrators): the alerts sent lately, with who each went to, who had a blackout
-// and who it failed for (shared/notify.php notificationLog, kept 30 days). Settings opens who gets what.
+// ---- The Notifications page, and its Recent tab: the alerts sent lately, with who each went to, who had a blackout
+// and who it failed for (shared/notify.php notificationLog, kept 30 days).
 const NOTIFY_ICONS = { washer: 'fa-shirt', dryer: 'fa-wind', pump: 'fa-droplet', climate: 'fa-fire-flame-curved', cameras: 'fa-video',
                        system: 'fa-server', power: 'fa-bolt', security: 'fa-shield-halved' };
 let notifyLog = { days: 7, category: '' };
 
-function showNotificationLog() {
-    document.getElementById('notification-log-popup')?.remove();
+function showNotifications(tab = 'recent') {
+    document.getElementById('notifications-popup')?.remove();
     const popup = document.createElement('div');
     popup.className = 'popup-overlay';
-    popup.id = 'notification-log-popup';
+    popup.id = 'notifications-popup';
     popup.innerHTML = `
         <div class="popup-container">
             <div class="popup-header">
-                <h3><i class="fas fa-bell"></i> Notifications</h3>
-                <button type="button" class="data-table-btn notify-log-settings" data-onclick="notifyLogSettings()"><i class="fas fa-gear"></i> Settings</button>
+                <h3><i class="fas fa-bell"></i> Notifications <span class="room-saved" id="notify-saved" aria-live="polite"></span></h3>
                 <button data-onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content">
-                <div class="activity-wrap">
+                <div class="config-tabs" id="notify-tabs" role="tablist" aria-label="Notifications">
+                    <button type="button" role="tab" data-tab="recent" data-onclick="setNotifyTab('recent')"><i class="fas fa-clock-rotate-left"></i> Recent</button>
+                    <button type="button" role="tab" data-tab="settings" data-onclick="setNotifyTab('settings')"><i class="fas fa-gear"></i> Settings</button>
+                </div>
+                <div id="notify-recent-panel" class="activity-wrap" hidden>
                     <div class="history-controls">
                         <div class="at-range" id="notify-log-range" role="group" aria-label="Time range">
                             ${[[1, '24 hours'], [7, '7 days'], [30, '30 days']].map(([days, label]) =>
@@ -341,18 +343,28 @@ function showNotificationLog() {
                     </div>
                     <div id="notify-log-list"></div>
                 </div>
+                <div id="notify-settings-panel" class="notify-panel" hidden></div>
             </div>
         </div>`;
     document.body.appendChild(popup);
     popup.style.display = 'block';
     notifyLog = { days: 7, category: '' };
-    loadNotificationLog();
+    setNotifyTab(tab);
 }
 
-// Who gets what, and blackout hours: Users > Notifications
-function notifyLogSettings() {
-    document.getElementById('notification-log-popup')?.remove();
-    showNotificationSettings();
+// Each tab loads when first shown; Recent again each time, for alerts sent since
+function setNotifyTab(tab) {
+    document.querySelectorAll('#notify-tabs button').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === tab);
+        b.setAttribute('aria-selected', b.dataset.tab === tab);
+    });
+    ['recent', 'settings'].forEach(key => { document.getElementById(`notify-${key}-panel`).hidden = key !== tab; });
+    const settings = document.getElementById('notify-settings-panel');
+    if (tab === 'recent') loadNotificationLog();
+    else if (!settings.dataset.loaded) {
+        settings.dataset.loaded = '1';
+        startNotificationSettings();
+    }
 }
 
 function setNotifyLog(key, value) {

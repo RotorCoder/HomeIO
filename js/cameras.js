@@ -1110,7 +1110,7 @@ function setCameraSettingsTab(tab) {
     const panel = popup.querySelector(`.camera-settings-panel[data-panel="${tab}"]`);
     if (!panel || panel.dataset.loaded) return;
     panel.dataset.loaded = '1';
-    if (tab === 'alerts') loadCameraAlerts();  // the same settings as Users > Notifications (js/notifications.js)
+    if (tab === 'alerts') loadCameraAlerts();  // the same settings as Notifications > Settings (js/notifications.js)
     if (tab === 'dashboards') loadCameraViewers();
     if (tab === 'recordings') loadCameraFootage();
     if (tab === 'activity') loadCameraActivity();

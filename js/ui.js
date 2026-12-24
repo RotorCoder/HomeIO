@@ -1003,7 +1003,7 @@ const SETTINGS_ITEMS = [
     { group: 'system', icon: 'fa-clock-rotate-left', label: 'Activity', action: 'showActivity()' },
     { group: 'system', icon: 'fa-server', label: 'Server', action: 'showServerPage()', alert: 'services' },  // Server and Services tabs
     { group: 'system', icon: 'fa-network-wired', label: 'Network', action: 'showNetwork()', admin: true },  // Clients and Threats tabs
-    { group: 'system', icon: 'fa-bell', label: 'Notifications', action: 'showNotificationLog()', admin: true },  // js/notifications.js
+    { group: 'system', icon: 'fa-bell', label: 'Notifications', action: 'showNotifications()', admin: true },  // js/notifications.js
     { group: 'system', icon: 'fa-users', label: 'Users', action: 'showUserManagement()', admin: true },
     { group: 'account', icon: 'fa-user-shield', label: 'Account', action: 'showAccount()', rooms: true },  // two-factor (js/account.js)
     // The public demo (a made-up home, shared/demo.php), in a new tab
