@@ -432,6 +432,7 @@ function applyHistoryHiddenSeries() {
     chart.options.scales.lqi.title.text = `Link quality${historySignalVia ? ` to ${historySignalVia}` : ''} (0-255)`;
     chart.options.scales.lqi.position = shown('Battery') ? 'right' : 'left';
     chart.$noComfort = !climate;
+    chart.$onlyHumidity = shown('Humidity') && !shown('Temperature');  // humidity's own comfortable range behind it instead
     // Stop the opening animation first: left running, it finishes on the old scale and the points sit at the wrong height
     chart.stop();
     chart.update('none');

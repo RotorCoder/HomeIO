@@ -60,7 +60,7 @@
                 </div>
 
                 <div class="at-key">
-                    <span><i class="at-key-comfort"></i>Comfortable (67–76°F, 30–60%)</span>
+                    <span><i class="at-key-comfort"></i>Comfortable (67–76°F, 40–60%)</span>
                     <span><i class="at-key-night"></i>Night</span>
                     <span id="all-temps-forecast-key"><i class="at-key-forecast"></i>Outside forecast</span>
                 </div>

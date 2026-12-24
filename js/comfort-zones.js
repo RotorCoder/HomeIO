@@ -82,11 +82,47 @@ function drawComfortZones(chart, scaleId = 'y', options = {}) {
     ctx.restore();
 }
 
-// Chart.js plugin for charts whose y axis is temperature
+// Humidity's comfortable range (%): a band with a line at each end, on charts showing only humidity
+const HUMIDITY_COMFORT = { min: 40, max: 60, name: 'Comfortable', rgb: '34, 197, 94' };
+
+function drawHumidityComfort(chart, scaleId = 'y', options = {}) {
+    const { ctx, chartArea: area } = chart;
+    const y = chart.scales[scaleId];
+    if (!area || !y) return;
+    const { min, max, name, rgb } = HUMIDITY_COMFORT;
+    const top = Math.max(y.getPixelForValue(max), area.top);
+    const bottom = Math.min(y.getPixelForValue(min), area.bottom);
+    ctx.save();
+    if (bottom > top) {
+        ctx.fillStyle = `rgba(${rgb}, ${options.fillOpacity ?? 0.2})`;
+        ctx.fillRect(area.left, top, area.right - area.left, bottom - top);
+        if (bottom - top >= 16) {
+            ctx.font = '600 10px system-ui, sans-serif';
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'top';
+            ctx.fillStyle = `rgb(${rgb})`;
+            ctx.fillText(name, area.right - 4, top + 4);
+        }
+    }
+    ctx.strokeStyle = `rgb(${rgb})`;
+    ctx.lineWidth = options.lineWidth ?? 2;
+    [min, max].forEach(value => {
+        const line = y.getPixelForValue(value);
+        if (line < area.top || line > area.bottom) return;
+        ctx.beginPath();
+        ctx.moveTo(area.left, line);
+        ctx.lineTo(area.right, line);
+        ctx.stroke();
+    });
+    ctx.restore();
+}
+
+// Chart.js plugin for charts whose y axis is temperature (or, with chart.$onlyHumidity, just humidity)
 const comfortZonesPlugin = {
     id: 'comfortZones',
     beforeDatasetsDraw(chart) {
         if (chart.$noComfort) return;  // a chart showing something else on y for now (a sensor's Battery & Signal tab)
-        drawComfortZones(chart, 'y');
+        if (chart.$onlyHumidity) drawHumidityComfort(chart, 'y');
+        else drawComfortZones(chart, 'y');
     }
 };

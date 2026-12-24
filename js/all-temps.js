@@ -5,7 +5,6 @@ const ALL_TEMPS_COLORS = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4',
 const ALL_TEMPS_OUTSIDE_COLOR = '#bdbdbd';
 const ALL_TEMPS_EXTRA_COLOR = '#a3a29c';
 const ALL_TEMPS_STALE_MINUTES = 120;
-const ALL_TEMPS_COMFORT = { temperature: [68, 76], humidity: [30, 60] };
 const ALL_TEMPS_RANGES = ['today', '24', '48', '168', '720'];
 const ALL_TEMPS_INK = '#9e9e9e';
 let allTempsRequest = 0;
@@ -398,13 +397,7 @@ const allTempsBackdropPlugin = {
             // Cold to hot comfort bands (js/comfort-zones.js), a little fainter on this dark chart
             drawComfortZones(chart, 'y', { fillOpacity: 0.16, lineWidth: 1 });
         } else {
-            const [low, high] = ALL_TEMPS_COMFORT[chart.$field];
-            const top = Math.max(y.getPixelForValue(high), area.top);
-            const bottom = Math.min(y.getPixelForValue(low), area.bottom);
-            if (bottom > top) {
-                ctx.fillStyle = 'rgba(111, 207, 151, 0.07)';
-                ctx.fillRect(area.left, top, area.right - area.left, bottom - top);
-            }
+            drawHumidityComfort(chart, 'y', { fillOpacity: 0.16, lineWidth: 1 });
         }
 
         ctx.lineWidth = 1;
