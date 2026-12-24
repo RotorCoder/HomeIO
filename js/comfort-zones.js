@@ -13,15 +13,26 @@ const COMFORT_ZONES = [
     { key: 'warm', name: 'Warm', rgb: '249, 115, 22' },
     { key: 'hot', name: 'Hot', rgb: '239, 68, 68' }
 ];
-const COMFORT_LIMIT_DEFAULTS = { temp: [32, 62, 67, 76, 82], humidity: [31, 38, 45, 55, 62, 69], battery: [10, 20] };
+const COMFORT_LIMIT_DEFAULTS = { temp: [32, 62, 67, 76, 82], humidity: [31, 38, 45, 55, 62, 69], battery: [10, 20],
+                                 signal: [-88, -75], wifi: [-70, -60], link: [80, 150] };
+// A sensor's signal, best first: Bluetooth and Wi-Fi (the air conditioners' sensors) in dBm, Zigbee link quality 0-255.
+// min: from setComfortZones; the last has none that matters
+const signalLevels = (...names) => [
+    { name: names[0], cls: 'good', rgb: '34, 197, 94' }, { name: names[1], cls: 'fair', rgb: '245, 158, 11' }, { name: 'Weak', cls: 'weak', min: -Infinity, rgb: '239, 68, 68' }];
+const SIGNAL_LEVELS = signalLevels('Strong', 'OK');
+const WIFI_SIGNAL_LEVELS = signalLevels('Strong', 'OK');
+const LINK_LEVELS = signalLevels('Good', 'Fair');
 let comfortLimits = COMFORT_LIMIT_DEFAULTS;
 
 // Returns whether they changed
 function setComfortZones(limits) {
     if (limits?.temp?.length !== 5 || limits?.humidity?.length !== 6) return false;
     const before = JSON.stringify(comfortLimits);
-    comfortLimits = { temp: limits.temp.map(Number), humidity: limits.humidity.map(Number),
-                      battery: (limits.battery?.length === 2 ? limits.battery : comfortLimits.battery).map(Number) };
+    comfortLimits = Object.fromEntries(Object.entries(COMFORT_LIMIT_DEFAULTS).map(([kind, defaults]) =>
+        [kind, (limits[kind]?.length === defaults.length ? limits[kind] : comfortLimits[kind]).map(Number)]));
+    [[SIGNAL_LEVELS, 'signal'], [WIFI_SIGNAL_LEVELS, 'wifi'], [LINK_LEVELS, 'link']].forEach(([levels, kind]) => {
+        [levels[1].min, levels[0].min] = comfortLimits[kind];
+    });
     const changed = JSON.stringify(comfortLimits) !== before;
     COMFORT_ZONES.forEach((zone, i) => {
         zone.min = i ? comfortLimits.temp[i - 1] : undefined;

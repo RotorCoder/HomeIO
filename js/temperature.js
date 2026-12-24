@@ -463,29 +463,12 @@ const historyTogetherPlugin = {
 
 // ---- Signal strength levels (Bluetooth, as the server receives it): strong, OK, weak. Colored in the table and as
 // zones behind the graph, so good and bad readings stand out.
-const SIGNAL_LEVELS = [
-    { name: 'Strong', cls: 'good', min: -75, rgb: '34, 197, 94' },
-    { name: 'OK', cls: 'fair', min: -88, rgb: '245, 158, 11' },
-    { name: 'Weak', cls: 'weak', min: -200, rgb: '239, 68, 68' }
-];
-// Wi-Fi (the air conditioners' sensors: the unit's Wi-Fi signal), as rated elsewhere in HomeIO (device settings)
-const WIFI_SIGNAL_LEVELS = [
-    { name: 'Strong', cls: 'good', min: -60, rgb: '34, 197, 94' },
-    { name: 'OK', cls: 'fair', min: -70, rgb: '245, 158, 11' },
-    { name: 'Weak', cls: 'weak', min: -200, rgb: '239, 68, 68' }
-];
-
+// Where they start is set in Sensors > Config: SIGNAL_LEVELS, WIFI_SIGNAL_LEVELS and LINK_LEVELS (js/comfort-zones.js).
 function signalLevel(dbm, wifi = false) {
     return (wifi ? WIFI_SIGNAL_LEVELS : SIGNAL_LEVELS).find(level => dbm >= level.min).cls;
 }
 
-// A Zigbee link quality's level, for its color: roughly what Zigbee2MQTT's map shows as good, fair, poor
-const LINK_LEVELS = [
-    { name: 'Good', cls: 'good', min: 150, rgb: '34, 197, 94' },
-    { name: 'Fair', cls: 'fair', min: 80, rgb: '245, 158, 11' },
-    { name: 'Weak', cls: 'weak', min: -1, rgb: '239, 68, 68' }
-];
-
+// A Zigbee link quality's level, for its color
 function lqiLevel(lqi) {
     return LINK_LEVELS.find(level => lqi >= level.min).cls;
 }

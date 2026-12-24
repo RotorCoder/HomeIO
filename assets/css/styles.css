@@ -11110,9 +11110,15 @@ html[data-theme="dark"] .zone-card {
 	margin: 0 0 .4rem;
 }
 
+.zone-card h5 {
+	margin: .75rem 0 .15rem;
+	font-size: .85rem;
+	opacity: .75;
+}
+
 .zone-row {
 	display: grid;
-	grid-template-columns: 1rem 1fr auto 4.5rem 1.6rem;
+	grid-template-columns: 1rem 1fr auto 4.5rem 2rem;
 	align-items: center;
 	gap: .6rem;
 	min-height: 2.6rem;

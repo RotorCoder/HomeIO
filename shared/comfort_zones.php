@@ -5,13 +5,20 @@
 //   humidity  %: dry (orange) from, slightly dry (yellow) from, comfortable from, comfortable to, slightly humid (yellow)
 //             to, humid (orange) to; red outside them
 //   battery   %: fair (orange) from, good (green) from; low (red) below (sensors' batteries)
-const COMFORT_ZONE_DEFAULTS = ['temp' => [32, 62, 67, 76, 82], 'humidity' => [31, 38, 45, 55, 62, 69], 'battery' => [10, 20]];
+//   signal    dBm: OK (orange) from, strong (green) from; weak (red) below (Bluetooth sensors). wifi: the same for the air
+//             conditioners' Wi-Fi. link: a Zigbee sensor's link quality (0-255), fair and good from
+const COMFORT_ZONE_DEFAULTS = ['temp' => [32, 62, 67, 76, 82], 'humidity' => [31, 38, 45, 55, 62, 69], 'battery' => [10, 20],
+                                'signal' => [-88, -75], 'wifi' => [-70, -60], 'link' => [80, 150]];
 const COMFORT_ZONE_NAMES = [
     'temp' => ['Cold', 'Cool', 'Comfortable', 'Warm', 'Hot'],
     'humidity' => ['Dry', 'Slightly dry', 'Comfortable from', 'Comfortable to', 'Slightly humid', 'Humid'],
     'battery' => ['Battery fair', 'Battery good'],
+    'signal' => ['Bluetooth OK', 'Bluetooth strong'],
+    'wifi' => ['Wi-Fi OK', 'Wi-Fi strong'],
+    'link' => ['Zigbee fair', 'Zigbee good'],
 ];
-const COMFORT_ZONE_RANGE = ['temp' => [-40, 130], 'humidity' => [0, 100], 'battery' => [1, 100]];
+const COMFORT_ZONE_RANGE = ['temp' => [-40, 130], 'humidity' => [0, 100], 'battery' => [1, 100],
+                             'signal' => [-120, -20], 'wifi' => [-120, -20], 'link' => [1, 255]];
 
 function comfortZones($pdo) {
     $stmt = $pdo->prepare("SELECT value FROM settings WHERE name = 'comfort_zones'");
@@ -24,7 +31,7 @@ function comfortZones($pdo) {
     return $zones;
 }
 
-// {temp: [5 limits], humidity: [6], battery: [2]}: whole numbers, each higher than the one before. A kind that isn't
+// {temp: [5 limits], humidity: [6], battery, signal, wifi, link: [2]}: whole numbers, each higher than the one before. A kind that isn't
 // sent stays as it is.
 function saveComfortZones($pdo, array $data) {
     $zones = comfortZones($pdo);
