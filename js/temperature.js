@@ -364,7 +364,9 @@ async function loadTempHistory() {
                     // The whole range, ending now: readings sit where they happened (a sensor that only just started
                     // reporting is at the right, not stretched across the chart)
                     x: { type: 'time', time: { unit: hours === '1' ? 'minute' : hours === '24' ? 'hour' : 'day', stepSize: hours === '1' ? 10 : undefined },
-                         min: Date.now() - Number(hours) * 3600000, max: Date.now(), display: true },
+                         min: Date.now() - Number(hours) * 3600000, max: Date.now(), display: true,
+                         // On a phone the times are always slanted: a week's dates just fit side by side, with no space between them
+                         ticks: window.innerWidth < 700 ? { minRotation: 45, maxRotation: 45 } : {} },
                     y: { display: true, title: { display: true, text: `Temperature (${tempUnitLabel()})` } },
                     // Battery, 0-100 %
                     pct: { position: 'left', display: false, suggestedMin: 0, suggestedMax: 100, title: { display: true, text: 'Battery (%)' } },
