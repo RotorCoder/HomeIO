@@ -61,9 +61,9 @@ let historyWifiSignal = false;  // the sensor's signal is Wi-Fi (an air conditio
 // readings, to the nearest 5; or limits: where its zones start, and open: how much of a zone without an end is shown; ends: what the reading can't go beyond. Signal: Bluetooth or Wi-Fi strength in dBm; Link quality: a Zigbee sensor's (0-255).
 const HISTORY_GRAPHS = [
     { tab: 'climate', field: 'temperature', title: () => `Temperature <span>${tempUnitLabel()}</span>`, zones: chart => drawComfortZones(chart),
-      around: () => (tempUnitC() ? 5 : 10), text: v => `${v.toFixed(1)}${tempUnitLabel()}` },
+      around: () => (tempUnitC() ? 3 : 5), text: v => `${v.toFixed(1)}${tempUnitLabel()}` },
     { tab: 'climate', field: 'humidity', title: () => 'Humidity <span>%</span>', zones: chart => drawHumidityZones(chart),
-      around: () => 10, ends: [0, 100], text: v => `${v.toFixed(1)}%` },
+      around: () => 5, ends: [0, 100], text: v => `${v.toFixed(1)}%` },
     { tab: 'device', field: 'battery', title: () => 'Battery <span>%</span>', zones: chart => drawBatteryZones(chart),
       limits: () => comfortLimits.battery, open: 100, ends: [0, 100], text: v => `${Math.round(v)}%`, line: { stepped: true, tension: 0, pointRadius: 0 } },
     { tab: 'device', field: 'rssi', title: () => 'Signal <span>dBm</span>', zones: chart => drawSignalZones(chart),
@@ -366,7 +366,7 @@ function historyRange(hours) {
     return { min: Date.now() - Number(hours) * 3600000, max: Date.now() };
 }
 
-// A graph's scale. Temperature and humidity: 10 below to 10 above the readings, each to the nearest 5 (the owner's choice,
+// A graph's scale. Temperature and humidity: 5 below to 5 above the readings, each to the nearest 5 (the owner's choice,
 // 2026-12-24, after trying whole zones). Battery and signal: the zones the readings are in, plus the one below and above.
 function historyScale(graph, points) {
     const values = points.map(p => p.y).filter(v => v !== null && v !== undefined && !isNaN(v)).map(Number);
