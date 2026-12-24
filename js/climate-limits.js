@@ -1,4 +1,4 @@
-// js/climate-limits.js - Configuration > Temperature limits (administrators): the heating limit for heaters on smart
+// js/climate-limits.js - Configuration > Limits (administrators): the heating limit for heaters on smart
 // plugs. Any heater that's on is switched off once its temperature reaches it, whatever switched it on, and can't be
 // switched on while it's there (shared/climate_limits.php). Air conditioners and the thermostat aren't limited.
 async function showClimateLimits() {
@@ -9,7 +9,7 @@ async function showClimateLimits() {
     popup.innerHTML = `
         <div class="popup-container climate-limits-container">
             <div class="popup-header">
-                <h3><i class="fas fa-temperature-arrow-up"></i> Temperature limits</h3>
+                <h3><i class="fas fa-temperature-arrow-up"></i> Limits</h3>
                 <button data-onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content">
@@ -39,7 +39,7 @@ async function showClimateLimits() {
         const response = await apiFetch('climate-limits');
         if (response.success) document.getElementById('climate-limit-heat').value = response.limits.heat_max;
     } catch (error) {
-        showError('Temperature limits: ' + error.message);
+        showError('Limits: ' + error.message);
     }
 }
 
@@ -57,6 +57,6 @@ async function saveClimateLimits() {
         document.getElementById('climate-limits-save').hidden = true;
         document.getElementById('climate-limits-saved').textContent = 'Saved';
     } catch (error) {
-        showError('Temperature limits: ' + error.message);
+        showError('Limits: ' + error.message);
     }
 }

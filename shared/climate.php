@@ -122,7 +122,7 @@ function savePlugClimate($pdo, $device, $data, $user) {
         // The heating limit (shared/climate_limits.php)
         $limits = climateLimits($pdo);
         if ($mode === 'heat' && $high > $limits['heat_max']) {
-            throw new Exception("The high can't be above {$limits['heat_max']}°: no heater heats above that (Configuration > Temperature limits)");
+            throw new Exception("The high can't be above {$limits['heat_max']}°: no heater heats above that (Configuration > Limits)");
         }
     }
     // Taking thermostat mode away also leaves Auto (the plug stays as it is)

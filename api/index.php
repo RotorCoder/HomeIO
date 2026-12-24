@@ -3235,7 +3235,7 @@ $app->post('/line-alerts', function (Request $request, Response $response) use (
     }
 });
 
-// The heating limit for heaters on smart plugs (shared/climate_limits.php; Configuration > Temperature limits):
+// The heating limit for heaters on smart plugs (shared/climate_limits.php; Configuration > Limits):
 // GET -> {limits: {heat_max}}; POST {heat_max} (administrators, api-proxy.php)
 $app->get('/climate-limits', function (Request $request, Response $response) use ($config, $log) {
     try {

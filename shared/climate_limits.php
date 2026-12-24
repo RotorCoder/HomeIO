@@ -1,6 +1,6 @@
 <?php
 // shared/climate_limits.php - The heating limit for heaters on smart plugs (2026-12-23): none heats the house above
-// heat_max (°F), set in Configuration > Temperature limits (settings climate_limits). Only smart-plug heaters (the
+// heat_max (°F), set in Configuration > Limits (settings climate_limits). Only smart-plug heaters (the
 // owner's choice): air conditioners, cooling plugs and the thermostat have no limit here.
 //   thermostat mode - a heater's range can't go above it, and Auto keeps to it even for a range saved earlier
 //                     (shared/climate.php)

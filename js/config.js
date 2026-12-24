@@ -1689,7 +1689,7 @@ function showConfigClimate() {
         `Adds Auto to the card, timer and automations. In Auto: ${rule.charAt(0).toLowerCase()}${rule.slice(1)}${limit} ` +
         `${value !== null && value !== undefined ? `${sensor.name} reads ${value}${unit} now. ` : ''}` +
         'Switches off if the sensor stops updating.' +
-        (mode === 'heat' ? ` Switched off at ${houseClimateLimits.heat_max}°F whatever turned it on (Configuration > Temperature limits).` : '');
+        (mode === 'heat' ? ` Switched off at ${houseClimateLimits.heat_max}°F whatever turned it on (Configuration > Limits).` : '');
 }
 
 async function saveConfigClimate(changed) {

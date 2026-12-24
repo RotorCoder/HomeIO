@@ -106,11 +106,11 @@ curl_close($curl);
         <?php if (!empty($config['demo'])): ?><script src="js/demo-visit.js?v=202612221000"></script><?php endif; ?>
         <script src="js/units.js?v=20261217a"></script>
         <script src="js/api-secure.js?v=202612231330"></script>
-        <script src="js/ui.js?v=202612231330"></script>
+        <script src="js/ui.js?v=202612232200"></script>
         <script src="js/custom-icons.js?v=20261215a"></script>
-        <script src="js/devices.js?v=202612231420"></script>
+        <script src="js/devices.js?v=202612232200"></script>
         <script src="js/groups.js?v=202612202100"></script>
-        <script src="js/config.js?v=202612231420"></script>
+        <script src="js/config.js?v=202612232200"></script>
         <script src="js/timer-popup.js?v=202612202100"></script>
         <script src="js/comfort-zones.js?v=20261217u"></script>
         <script src="js/temperature.js?v=202612222130"></script>
@@ -142,7 +142,7 @@ curl_close($curl);
         <script src="js/notifications.js?v=202612202100"></script>
         <script src="js/server.js?v=202612210900"></script>
         <script src="js/popups.js?v=20261127a"></script>
-        <script src="js/climate-limits.js?v=202612231420"></script>
+        <script src="js/climate-limits.js?v=202612232200"></script>
         <script src="js/app-build.js?v=202612222140"></script>
     </body>
 </html>
