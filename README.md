@@ -133,13 +133,13 @@ there's something to install.
 
 ### Climate
 - Govee Bluetooth thermometers, Zigbee temperature/humidity sensors, Hue motion sensors' temperature, air
-  conditioners' own sensors and the Sensi thermostat, with history charts, comfort-zone colors, high/low, and a
-  stale-sensor alert.
+  conditioners' own sensors and the Sensi thermostat, with history charts, comfort-zone colors and high/low,
+  a warning when a sensor stops reporting, and a phone alert when its battery is low.
 - **History**: 60 minutes (every reading at the second it arrived, in tenths of a degree), 24 hours, 7 and 30 days
   (averaged from 15-minute summaries, with the exact high and low and when they happened); battery and signal for
   sensors that report them. The charts fill the screen, update while they're open, and have a data table a tap away.
-- **Comfort zones** (freezing to hot, very dry to very humid) shade the charts and color every reading; an admin sets where
-  each one starts.
+- **Comfort zones**, freezing to hot and very dry to very humid, with battery levels too: they shade the charts, with a
+  line where each starts, and color the readings on cards, room headers and the House Map. An admin sets the limits.
 - Air conditioners: LG (ThinQ) and Midea / Arctic King units, with modes, fan and target temperature.
 - **Smart plugs as thermostats** (a heater, fan, humidifier or dehumidifier plug): the same card as the Sensi
   thermostat, with the temperature to keep, a timer and a mode (Auto, On, Off), and what it's doing (heating, idle,
@@ -153,11 +153,13 @@ there's something to install.
   the outside sensor and the forecast.
 
 <p align="center">
-    <img src="assets/images/readme/phone-house-map.png" width="260" alt="House Map: live temperatures on the floor plan">
+    <img src="assets/images/readme/phone-house-map.png" width="200" alt="House Map: live temperatures on the floor plan">
     &nbsp;
-    <img src="assets/images/readme/phone-sensor-data.png" width="260" alt="Sensor Data: every sensor on one chart">
+    <img src="assets/images/readme/sensor-data-zones.png" width="200" alt="Sensor Data: every sensor over the comfort zones">
     &nbsp;
-    <img src="assets/images/readme/phone-sensor-history.png" width="260" alt="A sensor's history">
+    <img src="assets/images/readme/sensor-history-week.png" width="200" alt="A sensor's week, with the freezing line">
+    &nbsp;
+    <img src="assets/images/readme/sensor-zones.png" width="200" alt="Setting where each comfort zone starts">
 </p>
 
 ### Power
@@ -200,12 +202,16 @@ there's something to install.
 - Light and dark themes, a collapsible desktop sidebar, full-screen menus on desktop, and a full-screen layout on
   phones.
 
+<p align="center">
+    <img src="assets/images/readme/zigbee-map.png" width="260" alt="Zigbee map: the stronger a link, the shorter its line">
+</p>
+
 
 ## Supported devices
 
 | Brand / system | How HomeIO talks to it |
 |---|---|
-| Zigbee (Innr, Third Reality, SONOFF, Hue dimmer switches, ...) | [Zigbee2MQTT](https://www.zigbee2mqtt.io) over MQTT; plugs are set to report on their own (on/off at once, power and voltage on small changes, every 60 s at most); temperature/humidity sensors (e.g. SONOFF SNZB-02DR2) become thermometers by themselves, reporting on small changes and every minute |
+| Zigbee (Innr, Third Reality, SONOFF, Hue dimmer switches, ...) | [Zigbee2MQTT](https://www.zigbee2mqtt.io) over MQTT; plugs are set to report on their own (on/off at once, power and voltage on small changes, every 60 s at most); temperature/humidity sensors (e.g. SONOFF SNZB-02DR2) become thermometers by themselves, reporting on small changes and every minute, with the signal to the plug each one connects through (a small Zigbee2MQTT extension, installed with `scripts/zigbee_extension.php`) |
 | Philips Hue | Hue Bridge local API, with its event stream for instant updates |
 | Govee | Local LAN API for lights with LAN Control on, else the Govee cloud API; Bluetooth for thermometers and remotes (decoded with [govee-ble](https://github.com/Bluetooth-Devices/govee-ble)) |
 | Kasa / TP-Link | Local network, through the `homeio-kasa` Python service (including newer TPAP firmware) |
