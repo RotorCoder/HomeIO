@@ -400,7 +400,7 @@ const allTempsBackdropPlugin = {
             // Cold to hot comfort bands (js/comfort-zones.js), a little fainter on this dark chart
             drawComfortZones(chart, 'y', { fillOpacity: 0.16, lineWidth: 1 });
         } else {
-            drawHumidityComfort(chart, 'y', { fillOpacity: 0.16, lineWidth: 1 });
+            drawHumidityZones(chart, 'y', { fillOpacity: 0.16, lineWidth: 1 });
         }
 
         ctx.lineWidth = 1;

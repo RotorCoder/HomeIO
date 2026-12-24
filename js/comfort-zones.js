@@ -14,7 +14,6 @@ const COMFORT_ZONES = [
     { key: 'hot', name: 'Hot', rgb: '239, 68, 68' }
 ];
 const COMFORT_LIMIT_DEFAULTS = { temp: [32, 62, 67, 76, 82], humidity: [31, 38, 40, 60, 65, 70] };
-const HUMIDITY_COMFORT = { min: 40, max: 60, name: 'Comfortable', rgb: '34, 197, 94' };
 let comfortLimits = COMFORT_LIMIT_DEFAULTS;
 
 // Returns whether they changed
@@ -26,9 +25,8 @@ function setComfortZones(limits) {
         zone.min = i ? comfortLimits.temp[i - 1] : undefined;
         zone.max = comfortLimits.temp[i];
     });
-    [HUMIDITY_COMFORT.min, HUMIDITY_COMFORT.max] = comfortLimits.humidity.slice(2, 4);
     const key = document.getElementById('all-temps-comfort-key');
-    if (key) key.textContent = `Comfortable (${comfortLimits.temp[2]}–${comfortLimits.temp[3]}°F, ${HUMIDITY_COMFORT.min}–${HUMIDITY_COMFORT.max}%)`;
+    if (key) key.textContent = `Comfortable (${comfortLimits.temp[2]}–${comfortLimits.temp[3]}°F, ${comfortLimits.humidity[2]}–${comfortLimits.humidity[3]}%)`;
     return changed;
 }
 setComfortZones(COMFORT_LIMIT_DEFAULTS);
@@ -66,37 +64,32 @@ function humidityColorStyle(humidity) {
     return level ? ` style="color: rgb(${HUMIDITY_LEVEL_RGB[level]}); opacity: 1"` : '';
 }
 
-// Shade each zone as a horizontal band across a chart's plot area, with a line between it and the next, and its
-// name at the right edge where the band is tall enough. scaleId: the temperature axis.
-function drawComfortZones(chart, scaleId = 'y', options = {}) {
+// Shade each zone ({name, rgb, min?, max?}, lowest first) as a horizontal band across a chart's plot area, with a line
+// between it and the next, and its name at the right edge where the band is tall enough. at: a limit's pixel.
+function drawZones(chart, zones, at, options = {}) {
     const { ctx, chartArea: area } = chart;
-    const y = chart.scales[scaleId];
-    if (!area || !y) return;
-    const fill = options.fillOpacity ?? 0.2;
-    const text = options.labelOpacity ?? 1;
+    const comfortable = zones.findIndex(zone => zone.name === 'Comfortable');
     ctx.save();
     ctx.font = '600 10px system-ui, sans-serif';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'top';
-    // A chart drawn in °C (chart.$tempC: a °C person's history, js/units.js) has its bands moved to match
-    const at = f => y.getPixelForValue(chart.$tempC ? tempValue(f) : f);
-    COMFORT_ZONES.forEach(zone => {
+    zones.forEach(zone => {
         const top = Math.max(zone.max === undefined ? area.top : at(zone.max), area.top);
         const bottom = Math.min(zone.min === undefined ? area.bottom : at(zone.min), area.bottom);
         if (bottom <= top) return;
-        ctx.fillStyle = `rgba(${zone.rgb}, ${fill})`;
+        ctx.fillStyle = `rgba(${zone.rgb}, ${options.fillOpacity ?? 0.2})`;
         ctx.fillRect(area.left, top, area.right - area.left, bottom - top);
-        if (options.labels !== false && bottom - top >= 16) {
-            ctx.fillStyle = `rgba(${zone.rgb}, ${text})`;
+        if (bottom - top >= 15) {
+            ctx.fillStyle = `rgb(${zone.rgb})`;
             ctx.fillText(zone.name, area.right - 4, top + 4);
         }
     });
     // A line across the chart where each zone starts, in the color of the zone further from comfortable
     ctx.lineWidth = options.lineWidth ?? 2;
-    COMFORT_ZONES.slice(1).forEach((zone, i) => {
+    zones.slice(1).forEach((zone, i) => {
         const line = at(zone.min);
         if (line < area.top || line > area.bottom) return;
-        ctx.strokeStyle = `rgb(${(i >= 3 ? zone : COMFORT_ZONES[i]).rgb})`;
+        ctx.strokeStyle = `rgb(${(i >= comfortable ? zone : zones[i]).rgb})`;
         ctx.beginPath();
         ctx.moveTo(area.left, line);
         ctx.lineTo(area.right, line);
@@ -105,37 +98,21 @@ function drawComfortZones(chart, scaleId = 'y', options = {}) {
     ctx.restore();
 }
 
-// Humidity's comfortable range: a band with a line at each end, on charts showing only humidity
-function drawHumidityComfort(chart, scaleId = 'y', options = {}) {
-    const { ctx, chartArea: area } = chart;
+// The temperature zones. A chart drawn in °C (chart.$tempC: a °C person's history, js/units.js) has them moved to match
+function drawComfortZones(chart, scaleId = 'y', options = {}) {
     const y = chart.scales[scaleId];
-    if (!area || !y) return;
-    const { min, max, name, rgb } = HUMIDITY_COMFORT;
-    const top = Math.max(y.getPixelForValue(max), area.top);
-    const bottom = Math.min(y.getPixelForValue(min), area.bottom);
-    ctx.save();
-    if (bottom > top) {
-        ctx.fillStyle = `rgba(${rgb}, ${options.fillOpacity ?? 0.2})`;
-        ctx.fillRect(area.left, top, area.right - area.left, bottom - top);
-        if (bottom - top >= 16) {
-            ctx.font = '600 10px system-ui, sans-serif';
-            ctx.textAlign = 'right';
-            ctx.textBaseline = 'top';
-            ctx.fillStyle = `rgb(${rgb})`;
-            ctx.fillText(name, area.right - 4, top + 4);
-        }
-    }
-    ctx.strokeStyle = `rgb(${rgb})`;
-    ctx.lineWidth = options.lineWidth ?? 2;
-    [min, max].forEach(value => {
-        const line = y.getPixelForValue(value);
-        if (line < area.top || line > area.bottom) return;
-        ctx.beginPath();
-        ctx.moveTo(area.left, line);
-        ctx.lineTo(area.right, line);
-        ctx.stroke();
-    });
-    ctx.restore();
+    if (!chart.chartArea || !y) return;
+    drawZones(chart, COMFORT_ZONES, f => y.getPixelForValue(chart.$tempC ? tempValue(f) : f), options);
+}
+
+// The humidity zones, in the colors of the readings (humidityLevel), on charts showing only humidity
+function drawHumidityZones(chart, scaleId = 'y', options = {}) {
+    const y = chart.scales[scaleId];
+    if (!chart.chartArea || !y) return;
+    const names = [['Very dry', 'bad'], ['Dry', 'poor'], ['Slightly dry', 'fair'], ['Comfortable', 'ok'], ['Slightly humid', 'fair'], ['Humid', 'poor'], ['Very humid', 'bad']];
+    const limits = comfortLimits.humidity;
+    drawZones(chart, names.map(([name, level], i) => ({ name, rgb: HUMIDITY_LEVEL_RGB[level], min: limits[i - 1], max: limits[i] })),
+        value => y.getPixelForValue(value), options);
 }
 
 // Chart.js plugin for charts whose y axis is temperature (or, with chart.$onlyHumidity, just humidity)
@@ -143,7 +120,7 @@ const comfortZonesPlugin = {
     id: 'comfortZones',
     beforeDatasetsDraw(chart) {
         if (chart.$noComfort) return;  // a chart showing something else on y for now (a sensor's Battery & Signal tab)
-        if (chart.$onlyHumidity) drawHumidityComfort(chart, 'y');
+        if (chart.$onlyHumidity) drawHumidityZones(chart, 'y');
         else drawComfortZones(chart, 'y');
     }
 };
