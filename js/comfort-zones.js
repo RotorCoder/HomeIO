@@ -4,7 +4,7 @@
 // the same color everywhere.
 
 const COMFORT_ZONES = [
-    { key: 'freezing', name: 'Freezing', max: 32, rgb: '167, 139, 250', strong: true },
+    { key: 'freezing', name: 'Freezing', max: 32, rgb: '167, 139, 250' },
     { key: 'cold', name: 'Cold', min: 32, max: 65, rgb: '59, 130, 246' },
     { key: 'cool', name: 'Cool', min: 65, max: 67, rgb: '6, 182, 212' },
     { key: 'comfy', name: 'Comfortable', min: 67, max: 76, rgb: '34, 197, 94' },
@@ -43,14 +43,14 @@ function humidityColorStyle(humidity) {
     return level ? ` style="color: rgb(${HUMIDITY_LEVEL_RGB[level]}); opacity: 1"` : '';
 }
 
-// Shade each zone as a horizontal band across a chart's plot area, with its name at the right edge where
+// Shade each zone as a horizontal band across a chart's plot area, with a line between it and the next, with its name at the right edge where
 // the band is tall enough. scaleId: the temperature axis.
 function drawComfortZones(chart, scaleId = 'y', options = {}) {
     const { ctx, chartArea: area } = chart;
     const y = chart.scales[scaleId];
     if (!area || !y) return;
-    const fill = options.fillOpacity ?? 0.1;
-    const text = options.labelOpacity ?? 0.75;
+    const fill = options.fillOpacity ?? 0.2;
+    const text = options.labelOpacity ?? 1;
     ctx.save();
     ctx.font = '600 10px system-ui, sans-serif';
     ctx.textAlign = 'right';
@@ -61,21 +61,23 @@ function drawComfortZones(chart, scaleId = 'y', options = {}) {
         const top = Math.max(zone.max === undefined ? area.top : at(zone.max), area.top);
         const bottom = Math.min(zone.min === undefined ? area.bottom : at(zone.min), area.bottom);
         if (bottom <= top) return;
-        ctx.fillStyle = `rgba(${zone.rgb}, ${zone.strong ? fill * 2 : fill})`;
+        ctx.fillStyle = `rgba(${zone.rgb}, ${fill})`;
         ctx.fillRect(area.left, top, area.right - area.left, bottom - top);
-        // Freezing: a line across the chart where it starts, not just a change of shade
-        if (zone.strong && at(zone.max) >= area.top && at(zone.max) <= area.bottom) {
-            ctx.strokeStyle = `rgb(${zone.rgb})`;
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(area.left, at(zone.max));
-            ctx.lineTo(area.right, at(zone.max));
-            ctx.stroke();
+        if (options.labels !== false && bottom - top >= 16) {
+            ctx.fillStyle = `rgba(${zone.rgb}, ${text})`;
+            ctx.fillText(zone.name, area.right - 4, top + 4);
         }
-        if (options.labels !== false && bottom - top >= 14) {
-            ctx.fillStyle = `rgba(${zone.rgb}, ${zone.strong ? 1 : text})`;
-            ctx.fillText(zone.name, area.right - 4, top + (zone.strong ? 4 : 2));
-        }
+    });
+    // A line across the chart where each zone starts, in the color of the zone further from comfortable
+    ctx.lineWidth = options.lineWidth ?? 2;
+    COMFORT_ZONES.slice(1).forEach((zone, i) => {
+        const line = at(zone.min);
+        if (line < area.top || line > area.bottom) return;
+        ctx.strokeStyle = `rgb(${(zone.min >= 76 ? zone : COMFORT_ZONES[i]).rgb})`;
+        ctx.beginPath();
+        ctx.moveTo(area.left, line);
+        ctx.lineTo(area.right, line);
+        ctx.stroke();
     });
     ctx.restore();
 }

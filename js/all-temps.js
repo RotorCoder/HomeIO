@@ -396,7 +396,7 @@ const allTempsBackdropPlugin = {
 
         if (chart.$field === 'temperature') {
             // Cold to hot comfort bands (js/comfort-zones.js), a little fainter on this dark chart
-            drawComfortZones(chart, 'y', { fillOpacity: 0.09, labelOpacity: 0.6 });
+            drawComfortZones(chart, 'y', { fillOpacity: 0.16, lineWidth: 1 });
         } else {
             const [low, high] = ALL_TEMPS_COMFORT[chart.$field];
             const top = Math.max(y.getPixelForValue(high), area.top);
