@@ -86,16 +86,16 @@ there's something to install.
 <p align="center">
     <img src="assets/images/readme/security/login-code.png" width="200" alt="Two-factor code step">
     &nbsp;
-    <img src="assets/images/readme/security/users-access.png" width="200" alt="Per-user rooms and cameras">
+    <img src="assets/images/readme/security/user-rooms.png" width="200" alt="Per-user rooms and cameras">
     &nbsp;
-    <img src="assets/images/readme/security/users-pages.png" width="200" alt="Per-user pages and room order">
+    <img src="assets/images/readme/security/user-pages.png" width="200" alt="Per-user pages and room order">
     &nbsp;
     <img src="assets/images/readme/security/view-as.png" width="200" alt="View as another user">
 </p>
 <p align="center">
     <img src="assets/images/readme/security/signed-in-devices.png" width="250" alt="Signed-in devices: sign one out, or all others">
     &nbsp;
-    <img src="assets/images/readme/security/login-history.png" width="250" alt="Login history audit">
+    <img src="assets/images/readme/security/login-attempts.png" width="250" alt="Login history audit">
     &nbsp;
     <img src="assets/images/readme/security/blocked-addresses.png" width="250" alt="Automatic blackout: blocked addresses">
 </p>
@@ -107,7 +107,9 @@ there's something to install.
   tab, groups that control several devices at once, preferred names, custom brightness steps and color
   temperatures named as colors.
 - **Live**: changes arrive over a WebSocket (MQTT behind it) the moment they happen: device state, room layout,
-  camera detections.
+  camera detections. An open page also reloads itself when HomeIO is updated, once nothing is being typed or read.
+- **Offline devices** can still be changed: a change made by hand is kept and applied when the device is back online, and a heater
+  plug whose outlet was switched off at the wall goes back to what it was doing.
 - **Automations**: When / If / Then rules. Triggers are times (or sunrise and sunset), motion, or a sensor
   reading crossing a value; conditions can be nested AND / OR groups; actions are a sequence of device actions
   and waits. **Timers** for lights, plugs and groups.
@@ -133,15 +135,17 @@ there's something to install.
 - Govee Bluetooth thermometers, Zigbee temperature/humidity sensors, Hue motion sensors' temperature, air
   conditioners' own sensors and the Sensi thermostat, with history charts, comfort-zone colors, high/low, and a
   stale-sensor alert.
-- **History**: 60 minutes (every reading at the second it arrived), 24 hours, 7 and 30 days (averaged from 15-minute
-  summaries, with the exact high and low and when they happened); battery and signal for sensors that report them.
+- **History**: 60 minutes (every reading at the second it arrived, in tenths of a degree), 24 hours, 7 and 30 days
+  (averaged from 15-minute summaries, with the exact high and low and when they happened); battery and signal for
+  sensors that report them. The charts fill the screen, update while they're open, and have a data table a tap away.
 - Air conditioners: LG (ThinQ) and Midea / Arctic King units, with modes, fan and target temperature.
-- Smart plugs used as thermostats (a heater, fan, humidifier or dehumidifier plug with Auto mode and a timer),
-  with an optional run limit: at most N minutes at a stretch, then a rest of M minutes before Auto may start it
-  again (a kerosene heater: 10 on, at least 5 off), and for heaters a temperature limit of their own that switches
-  them off however they were turned on.
-- **Offline devices** can still be changed: the change is kept and applied when the device is back online, and a heater
-  plug whose outlet was switched off at the wall goes back to what it was doing.
+- **Smart plugs as thermostats** (a heater, fan, humidifier or dehumidifier plug): the same card as the Sensi
+  thermostat, with the temperature to keep, a timer and a mode (Auto, On, Off), and what it's doing (heating, idle,
+  resting). In Auto it follows a sensor, with a set difference before it starts again and an optional run limit: at
+  most N minutes at a stretch, then a rest of M minutes (a kerosene heater: 10 on, at least 5 off).
+- **Heater safety**: each of those heaters has its own maximum temperature, a hard cutoff that switches it off
+  however it was turned on and keeps it off until it's cooler. A sensor that stops reporting switches off a heater
+  in Auto.
 - **House Map**: a floor plan with three views (temperatures, cameras, devices), each arranged by dragging.
 - **Weather and windows**: an Open-Meteo forecast page, and open/close-the-windows advice from an inside sensor,
   the outside sensor and the forecast.
@@ -149,7 +153,9 @@ there's something to install.
 <p align="center">
     <img src="assets/images/readme/phone-house-map.png" width="260" alt="House Map: live temperatures on the floor plan">
     &nbsp;
-    <img src="assets/images/readme/phone-sensors.png" width="260" alt="Sensor data">
+    <img src="assets/images/readme/phone-sensor-data.png" width="260" alt="Sensor Data: every sensor on one chart">
+    &nbsp;
+    <img src="assets/images/readme/phone-sensor-history.png" width="260" alt="A sensor's history">
 </p>
 
 ### Power
@@ -186,8 +192,9 @@ there's something to install.
   well each device hears the others.
 - **Server**: CPU, memory, disks, certificates, security updates and a CVE report, and every HomeIO service with
   status, restart and logs.
-- Phone alerts through [ntfy](https://ntfy.sh), with categories and blackout hours each person picks, a 30-day log, held for a few minutes after a
-  reboot so devices coming back don't page anyone.
+- **Notifications**: phone alerts through [ntfy](https://ntfy.sh). Each person has their own kinds of alert and
+  blackout hours (urgent ones can still come through), and every alert of the last 30 days is listed with who got it.
+  Alerts are held for a few minutes after a reboot, so devices coming back don't page anyone.
 - Light and dark themes, a collapsible desktop sidebar, full-screen menus on desktop, and a full-screen layout on
   phones.
 
