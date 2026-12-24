@@ -25,13 +25,13 @@ function comfortColorStyle(temp) {
     return zone ? ` style="color: rgb(${zone.rgb}); opacity: 1"` : '';
 }
 
-// Indoor humidity by how near ideal it is: 'ok' 45-60%; below it 'fair' 38-44, 'poor' 31-37, 'bad' 30 and under;
+// Indoor humidity by how near ideal it is: 'ok' 40-60% (HUMIDITY_COMFORT); below it 'fair' 38-39, 'poor' 31-37, 'bad' 30 and under;
 // above it 'fair' 61-65, 'poor' 66-70, 'bad' over 70. Null without a reading. (Cards color it with humidityColorStyle;
 // the House Map with its hm-hum-<level> classes, shaded for each theme.)
 function humidityLevel(humidity) {
     if (humidity === null || humidity === undefined || humidity === '' || isNaN(Number(humidity))) return null;
     const h = Math.round(Number(humidity));
-    if (h >= 45 && h <= 60) return 'ok';
+    if (h >= HUMIDITY_COMFORT.min && h <= HUMIDITY_COMFORT.max) return 'ok';
     if (h > 60) return h <= 65 ? 'fair' : h <= 70 ? 'poor' : 'bad';
     return h >= 38 ? 'fair' : h >= 31 ? 'poor' : 'bad';
 }
