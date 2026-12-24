@@ -50,6 +50,12 @@ function ensureSensorSummary($pdo) {
     $pdo->exec("ALTER TABLE thermometer_history ADD COLUMN IF NOT EXISTS lqi SMALLINT NULL");
     $pdo->exec("ALTER TABLE thermometer_history_15min ADD COLUMN IF NOT EXISTS lqi_sum DOUBLE NULL AFTER battery_n,
                 ADD COLUMN IF NOT EXISTS lqi_n INT NOT NULL DEFAULT 0 AFTER lqi_sum");
+    // Readings in tenths of a degree (2026-12-24; whole degrees before)
+    $types = $pdo->query("SELECT table_name, data_type FROM information_schema.columns WHERE table_schema = DATABASE()
+                          AND (table_name = 'thermometer_history' AND column_name = 'temperature' OR table_name = 'thermometers' AND column_name = 'temp')")
+        ->fetchAll(PDO::FETCH_KEY_PAIR);
+    if (($types['thermometer_history'] ?? '') === 'int') $pdo->exec("ALTER TABLE thermometer_history MODIFY temperature DECIMAL(5,1) NULL");
+    if (($types['thermometers'] ?? '') === 'int') $pdo->exec("ALTER TABLE thermometers MODIFY temp DOUBLE NULL");
     // Empty (just made): all of history now
     if (!$pdo->query("SELECT 1 FROM thermometer_history_15min LIMIT 1")->fetchColumn()) rebuildSensorSummary($pdo);
     $done = true;

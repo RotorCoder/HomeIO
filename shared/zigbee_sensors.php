@@ -66,7 +66,7 @@ function zigbeeSensorRegister($pdo, $ieee, $name, $model) {
 // A state message: temperature (°C), humidity (%), battery (%)
 function zigbeeSensorReading($pdo, $mac, array $data) {
     if (!isset($data['temperature']) || !is_numeric($data['temperature'])) return;
-    $f = (int)round((float)$data['temperature'] * 9 / 5 + 32);
+    $f = round((float)$data['temperature'] * 9 / 5 + 32, 1);  // tenths: the 60-minute chart shows them
     $humidity = isset($data['humidity']) && is_numeric($data['humidity']) ? (int)round((float)$data['humidity']) : null;
     $battery = isset($data['battery']) && is_numeric($data['battery']) ? (int)$data['battery'] : null;
     $lqi = isset($data['linkquality']) && is_numeric($data['linkquality']) ? max(0, min(255, (int)$data['linkquality'])) : null;

@@ -215,12 +215,12 @@ function activePlugClimates($pdo) {
         $measure = CLIMATE_MODES[$row['mode']]['measure'] ?? 'temp';
         $sensor = $sensors[$row['sensor']] ?? null;
         $out[$row['device']] = ['auto' => (bool)$row['auto'], 'mode' => $row['mode'], 'measure' => $measure,
-                                'low' => (float)$row['low'], 'high' => (float)$row['high'], 'value' => $sensor[$measure] ?? null,
+                                'low' => (float)$row['low'], 'high' => (float)$row['high'], 'value' => isset($sensor[$measure]) ? round($sensor[$measure]) : null,  // whole numbers: a card isn't redrawn for tenths
                                 'sensor' => $row['sensor'], 'sensor_name' => $sensor['name'] ?? null,
                                 'heat_max' => $row['heat_max'] !== null ? (int)$row['heat_max'] : null,
                                 'resume' => ($waiting[$row['device']]['name'] ?? '') === 'turn' ? $waiting[$row['device']]['value'] : null,  // offline: On or Off when it's back
                                 'resting_until' => $row['rest_until'] && strtotime($row['rest_until']) > time() ? $row['rest_until'] : null,
-                                'temp' => $sensor['temp'] ?? null, 'humidity' => $sensor['humidity'] ?? null,  // both, for the card
+                                'temp' => isset($sensor['temp']) ? round($sensor['temp']) : null, 'humidity' => $sensor['humidity'] ?? null,  // both, for the card
                                 // not updating: Auto holds it off (runPlugClimate); the card says so
                                 'stale' => !$sensor || empty($sensor['updated'])
                                     || time() - strtotime($sensor['updated']) > CLIMATE_STALE_MINUTES * 60];

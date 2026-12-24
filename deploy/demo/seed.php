@@ -54,7 +54,7 @@ $reading = function ($s, $t) use ($wiggle) {
     $humidity = $hum - $day * 3 - $front * 1.5 + $wiggle("$mac-h", $t, 8 * 3600) * 4;
     $battery = (int)round(99 - (crc32($mac) % 30) - (time() - $t < 0 ? 0 : (30 * 86400 - min(30 * 86400, time() - $t)) / 86400 * 0.25));
     $rssi = (int)round(-74 - (crc32($mac) % 10) + $wiggle("$mac-s", $t, 1800) * 5);
-    return [(int)round($temp), (int)round(max(15, min(95, $humidity))), $battery, $rssi];
+    return [round($temp, 1), (int)round(max(15, min(95, $humidity))), $battery, $rssi];
 };
 
 // The thermostat at time t: 69° by day, set back to 66° at night, the furnace cycling about half a degree either side

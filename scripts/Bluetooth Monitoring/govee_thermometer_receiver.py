@@ -157,7 +157,7 @@ def setup_database():
                 model VARCHAR(50),
                 name VARCHAR(50),
                 rssi INT,
-                temp INT,
+                temp DOUBLE,
                 humidity INT,
                 battery INT,
                 updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
@@ -170,7 +170,7 @@ def setup_database():
                 mac VARCHAR(17) NOT NULL,
                 name VARCHAR(50),
                 rssi INT,
-                temperature INT,
+                temperature DECIMAL(5,1),
                 humidity INT,
                 battery INT,
                 timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -249,7 +249,7 @@ class GoveeThermometerReader:
                     try:
                         if "temperature" in device_key.key:
                             # Convert to Fahrenheit
-                            temp_value = round((sensor_values.native_value * 9/5) + 32)
+                            temp_value = round((sensor_values.native_value * 9/5) + 32, 1)  # tenths: the 60-minute chart shows them
                         elif "humidity" in device_key.key:
                             humidity_value = round(sensor_values.native_value)
                         elif "battery" in device_key.key:
@@ -512,9 +512,11 @@ def mqtt_publish(messages):
 def notify_reading(mac, temp, humidity):
     """Tells HomeIO a reading was just saved: the schedule runner acts on it (homeio/reading/<mac>: thermostat-mode
     plugs, reading automations) and open pages show it (homeio/nudge, scripts/event_hub.php)."""
-    if last_notified.get(mac) == (temp, humidity):
+    # Whole degrees here: a tenth's flicker isn't worth waking everything for (it's saved all the same)
+    reading = (None if temp is None else round(temp), humidity)
+    if last_notified.get(mac) == reading:
         return  # the same reading again (a sensor broadcasts it every few seconds): nothing changed
-    last_notified[mac] = (temp, humidity)
+    last_notified[mac] = reading
     mqtt_publish([(f'homeio/reading/{mac}', json.dumps({'temp': temp, 'humidity': humidity})),
                   ('homeio/nudge', 'govee-thermometer')])
 

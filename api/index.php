@@ -2787,7 +2787,7 @@ function queryRoomTemperatures($pdo, $room = null) {
             t.mac,
             t.name,
             t.display_name,
-            t.temp,
+            ROUND(t.temp) AS temp,  -- whole degrees: the page isn't redrawn for tenths
             t.humidity,
             t.updated
         -- the sensor's live reading (2026-12-22), as on the cards of plugs it runs (shared/climate.php), not the last

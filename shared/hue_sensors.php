@@ -41,7 +41,7 @@ function hueLux($level) {
 }
 
 function hueCelsiusToF($celsius) {
-    return (int)round($celsius * 9 / 5 + 32);
+    return round($celsius * 9 / 5 + 32, 1);  // tenths: the 60-minute chart shows them
 }
 
 // A temperature reading: the thermometer's current value, and its history now and then
