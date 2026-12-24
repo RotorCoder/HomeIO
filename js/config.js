@@ -27,6 +27,7 @@ async function loadConfigConnection(deviceId) {
         const signal = c.signal === null || c.signal === undefined ? ''
             : `<span class="zigbee-lqi ${c.level || ''}">${c.signal}${c.unit === 'dBm' ? ' dBm' : ''}</span>${verdict ? ` <span class="zigbee-verdict ${c.level}">${verdict}</span>` : ''}`;
         const lines = [];
+        if (c.offline) lines.push(`<strong>Offline</strong>${c.signal_at ? ` · this is from when it was last heard, ${parseLocalTimestamp(c.signal_at).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}`);
         if (c.map) {
             lines.push(`Dongle hears it ${c.map.dongle_hears ?? '–'} · it hears the dongle ${c.map.hears_dongle ?? '–'}${c.map.best_route
                 ? ` · best route through ${escapeHtml(c.map.best_route.via)} (${c.map.best_route.lqi})` : ''} <span class="config-connection-dim">(Zigbee Map, ${new Date(c.map.scanned * 1000).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })})</span>`);

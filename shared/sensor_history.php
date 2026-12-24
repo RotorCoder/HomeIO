@@ -50,6 +50,15 @@ function ensureSensorSummary($pdo) {
     $pdo->exec("ALTER TABLE thermometer_history ADD COLUMN IF NOT EXISTS lqi SMALLINT NULL");
     $pdo->exec("ALTER TABLE thermometer_history_15min ADD COLUMN IF NOT EXISTS lqi_sum DOUBLE NULL AFTER battery_n,
                 ADD COLUMN IF NOT EXISTS lqi_n INT NOT NULL DEFAULT 0 AFTER lqi_sum");
+    // lqi: how well the sensor's parent hears it, since 2026-12-24 (lqi_via: which; scripts/zigbee_sensor_signal.js). Before,
+    // it was the last hop to the dongle, another device's signal: those readings are kept apart, in lqi_dongle
+    if (!$pdo->query("SHOW COLUMNS FROM thermometer_history LIKE 'lqi_dongle'")->fetch()) {
+        $pdo->exec("ALTER TABLE thermometers ADD COLUMN IF NOT EXISTS lqi_via VARCHAR(20) NULL");
+        $pdo->exec("ALTER TABLE thermometer_history ADD COLUMN lqi_dongle SMALLINT NULL");
+        $pdo->exec("UPDATE thermometer_history SET lqi_dongle = lqi, lqi = NULL WHERE lqi IS NOT NULL AND mac IN (SELECT mac FROM thermometers WHERE mac LIKE 'Z%')");
+        $pdo->exec("UPDATE thermometer_history_15min SET lqi_sum = NULL, lqi_n = 0 WHERE lqi_n > 0");
+        $pdo->exec("UPDATE thermometers SET lqi = NULL WHERE mac LIKE 'Z%'");
+    }
     // Readings in tenths of a degree (2026-12-24; whole degrees before)
     $types = $pdo->query("SELECT table_name, data_type FROM information_schema.columns WHERE table_schema = DATABASE()
                           AND (table_name = 'thermometer_history' AND column_name = 'temperature' OR table_name = 'thermometers' AND column_name = 'temp')")

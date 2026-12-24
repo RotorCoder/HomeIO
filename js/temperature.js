@@ -53,6 +53,7 @@ function hideHistoryPopup() {
 let historyTab = 'climate';
 try { historyTab = ['device', 'settings'].includes(localStorage.getItem('historyTab')) ? localStorage.getItem('historyTab') : 'climate'; } catch (e) { /* not remembered */ }
 let historyTableData = null;
+let historySignalVia = '';  // the Zigbee device the sensor is connected through: whose hearing Link quality is
 let historyWifiSignal = false;  // the sensor's signal is Wi-Fi (an air conditioner's), rated on that scale
 // Signal: Bluetooth or Wi-Fi strength in dBm; Link quality: a Zigbee sensor's (0-255, its own scale)
 const HISTORY_TAB_SERIES = { climate: ['Temperature', 'Humidity'], device: ['Battery', 'Signal', 'Link quality'], settings: [] };
@@ -202,6 +203,7 @@ function calculateHourlyAverages(data, hours = 24) {
 
 // The title bar's battery level and the reading now
 function showHistoryHeader(therm) {
+    historySignalVia = therm.lqi_via || '';
     const battery = document.getElementById('history-battery');
     if (battery) {
         battery.innerHTML = isAcSensor(therm) ? '<span><i class="fas fa-plug"></i> Air conditioner sensor</span>'
@@ -382,7 +384,7 @@ async function loadTempHistory() {
                                 const label = context.dataset.label;
                                 const y = context.parsed.y;
                                 if (y === null) return `${label}: -`;
-                                if (label === 'Link quality') return `${label}: ${Math.round(y)} of 255`;
+                                if (label === 'Link quality') return `${label}${historySignalVia ? ` to ${historySignalVia}` : ''}: ${Math.round(y)} of 255`;
                                 return `${label}: ${label === 'Signal' ? `${Math.round(y)} dBm` : label === 'Battery' ? `${Math.round(y)}%`
                                     : y.toFixed(1) + (label === 'Temperature' ? tempUnitLabel() : '%')}`;
                             }
@@ -425,6 +427,7 @@ function applyHistoryHiddenSeries() {
     chart.options.scales.rssi.display = !climate && shown('Signal');
     chart.options.scales.rssi.position = shown('Battery') ? 'right' : 'left';
     chart.options.scales.lqi.display = !climate && shown('Link quality');
+    chart.options.scales.lqi.title.text = `Link quality${historySignalVia ? ` to ${historySignalVia}` : ''} (0-255)`;
     chart.options.scales.lqi.position = shown('Battery') ? 'right' : 'left';
     chart.$noComfort = !climate;
     // Stop the opening animation first: left running, it finishes on the old scale and the points sit at the wrong height
@@ -559,11 +562,11 @@ function renderSensorTable() {
         ...sensorTableData.thermometers.map(t => {
             const ac = /^AC/.test(t.mac) && / AC$/.test(t.model || '');
             const rssi = num(t.rssi) < 0 ? num(t.rssi) : null;
-            const lqi = rssi === null ? num(t.lqi) : null;  // a Zigbee sensor: its link quality instead
+            const lqi = rssi === null ? num(t.lqi) : null, via = t.lqi_via;  // a Zigbee sensor: its link quality instead
             return { mac: t.mac, name: t.display_name || t.name, hidden: t.hidden, wifi: ac,
                      rooms: (t.rooms || []).map(roomName).filter(Boolean).join(', '),
                      model: ac ? (t.model === 'LG AC' ? 'LG air conditioner' : 'Air conditioner') : t.mac.startsWith('HUE') ? `Hue ${t.model}` : t.model,
-                     temp: num(t.temp), humidity: num(t.humidity), battery: ac ? null : num(t.battery), rssi, lqi, age: minutesSince(t.updated),
+                     temp: num(t.temp), humidity: num(t.humidity), battery: ac ? null : num(t.battery), rssi, lqi, via, age: minutesSince(t.updated),
                      address: ac ? (t.address || '').toUpperCase() : t.mac.startsWith('HUE') ? '' : t.mac };  // an AC's: its Wi-Fi MAC
         }),
         ...(window.thermostats || []).map(t => ({ mac: `thermostat:${t.id}`, name: t.name || 'Thermostat', rooms: '', model: /sensi/i.test(t.model || '') ? t.model : `Sensi ${t.model || 'thermostat'}`,
@@ -595,7 +598,7 @@ function renderSensorTable() {
                     <td>${r.humidity !== null ? `<span${humidityColorStyle(r.humidity)}>${Math.round(r.humidity)}%</span>` : muted('—')}</td>
                     <td>${r.battery !== null ? `<span style="color: ${getBatteryColor(r.battery)}">${r.battery}% <i class="fas ${getBatteryIcon(r.battery)}"></i></span>` : muted('<i class="fas fa-plug"></i>')}</td>
                     <td>${r.rssi !== null ? `<span class="signal-level ${signalLevel(r.rssi, r.wifi)}"${r.wifi ? ' title="Wi-Fi"' : ''}>${r.wifi ? '<i class="fas fa-wifi"></i> ' : ''}${r.rssi} dBm</span>`
-                        : r.lqi !== null && r.lqi !== undefined ? `<span class="signal-level ${lqiLevel(r.lqi)}" title="Zigbee link quality, 0-255">LQI ${r.lqi}</span>` : muted('—')}</td>
+                        : r.lqi !== null && r.lqi !== undefined ? `<span class="signal-level ${lqiLevel(r.lqi)}" title="Zigbee link quality${r.via ? ` to ${escapeHtml(r.via)}` : ''}, 0-255">LQI ${r.lqi}</span>` : muted('—')}</td>
                     <td class="${stale ? 'sensor-table-stale' : ''}">${r.age === null ? 'never' : r.age < 1 ? 'just now' : `${formatAge(r.age)} ago`}</td>
                     <td>${escapeHtml(r.rooms) || muted('—')}</td>
                     <td>${escapeHtml(r.model || '') || muted('—')}</td>

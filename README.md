@@ -188,8 +188,8 @@ there's something to install.
   camera and when, updating as it happens.
 
 ### Network and server
-- **Network**: the router's clients (UniFi), threats seen at the firewall, and a Zigbee network map showing how
-  well each device hears the others.
+- **Network**: the router's clients (UniFi), threats seen at the firewall, and a Zigbee network map that
+  places devices by signal (the stronger a link, the shorter its line), with the last known links of offline ones.
 - **Server**: CPU, memory, disks, certificates, security updates and a CVE report, and every HomeIO service with
   status, restart and logs.
 - **Notifications**: phone alerts through [ntfy](https://ntfy.sh). Each person has their own kinds of alert and

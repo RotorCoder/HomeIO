@@ -123,7 +123,10 @@ function deviceConnection($pdo, $config, $deviceId) {
             $coord = null; $names = [];
             foreach ($map['nodes'] as $n) { $names[$n['ieee']] = $n['name']; if ($n['type'] === 'Coordinator') $coord = $n['ieee']; }
             $hears = [];
-            foreach ($map['links'] as $l) $hears[$l['to']][$l['from']] = max($l['lqi'], $hears[$l['to']][$l['from']] ?? 0);
+            // Nobody hears it now: its links in the last scan that did (shared/zigbee_map.php)
+            $me = array_values(array_filter($map['nodes'], fn($n) => $n['ieee'] === $z['ieee']))[0] ?? [];
+            $offline = !empty($me['offline']);
+            foreach ($offline ? ($me['last']['links'] ?? []) : $map['links'] as $l) $hears[$l['to']][$l['from']] = max($l['lqi'], $hears[$l['to']][$l['from']] ?? 0);
             $toDongle = $coord ? ($hears[$coord][$z['ieee']] ?? null) : null;
             $fromDongle = $coord ? ($hears[$z['ieee']][$coord] ?? null) : null;
             $best = null;
@@ -132,7 +135,8 @@ function deviceConnection($pdo, $config, $deviceId) {
                 $weak = min($hears[$z['ieee']][$ieee] ?? 0, $hears[$ieee][$z['ieee']] ?? 0);
                 if ($weak > min($toDongle ?? 0, $fromDongle ?? 0) && (!$best || $weak > $best[1])) $best = [$name, $weak];
             }
-            $out['map'] = ['scanned' => $map['scanned'], 'dongle_hears' => $toDongle, 'hears_dongle' => $fromDongle,
+            $out['offline'] = $offline;
+            $out['map'] = $offline && empty($me['last']) ? null : ['scanned' => $offline ? $me['last']['at'] : $map['scanned'], 'dongle_hears' => $toDongle, 'hears_dongle' => $fromDongle,
                            'best_route' => $best ? ['via' => $best[0], 'lqi' => $best[1]] : null];
             if ($best) $out['via'] = 'through ' . $best[0];
             // The dongle hears it but it barely hears the dongle, with no better route: commands to it get lost

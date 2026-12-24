@@ -9532,6 +9532,10 @@ html[data-theme="dark"] .footage-stretch {
 .zigbee-map-svg circle.coordinator { fill: #3b82f6; }
 .zigbee-map-svg circle.router { fill: #22c55e; }
 .zigbee-map-svg circle.end { fill: #a78bfa; }
+.zigbee-map-lqi.old { opacity: .55; }
+.zigbee-offline { opacity: .75; }
+.zigbee-verdict.offline { color: #9ca3af; }
+.zigbee-map-list small[hidden] { display: none; }
 .zigbee-map-svg circle.alone { fill: #6b7280; }  /* nobody hears it: no power, or out of reach */
 .zigbee-map-svg circle { stroke: #181818; stroke-width: 2; }
 

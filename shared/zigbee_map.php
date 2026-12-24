@@ -47,7 +47,52 @@ function scanZigbeeMap($pdo) {
     $result = ['scanned' => time(), 'nodes' => $nodes, 'links' => $links];
     $pdo->prepare("INSERT INTO settings (name, value) VALUES ('zigbee_networkmap', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)")
         ->execute([json_encode($result)]);
-    return $result;
+    rememberZigbeeLinks($pdo, $result);
+    return withLastZigbeeLinks($pdo, $result);
+}
+
+// ---- Last known links: a device nobody hears any more (no power, out of reach) keeps the links it had in the last scan
+// that heard it (settings zigbee_last_links: ieee => {at, links}), so the map can still show where it was and how well
+// it was heard.
+function zigbeeLinksByNode(array $map) {
+    $by = [];
+    foreach ($map['links'] ?? [] as $l) {
+        if ($l['lqi'] <= 0) continue;
+        $link = ['from' => $l['from'], 'to' => $l['to'], 'lqi' => $l['lqi']];
+        $by[$l['from']][] = $link;
+        $by[$l['to']][] = $link;
+    }
+    return $by;
+}
+
+function zigbeeLastLinks($pdo) {
+    return json_decode($pdo->query("SELECT value FROM settings WHERE name = 'zigbee_last_links'")->fetchColumn() ?: '[]', true) ?: [];
+}
+
+function rememberZigbeeLinks($pdo, array $map) {
+    $known = array_column($map['nodes'], 'ieee');
+    $last = array_intersect_key(zigbeeLastLinks($pdo), array_flip($known));  // not devices that have left the network
+    foreach (zigbeeLinksByNode($map) as $ieee => $links) if (in_array($ieee, $known, true)) $last[$ieee] = ['at' => $map['scanned'], 'links' => $links];
+    $pdo->prepare("INSERT INTO settings (name, value) VALUES ('zigbee_last_links', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)")
+        ->execute([json_encode($last)]);
+}
+
+// Each node nobody heard gets last {at, links}, and last_message {lqi, at}: how its last message reached the dongle
+function withLastZigbeeLinks($pdo, array $map) {
+    $now = zigbeeLinksByNode($map);
+    $last = zigbeeLastLinks($pdo);
+    $messages = [];
+    foreach ($pdo->query("SELECT ieee, linkquality, UNIX_TIMESTAMP(lq_at) AS at FROM zigbee_devices WHERE linkquality IS NOT NULL") as $row) {
+        $messages[$row['ieee']] = ['lqi' => (int)$row['linkquality'], 'at' => (int)$row['at']];
+    }
+    foreach ($map['nodes'] as &$node) {
+        if ($node['type'] === 'Coordinator' || isset($now[$node['ieee']])) continue;
+        $node['offline'] = true;
+        $node['last'] = $last[$node['ieee']] ?? null;
+        $node['last_message'] = $messages[$node['ieee']] ?? null;
+    }
+    unset($node);
+    return $map;
 }
 
 // HomeIO's names for the devices (their preferred name, else the device name; zigbee_devices maps the Zigbee2MQTT name
@@ -69,5 +114,5 @@ function lastZigbeeMap($pdo) {
     foreach ($map['nodes'] ?? [] as $i => $node) {
         if (isset($names[$node['ieee'] ?? ''])) $map['nodes'][$i]['name'] = $names[$node['ieee']];
     }
-    return $map;
+    return withLastZigbeeLinks($pdo, $map);
 }

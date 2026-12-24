@@ -4,8 +4,10 @@
 // thermostat mode, alerts. scripts/zigbee_monitor.php finds them in Zigbee2MQTT's device list (anything that reports
 // temperature and can't be switched) and passes each reading here.
 // A sensor's thermometer key is "Z" + its 16-digit IEEE address (thermometers.mac holds 17). Readings come in Celsius
-// and are kept in Fahrenheit, as the other thermometers are. Zigbee has no RSSI (rssi 0): its link quality (0-255, as
-// the receiving Zigbee device heard it) is kept in its own column, lqi, and charted on its own scale.
+// and are kept in Fahrenheit, as the other thermometers are. Zigbee has no RSSI (rssi 0): its link quality (0-255) is
+// kept in its own column, lqi, and charted on its own scale. It's how well the device the sensor is connected through hears
+// it, asked every minute (scripts/zigbee_sensor_signal.js -> zigbeeSensorSignal), not the number that comes with a reading
+// (that's the last hop to the dongle, some relay's signal).
 require_once __DIR__ . '/mqtt.php';
 
 const ZIGBEE_SENSOR_HISTORY_SECONDS = 60;  // history at most this often (like the other thermometers)
@@ -63,13 +65,26 @@ function zigbeeSensorRegister($pdo, $ieee, $name, $model) {
     return $mac;
 }
 
+// How well a sensor is heard, and by which device (via, its IEEE address): kept for its next readings
+const ZIGBEE_SIGNAL_SECONDS = 300;  // older than this isn't its signal now: its readings go without
+function zigbeeSensorSignal($pdo, array $sensors) {
+    foreach ($sensors as $ieee => $signal) {
+        if (!isset($signal['lqi'], $signal['via'])) continue;
+        $lqi = max(0, min(255, (int)$signal['lqi']));
+        $GLOBALS['zigbeeSignals'][zigbeeSensorKey($ieee)] = ['lqi' => $lqi, 'at' => time()];
+        $pdo->prepare("UPDATE thermometers SET lqi = ?, lqi_via = ?, updated = updated WHERE mac = ?")
+            ->execute([$lqi, substr((string)$signal['via'], 0, 20), zigbeeSensorKey($ieee)]);
+    }
+}
+
 // A state message: temperature (°C), humidity (%), battery (%)
 function zigbeeSensorReading($pdo, $mac, array $data) {
     if (!isset($data['temperature']) || !is_numeric($data['temperature'])) return;
     $f = round((float)$data['temperature'] * 9 / 5 + 32, 1);  // tenths: the 60-minute chart shows them
     $humidity = isset($data['humidity']) && is_numeric($data['humidity']) ? (int)round((float)$data['humidity']) : null;
     $battery = isset($data['battery']) && is_numeric($data['battery']) ? (int)$data['battery'] : null;
-    $lqi = isset($data['linkquality']) && is_numeric($data['linkquality']) ? max(0, min(255, (int)$data['linkquality'])) : null;
+    $signal = $GLOBALS['zigbeeSignals'][$mac] ?? null;
+    $lqi = $signal && time() - $signal['at'] < ZIGBEE_SIGNAL_SECONDS ? $signal['lqi'] : null;
     $pdo->prepare("UPDATE thermometers SET temp = ?, humidity = ?, battery = COALESCE(?, battery), lqi = COALESCE(?, lqi), updated = NOW() WHERE mac = ?")
         ->execute([$f, $humidity, $battery, $lqi, $mac]);
     homeioPublish("homeio/reading/$mac", json_encode(['temp' => $f, 'humidity' => $humidity]));

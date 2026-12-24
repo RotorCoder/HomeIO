@@ -2307,6 +2307,7 @@ $app->get('/thermometer-list', function (Request $request, Response $response) u
                 t.humidity,
                 t.rssi,
                 t.lqi,
+                t.lqi_via,
                 t.battery,
                 t.updated
             FROM thermometers t
@@ -2325,9 +2326,11 @@ $app->get('/thermometer-list', function (Request $request, Response $response) u
         $acAddresses = [];
         foreach ($pdo->query("SELECT d.device, n.mac FROM devices d JOIN device_network n ON n.device = d.device
                               WHERE d.brand IN ('lg', 'midea')") as $row) $acAddresses[acSensorKey($row['device'])] = $row['mac'];
+        $zigbeeNames = zigbeeHomeioNames($pdo);  // the device a Zigbee sensor is connected through
         foreach ($thermometers as &$thermometer) {
             if (isset($acAddresses[$thermometer['mac']])) $thermometer['address'] = $acAddresses[$thermometer['mac']];
             if (isset($hueExtras[$thermometer['mac']])) $thermometer['hue'] = $hueExtras[$thermometer['mac']];
+            if ($thermometer['lqi_via']) $thermometer['lqi_via'] = $zigbeeNames[$thermometer['lqi_via']] ?? 'the dongle';
             $thermometer['alert_muted'] = in_array($thermometer['mac'], $muted, true);
             $thermometer['hidden'] = in_array($thermometer['mac'], $hidden, true);
             $thermometer['rooms'] = sensorRoomList($thermometer['rooms']);  // every room showing its reading

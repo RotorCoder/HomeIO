@@ -370,6 +370,10 @@ function handleMessage($topic, $payload) {
         if (isset($byName[$device])) handleAvailability($byName[$device], $payload, $device);
         return;
     }
+    if ($name === 'homeio/sensor-signal') {  // how well each battery sensor is heard (scripts/zigbee_sensor_signal.js)
+        zigbeeSensorSignal(db(), json_decode($payload, true)['sensors'] ?? []);
+        return;
+    }
     if (preg_match('#/(set|get)(/|$)#', $name)) return;
 
     $data = json_decode($payload, true);

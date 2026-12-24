@@ -175,6 +175,10 @@ function renderZigbeeMap() {
     // hears[a][b]: how well a hears b
     const hears = {};
     zigbeeMap.links.forEach(l => { (hears[l.to] = hears[l.to] || {})[l.from] = Math.max(l.lqi, hears[l.to]?.[l.from] ?? 0); });
+    // A device nobody hears now: the links it had when it was last heard (shared/zigbee_map.php)
+    nodes.filter(n => n.last).forEach(n => n.last.links.forEach(l => {
+        if (nodes.some(m => m.ieee === l.from) && nodes.some(m => m.ieee === l.to)) (hears[l.to] = hears[l.to] || {})[l.from] = Math.max(l.lqi, hears[l.to]?.[l.from] ?? 0);
+    }));
     const hear = (a, b) => hears[a]?.[b] ?? null;
     const coordinator = nodes.find(n => n.type === 'Coordinator');
     // Only the dongle and routers are asked whom they hear. A battery device sleeps and isn't, so its links have one
@@ -200,22 +204,23 @@ function renderZigbeeMap() {
         const [x1, y1] = pos[p.a.ieee], [x2, y2] = pos[p.b.ieee];
         const level = zigbeeLevel(p.weak);
         const toDongle = p.a === coordinator || p.b === coordinator;
+        const old = p.a.offline || p.b.offline;  // last known, not now
         return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${colour[level]}" stroke-width="${1 + p.strong / 64}"
-                    stroke-opacity="${toDongle ? .9 : .45}" ${level === 'none' ? 'stroke-dasharray="4 4"' : ''}/>
-            <text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2}" class="zigbee-map-lqi">${asleep(p.a) || asleep(p.b) ? p.strong : `${p.ab ?? '–'}/${p.ba ?? '–'}`}</text>`;
+                    stroke-opacity="${old ? .3 : toDongle ? .9 : .45}" ${old ? 'stroke-dasharray="2 6" stroke-linecap="round"' : level === 'none' ? 'stroke-dasharray="4 4"' : ''}/>
+            <text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2}" class="zigbee-map-lqi${old ? ' old' : ''}">${asleep(p.a) || asleep(p.b) ? p.strong : `${p.ab ?? '–'}/${p.ba ?? '–'}`}</text>`;
     }).join('');
     const short = name => name.length > 16 ? name.slice(0, 15) + '…' : name;
     const circles = nodes.map(n => {
         const [x, y] = pos[n.ieee];
         const isC = n === coordinator;
-        return `<g class="zigbee-node"><circle cx="${x}" cy="${y}" r="${isC ? 16 : 11}" class="${isC ? 'coordinator' : n.type === 'Router' ? 'router' : 'end'}${pairs.some(p => p.strong > 0 && (p.a === n || p.b === n)) ? '' : ' alone'}"/>
+        return `<g class="zigbee-node"><circle cx="${x}" cy="${y}" r="${isC ? 16 : 11}" class="${isC ? 'coordinator' : n.type === 'Router' ? 'router' : 'end'}${n.offline ? ' alone' : ''}"/>
             <text x="${x}" y="${y + (isC ? 30 : 24)}" class="zigbee-map-name">${escapeHtml(short(n.name))}</text></g>`;
     }).join('');
 
     // Each device: its link with the dongle both ways, and its best way in (the dongle or a router, by the weaker direction)
     const level = lqi => `<span class="zigbee-lqi ${zigbeeLevel(lqi ?? 0)}">${lqi ?? '–'}</span>`;
     const rows = others.map(n => {
-        const routes = nodes.filter(m => m !== n && (m === coordinator || m.type === 'Router'))
+        const routes = nodes.filter(m => m !== n && (m === coordinator || m.type === 'Router') && (!m.offline || n.offline))
             .map(m => ({ via: m, weak: quality(n, m),
                          strong: Math.max(hear(n.ieee, m.ieee) ?? 0, hear(m.ieee, n.ieee) ?? 0) }))
             .sort((a, b) => b.weak - a.weak || b.strong - a.strong);
@@ -224,12 +229,18 @@ function renderZigbeeMap() {
         const bestLevel = best && best.weak === 0 && best.strong > 0 ? 'weak' : zigbeeLevel(best?.weak ?? 0);
         const verdict = best && best.weak === 0 && best.strong > 0 ? 'Weak (one-way)'
             : { good: 'Good', fair: 'Fair', weak: 'Weak', none: 'No link' }[bestLevel];
-        return `<li>
-            <div><strong>${escapeHtml(n.name)}</strong> <span class="zigbee-verdict ${bestLevel}">${verdict}</span></div>
+        const when = at => new Date(at * 1000).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        const lastKnown = !n.offline ? '' : [n.last && `<small class="zigbee-last">Last known links, ${when(n.last.at)}:</small>`,
+            n.last_message && `<small class="zigbee-last">Its last message reached the dongle at ${level(n.last_message.lqi)}, ${when(n.last_message.at)}</small>`];
+        return `<li${n.offline ? ' class="zigbee-offline"' : ''}>
+            <div><strong>${escapeHtml(n.name)}</strong> ${n.offline ? `<span class="zigbee-verdict offline">Offline${n.last ? ` · was ${verdict}` : ''}</span>`
+                : `<span class="zigbee-verdict ${bestLevel}">${verdict}</span>`}</div>
             <small>${n.type === 'Router' ? 'Router (relays for others)' : 'End device'}${n.model ? ` · ${escapeHtml(n.model)}` : ''}${n.z2m_name && n.z2m_name !== n.name ? ` · ${escapeHtml(n.z2m_name)} in Zigbee2MQTT` : ''}</small>
-            <small>${asleep(n) ? (best?.strong ? `Connected through <strong>${escapeHtml(best.via.name)}</strong>, which hears it ${level(best.strong)}` : 'Not heard in this scan')
+            ${n.offline ? lastKnown[0] || '' : ''}
+            <small${n.offline && !n.last ? ' hidden' : ''}>${asleep(n) ? (best?.strong ? `Connected through <strong>${escapeHtml(best.via.name)}</strong>, which hears it ${level(best.strong)}` : 'Not heard in this scan')
                 : `Dongle hears it ${level(coordinator ? hear(coordinator.ieee, n.ieee) : null)} · it hears the dongle ${level(coordinator ? hear(n.ieee, coordinator.ieee) : null)}
                 ${best && best.via !== coordinator ? ` · best route: through <strong>${escapeHtml(best.via.name)}</strong> (${best.weak})` : ''}`}</small>
+            ${n.offline ? lastKnown[1] || '' : ''}
         </li>`;
     }).join('');
 
@@ -238,6 +249,6 @@ function renderZigbeeMap() {
         <p class="tstat-note zigbee-map-key">The shorter a line, the stronger the link, so devices that hear each other well sit together. The numbers: how well each end
             hears the other (0–255, one for each direction),
             <span class="zigbee-lqi good">100+ good</span> <span class="zigbee-lqi fair">50+ fair</span> <span class="zigbee-lqi weak">under 50 weak</span>,
-            colored by the weaker direction. Battery devices sleep, so only how well they're heard is known. A device with a weak link to the dongle is fine if it has a good route through a router.</p>
+            colored by the weaker direction. Battery devices sleep, so only how well they're heard is known. Gray devices are offline, drawn where they were when last heard. A device with a weak link to the dongle is fine if it has a good route through a router.</p>
         <ul class="zigbee-map-list">${rows}</ul>`;
 }
