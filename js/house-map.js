@@ -157,6 +157,12 @@ function houseMapMinutesOld(updated) {
     return isNaN(when) ? Infinity : (Date.now() - when) / 60000;
 }
 
+// A sensor's humidity, on its badge or in the Not on the map list
+function houseMapHumidityHtml(humidity, stale) {
+    if (humidity === null || humidity === undefined) return '';
+    return `<span class="hm-humidity${stale ? '' : ` hm-hum-${humidityLevel(humidity)}`}"><i class="fas fa-droplet"></i>${Math.round(humidity)}%</span>`;
+}
+
 // Badge color from the comfort zone (js/comfort-zones.js), the same bands the temperature charts shade
 // (by the whole degrees the badge shows, so "68°" is never colored as Cool)
 function houseMapTempClass(temp) {
@@ -209,7 +215,7 @@ function houseMapBadgeHtml(sensor) {
              title="${escapeHtml(title)}${houseMapEditing ? '' : ' (click for history)'}">
             <span class="hm-name">${sensor.kind === 'thermostat' ? '<i class="fas fa-temperature-arrow-up"></i> ' : ''}${escapeHtml(sensor.name)}</span>
             <span class="hm-temp">${temp}</span>
-            ${hasHumidity ? `<span class="hm-humidity${stale ? '' : ` hm-hum-${humidityLevel(sensor.humidity)}`}"><i class="fas fa-droplet"></i>${Math.round(sensor.humidity)}%</span>` : ''}
+            ${houseMapHumidityHtml(sensor.humidity, stale)}
             ${houseMapRemoveButton()}
         </div>`;
 }
@@ -288,7 +294,7 @@ function renderHouseMap() {
                 <span class="house-map-missing-item ${temps ? houseMapTempClass(item.temp) : ''}" data-id="${escapeHtml(item.id)}"
                       ${temps && !houseMapEditing ? `role="button" tabindex="0" title="Show history"` : ''}>
                     ${item.group ? '<i class="fas fa-layer-group" title="Group"></i>' : ''}${escapeHtml(item.name)}
-                    ${temps ? `<strong>${item.temp !== null && item.temp !== undefined ? tempText(item.temp) : '–'}</strong>` : ''}
+                    ${temps ? `<strong>${item.temp !== null && item.temp !== undefined ? tempText(item.temp) : '–'}</strong>${houseMapHumidityHtml(item.humidity, item.offline || houseMapMinutesOld(item.updated) > HOUSE_MAP_STALE_MINUTES)}` : ''}
                     ${houseMapEditing ? Object.entries(HOUSE_MAP_FLOORS).map(([floor, label]) => `
                         <button type="button" class="hm-add" data-id="${escapeHtml(item.id)}" data-floor="${floor}"
                             data-onclick="placeHouseMapItem(this.dataset.id, this.dataset.floor)" title="Add to the ${label.toLowerCase()} plan">

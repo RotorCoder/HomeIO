@@ -11214,3 +11214,8 @@ html[data-theme="dark"] .zone-card {
 		grid-auto-rows: auto;
 	}
 }
+
+/* Not on the map: the humidity beside the temperature, as easy to read */
+.house-map-missing-item .hm-humidity {
+	font-size: .9rem;
+}
