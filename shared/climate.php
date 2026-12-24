@@ -126,12 +126,12 @@ function savePlugClimate($pdo, $device, $data, $user) {
     if ($enabled) {
         if ($row['power_lock'] !== null) throw new Exception('This device is locked on or off (On/off in its settings), so it can\'t use thermostat mode');
         if (!climateSensor($pdo, $sensor)) throw new Exception('Choose a sensor');
-        if ($low === null || $high === null) throw new Exception('Set the low and high of the range');
+        if ($low === null || $high === null) throw new Exception('Set the temperature or humidity to keep, and the difference');
         [$min, $max] = CLIMATE_MODES[$mode]['measure'] === 'temp' ? [32, 100] : [5, 95];
-        if ($low < $min || $high > $max) throw new Exception("The range must be within $min to $max");
-        if ($high - $low < 1) throw new Exception('The high must be at least 1 above the low');
+        if ($low < $min || $high > $max) throw new Exception("Set to and the difference must stay within $min to $max");
+        if ($high - $low < 1) throw new Exception('The difference must be at least 1');
         if ($mode === 'heat' && $heatMax !== null && $high > $heatMax) {
-            throw new Exception("The range can't go above this heater's {$heatMax}° limit");
+            throw new Exception("That's above this heater's {$heatMax}° limit (Never above)");
         }
     }
     // Taking thermostat mode away also leaves Auto (the plug stays as it is)
@@ -157,7 +157,7 @@ function setPlugSetpoint($pdo, $device, $value, $user) {
     [$low, $high] = CLIMATE_MODES[$climate['mode']]['on_when'] === 'low' ? [$value - $gap, $value] : [$value, $value + $gap];
     $temp = CLIMATE_MODES[$climate['mode']]['measure'] === 'temp';
     [$min, $max] = $temp ? [32, 100] : [5, 95];
-    if ($low < $min || $high > $max) throw new Exception("The range must be within $min to $max");
+    if ($low < $min || $high > $max) throw new Exception("Set to and the difference must stay within $min to $max");
     if ($climate['mode'] === 'heat' && $climate['heat_max'] !== null && $high > $climate['heat_max']) {
         throw new Exception("That's above this heater's {$climate['heat_max']}° limit");
     }

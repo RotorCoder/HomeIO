@@ -3418,13 +3418,6 @@ body {
 	line-height: 1.1;
 }
 
-.thermostat-card .plug-range {  /* a thermostat-mode plug: where it starts again */
-	font-size: .68rem;
-	font-weight: 500;
-	opacity: .7;
-	white-space: nowrap;
-}
-
 .thermostat-card .btn[data-timer] {
 	white-space: nowrap;
 }

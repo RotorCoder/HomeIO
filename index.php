@@ -39,7 +39,7 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=202612232345">
+        <link rel="stylesheet" href="assets/css/styles.css?v=202612232359">
         <link rel="stylesheet" href="assets/css/dark.css?v=202612232350">
         <!-- First: binds data-on* handlers (no inline JavaScript is allowed: Content-Security-Policy) -->
         <script src="js/actions.js?v=202612202330"></script>
@@ -110,7 +110,7 @@ curl_close($curl);
         <script src="js/custom-icons.js?v=20261215a"></script>
         <script src="js/devices.js?v=202612232345"></script>
         <script src="js/groups.js?v=202612202100"></script>
-        <script src="js/config.js?v=202612232230"></script>
+        <script src="js/config.js?v=202612232359"></script>
         <script src="js/timer-popup.js?v=202612202100"></script>
         <script src="js/comfort-zones.js?v=20261217u"></script>
         <script src="js/data-table.js?v=202612232300"></script>
@@ -123,7 +123,7 @@ curl_close($curl);
         <script src="js/weather.js?v=20261217u"></script>
         <script src="js/windows.js?v=202612202100"></script>
         <script src="js/thermostat.js?v=202612231420"></script>
-        <script src="js/plug-thermostat.js?v=202612232350"></script>
+        <script src="js/plug-thermostat.js?v=202612232359"></script>
         <script src="js/main.js?v=202612232230"></script>
         <script src="js/rooms.js?v=202612202100"></script>
         <script src="js/icon-picker.js?v=20261215a"></script>

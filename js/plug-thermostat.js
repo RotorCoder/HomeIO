@@ -11,10 +11,9 @@ function plugThermostatMode(id, powerState) {
 }
 
 // A heater or humidifier works up to the high of its range, a cooler or dehumidifier down to its low: that's the number
-// set; it starts again once the reading is past the other end
+// set (the difference that starts it again is in its settings)
 function plugSetpoint(climate) {
-    return ['heat', 'humidify'].includes(climate.mode)
-        ? { value: climate.high, other: climate.low, starts: 'below' } : { value: climate.low, other: climate.high, starts: 'above' };
+    return { value: ['heat', 'humidify'].includes(climate.mode) ? climate.high : climate.low };
 }
 
 function plugSetText(climate, value) {
@@ -51,7 +50,6 @@ function plugThermostatControlsHtml(id, online, powerState) {
     return `
         <button class="btn thermostat-setpoint" data-onclick="showPlugSetpointPicker('${device}')" ${off} title="Set ${climate.measure === 'humidity' ? 'humidity' : 'temperature'}">
             <span>${plugSetText(climate, set.value)}</span>
-            <small class="plug-range">on ${set.starts} ${plugSetText(climate, set.other)}</small>
         </button>
         <button class="btn ${deviceTimers[`device:${id}`] ? 'active' : ''}" data-timer="1" data-level="timer" data-onclick="showPlugTimer('${device}')" ${off}
                 title="Timer: on for a while, then off">${plugTimerButtonHtml(id)}</button>
@@ -103,7 +101,7 @@ function showPlugSetpointPicker(id) {
     showThermostatPicker(title, options, current, value => setPlugSetpoint(id, Number(value)), 'tstat-picker-temps');
 }
 
-// The other end of the range moves with it (the server keeps the gap)
+// The other end of the range moves with it (the server keeps the difference)
 async function setPlugSetpoint(id, setpoint) {
     try {
         const response = await apiFetch('plug-climate', { method: 'POST', body: JSON.stringify({ device: id, setpoint }) });

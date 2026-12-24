@@ -1627,6 +1627,22 @@ async function setConfigTimer(minutes) {
 // Auto, a schedule's Auto action). In Auto the plug switches to keep the sensor's reading in the range. Changes save
 // straight away; setting it up needs a sensor and a range.
 const CLIMATE_DEFAULTS = { heat: [68, 70], cool: [72, 75], humidify: [40, 45], dehumidify: [50, 55] };
+const CLIMATE_SET_LABELS = { heat: 'Heat to', cool: 'Cool to', humidify: 'Humidify to', dehumidify: 'Dry to' };
+
+// The settings show the number it works towards and the difference that starts it again; it's saved as a low and high.
+// Heaters and humidifiers work up to the high, the others down to the low (js/plug-thermostat.js plugSetpoint).
+function fillClimateRange(mode, low, high) {
+    document.getElementById('config-climate-set').value = plugSetpoint({ mode, low, high }).value;
+    document.getElementById('config-climate-diff').value = Math.round((high - low) * 10) / 10;
+}
+
+function readClimateRange(mode) {
+    const set = document.getElementById('config-climate-set').value;
+    const diff = document.getElementById('config-climate-diff').value;
+    if (set === '' || diff === '') return { low: '', high: '' };
+    return ['heat', 'humidify'].includes(mode) ? { low: Number(set) - Number(diff), high: Number(set) }
+        : { low: Number(set), high: Number(set) + Number(diff) };
+}
 let configClimate = { device: null, sensors: [] };
 
 function setupConfigClimate(device, available) {
@@ -1635,7 +1651,7 @@ function setupConfigClimate(device, available) {
     box.style.display = available ? '' : 'none';
     document.getElementById('config-climate-status').textContent = '';
     if (!available) return;
-    const fields = ['enabled', 'mode', 'sensor', 'low', 'high', 'max-on', 'rest', 'heat-max'].map(name => document.getElementById(`config-climate-${name}`));
+    const fields = ['enabled', 'mode', 'sensor', 'set', 'diff', 'max-on', 'rest', 'heat-max'].map(name => document.getElementById(`config-climate-${name}`));
     if (!box.dataset.wired) {
         box.dataset.wired = '1';
         fields.forEach(field => field.addEventListener('change', () => saveConfigClimate(field)));
@@ -1653,8 +1669,7 @@ function setupConfigClimate(device, available) {
             configClimate.sensors.map(sensor => `<option value="${escapeHtml(sensor.id)}">${escapeHtml(sensor.name)}</option>`).join('');
         document.getElementById('config-climate-sensor').value = climate.sensor || '';
         const [low, high] = CLIMATE_DEFAULTS[climate.mode];
-        document.getElementById('config-climate-low').value = climate.low ?? low;
-        document.getElementById('config-climate-high').value = climate.high ?? high;
+        fillClimateRange(climate.mode, climate.low ?? low, climate.high ?? high);
         document.getElementById('config-climate-max-on').value = climate.max_on ?? '';
         document.getElementById('config-climate-rest').value = climate.rest ?? '';
         document.getElementById('config-climate-heat-max').value = climate.heat_max ?? '';
@@ -1669,12 +1684,13 @@ function showConfigClimate() {
     const humidity = mode === 'humidify' || mode === 'dehumidify';
     const unit = humidity ? '%' : '°F';
     document.getElementById('config-climate-unit').textContent = unit;
+    document.getElementById('config-climate-diff-unit').textContent = unit;
+    document.getElementById('config-climate-set-label').textContent = CLIMATE_SET_LABELS[mode];
     document.querySelector('#config-climate .climate-fields').classList.toggle('climate-off', !document.getElementById('config-climate-enabled').checked);
     document.getElementById('config-climate-heat-limit').style.display = mode === 'heat' ? '' : 'none';  // heaters only
     const heatMax = document.getElementById('config-climate-heat-max').value;
     const sensor = configClimate.sensors.find(item => item.id === document.getElementById('config-climate-sensor').value);
-    const low = document.getElementById('config-climate-low').value;
-    const high = document.getElementById('config-climate-high').value;
+    const { low, high } = readClimateRange(mode);
     const value = sensor ? sensor[humidity ? 'humidity' : 'temp'] : null;
     const rule = {
         heat: `On below ${low}${unit}, off once it reaches ${high}${unit}.`,
@@ -1700,7 +1716,7 @@ async function saveConfigClimate(changed) {
     const mode = document.getElementById('config-climate-mode').value;
     if (changed.id === 'config-climate-mode') {
         // A new kind of control starts from its usual range (degrees and % don't mix)
-        [document.getElementById('config-climate-low').value, document.getElementById('config-climate-high').value] = CLIMATE_DEFAULTS[mode];
+        fillClimateRange(mode, ...CLIMATE_DEFAULTS[mode]);
     }
     showConfigClimate();
     const enabled = document.getElementById('config-climate-enabled');
@@ -1720,8 +1736,7 @@ async function saveConfigClimate(changed) {
                 enabled: enabled.checked,
                 mode,
                 sensor: document.getElementById('config-climate-sensor').value,
-                low: document.getElementById('config-climate-low').value,
-                high: document.getElementById('config-climate-high').value,
+                ...readClimateRange(mode),
                 max_on: maxOn,
                 rest,
                 heat_max: document.getElementById('config-climate-heat-max').value
