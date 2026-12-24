@@ -129,6 +129,7 @@ function handleDevicesUpdate(devices) {
             
             deviceStates.set(device.device, {
                 online: device.online ?? false,
+                waiting: device.waiting,  // offline, with a change kept until it's back (shared/device_resume.php)
                 preferredPowerState: device.preferredPowerState || 'off',
                 preferredBrightness: device.preferredBrightness,
                 brand: device.brand,
@@ -186,6 +187,7 @@ function handleDevicesUpdate(devices) {
     
             deviceStates.set(group.id, {
                 online: groupDevice.online,
+                waiting: groupDevice.waiting,
                 preferredPowerState: groupDevice.preferredPowerState,
                 preferredBrightness: groupDevice.preferredBrightness,
                 brand: groupDevice.brand
@@ -214,6 +216,7 @@ function groupCardDevice(group, deviceMap) {
         device_name: group.name,
         model: 'group',
         online: members.some(device => device.online),
+        waiting: members.some(device => device.waiting),
         supportCmds: primary.supportCmds,
         preferredPowerState: primary.preferredPowerState || 'off',
         preferredBrightness: primary.preferredBrightness,
@@ -671,6 +674,10 @@ function applianceIconClass(device, online, powerState) {
     return ` appliance-${applianceCardStatus(appliance, online, powerState === 'on').state}`;
 }
 
+function offlineText(device) {
+    return device?.waiting ? 'Offline · change saved' : 'Offline';
+}
+
 function createDeviceCard(device, roomName = null) {
     const isOnline = device.online ?? false;
     const deviceClass = isOnline ? 'device-online' : 'device-offline';
@@ -764,7 +771,7 @@ function createDeviceCard(device, roomName = null) {
 
     let statusText = '';
     if (device.ac && !device.isGroup) {
-        statusText = isOnline ? acStatusText(device) : 'Offline';
+        statusText = isOnline ? acStatusText(device) : offlineText(device);
     } else if (device.appliance?.type === 'pump' && !device.isGroup) {
         // A sump pump plug says what the pump is doing, not just that the plug is on
         const status = pumpStatus(device.appliance, isOnline);
@@ -774,7 +781,7 @@ function createDeviceCard(device, roomName = null) {
         const status = dehumidifierStatus(device.appliance, isOnline, preferredPowerState === 'on');
         statusText = status.detail ? `${status.text} · ${status.detail}` : status.text;
     } else if (!isOnline) {
-        statusText = 'Offline';
+        statusText = offlineText(device);
     } else if (preferredPowerState === 'off') {
         statusText = 'Off';
     } else if (supportedCmds.includes('brightness') && preferredBrightness) {
@@ -934,7 +941,7 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
     if (statusElement) {
         let statusText = '';
         if (!device.online) {
-            statusText = 'Offline';
+            statusText = offlineText(device);
         } else if (device.preferredPowerState === 'off') {
             statusText = 'Off';
         } else if (supportedCmds.includes('brightness') && device.preferredBrightness) {

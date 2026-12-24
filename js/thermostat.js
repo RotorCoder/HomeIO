@@ -145,6 +145,7 @@ async function sendThermostatCommand(id, action, value) {
             body: JSON.stringify({ id, action, value })
         });
         if (!response.success) throw new Error(response.error || 'Command failed');
+        if (t && !t.online) showPageNote(`${t.name} is offline. Your change is saved for when it's back.`);
         if (t) {
             if (action === 'mode') t.mode = value;
             if (action === 'fan') {

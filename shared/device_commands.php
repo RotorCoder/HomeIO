@@ -13,6 +13,7 @@
 // brightness for one locked off) as skipped as it's queued, whatever queued it (dashboard, groups, schedules, Auto,
 // remotes), and the state synchronizer then shows it as it really is. Any lock also stops its schedules, timer and Auto.
 require_once __DIR__ . '/schema_cache.php';  // ensure*() run once (not every request)
+require_once __DIR__ . '/device_resume.php';
 require_once __DIR__ . '/heater_limit.php';  // a heater can't be switched on at its limit
 const POWER_LOCKS = ['locked', 'keep_on', 'lock_off'];
 const KEEP_ON_RETRY_SECONDS = 120;
@@ -153,7 +154,8 @@ function runLockOffDevices($pdo, $log) {
 
 // $type is 'device' or 'group'; $name is 'turn' (value 'on'/'off') or 'brightness' (value in %).
 // Returns the target's display name.
-function queueDeviceCommand($pdo, $type, $id, $name, $value) {
+// $remember: a person's own change, kept for a device that's offline until it's back (shared/device_resume.php)
+function queueDeviceCommand($pdo, $type, $id, $name, $value, $remember = false) {
     switch ($type) {
         case 'group':
             $stmt = $pdo->prepare("SELECT devices FROM device_groups WHERE id = ?");
@@ -196,13 +198,6 @@ function queueDeviceCommand($pdo, $type, $id, $name, $value) {
             case 'turn':
                 $pdo->prepare("UPDATE devices SET preferredPowerState = ? WHERE device = ?")
                     ->execute([$value, $deviceId]);
-                try {  // a thermostat-mode plug that's offline is put to this when it's back (shared/climate.php runPlugResume)
-                    $pdo->prepare("UPDATE plug_climate c JOIN devices d ON d.device = c.device
-                                   SET c.resume_state = IF(d.online = 1, NULL, ?), c.resume_sent = NULL, c.resume_tries = 0
-                                   WHERE c.device = ? AND c.enabled = 1")->execute([$value, $deviceId]);
-                } catch (PDOException $e) {
-                    // no thermostat-mode plugs in this database yet
-                }
                 break;
             case 'ac':  // an air conditioner's mode, temperature (°F) or fan (shared/lg.php); a mode also switches it on
                 if (!is_array($value) || array_diff(array_keys($value), ['power', 'mode', 'target', 'fan'])) throw new Exception('Invalid AC settings');
@@ -214,6 +209,7 @@ function queueDeviceCommand($pdo, $type, $id, $name, $value) {
             default:
                 throw new Exception('Invalid command type');
         }
+        deviceResumeNote($pdo, (string)$deviceId, $name, $value, $remember);
 
         $pdo->prepare("
             INSERT INTO command_queue (device, model, command, brand)

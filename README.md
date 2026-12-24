@@ -140,6 +140,8 @@ there's something to install.
   with an optional run limit: at most N minutes at a stretch, then a rest of M minutes before Auto may start it
   again (a kerosene heater: 10 on, at least 5 off), and for heaters a temperature limit of their own that switches
   them off however they were turned on.
+- **Offline devices** can still be changed: the change is kept and applied when the device is back online, and a heater
+  plug whose outlet was switched off at the wall goes back to what it was doing.
 - **House Map**: a floor plan with three views (temperatures, cameras, devices), each arranged by dragging.
 - **Weather and windows**: an Open-Meteo forecast page, and open/close-the-windows advice from an inside sensor,
   the outside sensor and the forecast.

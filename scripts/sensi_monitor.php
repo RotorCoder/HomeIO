@@ -192,8 +192,8 @@ function storeSensiState($pdo, $devices, $log) {
         INSERT INTO sensi_thermostats (id, name, model, temp, humidity, scale, mode, heat_set, cool_set, fan, running, online, rooms, state)
         VALUES (:id, :name, :model, :temp, :humidity, :scale, :mode, :heat_set, :cool_set, :fan, :running, :online, '[]', :state)
         ON DUPLICATE KEY UPDATE name = VALUES(name), model = VALUES(model), temp = VALUES(temp), humidity = VALUES(humidity),
-            scale = VALUES(scale), mode = VALUES(mode), heat_set = VALUES(heat_set), cool_set = VALUES(cool_set),
-            fan = VALUES(fan), running = VALUES(running), online = VALUES(online), state = VALUES(state)
+            scale = VALUES(scale), mode = IF(@waiting, mode, VALUES(mode)), heat_set = IF(@waiting, heat_set, VALUES(heat_set)),
+            cool_set = IF(@waiting, cool_set, VALUES(cool_set)), fan = IF(@waiting, fan, VALUES(fan)), running = VALUES(running), online = VALUES(online), state = VALUES(state)
     ");
     foreach ($devices as $device) {
         if (empty($device['icd_id']) || !isset($device['state'])) continue;  // the first message can be just the device list
@@ -202,6 +202,9 @@ function storeSensiState($pdo, $devices, $log) {
         $demand = $s['demand_status'] ?? [];
         $running = ($demand['heat'] ?? 0) > 0 || ($demand['aux'] ?? 0) > 0 ? 'heat'
             : (($demand['cool'] ?? 0) > 0 ? 'cool' : (($demand['fan'] ?? 0) > 0 ? 'fan' : 'idle'));
+        // Changes waiting for it while it's offline stay on its card (sendSensiCommands holds them)
+        $pdo->prepare("SET @waiting = EXISTS(SELECT 1 FROM command_queue WHERE brand = 'sensi' AND status = 'pending' AND device = ?)")
+            ->execute([$device['icd_id']]);
         $stmt->execute([
             'id' => $device['icd_id'],
             'name' => $device['registration']['name'] ?? 'Thermostat',
@@ -272,6 +275,7 @@ function sendSensiCommands($pdo, $socket, $log) {
     $commands = $pdo->query("
         SELECT id, command FROM command_queue
         WHERE brand = 'sensi' AND status = 'pending' AND (not_before IS NULL OR not_before <= UNIX_TIMESTAMP())
+          AND device NOT IN (SELECT id FROM sensi_thermostats WHERE online = 0)  -- offline: they wait until it's back
         ORDER BY id
     ")
         ->fetchAll(PDO::FETCH_ASSOC);

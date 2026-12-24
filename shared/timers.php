@@ -75,7 +75,7 @@ function startTimer($pdo, $type, $id, $minutes, $user, $runAs = 'on') {
     } else {
         leavePlugAuto($pdo, $type, $id);
         try {
-            $name = queueDeviceCommand($pdo, $type, $id, 'turn', 'on');
+            $name = queueDeviceCommand($pdo, $type, $id, 'turn', 'on', true);
         } catch (Exception $e) {  // refused (a heater at its limit): no timer either
             cancelTimer($pdo, $type, $id);
             throw $e;

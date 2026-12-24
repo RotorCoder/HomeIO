@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
 require_once __DIR__ . '/../shared/mqtt.php';
+require_once __DIR__ . '/../shared/device_resume.php';
 
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
@@ -30,6 +31,7 @@ try {
         try {
             $pdo = getDatabaseConnection($config);
             
+            ensureDeviceResumeTable($pdo);
             // Find all devices where current state doesn't match preferred state
             // and there are no pending or processing commands for the device.
             // A command that just completed also counts for a few seconds: the light has changed but its
@@ -51,6 +53,8 @@ try {
                     d.preferredBrightness = d.brightness
                 WHERE 
                     q.device IS NULL
+                    -- a change waiting for an offline device stays on its card (shared/device_resume.php)
+                    AND NOT EXISTS (SELECT 1 FROM device_resume r WHERE r.device = d.device AND r.name IS NOT NULL)
                     AND (
                         -- <=> also counts a device with no preferred state yet (NULL: just added) as out of step
                         NOT (d.preferredPowerState <=> d.powerState)

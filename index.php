@@ -105,13 +105,13 @@ curl_close($curl);
         <script src="js/boot.js?v=202612202100"></script>
         <?php if (!empty($config['demo'])): ?><script src="js/demo-visit.js?v=202612221000"></script><?php endif; ?>
         <script src="js/units.js?v=20261217a"></script>
-        <script src="js/api-secure.js?v=202612240110"></script>
+        <script src="js/api-secure.js?v=202612240140"></script>
         <script src="js/ui.js?v=202612232230"></script>
         <script src="js/custom-icons.js?v=20261215a"></script>
-        <script src="js/devices.js?v=202612240040"></script>
+        <script src="js/devices.js?v=202612240140"></script>
         <script src="js/groups.js?v=202612202100"></script>
         <script src="js/config.js?v=202612240010"></script>
-        <script src="js/timer-popup.js?v=202612240110"></script>
+        <script src="js/timer-popup.js?v=202612240140"></script>
         <script src="js/comfort-zones.js?v=20261217u"></script>
         <script src="js/data-table.js?v=202612232300"></script>
         <script src="js/temperature.js?v=202612232300"></script>
@@ -122,8 +122,8 @@ curl_close($curl);
         <script src="js/frigate.js?v=202612202100"></script>
         <script src="js/weather.js?v=20261217u"></script>
         <script src="js/windows.js?v=202612202100"></script>
-        <script src="js/thermostat.js?v=202612240040"></script>
-        <script src="js/plug-thermostat.js?v=202612240110"></script>
+        <script src="js/thermostat.js?v=202612240140"></script>
+        <script src="js/plug-thermostat.js?v=202612240140"></script>
         <script src="js/main.js?v=202612232230"></script>
         <script src="js/rooms.js?v=202612202100"></script>
         <script src="js/icon-picker.js?v=20261215a"></script>

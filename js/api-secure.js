@@ -169,17 +169,16 @@ async function loadInitialData() {
     }
 }
 
-// A command to a device shown as offline is sent all the same (it may be back without HomeIO having seen it yet), once:
-// it isn't repeated later - except a thermostat-mode plug, which goes to its mode when its power is back. Call before sending; call what it returns once sent: if the device is still offline a few
-// seconds on, that's said. plugMode: what a thermostat-mode plug was put to ('auto', 'on', 'off').
+// A change to a device shown as offline is sent all the same (it may be back without HomeIO having seen it yet) and kept
+// until it's back (shared/device_resume.php). Call before sending; call what it returns once sent: if the device is
+// still offline a few seconds on, that's said.
 const OFFLINE_ANSWER_MS = 7000;
-function offlineCommandCheck(id, plugMode = null) {
+function offlineCommandCheck(id) {
     if (deviceStates.get(id)?.online) return () => {};
     const name = document.getElementById(`device-${id}`)?.querySelector('h3')?.textContent.trim() || 'The device';
     return () => setTimeout(() => {
         if (deviceStates.get(id)?.online) return;
-        showPageNote(plugMode && plugClimates[id] ? `${name} is offline. It goes to ${{ auto: 'Auto', on: 'On', off: 'Off' }[plugMode]} when its power is back.`
-            : `${name} didn't answer: it's still offline.`);
+        showPageNote(`${name} is offline. Your change is saved for when it's back.`);
     }, OFFLINE_ANSWER_MS);
 }
 
@@ -205,7 +204,7 @@ async function sendCommand(type, id, command, value) {
 
     // Store previous state
     const previousState = {...deviceStates.get(id)};
-    const check = offlineCommandCheck(id, command === 'auto' ? 'auto' : value);
+    const check = offlineCommandCheck(id);
     
     // Optimistically update UI with new state. Auto (thermostat mode) leaves the power state to the plug's sensor;
     // anything else leaves Auto.
@@ -218,6 +217,8 @@ async function sendCommand(type, id, command, value) {
         { ...previousState, preferredPowerState: 'on', preferredBrightness: value } :
         { ...previousState, preferredPowerState: value };
         
+    if (!previousState.online) newState.waiting = true;
+
     // Update UI immediately
     deviceStates.set(id, newState);
     

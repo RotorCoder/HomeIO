@@ -6,7 +6,7 @@ const PLUG_MODES = [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']];
 const PLUG_WORKING = { heat: 'Heating', cool: 'Cooling', humidify: 'Humidifying', dehumidify: 'Drying' };
 const PLUG_TIMER_ICONS = { heat: 'fa-fire-flame-curved', cool: 'fa-fan', humidify: 'fa-droplet', dehumidify: 'fa-droplet' };
 
-// Offline (its outlet switched off at the wall), the mode is what it'll go back to when it has power (shared/climate.php runPlugResume)
+// Offline (its outlet switched off at the wall), the mode is what it'll go back to when it has power (shared/device_resume.php)
 function plugThermostatMode(id, powerState) {
     const { auto, resume } = plugClimates[id];
     return auto ? 'auto' : (deviceStates.get(id)?.online ? powerState : resume || powerState) === 'on' ? 'on' : 'off';
@@ -24,7 +24,7 @@ function plugSetText(climate, value) {
 
 function plugThermostatStatus(id, online, powerState) {
     const climate = plugClimates[id];
-    if (!online) return 'Offline';
+    if (!online) return offlineText(deviceStates.get(id));
     if (climate.auto && climate.stale) return 'Sensor not updating';
     if (climateIconState(id, powerState) === 'active') return PLUG_WORKING[climate.mode];
     const rest = climate.resting_until ? parseLocalTimestamp(climate.resting_until) : null;

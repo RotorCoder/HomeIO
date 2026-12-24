@@ -2093,7 +2093,7 @@ $app->post('/queue-command', function (Request $request, Response $response) use
             return sendSuccessResponse($response, ['message' => 'Set to Auto']);
         }
         leavePlugAuto($pdo, $data['type'], $data['id']);  // On, Off or a brightness leaves Auto
-        $targetName = queueDeviceCommand($pdo, $data['type'], $data['id'], $data['command'], $data['value']);
+        $targetName = queueDeviceCommand($pdo, $data['type'], $data['id'], $data['command'], $data['value'], true);
         demoApplyCommands($pdo);  // the demo's fake devices do it at once (shared/demo.php); nothing elsewhere
         logActivity($pdo, 'user', requestUser($request), $data['type'], (string)$data['id'], $targetName,
             ['name' => $data['command'], 'value' => $data['value']]);
@@ -2732,8 +2732,14 @@ function queryAllDevices($pdo) {
     ensurePowerTables($pdo);
     ensurePowerLock($pdo);
     $acs = array_intersect(['lg', 'midea'], array_column($devices, 'brand')) ? lgAcStates($pdo) : [];
+    $waiting = deviceResumeWaiting($pdo);  // changes kept for devices that are offline (shared/device_resume.php)
     foreach ($devices as &$device) {
         if (isset($acs[$device['device']])) $device['ac'] = $acs[$device['device']];  // air conditioners (shared/lg.php)
+        $kept = $waiting[$device['device']] ?? null;
+        $device['waiting'] = !empty($kept['by_user']);
+        if ($kept && $kept['name'] === 'ac' && isset($device['ac'])) {  // its card shows what it'll be set to
+            foreach (['mode' => 'mode', 'target' => 'target_f', 'fan' => 'fan'] as $from => $to) if (isset($kept['value'][$from])) $device['ac'][$to] = $kept['value'][$from];
+        }
         $device['appliance'] = applianceStatus($pdo, $device);
         $device['measures_power'] = deviceMeasuresPower($device);
         unset($device['power'], $device['voltage'], $device['energy_today'], $device['power_updated'],

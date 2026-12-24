@@ -95,7 +95,7 @@ function startPopupCustomTimer() {
 async function setPopupTimer(minutes) {
     const status = document.getElementById('tp-status');
     status.textContent = minutes ? 'Starting…' : 'Cancelling…';
-    const check = offlineCommandCheck(timerPopup.id, timerPopup.runAs);
+    const check = offlineCommandCheck(timerPopup.id);
     try {
         const response = await apiFetch('timer', {
             method: 'POST',
