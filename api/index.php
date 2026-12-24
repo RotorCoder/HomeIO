@@ -1215,6 +1215,7 @@ $app->post('/notify-recipients', function (Request $request, Response $response)
         }
         $clean = [];
         $ids = [];
+        $before = array_column(notifyRecipients(), null, 'id');
         foreach ($data['recipients'] as $r) {
             $name = trim((string)($r['name'] ?? ''));
             $topic = trim((string)($r['topic'] ?? ''));
@@ -1225,7 +1226,15 @@ $app->post('/notify-recipients', function (Request $request, Response $response)
             if (!preg_match('#^https?://[A-Za-z0-9.-]+(:\d+)?/?$#', $server)) throw new Exception("$name: the server must look like https://ntfy.sh");
             if (isset($ids[$id])) $id = bin2hex(random_bytes(6));
             $ids[$id] = true;
-            $clean[] = ['id' => $id, 'name' => $name, 'server' => rtrim($server, '/'), 'topic' => $topic,
+            // Blackout hours: both or neither (not sent, by a page from before them: as they were)
+            $quiet = array_key_exists('quiet_start', $r) ? $r : ($before[$id] ?? []);
+            $start = (string)($quiet['quiet_start'] ?? '');
+            $end = (string)($quiet['quiet_end'] ?? '');
+            if ($start === '' || $end === '') $start = $end = '';
+            foreach ([$start, $end] as $time) if ($time !== '' && !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) throw new Exception("$name: invalid blackout time");
+            if ($start !== '' && $start === $end) throw new Exception("$name: the blackout must start and end at different times");
+            $clean[] = ['quiet_start' => $start, 'quiet_end' => $end, 'quiet_urgent' => (bool)($quiet['quiet_urgent'] ?? true),
+                        'id' => $id, 'name' => $name, 'server' => rtrim($server, '/'), 'topic' => $topic,
                         'categories' => array_values(array_intersect(array_keys(NOTIFY_CATEGORIES), (array)($r['categories'] ?? []))),
                         'enabled' => !empty($r['enabled'])];
         }
@@ -1233,6 +1242,18 @@ $app->post('/notify-recipients', function (Request $request, Response $response)
         return sendSuccessResponse($response, ['recipients' => $clean]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
+    }
+});
+
+// Configuration > Notifications: the alerts sent (or kept back by a blackout), newest first. ?days= (1, 7, 30), &category=
+$app->get('/notification-log', function (Request $request, Response $response) use ($config) {
+    try {
+        $params = $request->getQueryParams();
+        $category = isset(NOTIFY_CATEGORIES[$params['category'] ?? '']) ? $params['category'] : null;
+        return sendSuccessResponse($response, ['entries' => notificationLog(getDatabaseConnection($config), (int)($params['days'] ?? 7), $category),
+                                               'categories' => NOTIFY_CATEGORIES, 'limit' => 500]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
     }
 });
 

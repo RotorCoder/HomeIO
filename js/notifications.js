@@ -70,6 +70,18 @@ function renderNotifyRecipients() {
                     <label class="config-checkbox"><input type="checkbox" ${r.categories.includes(key) ? 'checked' : ''}
                         data-onchange="toggleNotifyCategory(${i}, '${key}', this.checked)"> ${escapeHtml(label)}</label>`).join('')}
             </div>
+            <div class="notify-blackout">
+                <span>Blackout</span>
+                <span class="notify-blackout-times">
+                    <input type="time" class="room-input notify-quiet-start" value="${escapeHtml(r.quiet_start || '')}" aria-label="Blackout from" data-onchange="setNotifyBlackout(${i}, this)">
+                    to
+                    <input type="time" class="room-input notify-quiet-end" value="${escapeHtml(r.quiet_end || '')}" aria-label="Blackout until" data-onchange="setNotifyBlackout(${i}, this)">
+                    <button type="button" class="config-icon-reset notify-quiet-clear" data-onclick="clearNotifyBlackout(${i}, this)" ${r.quiet_start ? '' : 'hidden'}>Clear</button>
+                </span>
+                <label class="config-checkbox"><input type="checkbox" class="notify-quiet-urgent" ${r.quiet_urgent === false ? '' : 'checked'} data-onchange="setNotifyBlackout(${i}, this)">
+                    Urgent alerts still come through (sump pump off or stuck on, UPS battery nearly empty, a machine running too long)</label>
+                <small class="schedule-hint">No alerts are sent between these times, every day. What was kept back is in Configuration &gt; Notifications.</small>
+            </div>
             <div class="notify-actions">
                 <button type="button" class="config-icon-reset" data-onclick="testNotifyRecipient(${i}, this)"><i class="fas fa-paper-plane"></i> Send a test</button>
                 <button type="button" class="config-icon-reset notify-delete" data-onclick="deleteNotifyRecipient(${i})"><i class="fas fa-trash"></i> Remove</button>
@@ -105,6 +117,23 @@ function toggleNotifyCategory(index, key, on) {
     if (on) categories.add(key); else categories.delete(key);
     notifyState.recipients[index].categories = Object.keys(notifyState.categories).filter(k => categories.has(k));
     saveNotifyRecipients();
+}
+
+// Blackout hours: saved once both ends are set
+function setNotifyBlackout(index, input) {
+    const card = input.closest('.notify-card');
+    const start = card.querySelector('.notify-quiet-start').value;
+    const end = card.querySelector('.notify-quiet-end').value;
+    card.querySelector('.notify-quiet-clear').hidden = !start && !end;
+    if (Boolean(start) !== Boolean(end)) return;
+    Object.assign(notifyState.recipients[index], { quiet_start: start, quiet_end: end, quiet_urgent: card.querySelector('.notify-quiet-urgent').checked });
+    saveNotifyRecipients();
+}
+
+function clearNotifyBlackout(index, button) {
+    const card = button.closest('.notify-card');
+    card.querySelectorAll('.notify-quiet-start, .notify-quiet-end').forEach(input => { input.value = ''; });
+    setNotifyBlackout(index, button);
 }
 
 function newNotifyTopic(index) {
@@ -282,3 +311,99 @@ async function saveCameraAlerts(control) {
     }
 }
 
+
+// ---- Configuration > Notifications (administrators): the alerts sent lately, with who each went to, who had a blackout
+// and who it failed for (shared/notify.php notificationLog, kept 30 days). Settings opens who gets what.
+const NOTIFY_ICONS = { washer: 'fa-shirt', dryer: 'fa-wind', pump: 'fa-droplet', climate: 'fa-fire-flame-curved', cameras: 'fa-video',
+                       system: 'fa-server', power: 'fa-bolt', security: 'fa-shield-halved' };
+let notifyLog = { days: 7, category: '' };
+
+function showNotificationLog() {
+    document.getElementById('notification-log-popup')?.remove();
+    const popup = document.createElement('div');
+    popup.className = 'popup-overlay';
+    popup.id = 'notification-log-popup';
+    popup.innerHTML = `
+        <div class="popup-container">
+            <div class="popup-header">
+                <h3><i class="fas fa-bell"></i> Notifications</h3>
+                <button type="button" class="data-table-btn notify-log-settings" data-onclick="notifyLogSettings()"><i class="fas fa-gear"></i> Settings</button>
+                <button data-onclick="this.closest('.popup-overlay').remove()" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="popup-content">
+                <div class="activity-wrap">
+                    <div class="history-controls">
+                        <div class="at-range" id="notify-log-range" role="group" aria-label="Time range">
+                            ${[[1, '24 hours'], [7, '7 days'], [30, '30 days']].map(([days, label]) =>
+                                `<button type="button" data-days="${days}" data-onclick="setNotifyLog('days', ${days})">${label}</button>`).join('')}
+                        </div>
+                        <select id="notify-log-category" class="room-input" aria-label="Kind" data-onchange="setNotifyLog('category', this.value)"><option value="">All kinds</option></select>
+                    </div>
+                    <div id="notify-log-list"></div>
+                </div>
+            </div>
+        </div>`;
+    document.body.appendChild(popup);
+    popup.style.display = 'block';
+    notifyLog = { days: 7, category: '' };
+    loadNotificationLog();
+}
+
+// Who gets what, and blackout hours: Users > Notifications
+function notifyLogSettings() {
+    document.getElementById('notification-log-popup')?.remove();
+    showNotificationSettings();
+}
+
+function setNotifyLog(key, value) {
+    notifyLog[key] = value;
+    loadNotificationLog();
+}
+
+async function loadNotificationLog() {
+    const list = document.getElementById('notify-log-list');
+    if (!list) return;
+    document.querySelectorAll('#notify-log-range button').forEach(b => b.classList.toggle('active', Number(b.dataset.days) === notifyLog.days));
+    const asked = JSON.stringify(notifyLog);
+    try {
+        const response = await apiFetch(`notification-log?days=${notifyLog.days}${notifyLog.category ? `&category=${encodeURIComponent(notifyLog.category)}` : ''}`);
+        if (asked !== JSON.stringify(notifyLog)) return;  // another choice since
+        if (!response.success) throw new Error(response.error || 'Failed to load notifications');
+        const select = document.getElementById('notify-log-category');
+        if (select.options.length === 1) {
+            select.insertAdjacentHTML('beforeend', Object.entries(response.categories).map(([key, label]) =>
+                `<option value="${escapeHtml(key)}">${escapeHtml(label.split(' (')[0])}</option>`).join(''));
+        }
+        list.innerHTML = notificationLogHtml(response);
+    } catch (error) {
+        list.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
+    }
+}
+
+function notificationLogHtml({ entries, limit }) {
+    if (!entries.length) return '<div class="login-all-clear">No notifications in this period.</div>';
+    const names = (entry, result) => entry.recipients.filter(r => r.result === result).map(r => escapeHtml(r.name)).join(', ');
+    let html = '';
+    let day = '';
+    entries.forEach(entry => {
+        const at = parseLocalTimestamp(entry.at);
+        const label = activityDayLabel(at);  // js/activity.js
+        if (label !== day) html += `${day ? '</div>' : ''}<h4 class="activity-day">${escapeHtml(day = label)}</h4><div class="activity-group">`;
+        const sent = names(entry, 'sent'), blackout = names(entry, 'blackout'), failed = names(entry, 'failed');
+        const status = [sent && `<span class="notify-sent"><i class="fas fa-check"></i> ${sent}</span>`,
+            blackout && `<span class="notify-held"><i class="fas fa-moon"></i> Blackout: ${blackout}</span>`,
+            failed && `<span class="notify-failed"><i class="fas fa-triangle-exclamation"></i> Failed: ${failed}</span>`].filter(Boolean).join('')
+            || '<span class="notify-held">Nobody gets these</span>';
+        html += `
+            <div class="activity-row notify-log-row${entry.priority >= 5 ? ' urgent' : ''}">
+                <span class="activity-time">${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
+                <i class="fas ${NOTIFY_ICONS[entry.category] || 'fa-bell'} activity-source-icon"></i>
+                <span class="notify-log-text">
+                    <strong>${escapeHtml(entry.title)}</strong>
+                    <span>${escapeHtml(entry.message)}${entry.picture ? ' <i class="fas fa-image" title="Sent with a picture"></i>' : ''}</span>
+                    <small>${status}</small>
+                </span>
+            </div>`;
+    });
+    return `${html}</div>${entries.length >= limit ? `<p class="tstat-note">Showing the latest ${limit}.</p>` : ''}`;
+}

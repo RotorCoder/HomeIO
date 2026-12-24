@@ -11024,3 +11024,73 @@ html[data-theme="dark"] .tabs .tab[data-room="config"]:not(.active):hover {
 	transform: translateX(-50%);
 	box-shadow: 0 6px 20px rgba(0, 0, 0, .4);
 }
+
+/* Notifications: each person's blackout hours, and the list of recent alerts (js/notifications.js) */
+.notify-blackout {
+	display: flex;
+	flex-direction: column;
+	gap: .35rem;
+}
+
+.notify-blackout > span:first-child {
+	font-weight: 600;
+	font-size: .85rem;
+}
+
+.notify-blackout-times {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+}
+
+.notify-blackout-times input {
+	width: 8.5rem;
+	min-width: 0;
+}
+
+.notify-blackout .config-checkbox {
+	align-items: flex-start;
+}
+
+.notify-log-settings {
+	margin-left: auto;
+	margin-right: .75rem;
+}
+
+#notify-log-category {
+	width: auto;
+}
+
+.notify-log-row {
+	align-items: flex-start;
+}
+
+.notify-log-row .activity-time,
+.notify-log-row .activity-source-icon {
+	margin-top: .15rem;
+}
+
+.notify-log-row.urgent .activity-source-icon {
+	color: #ef4444;
+}
+
+.notify-log-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: .15rem;
+	min-width: 0;
+	font-size: .9rem;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+
+.notify-log-text small {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .1rem .8rem;
+}
+
+.notify-sent { color: #22c55e; }
+.notify-held { color: #9ca3af; }
+.notify-failed { color: #f87171; }

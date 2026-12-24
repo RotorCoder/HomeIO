@@ -43,6 +43,54 @@ const NOTIFY_CATEGORIES = [
 ];
 const NOTIFY_DEFAULT_SERVER = 'https://ntfy.sh';
 
+// ---- Blackout: each recipient can have hours (quiet_start to quiet_end, "22:00"; may cross midnight) when alerts
+// aren't sent to them. Urgent ones (priority 5: the sump pump off or stuck on, the UPS nearly empty...) still are,
+// unless they turned that off (quiet_urgent). What a blackout kept back isn't sent later: it's in the log.
+// ---- Log: every alert, with who it went to, who had a blackout and who it failed for, kept NOTIFY_LOG_DAYS days
+// (table notification_log; Configuration > Notifications, js/notifications.js).
+const NOTIFY_URGENT = 5;
+const NOTIFY_LOG_DAYS = 30;
+require_once __DIR__ . '/schema_cache.php';
+
+function notifyBlackout(array $r, $now = null) {
+    return laundryQuietNow(['quiet_start' => $r['quiet_start'] ?? '', 'quiet_end' => $r['quiet_end'] ?? ''], $now);
+}
+
+function ensureNotificationLog($pdo) {
+    static $done = false;
+    if ($done) return;
+    if (!schemaReady(__FUNCTION__, __FILE__)) {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS notification_log (id INT AUTO_INCREMENT PRIMARY KEY, sent_at DATETIME NOT NULL,
+                    title VARCHAR(255) NOT NULL, message TEXT NOT NULL, priority TINYINT NOT NULL, category VARCHAR(40) NULL,
+                    picture TINYINT(1) NOT NULL DEFAULT 0, recipients TEXT NOT NULL, KEY idx_sent (sent_at))");
+        schemaMarkReady(__FUNCTION__, __FILE__);
+    }
+    $done = true;
+}
+
+// recipients: [{name, result: 'sent' | 'blackout' | 'failed'}]. Never throws.
+function logNotification($title, $message, $priority, $category, $picture, array $recipients) {
+    try {
+        $pdo = notifyPdo();
+        ensureNotificationLog($pdo);
+        $pdo->prepare("INSERT INTO notification_log (sent_at, title, message, priority, category, picture, recipients) VALUES (NOW(), ?, ?, ?, ?, ?, ?)")
+            ->execute([mb_substr($title, 0, 255), $message, $priority, $category, $picture ? 1 : 0, json_encode($recipients)]);
+        if (mt_rand(1, 50) === 1) $pdo->exec("DELETE FROM notification_log WHERE sent_at < NOW() - INTERVAL " . NOTIFY_LOG_DAYS . " DAY");
+    } catch (Throwable $e) {
+        error_log('HomeIO notification log: ' . $e->getMessage());
+    }
+}
+
+function notificationLog($pdo, $days, $category = null, $limit = 500) {
+    ensureNotificationLog($pdo);
+    $stmt = $pdo->prepare("SELECT id, sent_at AS at, title, message, priority, category, picture, recipients FROM notification_log
+                           WHERE sent_at > NOW() - INTERVAL " . max(1, min(NOTIFY_LOG_DAYS, (int)$days)) . " DAY"
+        . ($category !== null ? ' AND category = ?' : '') . " ORDER BY id DESC LIMIT " . (int)$limit);
+    $stmt->execute($category !== null ? [$category] : []);
+    return array_map(fn($r) => ['priority' => (int)$r['priority'], 'picture' => (bool)$r['picture'],
+                                'recipients' => json_decode($r['recipients'], true) ?: []] + $r, $stmt->fetchAll(PDO::FETCH_ASSOC));
+}
+
 // ---- Startup quiet. For STARTUP_QUIET_SECONDS after the server boots, alerts are held (table held_alerts) instead of
 // sent: devices haven't reported yet, so readings from before the restart look stale (the sump pump plug "offline"
 // right after every reboot). Once the quiet ends, the first sendNotification or flushHeldAlerts call (the UPS monitor
@@ -125,7 +173,7 @@ function notifyPdo() {
     return $pdo;
 }
 
-// [{id, name, server, topic, categories: [...], enabled}]
+// [{id, name, server, topic, categories: [...], enabled, quiet_start, quiet_end, quiet_urgent}]
 function notifyRecipients() {
     global $config;
     try {
@@ -169,7 +217,8 @@ function notifyConfigured($category = null) {
 }
 
 // Send one alert to each recipient that gets this kind (category, a NOTIFY_CATEGORIES key; null: everyone), or to
-// one recipient (only: its id, e.g. a test). Returns whether at least one ntfy topic took it. priority: 1 (min) to 5
+// one recipient (only: its id, e.g. a test; sent in a blackout too). Returns whether it's dealt with: at least one ntfy
+// topic took it, or a blackout kept it back (so what triggered it doesn't try again every minute). priority: 1 (min) to 5
 // (urgent), 3 is normal. tags: ntfy emoji names (e.g. 'white_check_mark'). Never throws: an alert failing must not
 // stop what triggered it.
 // attachment: a picture's bytes (JPEG) sent with the alert (the message then goes in a header); click: a URL the
@@ -191,7 +240,8 @@ function sendNotification($title, $message, $priority = 3, array $tags = [], $ca
         }
     }
     flushHeldAlerts();
-    $headers = ['Title: ' . str_replace(["\r", "\n"], ' ', $title), 'Priority: ' . max(1, min(5, (int)$priority))];
+    $priority = max(1, min(5, (int)$priority));
+    $headers = ['Title: ' . str_replace(["\r", "\n"], ' ', $title), "Priority: $priority"];
     if ($tags) $headers[] = 'Tags: ' . implode(',', $tags);
     if ($click) $headers[] = 'Click: ' . $click;
     if ($actions) $headers[] = 'Actions: ' . implode('; ', $actions);
@@ -200,10 +250,16 @@ function sendNotification($title, $message, $priority = 3, array $tags = [], $ca
         $headers[] = 'Message: ' . str_replace(["\r", "\n"], ' ', $message);
     }
     $any = false;
+    $results = [];
     foreach (notifyRecipients() as $r) {
         if ($only !== null ? ($r['id'] ?? null) !== $only
             : (empty($r['enabled']) || ($category !== null && !in_array($category, $r['categories'] ?? [], true)))) continue;
         if (empty($r['topic'])) continue;
+        if ($only === null && notifyBlackout($r) && !($priority >= NOTIFY_URGENT && ($r['quiet_urgent'] ?? true))) {
+            $results[] = ['name' => $r['name'], 'result' => 'blackout'];
+            $any = true;
+            continue;
+        }
         $curl = curl_init(rtrim($r['server'] ?: NOTIFY_DEFAULT_SERVER, '/') . '/' . rawurlencode($r['topic']));
         curl_setopt_array($curl, [
             CURLOPT_CUSTOMREQUEST => $attachment !== null ? 'PUT' : 'POST',
@@ -218,7 +274,9 @@ function sendNotification($title, $message, $priority = 3, array $tags = [], $ca
         if (!$ok) error_log("HomeIO ntfy alert to {$r['name']} failed: " . curl_error($curl) . ' HTTP ' . curl_getinfo($curl, CURLINFO_HTTP_CODE));
         curl_close($curl);
         $any = $any || $ok;
+        $results[] = ['name' => $r['name'], 'result' => $ok ? 'sent' : 'failed'];
     }
+    logNotification($title, $message, $priority, $category, $attachment !== null, $results);
     return $any;
 }
 

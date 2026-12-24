@@ -186,7 +186,7 @@ there's something to install.
   well each device hears the others.
 - **Server**: CPU, memory, disks, certificates, security updates and a CVE report, and every HomeIO service with
   status, restart and logs.
-- Phone alerts through [ntfy](https://ntfy.sh), with categories each person picks, held for a few minutes after a
+- Phone alerts through [ntfy](https://ntfy.sh), with categories and blackout hours each person picks, a 30-day log, held for a few minutes after a
   reboot so devices coming back don't page anyone.
 - Light and dark themes, a collapsible desktop sidebar, full-screen menus on desktop, and a full-screen layout on
   phones.
