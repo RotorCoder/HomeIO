@@ -13,14 +13,16 @@ const COMFORT_ZONES = [
     { key: 'warm', name: 'Warm', rgb: '249, 115, 22' },
     { key: 'hot', name: 'Hot', rgb: '239, 68, 68' }
 ];
-const COMFORT_LIMIT_DEFAULTS = { temp: [32, 62, 67, 76, 82], humidity: [31, 38, 45, 55, 62, 69] };
+const COMFORT_LIMIT_DEFAULTS = { temp: [32, 62, 67, 76, 82], humidity: [31, 38, 45, 55, 62, 69], battery: [25, 50] };
 let comfortLimits = COMFORT_LIMIT_DEFAULTS;
 
 // Returns whether they changed
 function setComfortZones(limits) {
     if (limits?.temp?.length !== 5 || limits?.humidity?.length !== 6) return false;
-    const changed = JSON.stringify([limits.temp, limits.humidity]) !== JSON.stringify([comfortLimits.temp, comfortLimits.humidity]);
-    comfortLimits = { temp: limits.temp.map(Number), humidity: limits.humidity.map(Number) };
+    const before = JSON.stringify(comfortLimits);
+    comfortLimits = { temp: limits.temp.map(Number), humidity: limits.humidity.map(Number),
+                      battery: (limits.battery?.length === 2 ? limits.battery : comfortLimits.battery).map(Number) };
+    const changed = JSON.stringify(comfortLimits) !== before;
     COMFORT_ZONES.forEach((zone, i) => {
         zone.min = i ? comfortLimits.temp[i - 1] : undefined;
         zone.max = comfortLimits.temp[i];
@@ -68,7 +70,7 @@ function humidityColorStyle(humidity) {
 // between it and the next, and its name at the right edge where the band is tall enough. at: a limit's pixel.
 function drawZones(chart, zones, at, options = {}) {
     const { ctx, chartArea: area } = chart;
-    const comfortable = zones.findIndex(zone => zone.name === 'Comfortable');
+    const comfortable = zones.findIndex(zone => zone.name === 'Comfortable' || zone.name === 'Good');
     ctx.save();
     ctx.font = '600 10px system-ui, sans-serif';
     ctx.textAlign = 'right';
@@ -115,10 +117,20 @@ function drawHumidityZones(chart, scaleId = 'y', options = {}) {
         value => y.getPixelForValue(value), options);
 }
 
+// A sensor's battery: low, fair and good, in the colors of its level (js/temperature.js getBatteryColor)
+function drawBatteryZones(chart, scaleId = 'pct') {
+    const y = chart.scales[scaleId];
+    if (!chart.chartArea || !y) return;
+    const [fair, good] = comfortLimits.battery;
+    drawZones(chart, [{ name: 'Low', rgb: '231, 76, 60', max: fair }, { name: 'Fair', rgb: '230, 126, 34', min: fair, max: good },
+                      { name: 'Good', rgb: '39, 174, 96', min: good }], value => y.getPixelForValue(value));
+}
+
 // Chart.js plugin for charts whose y axis is temperature (or, with chart.$onlyHumidity, just humidity)
 const comfortZonesPlugin = {
     id: 'comfortZones',
     beforeDatasetsDraw(chart) {
+        if (chart.$onlyBattery) return drawBatteryZones(chart);
         if (chart.$noComfort) return;  // a chart showing something else on y for now (a sensor's Battery & Signal tab)
         if (chart.$onlyHumidity) drawHumidityZones(chart, 'y');
         else drawComfortZones(chart, 'y');

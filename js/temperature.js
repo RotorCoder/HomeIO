@@ -432,7 +432,9 @@ function applyHistoryHiddenSeries() {
     chart.options.scales.lqi.title.text = `Link quality${historySignalVia ? ` to ${historySignalVia}` : ''} (0-255)`;
     chart.options.scales.lqi.position = shown('Battery') ? 'right' : 'left';
     chart.$noComfort = !climate;
-    chart.$onlyHumidity = shown('Humidity') && !shown('Temperature');  // humidity's own comfortable range behind it instead
+    chart.$onlyHumidity = shown('Humidity') && !shown('Temperature');  // humidity's own zones behind it instead
+    // The battery's zones when it's the only line (with Signal too, the bands are the signal's)
+    chart.$onlyBattery = !climate && shown('Battery') && !shown('Signal') && !shown('Link quality');
     // Stop the opening animation first: left running, it finishes on the old scale and the points sit at the wrong height
     chart.stop();
     chart.update('none');
@@ -678,8 +680,9 @@ function getBatteryIcon(level) {
 }
 
 function getBatteryColor(level) {
-    if (level >= 50) return '#27ae60';
-    if (level >= 25) return '#E67E22';
+    const [fair, good] = comfortLimits.battery;  // Sensors > Config
+    if (level >= good) return '#27ae60';
+    if (level >= fair) return '#E67E22';
     return '#e74c3c';
 }
 
