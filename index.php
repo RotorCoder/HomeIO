@@ -110,7 +110,7 @@ curl_close($curl);
         <script src="js/custom-icons.js?v=20261215a"></script>
         <script src="js/devices.js?v=202612232345"></script>
         <script src="js/groups.js?v=202612202100"></script>
-        <script src="js/config.js?v=202612232359"></script>
+        <script src="js/config.js?v=202612240010"></script>
         <script src="js/timer-popup.js?v=202612202100"></script>
         <script src="js/comfort-zones.js?v=20261217u"></script>
         <script src="js/data-table.js?v=202612232300"></script>

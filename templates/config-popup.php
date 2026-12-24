@@ -99,11 +99,8 @@
                                 <option value="dehumidify">Dehumidifier: on when too humid</option>
                             </select>
                             <select id="config-climate-sensor" aria-label="Sensor"></select>
-                            <!-- What it keeps, and how far the reading drifts from it before it starts again (saved as the
-                                 range's low and high) -->
+                            <!-- How far the reading drifts from the temperature set on its card before it starts again -->
                             <div class="climate-range climate-limit">
-                                <span class="climate-limit-part"><span id="config-climate-set-label">Heat to</span>
-                                    <input type="number" id="config-climate-set" step="1" aria-label="Set to"> <span class="climate-unit" id="config-climate-unit">°F</span></span>
                                 <span class="climate-limit-part">Difference
                                     <input type="number" id="config-climate-diff" min="1" step="1" aria-label="Difference"> <span class="climate-unit" id="config-climate-diff-unit">°F</span></span>
                             </div>

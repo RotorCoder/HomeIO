@@ -131,7 +131,7 @@ function savePlugClimate($pdo, $device, $data, $user) {
         if ($low < $min || $high > $max) throw new Exception("Set to and the difference must stay within $min to $max");
         if ($high - $low < 1) throw new Exception('The difference must be at least 1');
         if ($mode === 'heat' && $heatMax !== null && $high > $heatMax) {
-            throw new Exception("That's above this heater's {$heatMax}° limit (Never above)");
+            throw new Exception("It's set to heat to {$high}°, above a {$heatMax}° limit: lower the temperature on its card first");
         }
     }
     // Taking thermostat mode away also leaves Auto (the plug stays as it is)
