@@ -133,6 +133,7 @@ function lineWatch(PDO $pdo, $log) {
 // the house's (plugs read a volt or two apart, and one with a motor starting dips). Clearly below: it's the generator.
 // Then a lasting step up from the generator's own level is the utility coming back. Not "back to where it was": the
 // utility moves around too (on 2026-12-24 it came back 1 V lower than before the outage, 1.4 V above the generator).
+const UTILITY_MIN_OUTAGE = 8;       // seconds: the generator needs longer than this to start and take over (20 s on 2026-12-24)
 const UTILITY_BELOW_VOLTS = 1.5;   // this far below before the outage: on the generator
 const UTILITY_STEP_VOLTS = 0.9;    // this far above the generator's level...
 const UTILITY_STEP_MINUTES = 5;    // ...as the middle of this many minutes
@@ -160,16 +161,18 @@ function utilityDifferences(PDO $pdo, array $baseline, int $from, int $to) {
 }
 
 // One look. $last: the latest outage that's over ({id, started, ended}). $state: {outage, phase, baseline, since}; phase
-// 'checking' (generator or utility?), 'generator' or 'done'. Returns [new state, null or what to tell].
+// 'checking' (generator or utility?), 'generator' or 'done' (after the generator: with since, when it took over, and back).
+// Returns [new state, null or what to tell].
 function utilityStep(PDO $pdo, array $state, array $last, int $now) {
     $active = in_array($state['phase'] ?? '', ['checking', 'generator'], true);
     if (!$active) {
         if (($state['outage'] ?? 0) >= $last['id']) return [$state, null];
+        if ($last['ended'] - $last['started'] < UTILITY_MIN_OUTAGE) return [['outage' => $last['id']] + $state + ['phase' => 'done'], null];
         $stmt = $pdo->prepare("SELECT device, AVG(voltage) FROM device_power_log
                                WHERE recorded_at >= FROM_UNIXTIME(?) AND recorded_at < FROM_UNIXTIME(?) AND voltage > 0 GROUP BY device HAVING COUNT(*) >= 10");
         $stmt->execute([$last['started'] - 3600, $last['started'] - 60]);
         $baseline = array_map(fn($v) => round((float)$v, 2), $stmt->fetchAll(PDO::FETCH_KEY_PAIR));
-        $state = ['outage' => $last['id'], 'phase' => count($baseline) >= 3 ? 'checking' : 'done', 'baseline' => $baseline, 'since' => $last['ended']];
+        $state = ['outage' => $last['id'], 'first' => $last['id'], 'phase' => count($baseline) >= 3 ? 'checking' : 'done', 'baseline' => $baseline, 'since' => $last['ended']];
         if ($state['phase'] === 'done') return [$state, null];
     } elseif ($last['id'] > $state['outage']) {
         // Out again meanwhile (switching over makes a blink of its own): still compared with before the first outage
@@ -182,19 +185,22 @@ function utilityStep(PDO $pdo, array $state, array $last, int $now) {
     $recent = utilityDifferences($pdo, $state['baseline'], $recentFrom, $now);
     if (count($recent) < UTILITY_STEP_MINUTES - 1) return [$state, null];  // the plugs aren't all reporting
     $level = medianOf($recent);
+    $usual = array_sum($state['baseline']) / count($state['baseline']);
     if ($state['phase'] === 'checking') {
-        if ($level <= -UTILITY_BELOW_VOLTS) $state['phase'] = 'generator';
-        elseif ($now - $state['since'] > UTILITY_DECIDE_SECONDS) $state['phase'] = 'done';
+        if ($level <= -UTILITY_BELOW_VOLTS) {
+            $state['phase'] = 'generator';
+            return [$state, ['now' => 'generator', 'volts' => round($usual + $level, 1), 'usual' => round($usual, 1)]];
+        }
+        if ($now - $state['since'] > UTILITY_DECIDE_SECONDS) $state = ['outage' => $state['outage'], 'phase' => 'done'];
         return [$state, null];
     }
-    // The generator's level: the hour before these minutes
-    $before = utilityDifferences($pdo, $state['baseline'], max($settled, $recentFrom - 3600), $recentFrom);
+    // The generator's level: its first hour (not the latest one, which would take on a step that was just missed)
+    $before = utilityDifferences($pdo, $state['baseline'], $settled, min($settled + 3600, $recentFrom));
     if (count($before) < UTILITY_STEP_MINUTES) return [$state, null];
     $generator = medianOf($before);
     if ($level - $generator < UTILITY_STEP_VOLTS) return [$state, null];
-    $usual = array_sum($state['baseline']) / count($state['baseline']);
-    $event = ['from' => round($usual + $generator, 1), 'to' => round($usual + $level, 1), 'seconds' => max(60, $recentFrom - $state['since'])];
-    return [['outage' => $last['id'], 'phase' => 'done'], $event];
+    $event = ['now' => 'utility', 'from' => round($usual + $generator, 1), 'to' => round($usual + $level, 1), 'seconds' => max(60, $recentFrom - $state['since'])];
+    return [['outage' => $last['id'], 'phase' => 'done', 'since' => $state['since'], 'back' => $recentFrom], $event];
 }
 
 // Every minute from scripts/ups_monitor.php, while no outage is going on. State in settings.utility_watch.
@@ -209,10 +215,39 @@ function utilityWatch(PDO $pdo, $log) {
         if (($new['phase'] ?? '') !== ($state['phase'] ?? '')) $log->logInfoMsg('After the outage: ' . $new['phase']);
     }
     if (!$event) return;
+    // Kept with the outage it started with, for the Electricity page
+    $first = (int)($state['first'] ?? $new['first'] ?? $last['id']);
+    if ($event['now'] === 'generator') {
+        $pdo->prepare("UPDATE power_outages SET generator_from = FROM_UNIXTIME(?), generator_volts = ?, usual_volts = ? WHERE id = ?")
+            ->execute([$new['since'], $event['volts'], $event['usual'], $first]);
+        $log->logInfoMsg("Running on the generator: {$event['volts']} V, usually {$event['usual']} V");
+        powerActivity($pdo, 'is coming from the generator');
+        sendNotification('Running on generator', 'The generator has most likely taken over since ' . date('g:i A', $new['since'])
+            . ": the house is at about {$event['volts']} V, from {$event['usual']} V before the power went out. "
+            . "You'll be told when the utility looks to be back.", 3, ['zap'], 'power');
+        return;
+    }
+    $pdo->prepare("UPDATE power_outages SET generator_to = FROM_UNIXTIME(?) WHERE id = ?")->execute([$new['back'], $first]);
     $ran = powerDurationText($event['seconds']);
     $log->logInfoMsg("Probably back on utility power: {$event['from']} to {$event['to']} V");
     powerActivity($pdo, "is probably back on the utility, after about $ran on the generator");
     sendNotification('Probably back on utility power', "The house's voltage went up from about {$event['from']} to {$event['to']} V and stayed there, "
         . "so the utility is most likely back, after about $ran on the generator. The Mobile Link app can confirm it.",
         3, ['zap', 'white_check_mark'], 'power');
+}
+
+// What's feeding the house, for the Electricity page (js/electricity.js): {source: 'generator', since}, or for a day
+// after it {source: 'utility', since, generator_since}. Null otherwise (nothing to say), and while the power is out.
+const POWER_SOURCE_SHOW_BACK = 86400;
+function powerSource(PDO $pdo) {
+    $state = notifySetting($pdo, 'utility_watch');
+    if (empty($state['since'])) return null;
+    if ($state['phase'] === 'generator') {
+        if ($pdo->query("SELECT 1 FROM power_outages WHERE ended_at IS NULL LIMIT 1")->fetchColumn()) return null;
+        return ['source' => 'generator', 'since' => (int)$state['since']];
+    }
+    if ($state['phase'] === 'done' && !empty($state['back']) && time() - $state['back'] < POWER_SOURCE_SHOW_BACK) {
+        return ['source' => 'utility', 'since' => (int)$state['back'], 'generator_since' => (int)$state['since']];
+    }
+    return null;
 }

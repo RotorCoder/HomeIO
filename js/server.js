@@ -1,5 +1,4 @@
-// js/server.js - Configuration > Server (administrators): the Linux server's load and drives, its UPS and power cuts
-// (js/ui.js renderUps), pending updates (with
+// js/server.js - Configuration > Server (administrators): the Linux server's load and drives, pending updates (with
 // buttons to install them), known CVEs in the installed Debian packages, HomeIO's PHP libraries checked against PHP
 // security advisories, and the Docker images. The data comes from /usr/local/sbin/homeio-security-scan (as root,
 // every 6 hours or on Check now); updates install through /usr/local/sbin/homeio-apt-upgrade (api/index.php
@@ -15,7 +14,7 @@ let serverScanAskedAt = 0;
 // Configuration > Server: two tabs, Server (administrators: below) and Services (everyone: js/ui.js
 // servicesPanelHtml). Each loads when first shown; the last tab used opens next time. The server stats refresh every
 // 2 s while the page is open (they also give each service's usage on the Services tab).
-// Server: the machine (stats, UPS, certificates) / Services / Updates (the OS, its updates and vulnerabilities, and the
+// Server: the machine (stats, certificates) / Services / Updates (the OS, its updates and vulnerabilities, and the
 // automatic updaters: deploy/server-security, deploy/docker)
 const SERVER_TABS = ['server', 'services', 'updates'];
 
@@ -94,7 +93,6 @@ function setServerTab(tab) {
         loadServerSecurity();
     } else {
         renderServerStats?.();
-        renderUps?.();
         loadCertificates();
     }
 }
@@ -110,13 +108,6 @@ function serverPanelHtml() {
                     <div class="service-actions server-actions">
                         <button data-onclick="rebootHost()" class="service-btn stop-btn"><i class="fas fa-power-off"></i> Restart Server</button>
                     </div>
-                </div>
-                <div class="server-section" id="ups-card" hidden>
-                    <div class="server-section-head">
-                        <h4><i class="fas fa-car-battery"></i> Power &amp; UPS</h4>
-                        <small class="server-summary" id="ups-summary"></small>
-                    </div>
-                    <div class="server-meters" id="ups-detail"></div>
                 </div>
                 <div class="server-section" id="cert-section">
                     <div class="server-section-head">

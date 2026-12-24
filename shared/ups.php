@@ -119,14 +119,17 @@ function ensurePowerOutageTable($pdo) {
         alerted TINYINT(1) NOT NULL DEFAULT 0,
         KEY idx_started (started_at)
     )");
+    // The generator's run after it, as told from the voltage (shared/line_power.php utilityWatch)
+    $pdo->exec("ALTER TABLE power_outages ADD COLUMN IF NOT EXISTS generator_from DATETIME NULL, ADD COLUMN IF NOT EXISTS generator_to DATETIME NULL,
+                ADD COLUMN IF NOT EXISTS generator_volts FLOAT NULL, ADD COLUMN IF NOT EXISTS usual_volts FLOAT NULL");
     $done = true;
     schemaMarkReady(__FUNCTION__, __FILE__);
 }
 
-// The last few outages for the Services page, newest first
-function recentPowerOutages($pdo, $limit = 5) {
+// The last few outages for the Electricity page, newest first
+function recentPowerOutages($pdo, $limit = 10) {
     ensurePowerOutageTable($pdo);
-    return $pdo->query("SELECT started_at, ended_at, seconds, lowest_charge FROM power_outages ORDER BY id DESC LIMIT " . (int)$limit)
+    return $pdo->query("SELECT started_at, ended_at, seconds, lowest_charge, generator_from, generator_to, generator_volts, usual_volts FROM power_outages ORDER BY id DESC LIMIT " . (int)$limit)
         ->fetchAll(PDO::FETCH_ASSOC);
 }
 

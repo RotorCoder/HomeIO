@@ -3261,7 +3261,20 @@ $app->get('/line-power', function (Request $request, Response $response) use ($c
         ensurePowerTables($pdo);
         return sendSuccessResponse($response, ['now' => linePowerNow($pdo),
             'history' => linePowerHistory($pdo, (int)($request->getQueryParams()['hours'] ?? 24)),
+            'source' => powerSource($pdo),
             'alerts' => linePowerSettings($pdo)]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+// Electricity > UPS and Generator: the server's UPS with its battery as measured, the last power cuts (shared/ups.php),
+// what's feeding the house (shared/line_power.php) and the generator's Wi-Fi module (shared/generator.php)
+$app->get('/power-status', function (Request $request, Response $response) use ($config) {
+    try {
+        $pdo = getDatabaseConnection($config);
+        return sendSuccessResponse($response, ['ups' => upsWithMeasured($pdo, upsSummary(upsQuery())), 'outages' => recentPowerOutages($pdo),
+            'source' => powerSource($pdo), 'voltage' => linePowerNow($pdo)['voltage'], 'generator' => generatorWifi()]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }
@@ -4230,10 +4243,6 @@ $app->get('/system-stats', function (Request $request, Response $response) use (
             'disks' => $disks,
             'uptime' => (int)floatval(file_get_contents('/proc/uptime')),
             'govee' => goveeUsage(getDatabaseConnection($config)),  // Govee cloud requests today (shared/notify.php)
-            // The server's UPS and its last few power cuts (shared/ups.php)
-            'ups' => upsWithMeasured($pdo ?? getDatabaseConnection($config), upsSummary(upsQuery())),  // with the battery as measured
-            'outages' => recentPowerOutages(getDatabaseConnection($config)),
-            'generator' => generatorWifi(),  // the generator's Mobile Link Wi-Fi module (shared/generator.php)
             'services' => (object)$services,
             'sampled' => microtime(true)
         ]);

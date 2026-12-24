@@ -806,7 +806,6 @@ async function loadSystemStats() {
         renderServerStats();
         renderServiceUsage();
         renderGoveeUsage();
-        renderUps();
     } catch (error) {
         console.error('Server stats error:', error);
     }
@@ -826,69 +825,6 @@ function renderGoveeUsage() {
         <small>${usage.used.toLocaleString()} of ${usage.limit.toLocaleString()} requests used${usage.reset
             ? ` · resets ${new Date(usage.reset * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}${usage.low
             ? ' · <strong>running low</strong>: Govee lights wait if it runs out' : ''}</small>`;
-}
-
-// The server's UPS (shared/ups.php, NUT), on the Server page (js/server.js): on utility power or battery, charge,
-// minutes left, and the last power cuts
-function renderUps() {
-    const card = document.getElementById('ups-card');
-    const ups = systemStats?.ups;
-    if (!card) return;
-    const gen = systemStats?.generator;
-    card.hidden = !ups && !(systemStats?.outages || []).length && !gen?.known;
-    if (card.hidden) return;
-    const summary = document.getElementById('ups-summary');
-    const detail = document.getElementById('ups-detail');
-    if (!ups) {
-        summary.textContent = "Can't read the UPS";
-        detail.innerHTML = '';
-        return;
-    }
-    const when = value => new Date(value.replace(' ', 'T')).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-    const length = s => s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
-    // The battery as measured in a power cut (shared/ups.php upsWithMeasured), not the UPS's guess (it assumes a new
-    // battery): time left until the server shuts down at the load now, and how the battery compares with a new one
-    const measured = ups.measured;
-    const left = measured ? length(measured.to_shutdown_seconds) : `${ups.runtime_minutes} min`;
-    summary.textContent = ups.on_battery ? `On battery · ${ups.charge}% · ~${left} left`
-        : `Power on · battery ${ups.charge}%${measured?.health !== null && measured?.health !== undefined && measured.health < 50 ? ` · worn (${measured.health}%)` : ''}`;
-    const outages = (systemStats.outages || []).map(o => `<li>${when(o.started_at)}: ${o.ended_at ? length(Number(o.seconds)) : '<strong>now</strong>'}${o.lowest_charge !== null ? ` · battery to ${o.lowest_charge}%` : ''}</li>`).join('');
-    // Drawn like the server's other meters (renderServerStats): the battery's charge, then the load
-    const charge = Math.max(0, Math.min(100, ups.charge ?? 0));
-    const level = ups.on_battery || charge < 30 ? 'high' : charge < 70 ? 'warn' : 'ok';
-    detail.innerHTML = `
-        <div class="server-meter">
-            <div class="server-meter-label"><span>Battery${ups.on_battery ? ' (in use)' : ''}</span><strong>${charge}%</strong></div>
-            <div class="server-meter-bar ${level}"><span style="width: ${charge}%"></span></div>
-            <small>${escapeHtml(ups.model)} · ${measured
-                ? `about ${length(measured.full_seconds)} on a full battery at this load, measured ${when(measured.at)} (the UPS guesses ${Math.round(ups.runtime_seconds * 100 / Math.max(1, ups.charge) / 60)} min)`
-                : `about ${ups.runtime_minutes} min on battery at this load (the UPS's guess: not measured in a power cut yet)`}${ups.replace_battery ? ' · <strong>replace the battery</strong>' : ''}</small>
-        </div>
-        ${measured && measured.health !== null ? `
-        <div class="server-meter">
-            <div class="server-meter-label"><span>Battery health</span><strong>${measured.health}%</strong></div>
-            <div class="server-meter-bar ${measured.health < 30 ? 'high' : measured.health < 60 ? 'warn' : 'ok'}"><span style="width: ${Math.min(100, measured.health)}%"></span></div>
-            <small>${measured.health < 30 ? `<strong>Replace the battery</strong>: it lasts ${length(measured.full_seconds)} where a new one would last about ${length(measured.test.rated_full_seconds)} at this load. A 12 V 7 Ah sealed lead-acid (CyberPower RB1270A); the next power cut measures it again.`
-                : measured.health < 60 ? 'Getting weak: plan on a new battery.' : 'Holding its charge well.'}
-                ${ups.on_battery ? '' : ` Until power cuts the server off: about ${length(measured.to_shutdown_seconds)} at ${ups.charge}% now.`}</small>
-        </div>` : ''}
-        <div class="server-meter">
-            <div class="server-meter-label"><span>Load</span><strong>${ups.load}%</strong></div>
-            <div class="server-meter-bar ${ups.load >= 90 ? 'high' : ups.load >= 70 ? 'warn' : 'ok'}"><span style="width: ${Math.min(100, ups.load ?? 0)}%"></span></div>
-            <small>${ups.input_voltage ? `${ups.input_voltage} V in` : ''}</small>
-        </div>
-        ${generatorLine(gen)}
-        <small class="ups-outages">${outages ? `Recent power cuts:<ul>${outages}</ul>` : 'No power cuts recorded yet.'}</small>`;
-}
-
-// The generator's Mobile Link Wi-Fi module, from the router (shared/generator.php). Its running, exercise and alarm
-// alerts come from the Mobile Link app; HomeIO alerts if the module drops off Wi-Fi.
-function generatorLine(gen) {
-    if (!gen?.known) return '';
-    const state = !gen.fresh ? 'status unknown (the router list is out of date)'
-        : gen.online ? `Wi-Fi connected${gen.signal ? ` · signal ${gen.signal} dBm` : ''}${gen.ap ? ` · ${escapeHtml(gen.ap)}` : ''}`
-        : '<strong>off the network</strong>';
-    return `<small class="ups-generator"><i class="fas fa-bolt"></i> Generator (Mobile Link): ${state}</small>`;
 }
 
 function formatBytes(bytes) {

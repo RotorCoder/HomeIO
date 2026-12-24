@@ -173,8 +173,9 @@ there's something to install.
   the hours it burned from its plug's power and works out fuel used and cost per hour, plus what's left in the tank.
 - **UPS** (CyberPower over NUT): power cuts recorded and alerted, the server shut down cleanly on a low battery,
   and the battery's real runtime and health measured in each power cut instead of trusting the UPS's guess.
-- The whole-house generator's Wi-Fi module is watched too, and after an outage the plugs' voltage tells when the house is
-  back on utility power.
+- **Generator**: after a power cut, the plugs' voltage tells when the generator is feeding the house and when the utility is
+  back, with an alert for each and a history of its runs; its Wi-Fi module is watched too.
+- House power, UPS, Generator and their settings are the tabs of one **Electricity** page.
 
 <p align="center">
     <img src="assets/images/readme/phone-electricity.png" width="260" alt="House power: voltage and frequency">
