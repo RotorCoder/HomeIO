@@ -11,6 +11,7 @@
 // GENERATOR_ALERT_SECONDS, a Power alert once; back on, another. And the Bluetooth adapters (shared/bluetooth.php): one
 // not working for a few minutes is a System alert. And the house's power line as the plugs measure it
 // (shared/line_power.php, Electricity > House power): frequency (or voltage) out of range for a while is a Power alert.
+// After an outage it tells when the house is back on the utility from the generator (utilityWatch there).
 require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
 require_once __DIR__ . '/../shared/notify.php';
@@ -47,6 +48,7 @@ $published = null;
 $nextGeneratorCheck = 0;
 $nextBluetoothCheck = 0;
 $nextLineCheck = 0;
+$nextUtilityCheck = 0;
 function generatorWatch($pdo, $outage, $log) {
     $wifi = generatorWifi();
     if (!$wifi || !$wifi['known'] || !$wifi['fresh']) return;  // no evidence either way
@@ -100,6 +102,14 @@ while (true) {
             lineWatch($pdo, $log);
         } catch (Throwable $e) {
             $log->logErrorMsg('Line watch: ' . $e->getMessage());
+        }
+    }
+    if (!$outage && time() >= $nextUtilityCheck) {
+        $nextUtilityCheck = time() + 60;
+        try {
+            utilityWatch($pdo, $log);
+        } catch (Throwable $e) {
+            $log->logErrorMsg('Utility watch: ' . $e->getMessage());
         }
     }
     if (time() >= $nextGeneratorCheck) {
