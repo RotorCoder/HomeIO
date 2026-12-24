@@ -185,7 +185,7 @@ function handleDevicesUpdate(devices) {
                 }
             });
     
-            deviceStates.set(group.id, {
+            deviceStates.set(String(group.id), {  // a string, as its card's buttons pass it
                 online: groupDevice.online,
                 waiting: groupDevice.waiting,
                 preferredPowerState: groupDevice.preferredPowerState,

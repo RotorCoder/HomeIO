@@ -174,7 +174,8 @@ async function loadInitialData() {
 // still offline a few seconds on, that's said.
 const OFFLINE_ANSWER_MS = 7000;
 function offlineCommandCheck(id) {
-    if (deviceStates.get(id)?.online) return () => {};
+    const state = deviceStates.get(id);
+    if (!state || state.online) return () => {};  // only one known to be offline
     const name = document.getElementById(`device-${id}`)?.querySelector('h3')?.textContent.trim() || 'The device';
     return () => setTimeout(() => {
         if (deviceStates.get(id)?.online) return;
@@ -217,7 +218,7 @@ async function sendCommand(type, id, command, value) {
         { ...previousState, preferredPowerState: 'on', preferredBrightness: value } :
         { ...previousState, preferredPowerState: value };
         
-    if (!previousState.online) newState.waiting = true;
+    if (previousState.online === false || previousState.online === 0) newState.waiting = true;
 
     // Update UI immediately
     deviceStates.set(id, newState);
