@@ -4926,6 +4926,7 @@ html[data-theme="dark"] .button-bridge-note {
 }
 
 /* Temperature colors (border and number) */
+.hm-freezing { border-color: #8b5cf6; } .hm-freezing .hm-temp, .house-map-missing-item.hm-freezing strong { color: #7c3aed; }
 .hm-cold { border-color: #2563eb; } .hm-cold .hm-temp, .house-map-missing-item.hm-cold strong { color: #1d4ed8; }
 .hm-cool { border-color: #0891b2; } .hm-cool .hm-temp, .house-map-missing-item.hm-cool strong { color: #0e7490; }
 .hm-comfy { border-color: #16a34a; } .hm-comfy .hm-temp, .house-map-missing-item.hm-comfy strong { color: #15803d; }

@@ -4,7 +4,8 @@
 // the same color everywhere.
 
 const COMFORT_ZONES = [
-    { key: 'cold', name: 'Cold', max: 65, rgb: '59, 130, 246' },
+    { key: 'freezing', name: 'Freezing', max: 32, rgb: '167, 139, 250' },
+    { key: 'cold', name: 'Cold', min: 32, max: 65, rgb: '59, 130, 246' },
     { key: 'cool', name: 'Cool', min: 65, max: 67, rgb: '6, 182, 212' },
     { key: 'comfy', name: 'Comfortable', min: 67, max: 76, rgb: '34, 197, 94' },
     { key: 'warm', name: 'Warm', min: 76, max: 82, rgb: '249, 115, 22' },
