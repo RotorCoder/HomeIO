@@ -2,7 +2,7 @@
 // ups_monitor.php - Watches the server's UPS for power cuts (homeio-ups.service). Every UPS_CHECK_SECONDS it reads
 // the UPS through NUT (shared/ups.php):
 // - on battery: an outage is recorded (power_outages) and noted in Activity; still on battery after
-//   UPS_ALERT_SECONDS (a flicker isn't worth a phone alert), a "Power is out" alert (Power, shared/notify.php)
+//   UPS_ALERT_SECONDS (a flicker isn't worth a phone alert), a "Power is out" alert (Power, shared/notify.php; urgent, so it comes through a blackout)
 // - power back: the outage's length recorded, noted in Activity, and a "Power is back" alert if one went out
 // - low battery: an urgent alert (NUT's upsmon is about to shut the server down cleanly)
 // - "replace battery" from the UPS: an alert once a day; the UPS unreadable for UPS_LOST_SECONDS: an alert once
@@ -154,7 +154,7 @@ while (true) {
                 $left = $measured ? 'about ' . powerDurationText($measured['to_shutdown_seconds']) . ' before the server shuts down, as measured'
                                   : "about {$ups['runtime_minutes']} min at this load";
                 sendNotification('Power is out', "The server is running on its UPS battery ({$ups['charge']}%, $left). "
-                    . "If the generator takes over, it'll say power is back.", 4, ['zap', 'warning'], 'power');
+                    . "If the generator takes over, it'll say power is back (not during your blackout hours).", 5, ['zap', 'warning'], 'power');
             }
             if ($ups['low_battery'] && !$lowAlerted) {
                 $lowAlerted = true;

@@ -44,7 +44,7 @@ const NOTIFY_CATEGORIES = [
 const NOTIFY_DEFAULT_SERVER = 'https://ntfy.sh';
 
 // ---- Blackout: each recipient can have hours (quiet_start to quiet_end, "22:00"; may cross midnight) when alerts
-// aren't sent to them. Urgent ones (priority 5: the sump pump off or stuck on, the UPS nearly empty...) still are,
+// aren't sent to them. Urgent ones (priority 5: the sump pump off or stuck on, power out, the UPS nearly empty...) still are,
 // unless they turned that off (quiet_urgent). What a blackout kept back isn't sent later: it's in the log.
 // ---- Log: every alert, with who it went to, who had a blackout and who it failed for, kept NOTIFY_LOG_DAYS days
 // (table notification_log; Configuration > Notifications, js/notifications.js).

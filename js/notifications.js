@@ -78,7 +78,7 @@ function renderNotifyRecipients() {
                     <button type="button" class="config-icon-reset notify-quiet-clear" data-onclick="clearNotifyBlackout(${i}, this)" ${r.quiet_start ? '' : 'hidden'}>Clear</button>
                 </span>
                 <label class="config-checkbox"><input type="checkbox" class="notify-quiet-urgent" ${r.quiet_urgent === false ? '' : 'checked'} data-onchange="setNotifyBlackout(${i}, this)">
-                    Urgent alerts still come through (sump pump off or stuck on, UPS battery nearly empty, a machine running too long)</label>
+                    Urgent alerts still come through (sump pump off or stuck on, power out, UPS battery nearly empty, a machine running too long)</label>
                 <small class="schedule-hint">No alerts are sent between these times, every day. What was kept back is in the Recent tab.</small>
             </div>
             <div class="notify-actions">

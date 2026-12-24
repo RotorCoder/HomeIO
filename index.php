@@ -142,7 +142,7 @@ curl_close($curl);
         <script src="js/threats.js?v=202612202100"></script>
         <script src="js/zigbee-map.js?v=202612240800"></script>
         <script src="js/laundry.js?v=202612240040"></script>
-        <script src="js/notifications.js?v=202612240300"></script>
+        <script src="js/notifications.js?v=202612250100"></script>
         <script src="js/server.js?v=202612210900"></script>
         <script src="js/popups.js?v=20261127a"></script>
         <script src="js/app-build.js?v=202612222140"></script>
