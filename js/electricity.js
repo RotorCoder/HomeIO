@@ -142,11 +142,13 @@ function upsPanelHtml({ ups, outages }) {
                 <small>${o.lowest_charge !== null ? `battery to ${o.lowest_charge}%` : ''}</small></li>`).join('')}</ul>` : '<small>None recorded yet.</small>'}`;
     if (!ups) return `<div class="error-message"><i class="fas fa-exclamation-circle"></i> Can't read the UPS</div>${cuts}`;
     // The battery as measured in a power cut (shared/ups.php upsWithMeasured), not the UPS's guess (it assumes a new
-    // battery): time left until the server shuts down at the load now, and how the battery compares with a new one
+    // battery): time left until the server shuts down, and how the battery compares with a new one
     const measured = ups.measured;
-    const left = measured ? ` · ~${powerLength(measured.to_shutdown_seconds)} left` : '';
-    const summary = ups.on_battery ? `On battery · ${ups.charge}%${left}`
-        : `Power on · battery ${ups.charge}%${measured?.health !== null && measured?.health !== undefined && measured.health < 50 ? ` · worn (${measured.health}%)` : ''}`;
+    // Whole minutes, seconds for the last two; the charge until there's a measurement
+    const minutes = seconds => seconds < 120 ? `${seconds} s` : `${Math.floor(seconds / 60)} min`;
+    const left = measured ? minutes(measured.to_shutdown_seconds) : `${ups.charge}%`;
+    const summary = ups.on_battery ? `On battery · ${left} left`
+        : `Power on${ups.charging ? ' · charging' : ''}${measured?.health !== null && measured?.health !== undefined && measured.health < 50 ? ` · worn (${measured.health}%)` : ''}`;
     // Drawn like the server's other meters (js/ui.js renderServerStats): the battery's charge, then the load
     const charge = Math.max(0, Math.min(100, ups.charge ?? 0));
     const level = ups.on_battery || charge < 30 ? 'high' : charge < 70 ? 'warn' : 'ok';
@@ -154,10 +156,10 @@ function upsPanelHtml({ ups, outages }) {
         <div class="server-section-head"><h4><i class="fas fa-car-battery"></i> Server UPS</h4><small class="server-summary">${summary}</small></div>
         <div class="server-meters">
         <div class="server-meter">
-            <div class="server-meter-label"><span>Battery${ups.on_battery ? ' (in use)' : ''}</span><strong>${charge}%</strong></div>
+            <div class="server-meter-label"><span>Battery${ups.on_battery ? ' (in use)' : ''}</span><strong>${left}</strong></div>
             <div class="server-meter-bar ${level}"><span style="width: ${charge}%"></span></div>
-            <small>${escapeHtml(ups.model)} · ${measured
-                ? `about ${powerLength(measured.full_seconds)} on a full battery at this load, measured ${powerWhen(measured.at)}`
+            <small>${measured ? `Until the server shuts down · ${charge}% charged, ${minutes(Math.round(measured.full_seconds * (100 - ups.charge_low) / 100))} when full` : `${charge}% charged`} · ${measured
+                ? `measured ${powerWhen(measured.at)}`
                 : 'how long it lasts is measured in the first power cut'}${ups.replace_battery ? ' · <strong>replace the battery</strong>' : ''}</small>
         </div>
         ${measured && measured.health !== null ? `
@@ -165,13 +167,12 @@ function upsPanelHtml({ ups, outages }) {
             <div class="server-meter-label"><span>Battery health</span><strong>${measured.health}%</strong></div>
             <div class="server-meter-bar ${measured.health < 30 ? 'high' : measured.health < 60 ? 'warn' : 'ok'}"><span style="width: ${Math.min(100, measured.health)}%"></span></div>
             <small>${measured.health < 30 ? `<strong>Replace the battery</strong>: it lasts ${powerLength(measured.full_seconds)} where a new one lasts about ${powerLength(measured.new_full_seconds)} at this load. A 12 V 7 Ah sealed lead-acid (CyberPower RB1270A); the next power cut measures it again.`
-                : measured.health < 60 ? 'Getting weak: plan on a new battery.' : 'Holding its charge well.'}${measured.new_at ? ` Compared with when it was new (${new Date(measured.new_at.replace(' ', 'T')).toLocaleDateString()}).` : ''}
-                ${ups.on_battery ? '' : ` Until power cuts the server off: about ${powerLength(measured.to_shutdown_seconds)} at ${ups.charge}% now.`}</small>
+                : measured.health < 60 ? 'Getting weak: plan on a new battery.' : 'Holding its charge well.'}${measured.new_at ? ` Compared with when it was new (${new Date(measured.new_at.replace(' ', 'T')).toLocaleDateString()}).` : ''}</small>
         </div>` : ''}
         <div class="server-meter">
             <div class="server-meter-label"><span>Load</span><strong>${ups.load}%</strong></div>
             <div class="server-meter-bar ${ups.load >= 90 ? 'high' : ups.load >= 70 ? 'warn' : 'ok'}"><span style="width: ${Math.min(100, ups.load ?? 0)}%"></span></div>
-            <small>${ups.input_voltage ? `${ups.input_voltage} V in` : ''}</small>
+            <small>${escapeHtml(ups.model)}${ups.input_voltage ? ` · ${ups.input_voltage} V in` : ''}</small>
         </div>
         </div>
         ${cuts}`;

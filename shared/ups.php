@@ -63,6 +63,7 @@ function upsSummary($vars) {
 // Health is measured against this battery when it was new (settings.ups_battery_new: a deep test that beats the one there
 // becomes it, so a new battery is noticed by itself), as even a new one doesn't last as long as the UPS promises (38 min
 // of a promised 63 on 2026-12-24). Without one, against the promise.
+const UPS_USUAL_LOAD_POINTS = 5;
 const UPS_NEW_MIN_DROP = 50;  // a test this deep can say what a new battery does
 const UPS_MEASURE_MIN_SECONDS = 30;  // on battery at least this long,
 const UPS_MEASURE_MIN_DROP = 10;     // and the charge down at least this many points
@@ -114,8 +115,11 @@ function upsWithMeasured(PDO $pdo, $summary) {
     if (!$summary) return $summary;
     $test = upsBatteryTest($pdo);
     if (!$test) return $summary + ['measured' => null];
-    // the charge falls about in proportion to the load
-    $rate = $test['pct_per_second'] * max(1, (float)($summary['load'] ?? $test['load'] ?? 1)) / max(1, (float)($test['load'] ?? $summary['load'] ?? 1));
+    // The charge falls about in proportion to the load. Near the load it was measured at, that one: the load moves a few points
+    // from one reading to the next, and the time left would jump about with it
+    $load = $summary['load'];
+    if ($test['load'] && abs((float)($load ?? $test['load']) - $test['load']) <= UPS_USUAL_LOAD_POINTS) $load = (float)$test['load'];
+    $rate = $test['pct_per_second'] * max(1, (float)($load ?? $test['load'] ?? 1)) / max(1, (float)($test['load'] ?? $load ?? 1));
     $charge = (float)($summary['charge'] ?? 0);
     $new = upsBatteryNew($pdo);
     return $summary + ['measured' => [
@@ -125,7 +129,7 @@ function upsWithMeasured(PDO $pdo, $summary) {
         'health' => $test['health'],
         'at' => $test['at'],
         'new_at' => $new['at'] ?? null,
-        'new_full_seconds' => $new ? (int)round(upsNewFullSeconds($new, $summary['load'])) : $test['rated_full_seconds'],
+        'new_full_seconds' => $new ? (int)round(upsNewFullSeconds($new, $load)) : $test['rated_full_seconds'],
         'test' => $test,
     ]];
 }
