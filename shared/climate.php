@@ -51,6 +51,8 @@ function ensureClimateTable($pdo) {
     $pdo->exec("ALTER TABLE plug_climate ADD COLUMN IF NOT EXISTS max_on_minutes SMALLINT NULL, ADD COLUMN IF NOT EXISTS rest_minutes SMALLINT NULL,
                 ADD COLUMN IF NOT EXISTS on_since DATETIME NULL, ADD COLUMN IF NOT EXISTS rest_until DATETIME NULL");
     $pdo->exec("ALTER TABLE plug_climate ADD COLUMN IF NOT EXISTS heat_max SMALLINT NULL DEFAULT " . HEATER_LIMIT_DEFAULT);  // shared/heater_limit.php
+    $pdo->exec("ALTER TABLE plug_climate ADD COLUMN IF NOT EXISTS offline_since DATETIME NULL, ADD COLUMN IF NOT EXISTS resume_state VARCHAR(4) NULL,
+                ADD COLUMN IF NOT EXISTS resume_sent DATETIME NULL, ADD COLUMN IF NOT EXISTS resume_tries TINYINT NOT NULL DEFAULT 0");  // runPlugResume
     $done = true;
     schemaMarkReady(__FUNCTION__, __FILE__);
 }
@@ -208,7 +210,7 @@ function activePlugClimates($pdo) {
     $sensors = [];
     foreach (climateSensors($pdo) as $sensor) $sensors[$sensor['id']] = $sensor;
     $out = [];
-    foreach ($pdo->query("SELECT c.device, c.auto, c.sensor, c.mode, c.low, c.high, c.heat_max, c.rest_until FROM plug_climate c
+    foreach ($pdo->query("SELECT c.device, c.auto, c.sensor, c.mode, c.low, c.high, c.heat_max, c.rest_until, IF(d.online = 1, NULL, c.resume_state) AS resume_state FROM plug_climate c
                           JOIN devices d ON d.device = c.device WHERE c.enabled = 1 AND d.power_lock IS NULL")->fetchAll(PDO::FETCH_ASSOC) as $row) {
         $measure = CLIMATE_MODES[$row['mode']]['measure'] ?? 'temp';
         $sensor = $sensors[$row['sensor']] ?? null;
@@ -216,6 +218,7 @@ function activePlugClimates($pdo) {
                                 'low' => (float)$row['low'], 'high' => (float)$row['high'], 'value' => $sensor[$measure] ?? null,
                                 'sensor' => $row['sensor'], 'sensor_name' => $sensor['name'] ?? null,
                                 'heat_max' => $row['heat_max'] !== null ? (int)$row['heat_max'] : null,
+                                'resume' => $row['resume_state'],  // offline: what it'll be put to when it's back (runPlugResume)
                                 'resting_until' => $row['rest_until'] && strtotime($row['rest_until']) > time() ? $row['rest_until'] : null,
                                 'temp' => $sensor['temp'] ?? null, 'humidity' => $sensor['humidity'] ?? null,  // both, for the card
                                 // not updating: Auto holds it off (runPlugClimate); the card says so
@@ -339,6 +342,61 @@ function runPlugClimate($pdo, $log, $only = null) {
         }
     }
     return $switched;
+}
+
+// Outlets switched off at the wall (the Shop's heaters): a thermostat-mode plug that loses power goes back to what it
+// should be doing when it returns. resume_state is On if it was on when it dropped out, or whatever was last asked for
+// while it was off (queueDeviceCommand sets it); a plug in Auto just carries on in Auto. A heater at its temperature limit
+// stays off. Run every few seconds (scripts/schedule_runner.php), before runPlugClimate.
+const PLUG_RESUME_RETRY_SECONDS = 8;
+const PLUG_RESUME_TRIES = 6;
+const PLUG_POWER_CUT_MINUTES = 5;  // off this long: the run limit starts afresh (a shorter gap may just be a radio dropout)
+function runPlugResume($pdo, $log) {
+    ensureClimateTable($pdo);
+    ensurePowerLock($pdo);
+    $pdo->exec("UPDATE plug_climate c JOIN devices d ON d.device = c.device
+                SET c.offline_since = NOW(), c.resume_state = COALESCE(c.resume_state, IF(c.auto = 0 AND d.powerState = 'on', 'on', NULL))
+                WHERE c.enabled = 1 AND d.online = 0 AND c.offline_since IS NULL");
+    $pdo->exec("UPDATE plug_climate c JOIN devices d ON d.device = c.device SET c.resume_tries = 0, c.resume_sent = NULL
+                WHERE d.online = 0 AND c.resume_tries > 0");
+    $rows = $pdo->query("SELECT c.device, c.auto, c.resume_state, c.resume_tries, d.powerState, d.power_lock,
+                                COALESCE(NULLIF(d.preferredName, ''), d.device_name) AS name,
+                                TIMESTAMPDIFF(MINUTE, c.offline_since, NOW()) AS off_minutes,
+                                TIMESTAMPDIFF(SECOND, c.resume_sent, NOW()) AS sent_ago
+                         FROM plug_climate c JOIN devices d ON d.device = c.device
+                         WHERE c.offline_since IS NOT NULL AND d.online = 1")->fetchAll(PDO::FETCH_ASSOC);
+    $set = $pdo->prepare("UPDATE plug_climate SET resume_state = ?, resume_tries = ?, resume_sent = NOW() WHERE device = ?");
+    $done = $pdo->prepare("UPDATE plug_climate SET offline_since = NULL, resume_state = NULL, resume_sent = NULL, resume_tries = 0 WHERE device = ?");
+    foreach ($rows as $row) {
+        $want = $row['resume_state'];
+        $tries = (int)$row['resume_tries'];
+        if ($row['auto'] && (int)$row['off_minutes'] >= PLUG_POWER_CUT_MINUTES) {
+            $pdo->prepare("UPDATE plug_climate SET last_switch = NULL, on_since = NULL, rest_until = NULL WHERE device = ?")->execute([$row['device']]);
+        }
+        // Done: in Auto (it takes over), locked, nothing to put back, or it has said it's as asked
+        if ($row['auto'] || $row['power_lock'] !== null || !$want || ($tries && $row['powerState'] === $want)) {
+            $done->execute([$row['device']]);
+            continue;
+        }
+        if ($tries && (int)$row['sent_ago'] < PLUG_RESUME_RETRY_SECONDS) continue;
+        if ($tries >= PLUG_RESUME_TRIES) {
+            $log->logErrorMsg("{$row['name']} is back but didn't turn $want after $tries tries");
+            $done->execute([$row['device']]);
+            continue;
+        }
+        try {
+            // Sent whatever it last reported: that may be from before the power went
+            queueDeviceCommand($pdo, 'device', $row['device'], 'turn', $want);
+            $set->execute([$want, $tries + 1, $row['device']]);
+            if (!$tries) {
+                logActivity($pdo, 'auto', 'Power back', 'device', $row['device'], $row['name'], ['name' => 'turn', 'value' => $want]);
+                $log->logInfoMsg("{$row['name']} is back: turning it $want");
+            }
+        } catch (Exception $e) {  // a heater at its limit
+            $log->logInfoMsg("{$row['name']} is back but stays off: " . $e->getMessage());
+            $done->execute([$row['device']]);
+        }
+    }
 }
 
 function climateSwitch($pdo, $log, $row, $state, $why) {

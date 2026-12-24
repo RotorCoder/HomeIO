@@ -33,7 +33,7 @@ function laundryHalfHtml({ role, label, icon }) {
         status = applianceCardStatus(appliance, online, plugOn);
         data = `data-appliance="${escapeHtml(JSON.stringify(appliance))}" data-online="${online ? 1 : 0}" data-plug-on="${plugOn ? 1 : 0}"`;
         // A switched-off plug can't tell when the machine runs, so a tap switches it back on (never off)
-        action = online && !plugOn ? `sendCommand('device', '${plug.device}', 'turn', 'on')` : `showLaundryEditor('${role}')`;
+        action = !plugOn ? `sendCommand('device', '${plug.device}', 'turn', 'on')` : `showLaundryEditor('${role}')`;
     }
     return `
         <div class="laundry-half appliance-${status.state}" role="button" tabindex="0" data-role="${role}" ${data}

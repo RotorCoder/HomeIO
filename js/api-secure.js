@@ -169,6 +169,32 @@ async function loadInitialData() {
     }
 }
 
+// A command to a device shown as offline is sent all the same (it may be back without HomeIO having seen it yet), once:
+// it isn't repeated later - except a thermostat-mode plug, which goes to its mode when its power is back. Call before sending; call what it returns once sent: if the device is still offline a few
+// seconds on, that's said. plugMode: what a thermostat-mode plug was put to ('auto', 'on', 'off').
+const OFFLINE_ANSWER_MS = 7000;
+function offlineCommandCheck(id, plugMode = null) {
+    if (deviceStates.get(id)?.online) return () => {};
+    const name = document.getElementById(`device-${id}`)?.querySelector('h3')?.textContent.trim() || 'The device';
+    return () => setTimeout(() => {
+        if (deviceStates.get(id)?.online) return;
+        showPageNote(plugMode && plugClimates[id] ? `${name} is offline. It goes to ${{ auto: 'Auto', on: 'On', off: 'Off' }[plugMode]} when its power is back.`
+            : `${name} didn't answer: it's still offline.`);
+    }, OFFLINE_ANSWER_MS);
+}
+
+// A short note at the bottom of the screen that goes away by itself
+function showPageNote(message) {
+    document.getElementById('page-note')?.remove();
+    const note = document.createElement('div');
+    note.id = 'page-note';
+    note.setAttribute('role', 'status');
+    note.textContent = message;
+    note.addEventListener('click', () => note.remove());
+    document.body.appendChild(note);
+    setTimeout(() => note.remove(), 6000);
+}
+
 async function sendCommand(type, id, command, value) {
     // Escape the id to handle special characters like colons
     const escapedId = CSS.escape(id);
@@ -179,15 +205,18 @@ async function sendCommand(type, id, command, value) {
 
     // Store previous state
     const previousState = {...deviceStates.get(id)};
+    const check = offlineCommandCheck(id, command === 'auto' ? 'auto' : value);
     
     // Optimistically update UI with new state. Auto (thermostat mode) leaves the power state to the plug's sensor;
     // anything else leaves Auto.
     const climate = typeof plugClimates !== 'undefined' ? plugClimates[id] : null;
     const previousAuto = climate?.auto;
+    const previousResume = climate?.resume;
     if (climate) climate.auto = command === 'auto';
+    if (climate && command === 'turn' && !previousState.online) climate.resume = value;
     const newState = command === 'auto' ? { ...previousState } : command === 'brightness' ?
-        { ...previousState, preferredPowerState: 'on', preferredBrightness: value, online: true } :
-        { ...previousState, preferredPowerState: value, online: true };
+        { ...previousState, preferredPowerState: 'on', preferredBrightness: value } :
+        { ...previousState, preferredPowerState: value };
         
     // Update UI immediately
     deviceStates.set(id, newState);
@@ -217,6 +246,8 @@ async function sendCommand(type, id, command, value) {
             throw new Error(response.error || 'Failed to update device state preferences');
         }
 
+        check();
+
         // Keep the successful state
         deviceStates.set(id, newState);
         
@@ -229,7 +260,7 @@ async function sendCommand(type, id, command, value) {
         console.error('Command error:', error);
         // Revert to previous state on error
         deviceStates.set(id, previousState);
-        if (climate) climate.auto = previousAuto;
+        if (climate) Object.assign(climate, { auto: previousAuto, resume: previousResume });
         
         // Revert UI on error
         deviceElements.forEach(element => {

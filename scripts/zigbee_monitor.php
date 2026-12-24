@@ -349,6 +349,20 @@ function handleMessage($topic, $payload) {
         if (is_array($list)) handleDeviceList($list);
         return;
     }
+    if ($name === 'bridge/event') {
+        // A plug just powered up (its outlet switched back on): ask for its state now, not at the next try (up to 5 min)
+        global $offline, $offlineAsked, $offlineWait, $asked;
+        $event = json_decode($payload, true);
+        $device = $event['data']['friendly_name'] ?? '';
+        if (($event['type'] ?? '') === 'device_announce' && isset($byName[$device]) && isset($offline[$device])) {
+            $offlineAsked[$device] = time();
+            $offlineWait[$device] = OFFLINE_ASK_SECONDS;
+            unset($asked[$device]);
+            homeioPublish(BASE_TOPIC . '/' . $device . '/get', json_encode(['state' => '']));
+            $log->logInfoMsg("Zigbee: $device has power again; asking for its state");
+        }
+        return;
+    }
     if ($name === 'bridge' || strncmp($name, 'bridge/', 7) === 0) return;
 
     if (substr($name, -13) === '/availability') {

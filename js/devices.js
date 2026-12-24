@@ -700,13 +700,13 @@ function createDeviceCard(device, roomName = null) {
     } else if (device.power_lock && !device.isGroup) {
         // Set to stay on: no Off button. A light can still change brightness; one found off can be switched on.
         const note = device.power_lock === 'keep_on' ? 'Kept on' : 'Locked on';
-        if (isOnline && preferredPowerState === 'off') {
+        if (preferredPowerState === 'off') {
             controlButtons = `
                 <div class="device-controls device-controls-locked">
                     <button data-onclick="sendCommand('device', '${device.device}', 'turn', 'on')" class="btn" data-power="on">
                         <i class="fas fa-lock"></i>&nbsp;Turn on</button>
                 </div>`;
-        } else if (isOnline && supportedCmds.includes('brightness')) {
+        } else if (supportedCmds.includes('brightness')) {
             const activePreset = nearestPreset(preferredBrightness, [device.low, device.medium, device.high].map(Number));
             controlButtons = `
                 <div class="device-controls device-controls-locked">
@@ -727,7 +727,7 @@ function createDeviceCard(device, roomName = null) {
                     <span class="locked-note"><i class="fas fa-lock"></i> ${note}</span>
                 </div>`;
         }
-    } else if (isOnline) {
+    } else {  // offline too: a device that's back but not seen yet still gets the command (offlineCommandCheck)
         if (supportedCmds.includes('brightness')) {
             const activePreset = preferredPowerState === 'on'
                 ? nearestPreset(preferredBrightness, [device.low, device.medium, device.high].map(Number))
@@ -760,15 +760,7 @@ function createDeviceCard(device, roomName = null) {
         }
     }
 
-    if (!isOnline && !controlButtons) {
-        // No buttons to show: say why instead of leaving an empty strip
-        controlButtons = `
-            <div class="device-controls device-controls-offline">
-                <span class="locked-note"><i class="fas fa-plug-circle-xmark"></i> Not responding</span>
-            </div>`;
-    }
-
-    if (device.ac && !device.isGroup && isOnline) controlButtons = acControlsHtml(device);  // an air conditioner (LG)
+    if (device.ac && !device.isGroup) controlButtons = acControlsHtml(device);  // an air conditioner (LG)
 
     let statusText = '';
     if (device.ac && !device.isGroup) {
@@ -798,7 +790,7 @@ function createDeviceCard(device, roomName = null) {
     const deviceId = device.device;
     return `
         <div id="device-${deviceId}" 
-            class="device-card ${deviceClass}${device.ac && !device.isGroup && isOnline ? ' device-card-ac' : ''}${plugThermostat ? ' thermostat-card' : ''}" 
+            class="device-card ${deviceClass}${device.ac && !device.isGroup ? ' device-card-ac' : ''}${plugThermostat ? ' thermostat-card' : ''}" 
             data-supported-cmds='${device.supportCmds}'
             data-spin="${iconSpinsWhenOn(device) ? 1 : 0}"
             data-model="${device.model}"
@@ -876,9 +868,11 @@ function acControlsHtml(device) {
 
 async function sendAcCommand(id, change) {
     const device = deviceStates.get(id);
+    const check = offlineCommandCheck(id);
     try {
         const response = await apiFetch('queue-command', { method: 'POST', body: JSON.stringify({ type: 'device', id, command: 'ac', value: change }) });
         if (!response.success) throw new Error(response.error || 'Not sent');
+        check();
         // Shown straight away; the unit's own report follows within a couple of seconds
         document.querySelectorAll(`#device-${CSS.escape(id)}`).forEach(card => {
             if (change.mode) {
@@ -962,8 +956,6 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
         ? nearestPreset(device.preferredBrightness, presets)
         : null;
     buttons.forEach(button => {
-        button.disabled = !device.online;
-        
         if (supportedCmds.includes('brightness')) {
             if (button.textContent === 'Off') {
                 button.classList.toggle('active', device.preferredPowerState === 'off');

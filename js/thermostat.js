@@ -107,13 +107,13 @@ function thermostatCardHtml(t) {
             </div>
             <div class="device-controls device-controls-power">
                 <button class="btn thermostat-setpoint" data-onclick="showThermostatTempPicker('${id}')"
-                        ${usable && setpoint !== null ? '' : 'disabled'} title="Set temperature">
+                        ${setpoint !== null ? '' : 'disabled'} title="Set temperature">
                     <span>${setpointLabel}</span>
                     ${usable && thermostatHoldNote(t) ? `<small class="thermostat-hold">${escapeHtml(thermostatHoldNote(t))}</small>` : ''}
                 </button>
                 <button class="btn ${t.fan === 'on' ? 'active' : ''}" data-level="fan" data-onclick="toggleThermostatFan('${id}')"
-                        ${usable ? '' : 'disabled'} title="Fan on or auto"><i class="fas fa-fan ${thermostatFanSpinning(t) ? 'fa-spin' : ''}"></i> ${t.fan === 'on' ? 'On' : 'Auto'}${t.fan === 'on' && t.fan_until ? ` <small class="thermostat-fan-timer" data-fan-until="${t.fan_until}">${thermostatFanTimeLeft(t.fan_until)}</small>` : ''}</button>
-                <button class="btn" data-onclick="showThermostatModePicker('${id}')" ${usable ? '' : 'disabled'}
+                        title="Fan on or auto"><i class="fas fa-fan ${thermostatFanSpinning(t) ? 'fa-spin' : ''}"></i> ${t.fan === 'on' ? 'On' : 'Auto'}${t.fan === 'on' && t.fan_until ? ` <small class="thermostat-fan-timer" data-fan-until="${t.fan_until}">${thermostatFanTimeLeft(t.fan_until)}</small>` : ''}</button>
+                <button class="btn" data-onclick="showThermostatModePicker('${id}')"
                         title="Mode">${escapeHtml(thermostatModeLabel(t))}</button>
             </div>
         </div>`;

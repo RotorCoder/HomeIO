@@ -5815,11 +5815,6 @@ html[data-theme="dark"] .button-bridge-note {
 	font-size: .85rem;
 }
 
-.device-controls-offline .locked-note {
-	color: #9ca3af;
-	font-style: italic;
-}
-
 /* Device settings: Name and the dropdowns as wide as the other fields; "Saved" sits inside the name box */
 #device-config-form .config-tab-panel > .form-group > select,
 #regular-config-elements .form-group > select {
@@ -11010,4 +11005,22 @@ html[data-theme="dark"] .tabs .tab[data-room="config"]:not(.active):hover {
 /* Sensor Data's table is wider than a phone: it scrolls sideways inside its box */
 .data-table-popup .at-table-card {
 	overflow-x: auto;
+}
+
+/* A short note that goes away by itself (js/api-secure.js showPageNote), above the phone's tab bar */
+#page-note {
+	position: fixed;
+	left: 50%;
+	bottom: calc(5.5rem + env(safe-area-inset-bottom));
+	z-index: 5000;
+	max-width: min(90vw, 30rem);
+	padding: .6rem 1rem;
+	border: 1px solid #4b5563;
+	border-radius: 10px;
+	background: #1f2937;
+	color: #f3f4f6;
+	font-size: .9rem;
+	text-align: center;
+	transform: translateX(-50%);
+	box-shadow: 0 6px 20px rgba(0, 0, 0, .4);
 }

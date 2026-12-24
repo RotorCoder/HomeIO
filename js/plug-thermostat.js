@@ -6,8 +6,10 @@ const PLUG_MODES = [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']];
 const PLUG_WORKING = { heat: 'Heating', cool: 'Cooling', humidify: 'Humidifying', dehumidify: 'Drying' };
 const PLUG_TIMER_ICONS = { heat: 'fa-fire-flame-curved', cool: 'fa-fan', humidify: 'fa-droplet', dehumidify: 'fa-droplet' };
 
+// Offline (its outlet switched off at the wall), the mode is what it'll go back to when it has power (shared/climate.php runPlugResume)
 function plugThermostatMode(id, powerState) {
-    return plugClimates[id].auto ? 'auto' : powerState === 'on' ? 'on' : 'off';
+    const { auto, resume } = plugClimates[id];
+    return auto ? 'auto' : (deviceStates.get(id)?.online ? powerState : resume || powerState) === 'on' ? 'on' : 'off';
 }
 
 // A heater or humidifier works up to the high of its range, a cooler or dehumidifier down to its low: that's the number
@@ -45,15 +47,14 @@ function plugTimerButtonHtml(id) {
 function plugThermostatControlsHtml(id, online, powerState) {
     const climate = plugClimates[id];
     const set = plugSetpoint(climate);
-    const off = online ? '' : 'disabled';
     const device = escapeHtml(id);
     return `
-        <button class="btn thermostat-setpoint" data-onclick="showPlugSetpointPicker('${device}')" ${off} title="Set ${climate.measure === 'humidity' ? 'humidity' : 'temperature'}">
+        <button class="btn thermostat-setpoint" data-onclick="showPlugSetpointPicker('${device}')" title="Set ${climate.measure === 'humidity' ? 'humidity' : 'temperature'}">
             <span>${plugSetText(climate, set.value)}</span>
         </button>
-        <button class="btn ${deviceTimers[`device:${id}`] ? 'active' : ''}" data-timer="1" data-level="timer" data-onclick="showPlugTimer('${device}')" ${off}
+        <button class="btn ${deviceTimers[`device:${id}`] ? 'active' : ''}" data-timer="1" data-level="timer" data-onclick="showPlugTimer('${device}')"
                 title="Timer: on for a while, then off">${plugTimerButtonHtml(id)}</button>
-        <button class="btn" data-mode="${plugThermostatMode(id, powerState)}" data-onclick="showPlugModePicker('${device}')" ${off}
+        <button class="btn" data-mode="${plugThermostatMode(id, powerState)}" data-onclick="showPlugModePicker('${device}')"
                 title="Mode">${PLUG_MODES.find(([key]) => key === plugThermostatMode(id, powerState))[1]}</button>`;
 }
 

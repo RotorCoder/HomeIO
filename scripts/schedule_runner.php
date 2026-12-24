@@ -52,6 +52,7 @@ try {
         $log->logErrorMsg('Sensor summary: ' . $e->getMessage());
     }
     if (date('H:i') === '04:35') pruneGoveeCallLog($pdo, $log);  // the Govee call log kept to 2 days (shared/notify.php)
+    runPlugResume($pdo, $log);     // heaters back after their outlets were off (shared/climate.php)
     runPlugClimate($pdo, $log);    // plugs in thermostat mode (shared/climate.php)
     runHeaterCutoff($pdo, $log);   // heater plugs off at their own limit (shared/heater_limit.php)
     // Hue remotes on the bridge (shared/hue_sync.php): after a preset or group change, and hourly to catch edits
@@ -75,6 +76,7 @@ try {
     $events->subscribe(['homeio/changed', 'homeio/reading/#']);  // a sensor reading: straight from its receiver
     $fastChecks = function () use ($pdo, $log, &$lastFast) {
         $lastFast = microtime(true);
+        runPlugResume($pdo, $log);
         runPlugClimate($pdo, $log);
         runHeaterCutoff($pdo, $log);
         runReadingAutomations($pdo, $log);
