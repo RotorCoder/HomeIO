@@ -13,7 +13,7 @@ const COMFORT_ZONES = [
     { key: 'warm', name: 'Warm', rgb: '249, 115, 22' },
     { key: 'hot', name: 'Hot', rgb: '239, 68, 68' }
 ];
-const COMFORT_LIMIT_DEFAULTS = { temp: [32, 62, 67, 76, 82], humidity: [31, 38, 40, 60, 65, 70] };
+const COMFORT_LIMIT_DEFAULTS = { temp: [32, 62, 67, 76, 82], humidity: [31, 38, 45, 55, 62, 69] };
 let comfortLimits = COMFORT_LIMIT_DEFAULTS;
 
 // Returns whether they changed

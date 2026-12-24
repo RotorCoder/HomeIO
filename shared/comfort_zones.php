@@ -4,7 +4,7 @@
 //   temp      °F where Cold, Cool, Comfortable, Warm and Hot start (Freezing is below the first)
 //   humidity  %: dry (orange) from, slightly dry (yellow) from, comfortable from, comfortable to, slightly humid (yellow)
 //             to, humid (orange) to; red outside them
-const COMFORT_ZONE_DEFAULTS = ['temp' => [32, 62, 67, 76, 82], 'humidity' => [31, 38, 40, 60, 65, 70]];
+const COMFORT_ZONE_DEFAULTS = ['temp' => [32, 62, 67, 76, 82], 'humidity' => [31, 38, 45, 55, 62, 69]];
 const COMFORT_ZONE_NAMES = [
     'temp' => ['Cold', 'Cool', 'Comfortable', 'Warm', 'Hot'],
     'humidity' => ['Dry', 'Slightly dry', 'Comfortable from', 'Comfortable to', 'Slightly humid', 'Humid'],
