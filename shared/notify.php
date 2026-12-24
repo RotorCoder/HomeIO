@@ -609,9 +609,9 @@ function runGoveeLimitAlert($pdo, $log) {
 }
 
 // ---- A sensor's battery is low: below the Low limit in Sensors > Config (shared/comfort_zones.php) in every reading of
-// the last hour, so one odd reading says nothing. Once per battery: again only after it has been well above the limit
-// (BATTERY_REPLACED_ABOVE more; the cold alone moves a reading by that much), so a battery near its end doesn't alert every
-// night. Not air conditioners' sensors (no battery) or hidden ones. settings sensor_battery_alerts: mac => {at, battery}.
+// the last hour: GVH5100 sensors now and then report a battery 5 to 15% off for a few minutes. Once per battery: again only
+// after it has been well above the limit (BATTERY_REPLACED_ABOVE more), so one hovering around the limit doesn't alert over
+// and over. Not air conditioners' sensors (no battery) or hidden ones. settings sensor_battery_alerts: mac => {at, battery}.
 const BATTERY_REPLACED_ABOVE = 20;
 const BATTERY_ALERT_RETRY_SECONDS = 3600;  // an alert that couldn't be sent
 
