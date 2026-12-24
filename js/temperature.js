@@ -58,7 +58,7 @@ let historyWifiSignal = false;  // the sensor's signal is Wi-Fi (an air conditio
 
 // Each tab's graphs, one per reading under each other, with that reading's own scale and zones (js/comfort-zones.js). A
 // sensor gets the ones it reports. For the scale (historyScale), around: how far past the
-// readings, to the nearest such step; or limits: where its zones start, and open: how much of a zone without an end is shown; ends: what the reading can't go beyond. Signal: Bluetooth or Wi-Fi strength in dBm; Link quality: a Zigbee sensor's (0-255).
+// readings, to the nearest 5; or limits: where its zones start, and open: how much of a zone without an end is shown; ends: what the reading can't go beyond. Signal: Bluetooth or Wi-Fi strength in dBm; Link quality: a Zigbee sensor's (0-255).
 const HISTORY_GRAPHS = [
     { tab: 'climate', field: 'temperature', title: () => `Temperature <span>${tempUnitLabel()}</span>`, zones: chart => drawComfortZones(chart),
       around: () => (tempUnitC() ? 5 : 10), text: v => `${v.toFixed(1)}${tempUnitLabel()}` },
@@ -366,15 +366,15 @@ function historyRange(hours) {
     return { min: Date.now() - Number(hours) * 3600000, max: Date.now() };
 }
 
-// A graph's scale. Temperature and humidity: 10 below to 10 above the readings, each to the nearest 10 (the owner's choice,
+// A graph's scale. Temperature and humidity: 10 below to 10 above the readings, each to the nearest 5 (the owner's choice,
 // 2026-12-24, after trying whole zones). Battery and signal: the zones the readings are in, plus the one below and above.
 function historyScale(graph, points) {
     const values = points.map(p => p.y).filter(v => v !== null && v !== undefined && !isNaN(v)).map(Number);
     const low = Math.min(...values), high = Math.max(...values);
     const [from, to] = graph.ends || [-Infinity, Infinity];
     if (graph.around) {
-        const step = graph.around(), nearest = value => Math.round(value / step) * step;
-        return { min: Math.max(from, nearest(low - step)), max: Math.min(to, nearest(high + step)) };
+        const around = graph.around(), nearest = value => Math.round(value / 5) * 5;
+        return { min: Math.max(from, nearest(low - around)), max: Math.min(to, nearest(high + around)) };
     }
     const limits = graph.limits(), last = limits.length - 1;
     const lowZone = limits.filter(limit => limit <= low).length, highZone = limits.filter(limit => limit <= high).length;
