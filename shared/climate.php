@@ -20,7 +20,7 @@
 // plug_climate.enabled: thermostat mode is set up (the Auto button shows); auto: the plug is in Auto now.
 
 require_once __DIR__ . '/schema_cache.php';  // ensure*() run once (not every request)
-require_once __DIR__ . '/climate_limits.php';  // heaters keep to the heating limit
+require_once __DIR__ . '/heater_limit.php';  // a heater's own temperature limit (heat_max)
 const CLIMATE_MODES = [
     'heat' => ['measure' => 'temp', 'on_when' => 'low', 'label' => 'heating'],
     'cool' => ['measure' => 'temp', 'on_when' => 'high', 'label' => 'cooling'],
@@ -50,6 +50,7 @@ function ensureClimateTable($pdo) {
     $pdo->exec("ALTER TABLE plug_climate ADD COLUMN IF NOT EXISTS auto TINYINT(1) NOT NULL DEFAULT 0 AFTER enabled");
     $pdo->exec("ALTER TABLE plug_climate ADD COLUMN IF NOT EXISTS max_on_minutes SMALLINT NULL, ADD COLUMN IF NOT EXISTS rest_minutes SMALLINT NULL,
                 ADD COLUMN IF NOT EXISTS on_since DATETIME NULL, ADD COLUMN IF NOT EXISTS rest_until DATETIME NULL");
+    $pdo->exec("ALTER TABLE plug_climate ADD COLUMN IF NOT EXISTS heat_max SMALLINT NULL DEFAULT " . HEATER_LIMIT_DEFAULT);  // shared/heater_limit.php
     $done = true;
     schemaMarkReady(__FUNCTION__, __FILE__);
 }
@@ -82,7 +83,7 @@ function climateSensor($pdo, $id) {
 
 function getPlugClimate($pdo, $device) {
     ensureClimateTable($pdo);
-    $stmt = $pdo->prepare("SELECT enabled, auto, sensor, mode, low, high, max_on_minutes, rest_minutes, rest_until FROM plug_climate WHERE device = ?");
+    $stmt = $pdo->prepare("SELECT enabled, auto, sensor, mode, low, high, max_on_minutes, rest_minutes, rest_until, heat_max FROM plug_climate WHERE device = ?");
     $stmt->execute([$device]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$row) return null;
@@ -90,6 +91,7 @@ function getPlugClimate($pdo, $device) {
             'low' => $row['low'] !== null ? (float)$row['low'] : null, 'high' => $row['high'] !== null ? (float)$row['high'] : null,
             'max_on' => $row['max_on_minutes'] !== null ? (int)$row['max_on_minutes'] : null,
             'rest' => $row['rest_minutes'] !== null ? (int)$row['rest_minutes'] : null,
+            'heat_max' => $row['heat_max'] !== null ? (int)$row['heat_max'] : null,
             'resting_until' => $row['rest_until'] && strtotime($row['rest_until']) > time() ? $row['rest_until'] : null];
 }
 
@@ -112,6 +114,15 @@ function savePlugClimate($pdo, $device, $data, $user) {
     if ($maxOn !== null && ($maxOn < 3 || $maxOn > 720)) throw new Exception('Run at most: 3 to 720 minutes');
     if ($rest !== null && ($rest < 3 || $rest > 720)) throw new Exception('Rest: 3 to 720 minutes');
     if (($maxOn === null) !== ($rest === null)) throw new Exception('Set both the run time and the rest, or neither');
+    // A heater's temperature limit (shared/heater_limit.php; blank = none). Not sent, or not a heater: left as it is
+    if ($mode === 'heat' && array_key_exists('heat_max', $data)) {
+        $heatMax = $data['heat_max'] !== '' && $data['heat_max'] !== null ? (int)$data['heat_max'] : null;
+        [$limitMin, $limitMax] = HEATER_LIMIT_RANGE;
+        if ($heatMax !== null && ($heatMax < $limitMin || $heatMax > $limitMax)) throw new Exception("Never above: $limitMin to $limitMax °F, or blank for no limit");
+    } else {
+        $saved = getPlugClimate($pdo, $device);
+        $heatMax = $saved ? $saved['heat_max'] : HEATER_LIMIT_DEFAULT;
+    }
     if ($enabled) {
         if ($row['power_lock'] !== null) throw new Exception('This device is locked on or off (On/off in its settings), so it can\'t use thermostat mode');
         if (!climateSensor($pdo, $sensor)) throw new Exception('Choose a sensor');
@@ -119,20 +130,19 @@ function savePlugClimate($pdo, $device, $data, $user) {
         [$min, $max] = CLIMATE_MODES[$mode]['measure'] === 'temp' ? [32, 100] : [5, 95];
         if ($low < $min || $high > $max) throw new Exception("The range must be within $min to $max");
         if ($high - $low < 1) throw new Exception('The high must be at least 1 above the low');
-        // The heating limit (shared/climate_limits.php)
-        $limits = climateLimits($pdo);
-        if ($mode === 'heat' && $high > $limits['heat_max']) {
-            throw new Exception("The high can't be above {$limits['heat_max']}°: no heater heats above that (Configuration > Limits)");
+        if ($mode === 'heat' && $heatMax !== null && $high > $heatMax) {
+            throw new Exception("The range can't go above this heater's {$heatMax}° limit");
         }
     }
     // Taking thermostat mode away also leaves Auto (the plug stays as it is)
-    $pdo->prepare("INSERT INTO plug_climate (device, enabled, sensor, mode, low, high, max_on_minutes, rest_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    $pdo->prepare("INSERT INTO plug_climate (device, enabled, sensor, mode, low, high, max_on_minutes, rest_minutes, heat_max) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                    ON DUPLICATE KEY UPDATE enabled = VALUES(enabled), sensor = VALUES(sensor), mode = VALUES(mode),
                                            low = VALUES(low), high = VALUES(high), stale_since = NULL,
                                            max_on_minutes = VALUES(max_on_minutes), rest_minutes = VALUES(rest_minutes),
+                                           heat_max = VALUES(heat_max),
                                            rest_until = IF(VALUES(max_on_minutes) IS NULL, NULL, rest_until),
                                            auto = IF(VALUES(enabled) = 1, auto, 0)")
-        ->execute([$device, $enabled ? 1 : 0, $sensor ?: null, $mode, $low, $high, $maxOn, $rest]);
+        ->execute([$device, $enabled ? 1 : 0, $sensor ?: null, $mode, $low, $high, $maxOn, $rest, $heatMax]);
     return getPlugClimate($pdo, $device);
 }
 
@@ -289,12 +299,6 @@ function runPlugClimate($pdo, $log, $only = null) {
 
         $low = (float)$row['low'];
         $high = (float)$row['high'];
-        // Kept to the heating limit, also for a range saved before it (shared/climate_limits.php)
-        if ($row['mode'] === 'heat') {
-            $limits ??= climateLimits($pdo);
-            $high = min($high, (float)$limits['heat_max']);
-            $low = min($low, $high - 1);
-        }
         $want = null;
         if ($mode['on_when'] === 'low') {
             if (!$isOn && $value < $low) $want = 'on';

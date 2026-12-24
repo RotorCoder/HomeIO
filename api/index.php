@@ -2150,8 +2150,7 @@ function dashboardData($pdo) {
         'thermostats' => queryThermostats($pdo),
         'timers' => (object)activeTimers($pdo),
         'climates' => (object)activePlugClimates($pdo),
-        'card_sensors' => (object)cardSensorReadings($pdo),
-        'climate_limits' => climateLimits($pdo)  // the heating limit, for the thermostat-mode hint
+        'card_sensors' => (object)cardSensorReadings($pdo)
     ];
 }
 
@@ -2821,8 +2820,7 @@ function allDevicesData($pdo) {
         'thermostats' => queryThermostats($pdo),
         'timers' => (object)activeTimers($pdo),
         'climates' => (object)activePlugClimates($pdo),
-        'card_sensors' => (object)cardSensorReadings($pdo),
-        'climate_limits' => climateLimits($pdo)  // the heating limit, for the thermostat-mode hint
+        'card_sensors' => (object)cardSensorReadings($pdo)
     ];
 }
 
@@ -3230,29 +3228,6 @@ $app->post('/line-alerts', function (Request $request, Response $response) use (
     try {
         $data = json_decode($request->getBody()->getContents(), true) ?: [];
         return sendSuccessResponse($response, ['alerts' => linePowerSaveSettings(getDatabaseConnection($config), $data)]);
-    } catch (Exception $e) {
-        return sendErrorResponse($response, $e, $log);
-    }
-});
-
-// The heating limit for heaters on smart plugs (shared/climate_limits.php; Configuration > Limits):
-// GET -> {limits: {heat_max}}; POST {heat_max} (administrators, api-proxy.php)
-$app->get('/climate-limits', function (Request $request, Response $response) use ($config, $log) {
-    try {
-        return sendSuccessResponse($response, ['limits' => climateLimits(getDatabaseConnection($config))]);
-    } catch (Exception $e) {
-        return sendErrorResponse($response, $e, $log);
-    }
-});
-
-$app->post('/climate-limits', function (Request $request, Response $response) use ($config, $log) {
-    try {
-        $data = json_decode($request->getBody()->getContents(), true) ?: [];
-        $pdo = getDatabaseConnection($config);
-        $limits = climateSaveLimits($pdo, $data);
-        $log->logInfoMsg('Temperature limits set by ' . requestUser($request) . ": heaters off at {$limits['heat_max']}");
-        homeioNudge('climate-limits');
-        return sendSuccessResponse($response, ['limits' => $limits]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }

@@ -372,7 +372,6 @@ function applyDashboardUpdate(update) {
         setThermostats(update.thermostats);
         setCameras(update.cameras);
         if (typeof setLaundry === 'function') setLaundry(update.laundry);
-        setClimateLimits(update.climate_limits);
         setDeviceTimers(update.timers, update.climates, update.card_sensors);
         handleDevicesUpdate(update.devices);
         renderAllDevices(update.devices);

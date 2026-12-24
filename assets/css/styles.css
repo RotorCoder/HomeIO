@@ -10898,8 +10898,3 @@ html[data-theme="dark"] .tabs .tab[data-room="config"]:not(.active):hover {
 	background: rgba(239, 68, 68, .15);
 	color: #f87171;
 }
-
-/* Configuration > Limits (js/climate-limits.js) */
-.climate-limits-container .room-input { max-width: 6rem; }
-.climate-limits-container .room-input-group { justify-content: flex-start; gap: .5rem; }
-.climate-limits-container .form-group + .form-group { margin-top: 1.25rem; }

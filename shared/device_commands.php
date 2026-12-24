@@ -13,7 +13,7 @@
 // brightness for one locked off) as skipped as it's queued, whatever queued it (dashboard, groups, schedules, Auto,
 // remotes), and the state synchronizer then shows it as it really is. Any lock also stops its schedules, timer and Auto.
 require_once __DIR__ . '/schema_cache.php';  // ensure*() run once (not every request)
-require_once __DIR__ . '/climate_limits.php';  // heaters can't be switched on at the heating limit
+require_once __DIR__ . '/heater_limit.php';  // a heater can't be switched on at its limit
 const POWER_LOCKS = ['locked', 'keep_on', 'lock_off'];
 const KEEP_ON_RETRY_SECONDS = 120;
 
@@ -175,7 +175,7 @@ function queueDeviceCommand($pdo, $type, $id, $name, $value) {
         $turningOff = $name === 'turn' && $value === 'off';
         if ($turningOff && in_array($lock, ['locked', 'keep_on'], true)) continue;  // stays on (a group's other members still turn off)
         if (!$turningOff && $lock === 'lock_off') continue;  // locked off: never on (a group's other members still turn on)
-        // A heater at the heating limit can't be switched on (shared/climate_limits.php): said when it's the only one,
+        // A heater at its temperature limit can't be switched on (shared/heater_limit.php): said when it's the only one,
         // skipped in a group (the group's other members still turn on)
         if ($name === 'turn' && $value === 'on') {
             try {
@@ -184,7 +184,7 @@ function queueDeviceCommand($pdo, $type, $id, $name, $value) {
                 $over = null;  // a database without these tables (the demo)
             }
             if ($over) {
-                if ($type === 'device') throw new Exception("It's {$over[0]}° ({$over[1]}): heaters can't be switched on at the {$over[2]}° heating limit");
+                if ($type === 'device') throw new Exception("It's {$over[0]}° ({$over[1]}): this heater can't be switched on at its {$over[2]}° limit");
                 continue;
             }
         }

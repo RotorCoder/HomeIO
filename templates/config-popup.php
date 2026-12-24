@@ -112,6 +112,11 @@
                                 <span class="climate-limit-part">then rest
                                     <input type="number" id="config-climate-rest" min="3" max="720" step="1" placeholder="–" aria-label="Rest, minutes"> min</span>
                             </div>
+                            <!-- A heater's limit: switched off there however it was switched on (shared/heater_limit.php) -->
+                            <div class="climate-range climate-limit" id="config-climate-heat-limit">
+                                <span class="climate-limit-part">Never above
+                                    <input type="number" id="config-climate-heat-max" min="40" max="100" step="1" placeholder="–" aria-label="Never heat above, °F"> °F</span>
+                            </div>
                             <small class="schedule-hint" id="config-climate-hint"></small>
                         </div>
                     </div>

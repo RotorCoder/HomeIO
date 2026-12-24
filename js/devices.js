@@ -280,12 +280,6 @@ const APPLIANCE_DONE_SENSED_HOURS = 48;  // ...or, for a machine that can tell i
 let deviceTimers = {};
 let plugClimates = {};  // plugs in thermostat mode (shared/climate.php): device -> {mode, measure, low, high, value}
 let cardSensors = {};   // devices showing a sensor's humidity just for reading: device -> {sensor, sensor_name, humidity, stale}
-// The heating limit for heaters on smart plugs (shared/climate_limits.php; Configuration > Limits), for
-// the thermostat-mode settings' hint (the server enforces it)
-let houseClimateLimits = { heat_max: 75 };
-function setClimateLimits(limits) {
-    if (limits && Number.isFinite(Number(limits.heat_max))) houseClimateLimits = { heat_max: Number(limits.heat_max) };
-}
 
 function setDeviceTimers(timers, climates, sensors) {
     deviceTimers = timers || {};

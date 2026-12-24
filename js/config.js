@@ -1635,7 +1635,7 @@ function setupConfigClimate(device, available) {
     box.style.display = available ? '' : 'none';
     document.getElementById('config-climate-status').textContent = '';
     if (!available) return;
-    const fields = ['enabled', 'mode', 'sensor', 'low', 'high', 'max-on', 'rest'].map(name => document.getElementById(`config-climate-${name}`));
+    const fields = ['enabled', 'mode', 'sensor', 'low', 'high', 'max-on', 'rest', 'heat-max'].map(name => document.getElementById(`config-climate-${name}`));
     if (!box.dataset.wired) {
         box.dataset.wired = '1';
         fields.forEach(field => field.addEventListener('change', () => saveConfigClimate(field)));
@@ -1646,7 +1646,7 @@ function setupConfigClimate(device, available) {
     apiFetch(`plug-climate?device=${encodeURIComponent(device)}`).then(response => {
         if (!response.success || configClimate.device !== device) return;
         configClimate.sensors = response.sensors || [];
-        const climate = response.climate || { enabled: false, mode: 'heat', sensor: '', low: null, high: null };
+        const climate = response.climate || { enabled: false, mode: 'heat', sensor: '', low: null, high: null, heat_max: 75 };
         document.getElementById('config-climate-enabled').checked = climate.enabled;
         document.getElementById('config-climate-mode').value = climate.mode;
         document.getElementById('config-climate-sensor').innerHTML = '<option value="">Choose a sensor…</option>' +
@@ -1657,6 +1657,7 @@ function setupConfigClimate(device, available) {
         document.getElementById('config-climate-high').value = climate.high ?? high;
         document.getElementById('config-climate-max-on').value = climate.max_on ?? '';
         document.getElementById('config-climate-rest').value = climate.rest ?? '';
+        document.getElementById('config-climate-heat-max').value = climate.heat_max ?? '';
         configClimate.restingUntil = climate.resting_until || null;
         showConfigClimate();
     }).catch(error => console.error('Thermostat mode load error:', error));
@@ -1669,6 +1670,8 @@ function showConfigClimate() {
     const unit = humidity ? '%' : '°F';
     document.getElementById('config-climate-unit').textContent = unit;
     document.querySelector('#config-climate .climate-fields').classList.toggle('climate-off', !document.getElementById('config-climate-enabled').checked);
+    document.getElementById('config-climate-heat-limit').style.display = mode === 'heat' ? '' : 'none';  // heaters only
+    const heatMax = document.getElementById('config-climate-heat-max').value;
     const sensor = configClimate.sensors.find(item => item.id === document.getElementById('config-climate-sensor').value);
     const low = document.getElementById('config-climate-low').value;
     const high = document.getElementById('config-climate-high').value;
@@ -1689,7 +1692,8 @@ function showConfigClimate() {
         `Adds Auto to the card, timer and automations. In Auto: ${rule.charAt(0).toLowerCase()}${rule.slice(1)}${limit} ` +
         `${value !== null && value !== undefined ? `${sensor.name} reads ${value}${unit} now. ` : ''}` +
         'Switches off if the sensor stops updating.' +
-        (mode === 'heat' ? ` Switched off at ${houseClimateLimits.heat_max}°F whatever turned it on (Configuration > Limits).` : '');
+        (mode !== 'heat' ? '' : heatMax ? ` At ${heatMax}°F it's switched off however it was turned on, and can't be turned on until it's cooler.`
+            : ' No temperature limit when turned on by hand.');
 }
 
 async function saveConfigClimate(changed) {
@@ -1719,7 +1723,8 @@ async function saveConfigClimate(changed) {
                 low: document.getElementById('config-climate-low').value,
                 high: document.getElementById('config-climate-high').value,
                 max_on: maxOn,
-                rest
+                rest,
+                heat_max: document.getElementById('config-climate-heat-max').value
             })
         });
         if (!response.success) throw new Error(response.error || 'Not saved');

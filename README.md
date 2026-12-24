@@ -138,7 +138,8 @@ there's something to install.
 - Air conditioners: LG (ThinQ) and Midea / Arctic King units, with modes, fan and target temperature.
 - Smart plugs used as thermostats (a heater, fan, humidifier or dehumidifier plug with Auto mode and a timer),
   with an optional run limit: at most N minutes at a stretch, then a rest of M minutes before Auto may start it
-  again (a kerosene heater: 10 on, at least 5 off).
+  again (a kerosene heater: 10 on, at least 5 off), and for heaters a temperature limit of their own that switches
+  them off however they were turned on.
 - **House Map**: a floor plan with three views (temperatures, cameras, devices), each arranged by dragging.
 - **Weather and windows**: an Open-Meteo forecast page, and open/close-the-windows advice from an inside sensor,
   the outside sensor and the forecast.

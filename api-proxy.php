@@ -9,11 +9,11 @@ require_once __DIR__ . '/shared/demo.php';
 const ADMIN_ENDPOINTS = ['users', 'update-user', 'user-rooms', 'user-cameras', 'user-pages', 'user-temp-unit', 'user-room-order', 'line-alerts', 'ip-blocks', 'delete-user', 'control-service', 'reboot-host', 'login-history', 'admin-links',
                          'notify-recipients', 'server-security', 'server-security-scan', 'server-upgrade', 'camera-alerts',
                          'network-clients', 'internet-threats', 'zigbee-map', 'zigbee-map-scan', 'camera-viewers', 'camera-views',
-                         'demo-visitors', 'climate-limits'];
+                         'demo-visitors'];
 // Of those, the ones that only read: a view-only admin (auth.php) may GET these, nothing else
 const ADMIN_VIEW_ENDPOINTS = ['users', 'login-history', 'admin-links', 'notify-recipients', 'server-security', 'camera-alerts',
                               'network-clients', 'internet-threats', 'zigbee-map', 'camera-viewers', 'camera-views', 'ip-blocks',
-                              'demo-visitors', 'climate-limits'];
+                              'demo-visitors'];
 
 header('Content-Type: application/json');
 

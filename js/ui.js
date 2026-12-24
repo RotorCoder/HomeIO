@@ -1000,7 +1000,6 @@ const SETTINGS_ITEMS = [
     { group: 'climate', icon: 'fa-map', label: 'House Map', action: 'showHouseMap()', tabBar: true, page: 'map' },
     { group: 'climate', icon: 'fa-cloud-sun', label: 'Weather', action: 'showWeather()', rooms: true },
     { group: 'climate', icon: 'fa-temperature-half', label: 'Sensors', action: 'showSensors()', alert: 'sensors' },  // Sensor Data and Sensors tabs
-    { group: 'climate', icon: 'fa-temperature-arrow-up', label: 'Limits', action: 'showClimateLimits()', admin: true },
     { group: 'system', icon: 'fa-clock-rotate-left', label: 'Activity', action: 'showActivity()' },
     { group: 'system', icon: 'fa-server', label: 'Server', action: 'showServerPage()', alert: 'services' },  // Server and Services tabs
     { group: 'system', icon: 'fa-network-wired', label: 'Network', action: 'showNetwork()', admin: true },  // Clients and Threats tabs

@@ -74,7 +74,12 @@ function startTimer($pdo, $type, $id, $minutes, $user, $runAs = 'on') {
         runPlugClimate($pdo, new class { function logInfoMsg($m) {} function logErrorMsg($m) { error_log($m); } }, $id);
     } else {
         leavePlugAuto($pdo, $type, $id);
-        $name = queueDeviceCommand($pdo, $type, $id, 'turn', 'on');
+        try {
+            $name = queueDeviceCommand($pdo, $type, $id, 'turn', 'on');
+        } catch (Exception $e) {  // refused (a heater at its limit): no timer either
+            cancelTimer($pdo, $type, $id);
+            throw $e;
+        }
         logActivity($pdo, 'user', $user, $type, (string)$id, $name, ['name' => 'timer', 'value' => $minutes]);
     }
     return $offAt;
