@@ -139,7 +139,7 @@ curl_close($curl);
         <script src="js/power.js?v=202612240300"></script>
         <script src="js/network.js?v=202612202100"></script>
         <script src="js/threats.js?v=202612202100"></script>
-        <script src="js/zigbee-map.js?v=202612202100"></script>
+        <script src="js/zigbee-map.js?v=202612240600"></script>
         <script src="js/laundry.js?v=202612240040"></script>
         <script src="js/notifications.js?v=202612240300"></script>
         <script src="js/server.js?v=202612210900"></script>
