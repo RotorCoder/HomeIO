@@ -9913,11 +9913,6 @@ html[data-theme="dark"] .footage-stretch {
 	margin-bottom: .5rem;
 }
 
-/* The line chips sit just above the chart */
-#history-popup .history-series {
-	margin: 0 0 .6rem;
-}
-
 .history-tabs[hidden],
 #history-stats[hidden] {
 	display: none;
@@ -10912,31 +10907,13 @@ html[data-theme="dark"] .tabs .tab[data-room="config"]:not(.active):hover {
 }
 
 #history-popup .history-controls,
-#history-popup .history-tabs,
-#history-popup .history-series {
+#history-popup .history-tabs {
 	margin: 0 0 .5rem;
 }
 
-#history-popup .history-series {
-	align-items: center;
-}
 
-#history-popup .tstat-history-chart {
-	flex: 1 0 220px;
-	height: auto;
-	min-height: 0;
-	padding: .4rem;
-}
 
-#history-popup .history-stats {
-	gap: .35rem;
-	margin-bottom: .5rem;
-}
 
-#history-popup .history-stat {
-	padding: .35rem .75rem;
-	line-height: 1.25;
-}
 
 #all-temps-popup .popup-content > * {
 	flex: none;
@@ -11218,4 +11195,67 @@ html[data-theme="dark"] .zone-card {
 /* Not on the map: the humidity beside the temperature, as easy to read */
 .house-map-missing-item .hm-humidity {
 	font-size: .9rem;
+}
+
+/* Sensor history: a graph for each reading, under each other, sharing the height that's left */
+#history-graphs {
+	display: flex;
+	flex-direction: column;
+	flex: 1 0 auto;
+	gap: .5rem;
+}
+
+.history-graph {
+	display: flex;
+	flex-direction: column;
+	flex: 1 0 190px;
+	min-height: 0;
+	padding: .4rem .5rem;
+	border-radius: 8px;
+	background: white;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, .1);
+}
+
+html[data-theme="dark"] .history-graph {
+	background: #262626;
+}
+
+.history-graph-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-height: 1.9rem;
+	margin-bottom: .2rem;
+}
+
+.history-graph-head h4 {
+	margin: 0 .25rem;
+	font-size: .95rem;
+}
+
+.history-graph-head h4 span {
+	font-weight: 400;
+	opacity: .65;
+}
+
+.history-graph-plot {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+}
+
+/* Its table in the popup: the highs and lows first */
+.data-table-popup .history-table-container {
+	max-height: none;
+	margin: 0;
+	overflow: visible;
+}
+
+.data-table-popup .history-stats {
+	gap: .35rem;
+	margin-bottom: .5rem;
+}
+
+.data-table-popup .history-stat {
+	padding: .4rem .75rem;
 }

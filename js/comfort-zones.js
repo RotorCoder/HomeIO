@@ -70,7 +70,7 @@ function humidityColorStyle(humidity) {
 // between it and the next, and its name at the right edge where the band is tall enough. at: a limit's pixel.
 function drawZones(chart, zones, at, options = {}) {
     const { ctx, chartArea: area } = chart;
-    const comfortable = zones.findIndex(zone => zone.name === 'Comfortable' || zone.name === 'Good');
+    const comfortable = zones.findIndex(zone => ['Comfortable', 'Good', 'Strong'].includes(zone.name));
     ctx.save();
     ctx.font = '600 10px system-ui, sans-serif';
     ctx.textAlign = 'right';
@@ -90,7 +90,7 @@ function drawZones(chart, zones, at, options = {}) {
     ctx.lineWidth = options.lineWidth ?? 2;
     zones.slice(1).forEach((zone, i) => {
         const line = at(zone.min);
-        if (line < area.top || line > area.bottom) return;
+        if (line <= area.top || line >= area.bottom) return;  // at the edge there's nothing beyond it to separate
         ctx.strokeStyle = `rgb(${(i >= comfortable ? zone : zones[i]).rgb})`;
         ctx.beginPath();
         ctx.moveTo(area.left, line);
@@ -107,7 +107,7 @@ function drawComfortZones(chart, scaleId = 'y', options = {}) {
     drawZones(chart, COMFORT_ZONES, f => y.getPixelForValue(chart.$tempC ? tempValue(f) : f), options);
 }
 
-// The humidity zones, in the colors of the readings (humidityLevel), on charts showing only humidity
+// The humidity zones, in the colors of the readings (humidityLevel), on humidity charts
 function drawHumidityZones(chart, scaleId = 'y', options = {}) {
     const y = chart.scales[scaleId];
     if (!chart.chartArea || !y) return;
@@ -118,21 +118,10 @@ function drawHumidityZones(chart, scaleId = 'y', options = {}) {
 }
 
 // A sensor's battery: low, fair and good, in the colors of its level (js/temperature.js getBatteryColor)
-function drawBatteryZones(chart, scaleId = 'pct') {
+function drawBatteryZones(chart, scaleId = 'y') {
     const y = chart.scales[scaleId];
     if (!chart.chartArea || !y) return;
     const [fair, good] = comfortLimits.battery;
     drawZones(chart, [{ name: 'Low', rgb: '231, 76, 60', max: fair }, { name: 'Fair', rgb: '230, 126, 34', min: fair, max: good },
                       { name: 'Good', rgb: '39, 174, 96', min: good }], value => y.getPixelForValue(value));
 }
-
-// Chart.js plugin for charts whose y axis is temperature (or, with chart.$onlyHumidity, just humidity)
-const comfortZonesPlugin = {
-    id: 'comfortZones',
-    beforeDatasetsDraw(chart) {
-        if (chart.$onlyBattery) return drawBatteryZones(chart);
-        if (chart.$noComfort) return;  // a chart showing something else on y for now (a sensor's Battery & Signal tab)
-        if (chart.$onlyHumidity) drawHumidityZones(chart, 'y');
-        else drawComfortZones(chart, 'y');
-    }
-};

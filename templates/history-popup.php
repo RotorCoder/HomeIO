@@ -28,18 +28,20 @@
                 </div>
                 <!-- Settings tab: the sensor's name, rooms and options (js/temperature.js sensorSettingsHtml) -->
                 <div id="history-settings" class="history-settings" hidden></div>
-                <div id="history-stats" class="history-stats"></div>
-                <div class="tstat-history-chart">
-                    <canvas id="temp-history-chart"></canvas>
-                </div>
+                <!-- The tab's graphs, one per reading (js/temperature.js drawHistoryGraphs) -->
+                <div id="history-graphs"></div>
                 <!-- Shown in a popup by the Table button (js/data-table.js) -->
-                <div class="history-table-container data-table-source" id="history-table-box">
+                <div class="data-table-source" id="history-table-box">
+                    <!-- The highs and lows (Temp & Humidity), above the readings -->
+                    <div id="history-stats" class="history-stats"></div>
+                    <div class="history-table-container">
                     <table id="history-table" class="history-table">
                         <thead>
                             <tr><th>Time</th><th>Temperature</th><th>Humidity</th></tr>
                         </thead>
                         <tbody></tbody>
                     </table>
+                    </div>
                 </div>
             </div>
         </div>

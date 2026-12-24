@@ -55,8 +55,24 @@ try { historyTab = ['device', 'settings'].includes(localStorage.getItem('history
 let historyTableData = null;
 let historySignalVia = '';  // the Zigbee device the sensor is connected through: whose hearing Link quality is
 let historyWifiSignal = false;  // the sensor's signal is Wi-Fi (an air conditioner's), rated on that scale
-// Signal: Bluetooth or Wi-Fi strength in dBm; Link quality: a Zigbee sensor's (0-255, its own scale)
-const HISTORY_TAB_SERIES = { climate: ['Temperature', 'Humidity'], device: ['Battery', 'Signal', 'Link quality'], settings: [] };
+
+// Each tab's graphs, one per reading under each other, with that reading's own scale and zones (js/comfort-zones.js). A
+// sensor gets the ones it reports. limits: where its zones start, for the scale (historyScale); open: how much of
+// a zone without an end is shown; ends: what the reading can't go beyond. Signal: Bluetooth or Wi-Fi strength in dBm; Link quality: a Zigbee sensor's (0-255).
+const HISTORY_GRAPHS = [
+    { tab: 'climate', field: 'temperature', title: () => `Temperature <span>${tempUnitLabel()}</span>`, zones: chart => drawComfortZones(chart),
+      limits: () => comfortLimits.temp.map(tempValue), open: 8, text: v => `${v.toFixed(1)}${tempUnitLabel()}` },
+    { tab: 'climate', field: 'humidity', title: () => 'Humidity <span>%</span>', zones: chart => drawHumidityZones(chart),
+      limits: () => comfortLimits.humidity, open: 8, ends: [0, 100], text: v => `${v.toFixed(1)}%` },
+    { tab: 'device', field: 'battery', title: () => 'Battery <span>%</span>', zones: chart => drawBatteryZones(chart),
+      limits: () => comfortLimits.battery, open: 100, ends: [0, 100], text: v => `${Math.round(v)}%`, line: { stepped: true, tension: 0, pointRadius: 0 } },
+    { tab: 'device', field: 'rssi', title: () => 'Signal <span>dBm</span>', zones: chart => drawSignalZones(chart),
+      limits: () => levelLimits(historyWifiSignal ? WIFI_SIGNAL_LEVELS : SIGNAL_LEVELS), open: 15, text: v => `${Math.round(v)} dBm` },
+    { tab: 'device', field: 'lqi', title: () => `Link quality <span>${historySignalVia ? `to ${escapeHtml(historySignalVia)}, ` : ''}0–255</span>`, zones: chart => drawLinkZones(chart),
+      limits: () => levelLimits(LINK_LEVELS), open: 255, ends: [0, 255], text: v => `${Math.round(v)} of 255` }
+];
+let historyView = null;   // what's on show: { readings, hours, noBattery }
+let historyCharts = [];   // the tab's charts, each with $graph (its HISTORY_GRAPHS entry)
 
 function setHistoryTab(tab) {
     historyTab = tab;
@@ -70,12 +86,11 @@ function setHistoryTab(tab) {
     // Settings: the sensor's settings instead of the chart and table
     const settings = tab === 'settings';
     const popup = document.getElementById('history-popup');
-    popup.querySelectorAll('.tstat-history-chart, #history-series, #history-range').forEach(el => el.classList.toggle('history-off', settings));
+    popup.querySelectorAll('#history-graphs, #history-range').forEach(el => el.classList.toggle('history-off', settings));
     const panel = document.getElementById('history-settings');
     if (panel) panel.hidden = !settings;
     if (settings) return;
-    applyHistoryHiddenSeries();
-    renderHistorySeriesToggles();
+    drawHistoryGraphs();
     if (historyTableData) updateHistoryTable(historyTableData);
 }
 
@@ -213,10 +228,9 @@ function showHistoryHeader(therm) {
 }
 
 // ---- An open history keeps itself current: asked for again every few seconds (60 minutes) to minutes (longer ranges,
-// whose points are averages), and new readings are put into the same chart, highs and lows and table. The line colors,
-// hidden lines, tab and the point being looked at stay as they are; the Settings tab isn't touched.
+// whose points are averages), and new readings are put into the same graphs, highs and lows and table. The tab and the
+// point being looked at stay as they are; the Settings tab isn't touched.
 const HISTORY_REFRESH_MS = { 1: 5000, 24: 60000, 168: 300000, 720: 300000 };
-const HISTORY_FIELDS = { Temperature: 'temperature', Humidity: 'humidity', Battery: 'battery', Signal: 'rssi', 'Link quality': 'lqi' };
 let historyRefresh = { key: '', at: 0, newest: '', busy: false };
 
 function historyNewest(history) {
@@ -235,32 +249,26 @@ async function refreshTempHistory() {
         const data = await apiFetch(`thermometer-history?mac=${encodeURIComponent(mac)}&hours=${hours}`);
         if (historyRefresh.key !== key || `${popup.dataset.mac} ${popup.dataset.hours || '24'}` !== key || !data.success) return;  // moved on meanwhile
         historyRefresh.at = Date.now();
-        const chart = window.tempHistoryChart;
-        if (!chart || !data.history.length) return;
-        const looking = chart.getActiveElements()[0];
-        const lookingAt = looking ? Number(chart.data.datasets[looking.datasetIndex].data[looking.index]?.x) : null;
+        if (!historyCharts.length || !data.history.length) return;
+        const looking = historyCharts[0].getActiveElements()[0];
+        const lookingAt = looking ? Number(historyCharts[0].data.datasets[0].data[looking.index]?.x) : null;
         const newest = historyNewest(data.history);
         if (newest !== historyRefresh.newest || hours !== '1') {
             historyRefresh.newest = newest;
             renderHistoryStats(data.history, hours, data.stats);
-            const readings = calculateHourlyAverages(data.history, hours);
-            chart.data.datasets.forEach(set => {
-                const field = HISTORY_FIELDS[set.label];
-                set.data = readings.map(r => ({ x: r.timestamp, y: field === 'temperature' ? tempValue(r[field]) : r[field] }));
-            });
-            updateHistoryTable(readings);
+            historyView.readings = calculateHourlyAverages(data.history, hours);
+            historyCharts.forEach(chart => { chart.data.datasets[0].data = historyPoints(chart.$graph.field); });
+            updateHistoryTable(historyView.readings);
         }
-        chart.options.scales.x.min = Date.now() - Number(hours) * 3600000;  // the range still ends now
-        chart.options.scales.x.max = Date.now();
-        chart.update('none');
-        // The tooltip stays on its reading (they've shifted along), or goes once that reading has left the chart
-        if (lookingAt !== null) {
-            const index = chart.data.datasets[0].data.findIndex(p => Number(p.x) === lookingAt);
-            const points = index < 0 ? [] : chart.data.datasets.map((set, i) => ({ datasetIndex: i, index })).filter(p => chart.isDatasetVisible(p.datasetIndex));
-            const at = points.length ? chart.getDatasetMeta(points[0].datasetIndex).data[index] : { x: 0, y: 0 };
-            chart.setActiveElements(points);
-            chart.tooltip.setActiveElements(points, { x: at.x, y: at.y });
+        historyCharts.forEach(chart => {
+            Object.assign(chart.options.scales.x, historyRange(hours));  // the range still ends now
+            rescaleHistoryGraph(chart);
             chart.update('none');
+        });
+        // The tooltip stays on its reading (they've shifted along), or goes once that reading has left the graph
+        if (lookingAt !== null) {
+            const index = historyCharts[0].data.datasets[0].data.findIndex(p => Number(p.x) === lookingAt);
+            historyCharts.forEach(chart => showHistoryPoint(chart, index < 0 ? null : index));
         }
     } catch (error) {
         console.error('Sensor history refresh error:', error);  // tried again at the next turn
@@ -288,6 +296,8 @@ async function loadTempHistory() {
 
         // The battery level in the header, just before the reading now
         const thermResponse = await apiFetch('thermometer-list');
+        // Another sensor or range was picked meanwhile: that one's on its way, and this answer mustn't replace it
+        if (popup.dataset.mac !== mac || (popup.dataset.hours || '24') !== hours) return;
         const therm = thermResponse.success ? thermResponse.thermometers.find(t => t.mac === mac) : null;
         let nowEl = document.getElementById('history-battery');
         if (!nowEl) {
@@ -306,7 +316,6 @@ async function loadTempHistory() {
         renderHistoryStats(data.history, hours, data.stats);
         const hourlyData = calculateHourlyAverages(data.history, hours);
         const has = field => hourlyData.some(record => record[field] !== null && !isNaN(record[field]));
-        const hasHumidity = has('humidity');
         // The Battery & Signal tab only for sensors that report either (an AC's: its Wi-Fi signal; not the thermostat)
         const hasDevice = has('battery') || has('rssi') || has('lqi');
         const deviceTab = document.querySelector('#history-tabs [data-tab="device"]');
@@ -329,79 +338,16 @@ async function loadTempHistory() {
         if (historyTab === 'device' && !hasDevice || historyTab === 'settings' && !hasSettings) historyTab = 'climate';
 
         if (hourlyData.length === 0) {
-            document.getElementById('temp-history-chart').innerHTML =
-                '<div style="text-align: center; padding: 20px;">No data available for selected time period</div>';
+            historyView = null;
+            historyTableData = null;
+            clearHistoryGraphs('No readings in this time range.');
             return;
         }
 
-        const canvas = document.getElementById('temp-history-chart');
-        const ctx = canvas.getContext('2d');
-        if (window.tempHistoryChart) window.tempHistoryChart.destroy();
-
-        const hue = Math.floor(Math.random() * 360);
-        const line = (label, field, color, extra = {}) => ({
-            // temperatures in the person's unit (js/units.js); the comfort bands follow (chart.$tempC)
-            label, data: hourlyData.map(record => ({ x: record.timestamp, y: field === 'temperature' ? tempValue(record[field]) : record[field] })),
-            borderColor: color, tension: hours === '1' ? 0 : 0.3, pointRadius: hours === '1' ? 3 : 2, spanGaps: true, ...extra
-        });
-        const datasets = [
-            line('Temperature', 'temperature', `hsl(${hue}, 70%, 50%)`),
-            ...(hasHumidity ? [line('Humidity', 'humidity', `hsl(${(hue + 120) % 360}, 70%, 50%)`, { borderDash: [5, 5] })] : []),
-            ...(has('battery') && hasDevice && !acSensor ? [line('Battery', 'battery', '#22c55e', { yAxisID: 'pct', stepped: true, tension: 0, pointRadius: 0 })] : []),
-            ...(has('rssi') && hasDevice ? [line('Signal', 'rssi', '#94a3b8', { yAxisID: 'rssi', borderDash: [2, 3], pointRadius: 1.5 })] : []),
-            ...(has('lqi') && hasDevice ? [line('Link quality', 'lqi', '#38bdf8', { yAxisID: 'lqi', borderDash: [2, 3], pointRadius: 1.5 })] : [])
-        ];
-
-        window.tempHistoryChart = new Chart(ctx, {
-            type: 'line',
-            plugins: [comfortZonesPlugin, signalZonesPlugin],  // comfort bands (Temperature & Humidity tab), signal levels (Battery & Signal)
-            data: { datasets },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                interaction: { mode: 'index', intersect: false },  // the points marked are the ones in the tooltip
-                scales: {
-                    // The whole range, ending now: readings sit where they happened (a sensor that only just started
-                    // reporting is at the right, not stretched across the chart)
-                    x: { type: 'time', time: { unit: hours === '1' ? 'minute' : hours === '24' ? 'hour' : 'day', stepSize: hours === '1' ? 10 : undefined },
-                         min: Date.now() - Number(hours) * 3600000, max: Date.now(), display: true,
-                         // On a phone the times are always slanted: a week's dates just fit side by side, with no space between them
-                         ticks: window.innerWidth < 700 ? { minRotation: 45, maxRotation: 45 } : {} },
-                    y: { display: true, title: { display: true, text: `Temperature (${tempUnitLabel()})` } },
-                    // Battery, 0-100 %
-                    pct: { position: 'left', display: false, suggestedMin: 0, suggestedMax: 100, title: { display: true, text: 'Battery (%)' } },
-                    // Signal strength in dBm: about -60 is strong, -90 weak, near -100 at the edge of reception
-                    // A Zigbee sensor's link quality, 0-255 (higher is better)
-                    lqi: { position: 'right', display: false, min: 0, max: 255,
-                           grid: { drawOnChartArea: false }, title: { display: true, text: 'Link quality (0-255)' } },
-                    rssi: { position: 'right', display: false, suggestedMin: -105, suggestedMax: -55,
-                            grid: { drawOnChartArea: false }, title: { display: true, text: 'Signal (dBm)' } }
-                },
-                plugins: {
-                    tooltip: {
-                        mode: 'index',
-                        intersect: false,
-                        callbacks: {
-                            label: context => {
-                                const label = context.dataset.label;
-                                const y = context.parsed.y;
-                                if (y === null) return `${label}: -`;
-                                if (label === 'Link quality') return `${label}${historySignalVia ? ` to ${historySignalVia}` : ''}: ${Math.round(y)} of 255`;
-                                return `${label}: ${label === 'Signal' ? `${Math.round(y)} dBm` : label === 'Battery' ? `${Math.round(y)}%`
-                                    : y.toFixed(1) + (label === 'Temperature' ? tempUnitLabel() : '%')}`;
-                            }
-                        }
-                    },
-                    legend: { display: false }  // chips under the chart instead (renderHistorySeriesToggles)
-                }
-            }
-        });
-
-        window.tempHistoryChart.$wifiSignal = acSensor;
-        window.tempHistoryChart.$tempC = tempUnitC();
+        historyView = { readings: hourlyData, hours, noBattery: acSensor };
         historyTableData = hourlyData;
         historyRefresh = { key: `${mac} ${hours}`, at: Date.now(), newest: historyNewest(data.history) };
-        setHistoryTab(historyTab);  // shows the tab's lines, axes, chips and table
+        setHistoryTab(historyTab);  // draws the tab's graphs, and its table
 
     } catch (error) {
         console.error('Error loading temperature history:', error);
@@ -409,77 +355,114 @@ async function loadTempHistory() {
     }
 }
 
-// ---- Show / hide each line of the tab with a chip above the chart: its colour and line style, dimmed while hidden.
-// Only when the tab has more than one line. The choices are remembered.
-let historyHiddenSeries = new Set();
-try { historyHiddenSeries = new Set(JSON.parse(localStorage.getItem('historyHiddenSeries') || '[]')); } catch (e) { /* none */ }
+// ---- The tab's graphs
+function historyPoints(field) {  // temperatures in the person's unit (js/units.js); the zones follow (chart.$tempC)
+    return historyView.readings.map(r => ({ x: r.timestamp, y: field === 'temperature' ? tempValue(r[field]) : r[field] }));
+}
 
-function applyHistoryHiddenSeries() {
-    const chart = window.tempHistoryChart;
-    if (!chart) return;
-    const inTab = HISTORY_TAB_SERIES[historyTab];
-    chart.data.datasets.forEach((set, i) => chart.setDatasetVisibility(i, inTab.includes(set.label) && !historyHiddenSeries.has(set.label)));
-    const shown = label => chart.data.datasets.some((set, i) => set.label === label && chart.isDatasetVisible(i));
-    const climate = historyTab === 'climate';
-    // The axes name what's shown; the comfort bands only behind temperature
-    chart.options.scales.y.display = climate;
-    const tempTitle = `Temperature (${tempUnitLabel()})`;
-    chart.options.scales.y.title.text = [shown('Temperature') && tempTitle, shown('Humidity') && 'Humidity (%)'].filter(Boolean).join(' / ') || tempTitle;
-    chart.options.scales.pct.display = !climate && shown('Battery');
-    chart.options.scales.rssi.display = !climate && shown('Signal');
-    chart.options.scales.rssi.position = shown('Battery') ? 'right' : 'left';
-    chart.options.scales.lqi.display = !climate && shown('Link quality');
-    chart.options.scales.lqi.title.text = `Link quality${historySignalVia ? ` to ${historySignalVia}` : ''} (0-255)`;
-    chart.options.scales.lqi.position = shown('Battery') ? 'right' : 'left';
-    chart.$noComfort = !climate;
-    chart.$onlyHumidity = shown('Humidity') && !shown('Temperature');  // humidity's own zones behind it instead
-    // The battery's zones when it's the only line (with Signal too, the bands are the signal's)
-    chart.$onlyBattery = !climate && shown('Battery') && !shown('Signal') && !shown('Link quality');
-    // Stop the opening animation first: left running, it finishes on the old scale and the points sit at the wrong height
-    chart.stop();
+// The whole range, ending now: readings sit where they happened (a sensor that only just started reporting is at the
+// right, not stretched across the graph)
+function historyRange(hours) {
+    return { min: Date.now() - Number(hours) * 3600000, max: Date.now() };
+}
+
+// A graph's scale: the zones its readings are in, plus the one below and the one above (the owner tried only the
+// zones touched, and the outer zones in full, 2026-12-24, and went back to this)
+function historyScale(graph, points) {
+    const values = points.map(p => p.y).filter(v => v !== null && v !== undefined && !isNaN(v)).map(Number);
+    const limits = graph.limits(), last = limits.length - 1;
+    const low = Math.min(...values), high = Math.max(...values);
+    const lowZone = limits.filter(limit => limit <= low).length, highZone = limits.filter(limit => limit <= high).length;
+    // The lowest and highest zones have no end of their own: some of it past its limit, or past the readings in it
+    const min = lowZone >= 2 ? limits[lowZone - 2] : (lowZone ? limits[0] : low) - graph.open;
+    const max = highZone < last ? limits[highZone + 1] : (highZone === last ? limits[last] : high) + graph.open;
+    const [from, to] = graph.ends || [-Infinity, Infinity];
+    return { min: Math.max(from, Math.floor(min)), max: Math.min(to, Math.ceil(max)) };
+}
+
+// New readings, or new zones (js/zone-settings.js)
+function rescaleHistoryGraph(chart) {
+    Object.assign(chart.options.scales.y, historyScale(chart.$graph, chart.data.datasets[0].data));
+}
+
+function clearHistoryGraphs(message = '') {
+    historyCharts.forEach(chart => chart.destroy());
+    historyCharts = [];
+    document.getElementById('history-graphs').innerHTML = message ? `<div class="login-all-clear">${escapeHtml(message)}</div>` : '';
+}
+
+function drawHistoryGraphs() {
+    if (!historyView) return;
+    clearHistoryGraphs();
+    const { readings, hours, noBattery } = historyView;
+    const graphs = HISTORY_GRAPHS.filter(g => g.tab === historyTab && !(noBattery && g.field === 'battery')
+        && readings.some(r => r[g.field] !== null && r[g.field] !== undefined && !isNaN(r[g.field])));
+    // The Table button (js/data-table.js) sits beside the first graph's name
+    const table = dataTableButton(document.getElementById('history-device-title').textContent, 'history-table-box');
+    document.getElementById('history-graphs').innerHTML = graphs.map((g, i) => `
+        <div class="history-graph">
+            <div class="history-graph-head"><h4>${g.title()}</h4>${i ? '' : table}</div>
+            <div class="history-graph-plot"><canvas></canvas></div>
+        </div>`).join('');
+    // One ink for every line, readable over all the zones' colors
+    const ink = document.documentElement.dataset.theme === 'light' ? '#1f2937' : '#f1f5f9';
+    historyCharts = [...document.querySelectorAll('#history-graphs canvas')].map((canvas, i) => {
+        const graph = graphs[i];
+        const chart = new Chart(canvas.getContext('2d'), {
+            type: 'line',
+            plugins: [historyZonesPlugin, historyTogetherPlugin],
+            data: { datasets: [{ data: historyPoints(graph.field), borderColor: ink, backgroundColor: ink, borderWidth: 2, spanGaps: true,
+                                 tension: hours === '1' ? 0 : 0.3, pointRadius: hours === '1' ? 2.5 : 0, pointHoverRadius: 5, ...graph.line }] },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+                interaction: { mode: 'index', intersect: false },
+                scales: {
+                    x: { type: 'time', time: { unit: hours === '1' ? 'minute' : hours === '24' ? 'hour' : 'day', stepSize: hours === '1' ? 10 : undefined },
+                         ...historyRange(hours),
+                         // On a phone the times are always slanted: a week's dates just fit side by side, with no space between them
+                         ticks: window.innerWidth < 700 ? { minRotation: 45, maxRotation: 45 } : {} },
+                    // The same width in each graph, so a time is at the same place in all of them
+                    y: { ...historyScale(graph, historyPoints(graph.field)), ticks: { maxTicksLimit: 7, precision: 0, includeBounds: false }, afterFit: scale => { scale.width = 40; } }
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: { displayColors: false, callbacks: { label: item => (item.parsed.y === null ? '–' : graph.text(item.parsed.y)) } }
+                }
+            }
+        });
+        chart.$graph = graph;
+        chart.$tempC = tempUnitC();
+        chart.update('none');  // now with its zones
+        return chart;
+    });
+}
+
+// Points at a reading in a graph (null: none)
+function showHistoryPoint(chart, index) {
+    const point = index === null ? null : chart.getDatasetMeta(0).data[index];
+    const active = point ? [{ datasetIndex: 0, index }] : [];
+    chart.setActiveElements(active);
+    chart.tooltip.setActiveElements(active, { x: point?.x ?? 0, y: point?.y ?? 0 });
     chart.update('none');
 }
 
-function renderHistorySeriesToggles() {
-    const chart = window.tempHistoryChart;
-    let box = document.getElementById('history-series');
-    if (!box) {
-        box = document.createElement('div');
-        box.id = 'history-series';
-        box.className = 'history-series';
-        box.setAttribute('role', 'group');
-        box.setAttribute('aria-label', 'Lines shown');
-        document.querySelector('#history-popup .tstat-history-chart').before(box);  // above the chart: in view without scrolling
+const historyZonesPlugin = { id: 'historyZones', beforeDatasetsDraw: chart => chart.$graph?.zones(chart) };
+
+// Pointing at one graph shows the same moment on the tab's other one
+const historyTogetherPlugin = {
+    id: 'historyTogether',
+    afterEvent(chart, { event }) {
+        const index = event.type === 'mouseout' ? null : chart.getActiveElements()[0]?.index ?? null;
+        historyCharts.filter(other => other !== chart).forEach(other => {
+            if ((other.getActiveElements()[0]?.index ?? null) !== index) showHistoryPoint(other, index);
+        });
     }
-    const inTab = HISTORY_TAB_SERIES[historyTab];
-    const sets = chart ? chart.data.datasets.map((set, i) => ({ set, i })).filter(({ set }) => inTab.includes(set.label)) : [];
-    box.hidden = !chart;
-    const icons = { Signal: 'fa-signal', Battery: 'fa-battery-three-quarters' };
-    // ...and the Table button, on the same row (js/data-table.js)
-    const title = document.getElementById('history-device-title').textContent;
-    box.innerHTML = (sets.length < 2 ? [] : sets).map(({ set, i }) => {
-        const shown = chart.isDatasetVisible(i);
-        return `<button type="button" class="history-series-chip${shown ? '' : ' off'}" aria-pressed="${shown}" data-onclick="toggleHistorySeries(${i})"
-                    style="--series-color: ${set.borderColor}" title="${shown ? 'Hide' : 'Show'} ${escapeHtml(set.label)}">
-                    <span class="history-series-swatch${set.borderDash ? ' dashed' : ''}"></span>${icons[set.label] ? `<i class="fas ${icons[set.label]}"></i> ` : ''}${escapeHtml(set.label)}</button>`;
-    }).join('') + dataTableButton(title, 'history-table-box');
-}
+};
 
-function toggleHistorySeries(index) {
-    const chart = window.tempHistoryChart;
-    if (!chart) return;
-    const label = chart.data.datasets[index].label;
-    const inTab = HISTORY_TAB_SERIES[historyTab];
-    const visibleOthers = chart.data.datasets.filter((set, i) => i !== index && inTab.includes(set.label) && chart.isDatasetVisible(i)).length;
-    if (chart.isDatasetVisible(index) && !visibleOthers) return;  // keep at least one line
-    if (historyHiddenSeries.has(label)) historyHiddenSeries.delete(label); else historyHiddenSeries.add(label);
-    try { localStorage.setItem('historyHiddenSeries', JSON.stringify([...historyHiddenSeries])); } catch (e) { /* not remembered */ }
-    applyHistoryHiddenSeries();
-    renderHistorySeriesToggles();
-}
-
-// ---- Signal strength levels (Bluetooth, as the server receives it): strong, OK, weak. Coloured in the table and as
-// bands behind the Signal line, so good and bad readings stand out.
+// ---- Signal strength levels (Bluetooth, as the server receives it): strong, OK, weak. Colored in the table and as
+// zones behind the graph, so good and bad readings stand out.
 const SIGNAL_LEVELS = [
     { name: 'Strong', cls: 'good', min: -75, rgb: '34, 197, 94' },
     { name: 'OK', cls: 'fair', min: -88, rgb: '245, 158, 11' },
@@ -497,42 +480,41 @@ function signalLevel(dbm, wifi = false) {
 }
 
 // A Zigbee link quality's level, for its color: roughly what Zigbee2MQTT's map shows as good, fair, poor
+const LINK_LEVELS = [
+    { name: 'Good', cls: 'good', min: 150, rgb: '34, 197, 94' },
+    { name: 'Fair', cls: 'fair', min: 80, rgb: '245, 158, 11' },
+    { name: 'Weak', cls: 'weak', min: -1, rgb: '239, 68, 68' }
+];
+
 function lqiLevel(lqi) {
-    return lqi >= 150 ? 'good' : lqi >= 80 ? 'fair' : 'weak';
+    return LINK_LEVELS.find(level => lqi >= level.min).cls;
+}
+
+// Where levels (best first) start, lowest first
+function levelLimits(levels) {
+    return levels.slice(0, -1).map(level => level.min).reverse();
+}
+
+// Levels as zones behind a graph
+function drawLevelZones(chart, levels) {
+    const y = chart.scales.y;
+    if (!chart.chartArea || !y) return;
+    const zones = [...levels].reverse().map((level, i, list) => ({ name: level.name, rgb: level.rgb, min: i ? level.min : undefined, max: list[i + 1]?.min }));
+    drawZones(chart, zones, value => y.getPixelForValue(value));
+}
+
+function drawSignalZones(chart) {
+    drawLevelZones(chart, historyWifiSignal ? WIFI_SIGNAL_LEVELS : SIGNAL_LEVELS);
+}
+
+function drawLinkZones(chart) {
+    drawLevelZones(chart, LINK_LEVELS);
 }
 
 // An air conditioner's own sensor (shared/lg.php acSensorReading): its signal is the unit's Wi-Fi, it has no battery
 function isAcSensor(therm) {
     return Boolean(therm) && /^AC/.test(therm.mac) && / AC$/.test(therm.model || '');
 }
-
-const signalZonesPlugin = {
-    id: 'signalZones',
-    beforeDatasetsDraw(chart) {
-        const scale = chart.scales.rssi;
-        if (!scale || !scale.options.display) return;
-        const { ctx, chartArea: area } = chart;
-        ctx.save();
-        ctx.font = '600 10px sans-serif';
-        ctx.textAlign = 'right';
-        ctx.textBaseline = 'top';
-        let upper = scale.max;
-        (chart.$wifiSignal ? WIFI_SIGNAL_LEVELS : SIGNAL_LEVELS).forEach(level => {
-            const lower = Math.max(level.min, scale.min);
-            const top = Math.max(area.top, scale.getPixelForValue(upper));
-            const bottom = Math.min(area.bottom, scale.getPixelForValue(lower));
-            upper = level.min;
-            if (bottom <= top) return;
-            ctx.fillStyle = `rgba(${level.rgb}, .10)`;
-            ctx.fillRect(area.left, top, area.right - area.left, bottom - top);
-            if (bottom - top >= 14) {
-                ctx.fillStyle = `rgba(${level.rgb}, .85)`;
-                ctx.fillText(`Signal ${level.name.toLowerCase()}`, area.right - 4, top + 2);
-            }
-        });
-        ctx.restore();
-    }
-};
 
 // ---- Configuration > Sensors, Sensors tab: cards (to name, place and set up each sensor) or a table of them all:
 // readings, battery, signal and when each last reported. Rows sort by any column; a row opens the sensor's history.

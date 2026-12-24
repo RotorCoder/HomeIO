@@ -86,7 +86,8 @@ function resetZoneSettings() {
 // New zones, set here or on another page: what's on screen takes them up (cards and room headers come with the
 // dashboard update that brings the zones to every page)
 function comfortZonesChanged() {
-    [window.tempHistoryChart, window.allTempsChart, window.allHumidityChart].forEach(chart => {
+    historyCharts.forEach(rescaleHistoryGraph);
+    [...historyCharts, window.allTempsChart, window.allHumidityChart].forEach(chart => {
         if (chart?.ctx) chart.update('none');
     });
     if (typeof houseMapLiveChange === 'function') houseMapLiveChange();

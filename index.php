@@ -39,7 +39,7 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=202612242010">
+        <link rel="stylesheet" href="assets/css/styles.css?v=202612242330">
         <link rel="stylesheet" href="assets/css/dark.css?v=202612232350">
         <!-- First: binds data-on* handlers (no inline JavaScript is allowed: Content-Security-Policy) -->
         <script src="js/actions.js?v=202612202330"></script>
@@ -112,11 +112,11 @@ curl_close($curl);
         <script src="js/groups.js?v=202612202100"></script>
         <script src="js/config.js?v=202612240810"></script>
         <script src="js/timer-popup.js?v=202612240140"></script>
-        <script src="js/comfort-zones.js?v=202612241730"></script>
+        <script src="js/comfort-zones.js?v=202612242330"></script>
         <script src="js/data-table.js?v=202612232300"></script>
-        <script src="js/temperature.js?v=202612241900"></script>
+        <script src="js/temperature.js?v=202612242330"></script>
         <script src="js/all-temps.js?v=202612241500"></script>
-        <script src="js/zone-settings.js?v=202612241700"></script>
+        <script src="js/zone-settings.js?v=202612242330"></script>
         <script src="js/house-map.js?v=202612242010"></script>
         <script src="js/live-video.js?v=20261216a"></script>
         <script src="js/cameras.js?v=202612240300"></script>
