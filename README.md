@@ -137,9 +137,10 @@ there's something to install.
   a warning when a sensor stops reporting, and a phone alert when its battery is low.
 - **History**: 60 minutes (every reading at the second it arrived, in tenths of a degree), 24 hours, 7 and 30 days
   (averaged from 15-minute summaries, with the exact high and low and when they happened); battery and signal for
-  sensors that report them. The charts fill the screen, update while they're open, and have a data table a tap away.
-- **Comfort zones**, freezing to hot and very dry to very humid, with battery levels too: they shade the charts, with a
-  line where each starts, and color the readings on cards, room headers and the House Map. An admin sets the limits.
+  sensors that report them. Each reading has its own chart, and pointing at one shows the same moment on the other. They fill
+  the screen, update while they're open, and have the highs, lows and data table a tap away.
+- **Comfort zones**, freezing to hot and very dry to very humid, with battery and signal levels too (Bluetooth, Wi-Fi and
+  Zigbee): they shade the charts, which are scaled to the zones around the readings, and color the readings on cards, room headers and the House Map. An admin sets the limits.
 - Air conditioners: LG (ThinQ) and Midea / Arctic King units, with modes, fan and target temperature.
 - **Smart plugs as thermostats** (a heater, fan, humidifier or dehumidifier plug): the same card as the Sensi
   thermostat, with the temperature to keep, a timer and a mode (Auto, On, Off), and what it's doing (heating, idle,
@@ -157,32 +158,37 @@ there's something to install.
     &nbsp;
     <img src="assets/images/readme/sensor-data-zones.png" width="200" alt="Sensor Data: every sensor over the comfort zones">
     &nbsp;
-    <img src="assets/images/readme/sensor-history-week.png" width="200" alt="A sensor's week, with the freezing line">
+    <img src="assets/images/readme/sensor-history-week.png" width="200" alt="A sensor's week: temperature and humidity over their zones">
     &nbsp;
     <img src="assets/images/readme/sensor-zones.png" width="200" alt="Setting where each comfort zone starts">
 </p>
 
 ### Power
-- Watts, energy and cost history for plugs that measure power (Zigbee, Kasa, VeSync); and voltage where the
+- Watts, energy and cost history for plugs that measure power (Zigbee, Kasa, VeSync), and voltage where the
   plug reports it.
-- **House power** (Electricity): the house's voltage averaged across the plugs, with a chart and a
-  Power alert when the voltage or frequency leaves its range, such as when the generator takes over.
+- **Electricity page**, in four tabs:
+  - **House power**: the house's voltage averaged across the plugs that measure it, live and over the last 30 days, with an
+    alert when the voltage or line frequency leaves its range.
+  - **UPS** (CyberPower over NUT): how long the server would last, from the battery's own measured runtime rather than the
+    UPS's estimate, and its health compared with when it was new. Every power cut is recorded, and is an urgent alert that
+    comes through blackout hours. On a low battery the server shuts down cleanly and starts again when power returns.
+  - **Generator**: nothing wires it to HomeIO, so HomeIO works out who's feeding the house. After a power cut, each plug's
+    voltage is compared with its own from before: a drop shared by all of them is the generator, and a lasting step back up
+    is the utility returning. There's an alert for each and a history of runs, and its Wi-Fi module is watched too.
+  - **Config**: the alert limits and the cost per kWh.
 - **Washer & Dryer card** (running, done, door open) and appliance tracking for a dehumidifier and a sump pump,
   with phone alerts.
 - **Fuel tracking** for a fuel-burning device such as a kerosene heater: log each fill-up and its cost; HomeIO measures
   the hours it burned from its plug's power and works out fuel used and cost per hour, plus what's left in the tank.
-- **UPS** (CyberPower over NUT): power cuts recorded and alerted, the server shut down cleanly on a low battery,
-  and the battery's real runtime and health measured in each power cut instead of trusting the UPS's guess.
-- **Generator**: after a power cut, the plugs' voltage tells when the generator is feeding the house and when the utility is
-  back, with an alert for each and a history of its runs; its Wi-Fi module is watched too.
-- House power, UPS, Generator and their settings are the tabs of one **Electricity** page.
 
 <p align="center">
-    <img src="assets/images/readme/phone-electricity.png" width="260" alt="House power">
+    <img src="assets/images/readme/phone-electricity.png" width="200" alt="House power: voltage across the plugs, back on utility">
     &nbsp;
-    <img src="assets/images/readme/phone-power.png" width="260" alt="A plug's power history">
+    <img src="assets/images/readme/phone-ups.png" width="200" alt="UPS: time left, measured on its own battery">
     &nbsp;
-    <img src="assets/images/readme/phone-ups.png" width="260" alt="UPS with its measured battery">
+    <img src="assets/images/readme/phone-generator.png" width="200" alt="Generator: runs in power cuts">
+    &nbsp;
+    <img src="assets/images/readme/phone-power.png" width="200" alt="A plug's power history">
 </p>
 
 ### Cameras
@@ -256,7 +262,7 @@ there's something to install.
 | `homeio-live-ws` | Low-latency live video relay (and the camera Activity log) |
 | `frigate-monitor` | Camera alerts from Frigate's detections |
 | `homeio-events`, `homeio-events-ws` | The live update hub and its WebSocket |
-| `homeio-ups` | UPS watch (power cuts, battery measurement), house power alerts, generator Wi-Fi and Bluetooth adapters |
+| `homeio-ups` | UPS watch (power cuts, battery measurement), house power alerts, generator or utility, generator Wi-Fi and Bluetooth adapters |
 | `sensi-monitor` | Sensi thermostat state |
 
 Zigbee2MQTT, Frigate and Neolink run in Docker.

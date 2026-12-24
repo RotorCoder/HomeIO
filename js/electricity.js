@@ -198,10 +198,10 @@ function powerSourceLine(source) {
 // HomeIO alerts if the module drops off Wi-Fi.
 function generatorPanelHtml({ source, voltage, generator: gen, outages }) {
     const row = (label, value, note = '') => `<li><span>${label}</span><strong>${value}</strong><small>${note}</small></li>`;
-    const wifi = !gen?.known ? row('Mobile Link Wi-Fi', 'Not seen', 'the router has never listed it')
-        : !gen.fresh ? row('Mobile Link Wi-Fi', 'Unknown', 'the router list is out of date')
-        : gen.online ? row('Mobile Link Wi-Fi', 'Connected', [gen.signal ? `${gen.signal} dBm` : '', gen.ap ? escapeHtml(gen.ap) : ''].filter(Boolean).join(' · '))
-        : row('Mobile Link Wi-Fi', 'Off the network', gen.last_seen ? `last seen ${new Date(gen.last_seen * 1000).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : '');
+    const wifi = !gen?.known ? row('Its Wi-Fi', 'Not seen', 'the router has never listed it')
+        : !gen.fresh ? row('Its Wi-Fi', 'Unknown', 'the router list is out of date')
+        : gen.online ? row('Its Wi-Fi', 'Connected', [gen.signal ? `${gen.signal} dBm` : '', gen.ap ? escapeHtml(gen.ap) : ''].filter(Boolean).join(' · '))
+        : row('Its Wi-Fi', 'Off the network', gen.last_seen ? `last seen ${new Date(gen.last_seen * 1000).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : '');
     const runs = outages.filter(o => o.generator_from);
     const seconds = o => Math.round((new Date(o.generator_to.replace(' ', 'T')) - new Date(o.generator_from.replace(' ', 'T'))) / 1000);
     return `
