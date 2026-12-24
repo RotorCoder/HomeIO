@@ -37,10 +37,13 @@
                         <button type="button" data-hours="168" aria-pressed="false">7 days</button>
                         <button type="button" data-hours="720" aria-pressed="false">30 days</button>
                     </div>
-                    <p class="at-hint">Tap a sensor in the table below to hide or show it on the charts.</p>
                 </div>
 
-                <div id="all-temps-sensors" class="at-sensors"></div>
+                <!-- The charts' key: a chip per sensor, tapped to hide or show it; the Table button shows the readings -->
+                <div class="at-sensor-row">
+                    <div id="all-temps-sensors"></div>
+                    <button type="button" class="data-table-btn" data-title="Sensor Data" data-source="all-temps-table-box" data-onclick="showDataTable(this)"><i class="fas fa-table"></i> Table</button>
+                </div>
 
                 <div class="at-chart-card">
                     <div class="at-chart-title">Temperature <span>°F</span></div>
@@ -62,7 +65,7 @@
                     <span id="all-temps-forecast-key"><i class="at-key-forecast"></i>Outside forecast</span>
                 </div>
 
-                <div class="at-table-card">
+                <div class="at-table-card data-table-source" id="all-temps-table-box">
                     <table id="all-temps-table" class="at-table"></table>
                 </div>
 

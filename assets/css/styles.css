@@ -4735,27 +4735,6 @@ html[data-theme="dark"] .button-bridge-note {
 		align-self: start;
 	}
 
-	/* Sensor history: the screen stays put and only the readings table scrolls (no scrolling inside
-	   scrolling). The graph, range buttons and highs/lows keep their size; the table takes the rest of the
-	   window height, with its headings fixed at its top. */
-	#history-popup .popup-content {
-		display: flex;
-		flex-direction: column;
-		overflow: hidden;
-	}
-
-	#history-popup .tstat-history {
-		flex: 1;
-		min-height: 0;
-		width: 100%;
-		display: flex;
-		flex-direction: column;
-	}
-
-	#history-popup .tstat-history > :not(.history-table-container) {
-		flex: none;
-	}
-
 	.history-table-container {
 		flex: 1;
 		min-height: 0;
@@ -10033,10 +10012,6 @@ html[data-theme="dark"] .footage-stretch {
 	visibility: hidden;
 }
 
-/* Sensor Data: no sensor cards; the table's rows show or hide each sensor on the charts */
-#all-temps-sensors {
-	display: none;
-}
 
 .at-table tbody tr.at-row {
 	cursor: pointer;
@@ -10897,4 +10872,159 @@ html[data-theme="dark"] .tabs .tab[data-room="config"]:not(.active):hover {
 .ip-badge.bad {
 	background: rgba(239, 68, 68, .15);
 	color: #f87171;
+}
+
+/* The data table behind a graph: hidden in its page, shown in a popup by the Table button (js/data-table.js) */
+.data-table-source {
+	display: none;
+}
+
+.data-table-popup .data-table-source {
+	display: block;
+	max-height: none;
+	margin: 0;
+	overflow: visible;
+}
+
+.data-table-popup {
+	z-index: 1006;  /* over the sensor history, Sensor Data and device settings */
+}
+
+.data-table-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: .4rem;
+	flex: none;
+	padding: .35rem .75rem;
+	border: 1px solid #4b5563;
+	border-radius: 8px;
+	background: transparent;
+	color: inherit;
+	font-size: .85rem;
+	cursor: pointer;
+}
+
+.power-view .data-table-btn {
+	margin-top: .5rem;
+}
+
+/* Sensor history and Sensor Data fit the screen: the graphs take the height that's left, whatever the phone (below a
+   smallest useful height the page scrolls instead) */
+#history-popup .popup-content,
+#all-temps-popup[data-tab="data"] .popup-content {
+	display: flex;
+	flex-direction: column;
+}
+
+#history-popup .tstat-history {
+	display: flex;
+	flex-direction: column;
+	flex: 1 0 auto;
+	width: 100%;
+	padding: .25rem .5rem;
+}
+
+#history-popup .history-controls,
+#history-popup .history-tabs,
+#history-popup .history-series {
+	margin: 0 0 .5rem;
+}
+
+#history-popup .history-series {
+	align-items: center;
+}
+
+#history-popup .tstat-history-chart {
+	flex: 1 0 220px;
+	height: auto;
+	min-height: 0;
+	padding: .4rem;
+}
+
+#history-popup .history-stats {
+	gap: .35rem;
+	margin-bottom: .5rem;
+}
+
+#history-popup .history-stat {
+	padding: .35rem .75rem;
+	line-height: 1.25;
+}
+
+#all-temps-popup .popup-content > * {
+	flex: none;
+}
+
+#all-temps-popup #sensors-data-panel {
+	flex: 1 0 auto;
+	gap: .5rem;
+	padding: 0 .25rem .25rem;
+}
+
+#all-temps-popup #all-temps-history-range {
+	margin-top: 0;
+}
+
+.at-sensor-row {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+}
+
+#all-temps-sensors {
+	display: flex;
+	flex: 1;
+	gap: .35rem;
+	min-width: 0;
+	overflow-x: auto;  /* one row on a phone: swipe for the rest */
+	scrollbar-width: none;
+}
+
+#all-temps-sensors .history-series-chip {
+	flex: none;
+	white-space: nowrap;
+}
+
+.at-chart-card {
+	display: flex;
+	flex-direction: column;
+	flex: 3 0 185px;
+	min-height: 0;  /* back down when the screen gets shorter (the canvas keeps its height until redrawn) */
+	padding: .4rem .5rem;
+}
+
+.at-chart-card:has(.at-chart-humidity) {
+	flex: 2 0 135px;
+}
+
+.at-chart-card .at-chart-title {
+	margin-bottom: .2rem;
+}
+
+.at-chart-card .at-chart {
+	flex: 1;
+	height: auto;
+	min-height: 0;
+}
+
+.at-key {
+	margin-top: 0;
+}
+
+@media (min-width: 1024px) {
+	#all-temps-sensors {
+		flex-wrap: wrap;
+	}
+}
+
+@media (max-width: 600px) {
+	.at-key {
+		gap: .15rem .8rem;
+		font-size: .7rem;
+	}
+}
+
+/* Sensor Data's table is wider than a phone: it scrolls sideways inside its box */
+.data-table-popup .at-table-card {
+	overflow-x: auto;
 }

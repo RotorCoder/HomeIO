@@ -95,7 +95,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     const table = document.getElementById('all-temps-table');
-    // A row shows or hides that sensor on the charts (the sensor cards above are gone); hovering one brings it forward
+    // A row shows or hides that sensor on the charts (as its chip above them does); hovering one brings it forward
     table.addEventListener('click', event => {
         const row = event.target.closest('tr[data-mac]');
         if (row) toggleAllTempsSensor(row);
@@ -230,64 +230,27 @@ async function loadAllTempHistory() {
     }
 }
 
-// "4 PM" today, "Mon 4 PM" on other days, just the date for 7 and 30 days (their buckets are an hour or more)
-function formatAllTempsTime(value) {
-    if (!value) return '';
-    const date = parseLocalTimestamp(value);
-    if (allTempsRange === '168' || allTempsRange === '720') {
-        return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
-    }
-    const time = date.toLocaleTimeString([], { hour: 'numeric', minute: date.getMinutes() ? '2-digit' : undefined });
-    return date.toDateString() === new Date().toDateString()
-        ? time
-        : `${date.toLocaleDateString([], { weekday: 'short' })} ${time}`;
-}
-
-function allTempsTrendIcon(trend) {
-    if (trend === undefined || Math.abs(trend) < 0.5) return '';
-    const up = trend > 0;
-    return `<i class="fas fa-arrow-trend-${up ? 'up' : 'down'} at-trend ${up ? 'up' : 'down'}"
-               title="${up ? 'Up' : 'Down'} ${Math.abs(tempDelta(trend)).toFixed(1)}° in the last hour"></i>`;
-}
-
+// The charts' key: a chip per sensor in its line's color, dimmed while hidden
 function renderAllTempsSensors() {
     const container = document.getElementById('all-temps-sensors');
     container.innerHTML = allTempsSensors.map(s => {
         const hidden = allTempsView.hidden.has(s.mac);
-        const st = s.stats;
-        const extremes = st.temp_max !== undefined
-            ? `<span title="High"><i class="fas fa-arrow-up"></i> ${tempText(st.temp_max)} <small>${formatAllTempsTime(st.temp_max_at)}</small></span>
-               <span title="Low"><i class="fas fa-arrow-down"></i> ${tempText(st.temp_min)} <small>${formatAllTempsTime(st.temp_min_at)}</small></span>`
-            : '';
-        const details = s.stale
-            ? `<span class="at-sensor-stale"><i class="fas fa-circle-exclamation"></i> Last seen ${escapeHtml(formatLastSeen(s.updated))}</span>`
-            : `${st.humidity_min !== undefined ? `<span title="Humidity range">${Math.round(st.humidity_min)}–${Math.round(st.humidity_max)}%</span>` : ''}
-               ${s.battery !== null ? `<span title="Battery" style="color: ${getBatteryColor(s.battery)}"><i class="fas ${getBatteryIcon(s.battery)}"></i> ${s.battery}%</span>` : ''}`;
-        return `
-            <button type="button" class="at-sensor${hidden ? ' off' : ''}${s.stale ? ' stale' : ''}${s.outside ? ' outside' : ''}"
-                    data-mac="${escapeHtml(s.mac)}" aria-pressed="${!hidden}" style="--sensor-color: ${s.color}">
-                <span class="at-sensor-name"><span class="at-swatch${s.outside ? ' dashed' : ''}"></span>${escapeHtml(s.name)}</span>
-                <span class="at-sensor-now">
-                    <span class="at-sensor-temp">${tempText(s.temp)}</span>
-                    ${allTempsTrendIcon(st.trend)}
-                    ${s.humidity !== null && s.humidity !== undefined ? `<span class="at-sensor-humidity"><i class="fas fa-droplet"></i> ${Math.round(s.humidity)}%</span>` : ''}
-                </span>
-                <span class="at-sensor-meta">${extremes}</span>
-                <span class="at-sensor-meta">${details}</span>
-            </button>`;
+        return `<button type="button" class="history-series-chip${hidden ? ' off' : ''}" data-mac="${escapeHtml(s.mac)}" aria-pressed="${!hidden}"
+                    style="--series-color: ${s.color}" title="${hidden ? 'Show' : 'Hide'} on the charts">
+                    <span class="history-series-swatch${s.outside ? ' dashed' : ''}"></span>${escapeHtml(s.name)}</button>`;
     }).join('');
 
-    container.querySelectorAll('.at-sensor').forEach(card => {
-        card.addEventListener('click', () => toggleAllTempsSensor(card));
+    container.querySelectorAll('[data-mac]').forEach(chip => {
+        chip.addEventListener('click', () => toggleAllTempsSensor(chip));
         // Phones fire mouseenter on tap, which would leave a line highlighted, so only real hover counts
         if (window.matchMedia('(hover: hover)').matches) {
-            card.addEventListener('mouseenter', () => highlightAllTempsSensor(card.dataset.mac));
-            card.addEventListener('mouseleave', () => highlightAllTempsSensor(null));
+            chip.addEventListener('mouseenter', () => highlightAllTempsSensor(chip.dataset.mac));
+            chip.addEventListener('mouseleave', () => highlightAllTempsSensor(null));
         }
     });
 }
 
-// card: a sensor card or a table row (data-mac)
+// card: a sensor's chip or its table row (data-mac); the other one follows
 function toggleAllTempsSensor(card) {
     const mac = card.dataset.mac;
     const show = allTempsView.hidden.has(mac);
@@ -297,8 +260,10 @@ function toggleAllTempsSensor(card) {
         allTempsView.hidden.add(mac);
     }
     saveAllTempsView();
-    card.classList.toggle('off', !show);
-    card.setAttribute('aria-pressed', show);
+    const chip = document.querySelector(`#all-temps-sensors [data-mac="${CSS.escape(mac)}"]`);
+    chip?.classList.toggle('off', !show);
+    chip?.setAttribute('aria-pressed', show);
+    if (chip) chip.title = `${show ? 'Hide' : 'Show'} on the charts`;
 
     allTempsCharts().forEach(chart => {
         chart.data.datasets.forEach(ds => {
@@ -571,7 +536,7 @@ function renderAllTempsChart(canvasId, existing, field, unit, view) {
                 }
             },
             plugins: {
-                legend: { display: false },  // the sensor cards above act as the legend
+                legend: { display: false },  // the sensor chips above act as the legend
                 tooltip: {
                     backgroundColor: '#242424',
                     titleColor: '#e6e6e6',

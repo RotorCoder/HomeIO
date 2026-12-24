@@ -69,7 +69,7 @@ function setHistoryTab(tab) {
     // Settings: the sensor's settings instead of the chart and table
     const settings = tab === 'settings';
     const popup = document.getElementById('history-popup');
-    popup.querySelectorAll('.tstat-history-chart, .history-table-container, #history-series, #history-range').forEach(el => el.classList.toggle('history-off', settings));
+    popup.querySelectorAll('.tstat-history-chart, #history-series, #history-range').forEach(el => el.classList.toggle('history-off', settings));
     const panel = document.getElementById('history-settings');
     if (panel) panel.hidden = !settings;
     if (settings) return;
@@ -286,7 +286,7 @@ async function loadTempHistory() {
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                interaction: { mode: 'nearest', intersect: false },
+                interaction: { mode: 'index', intersect: false },  // the points marked are the ones in the tooltip
                 scales: {
                     // The whole range, ending now: readings sit where they happened (a sensor that only just started
                     // reporting is at the right, not stretched across the chart)
@@ -373,14 +373,16 @@ function renderHistorySeriesToggles() {
     }
     const inTab = HISTORY_TAB_SERIES[historyTab];
     const sets = chart ? chart.data.datasets.map((set, i) => ({ set, i })).filter(({ set }) => inTab.includes(set.label)) : [];
-    box.hidden = sets.length < 2;
+    box.hidden = !chart;
     const icons = { Signal: 'fa-signal', Battery: 'fa-battery-three-quarters' };
-    box.innerHTML = sets.map(({ set, i }) => {
+    // ...and the Table button, on the same row (js/data-table.js)
+    const title = document.getElementById('history-device-title').textContent;
+    box.innerHTML = (sets.length < 2 ? [] : sets).map(({ set, i }) => {
         const shown = chart.isDatasetVisible(i);
         return `<button type="button" class="history-series-chip${shown ? '' : ' off'}" aria-pressed="${shown}" data-onclick="toggleHistorySeries(${i})"
                     style="--series-color: ${set.borderColor}" title="${shown ? 'Hide' : 'Show'} ${escapeHtml(set.label)}">
                     <span class="history-series-swatch${set.borderDash ? ' dashed' : ''}"></span>${icons[set.label] ? `<i class="fas ${icons[set.label]}"></i> ` : ''}${escapeHtml(set.label)}</button>`;
-    }).join('');
+    }).join('') + dataTableButton(title, 'history-table-box');
 }
 
 function toggleHistorySeries(index) {

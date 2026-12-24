@@ -32,7 +32,8 @@
                 <div class="tstat-history-chart">
                     <canvas id="temp-history-chart"></canvas>
                 </div>
-                <div class="history-table-container">
+                <!-- Shown in a popup by the Table button (js/data-table.js) -->
+                <div class="history-table-container data-table-source" id="history-table-box">
                     <table id="history-table" class="history-table">
                         <thead>
                             <tr><th>Time</th><th>Temperature</th><th>Humidity</th></tr>

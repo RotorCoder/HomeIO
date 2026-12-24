@@ -506,7 +506,8 @@ function renderPowerCycles(data, hours) {
     container.innerHTML = `
         <h4 class="power-cycles-title">Loads in ${period}</h4>
         ${applianceLoadStatsHtml(data.cycles, data.rate)}
-        <div class="history-table-container">
+        ${dataTableButton(`Loads in ${period}`)}
+        <div class="history-table-container data-table-source">
             <table class="history-table power-cycles-table">
                 <thead><tr><th>Started</th><th>Length</th><th>Energy</th><th>Peak</th></tr></thead>
                 <tbody>${rows}</tbody>
@@ -545,7 +546,8 @@ function renderPumpRuns(data, hours) {
                 <small>${formatRunSeconds(last.seconds)}</small></span></div>
         </div>
         <div class="tstat-history-chart pump-runs-chart"><canvas class="pv-pump-canvas"></canvas></div>
-        <div class="history-table-container">
+        ${dataTableButton(`Runs in ${period}`)}
+        <div class="history-table-container data-table-source">
             <table class="history-table power-cycles-table">
                 <thead><tr><th>Started</th><th>Ran for</th><th>Peak</th></tr></thead>
                 <tbody>${runs.slice(0, 100).map(run => `
@@ -555,8 +557,8 @@ function renderPumpRuns(data, hours) {
                         <td>${formatWatts(run.peak_power)}</td>
                     </tr>`).join('')}</tbody>
             </table>
-        </div>
-        ${runs.length > 100 ? '<p class="tstat-note">The table shows the latest 100 runs; the chart shows them all.</p>' : ''}`;
+            ${runs.length > 100 ? '<p class="tstat-note">The latest 100 runs; the chart shows them all.</p>' : ''}
+        </div>`;
 
     // One bar per run: its start time across, how long it ran up
     pumpRunsChart = new Chart(pv('.pv-pump-canvas').getContext('2d'), {
