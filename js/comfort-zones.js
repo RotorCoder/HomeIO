@@ -3,14 +3,36 @@
 // the House Map badges and the temperature on thermostat and thermostat-mode plug cards, so a temperature has
 // the same color everywhere.
 
+// Where each zone starts is set in Sensors > Config (shared/comfort_zones.php; js/zone-settings.js): these are the
+// defaults, and setComfortZones puts in the house's, from the page's first data and each dashboard update.
 const COMFORT_ZONES = [
-    { key: 'freezing', name: 'Freezing', max: 32, rgb: '167, 139, 250' },
-    { key: 'cold', name: 'Cold', min: 32, max: 62, rgb: '59, 130, 246' },
-    { key: 'cool', name: 'Cool', min: 62, max: 67, rgb: '6, 182, 212' },
-    { key: 'comfy', name: 'Comfortable', min: 67, max: 76, rgb: '34, 197, 94' },
-    { key: 'warm', name: 'Warm', min: 76, max: 82, rgb: '249, 115, 22' },
-    { key: 'hot', name: 'Hot', min: 82, rgb: '239, 68, 68' }
+    { key: 'freezing', name: 'Freezing', rgb: '167, 139, 250' },
+    { key: 'cold', name: 'Cold', rgb: '59, 130, 246' },
+    { key: 'cool', name: 'Cool', rgb: '6, 182, 212' },
+    { key: 'comfy', name: 'Comfortable', rgb: '34, 197, 94' },
+    { key: 'warm', name: 'Warm', rgb: '249, 115, 22' },
+    { key: 'hot', name: 'Hot', rgb: '239, 68, 68' }
 ];
+const COMFORT_LIMIT_DEFAULTS = { temp: [32, 62, 67, 76, 82], humidity: [31, 38, 40, 60, 65, 70] };
+const HUMIDITY_COMFORT = { min: 40, max: 60, name: 'Comfortable', rgb: '34, 197, 94' };
+let comfortLimits = COMFORT_LIMIT_DEFAULTS;
+
+// Returns whether they changed
+function setComfortZones(limits) {
+    if (limits?.temp?.length !== 5 || limits?.humidity?.length !== 6) return false;
+    const changed = JSON.stringify([limits.temp, limits.humidity]) !== JSON.stringify([comfortLimits.temp, comfortLimits.humidity]);
+    comfortLimits = { temp: limits.temp.map(Number), humidity: limits.humidity.map(Number) };
+    COMFORT_ZONES.forEach((zone, i) => {
+        zone.min = i ? comfortLimits.temp[i - 1] : undefined;
+        zone.max = comfortLimits.temp[i];
+    });
+    [HUMIDITY_COMFORT.min, HUMIDITY_COMFORT.max] = comfortLimits.humidity.slice(2, 4);
+    const key = document.getElementById('all-temps-comfort-key');
+    if (key) key.textContent = `Comfortable (${comfortLimits.temp[2]}–${comfortLimits.temp[3]}°F, ${HUMIDITY_COMFORT.min}–${HUMIDITY_COMFORT.max}%)`;
+    return changed;
+}
+setComfortZones(COMFORT_LIMIT_DEFAULTS);
+try { setComfortZones(JSON.parse(document.getElementById('homeio-start').textContent)?.comfort_zones); } catch (e) { /* with the first update */ }
 
 // The zone a temperature falls in, or null without a reading
 function comfortZoneFor(temp) {
@@ -25,15 +47,16 @@ function comfortColorStyle(temp) {
     return zone ? ` style="color: rgb(${zone.rgb}); opacity: 1"` : '';
 }
 
-// Indoor humidity by how near ideal it is: 'ok' 40-60% (HUMIDITY_COMFORT); below it 'fair' 38-39, 'poor' 31-37, 'bad' 30 and under;
-// above it 'fair' 61-65, 'poor' 66-70, 'bad' over 70. Null without a reading. (Cards color it with humidityColorStyle;
-// the House Map with its hm-hum-<level> classes, shaded for each theme.)
+// Indoor humidity by how near ideal it is: 'ok' in the comfortable range, 'fair' a little outside it, 'poor' further,
+// 'bad' beyond (comfortLimits.humidity). Null without a reading. (Cards color it with humidityColorStyle; the House Map
+// with its hm-hum-<level> classes, shaded for each theme.)
 function humidityLevel(humidity) {
     if (humidity === null || humidity === undefined || humidity === '' || isNaN(Number(humidity))) return null;
     const h = Math.round(Number(humidity));
-    if (h >= HUMIDITY_COMFORT.min && h <= HUMIDITY_COMFORT.max) return 'ok';
-    if (h > 60) return h <= 65 ? 'fair' : h <= 70 ? 'poor' : 'bad';
-    return h >= 38 ? 'fair' : h >= 31 ? 'poor' : 'bad';
+    const [dry, slightlyDry, from, to, slightlyHumid, humid] = comfortLimits.humidity;
+    if (h >= from && h <= to) return 'ok';
+    if (h > to) return h <= slightlyHumid ? 'fair' : h <= humid ? 'poor' : 'bad';
+    return h >= slightlyDry ? 'fair' : h >= dry ? 'poor' : 'bad';
 }
 
 // An inline color style for a whole-percent humidity reading (green, yellow, orange, red), or '' without one
@@ -43,8 +66,8 @@ function humidityColorStyle(humidity) {
     return level ? ` style="color: rgb(${HUMIDITY_LEVEL_RGB[level]}); opacity: 1"` : '';
 }
 
-// Shade each zone as a horizontal band across a chart's plot area, with a line between it and the next, with its name at the right edge where
-// the band is tall enough. scaleId: the temperature axis.
+// Shade each zone as a horizontal band across a chart's plot area, with a line between it and the next, and its
+// name at the right edge where the band is tall enough. scaleId: the temperature axis.
 function drawComfortZones(chart, scaleId = 'y', options = {}) {
     const { ctx, chartArea: area } = chart;
     const y = chart.scales[scaleId];
@@ -73,7 +96,7 @@ function drawComfortZones(chart, scaleId = 'y', options = {}) {
     COMFORT_ZONES.slice(1).forEach((zone, i) => {
         const line = at(zone.min);
         if (line < area.top || line > area.bottom) return;
-        ctx.strokeStyle = `rgb(${(zone.min >= 76 ? zone : COMFORT_ZONES[i]).rgb})`;
+        ctx.strokeStyle = `rgb(${(i >= 3 ? zone : COMFORT_ZONES[i]).rgb})`;
         ctx.beginPath();
         ctx.moveTo(area.left, line);
         ctx.lineTo(area.right, line);
@@ -82,9 +105,7 @@ function drawComfortZones(chart, scaleId = 'y', options = {}) {
     ctx.restore();
 }
 
-// Humidity's comfortable range (%): a band with a line at each end, on charts showing only humidity
-const HUMIDITY_COMFORT = { min: 40, max: 60, name: 'Comfortable', rgb: '34, 197, 94' };
-
+// Humidity's comfortable range: a band with a line at each end, on charts showing only humidity
 function drawHumidityComfort(chart, scaleId = 'y', options = {}) {
     const { ctx, chartArea: area } = chart;
     const y = chart.scales[scaleId];

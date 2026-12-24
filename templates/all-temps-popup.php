@@ -21,7 +21,10 @@
             <div class="config-tabs" id="sensors-tabs" role="tablist" aria-label="Sensors">
                 <button type="button" role="tab" data-tab="data" data-onclick="setSensorsTab('data')"><i class="fas fa-chart-line"></i> Sensor Data</button>
                 <button type="button" role="tab" data-tab="list" data-onclick="setSensorsTab('list')"><i class="fas fa-tower-broadcast"></i> Sensors</button>
+                <button type="button" role="tab" data-tab="config" data-onclick="setSensorsTab('config')"><i class="fas fa-sliders"></i> Config</button>
             </div>
+            <!-- Where each comfort zone starts (js/zone-settings.js) -->
+            <div id="sensors-config-panel" class="zone-settings" hidden></div>
             <div id="sensors-list-panel" hidden>
                 <div class="room-cards-container" id="thermometer-list">
                     <!-- Thermometer cards will be inserted here by js/temperature.js -->
@@ -60,7 +63,7 @@
                 </div>
 
                 <div class="at-key">
-                    <span><i class="at-key-comfort"></i>Comfortable (67–76°F, 40–60%)</span>
+                    <span><i class="at-key-comfort"></i><span id="all-temps-comfort-key">Comfortable</span></span>
                     <span><i class="at-key-night"></i>Night</span>
                     <span id="all-temps-forecast-key"><i class="at-key-forecast"></i>Outside forecast</span>
                 </div>

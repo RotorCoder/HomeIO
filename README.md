@@ -138,6 +138,8 @@ there's something to install.
 - **History**: 60 minutes (every reading at the second it arrived, in tenths of a degree), 24 hours, 7 and 30 days
   (averaged from 15-minute summaries, with the exact high and low and when they happened); battery and signal for
   sensors that report them. The charts fill the screen, update while they're open, and have a data table a tap away.
+- **Comfort zones** (freezing to hot, very dry to very humid) shade the charts and color every reading; an admin sets where
+  each one starts.
 - Air conditioners: LG (ThinQ) and Midea / Arctic King units, with modes, fan and target temperature.
 - **Smart plugs as thermostats** (a heater, fan, humidifier or dehumidifier plug): the same card as the Sensi
   thermostat, with the temperature to keep, a timer and a mode (Auto, On, Off), and what it's doing (heating, idle,

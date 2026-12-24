@@ -402,6 +402,7 @@ async function autoUpdate() {
 // Draws a dashboard-update (fetched, or pushed by the live connection)
 function applyDashboardUpdate(update) {
     try {
+        if (setComfortZones(update.comfort_zones)) comfortZonesChanged();  // js/zone-settings.js
         setThermostats(update.thermostats);
         setCameras(update.cameras);
         if (typeof setLaundry === 'function') setLaundry(update.laundry);

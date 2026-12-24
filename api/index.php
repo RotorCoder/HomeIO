@@ -35,6 +35,7 @@ require __DIR__ . '/../shared/ip_guard.php';
 require __DIR__ . '/../shared/certs.php';
 require __DIR__ . '/../shared/device_network.php';
 require __DIR__ . '/../shared/zigbee_map.php';
+require __DIR__ . '/../shared/comfort_zones.php';
 require __DIR__ . '/../shared/camera_privacy.php';
 require __DIR__ . '/../shared/camera_viewers.php';
 require __DIR__ . '/../shared/lg.php';
@@ -560,6 +561,7 @@ $app->get('/page-start', function (Request $request, Response $response) use ($c
     try {
         $pdo = getDatabaseConnection($config);
         return sendSuccessResponse($response, [
+            'comfort_zones' => comfortZones($pdo),
             'rooms' => roomTabsData($pdo),
             'room_temperatures' => (object)queryRoomTemperatures($pdo),
             'all_devices' => allDevicesData($pdo)
@@ -2163,6 +2165,7 @@ $app->post('/send-command', function (Request $request, Response $response) use 
 // Everything the open page refreshes, in one request: devices, rooms and room temperatures
 function dashboardData($pdo) {
     return [
+        'comfort_zones' => comfortZones($pdo),
         'cameras' => cameraList($pdo),
         'laundry' => laundryCard($pdo),
         'devices' => queryAllDevices($pdo),
@@ -3260,6 +3263,19 @@ $app->post('/line-alerts', function (Request $request, Response $response) use (
     try {
         $data = json_decode($request->getBody()->getContents(), true) ?: [];
         return sendSuccessResponse($response, ['alerts' => linePowerSaveSettings(getDatabaseConnection($config), $data)]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+// Sensors > Config (administrators): where each comfort zone starts (shared/comfort_zones.php). Pages get them with the
+// dashboard data, so a change shows on every open page.
+$app->post('/comfort-zones', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        $zones = saveComfortZones(getDatabaseConnection($config), $data);
+        homeioNudge('comfort-zones');
+        return sendSuccessResponse($response, ['zones' => $zones]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }

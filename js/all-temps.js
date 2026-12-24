@@ -33,14 +33,16 @@ function saveAllTempsView() {
     }
 }
 
-// Configuration > Sensors: the Sensor Data and Sensors tabs (templates/all-temps-popup.php). Each loads when first
+// Configuration > Sensors: the Sensor Data and Sensors tabs, and Config for administrators (js/zone-settings.js;
+// templates/all-temps-popup.php). Each loads when first
 // shown after opening; the last tab used opens next time.
 function showSensors(tab) {
     let saved = null;
     try { saved = localStorage.getItem('sensorsTab'); } catch (e) { /* storage blocked */ }
-    tab = ['data', 'list'].includes(tab) ? tab : (saved === 'list' ? 'list' : 'data');
+    tab = ['data', 'list', 'config'].includes(tab) ? tab : (saved === 'list' ? 'list' : 'data');
     const popup = document.getElementById('all-temps-popup');
-    popup.querySelectorAll('#sensors-data-panel, #sensors-list-panel').forEach(panel => delete panel.dataset.loaded);
+    popup.querySelector('#sensors-tabs [data-tab="config"]').hidden = !window.homeioUser?.is_admin;
+    popup.querySelectorAll('#sensors-data-panel, #sensors-list-panel, #sensors-config-panel').forEach(panel => delete panel.dataset.loaded);
     popup.style.display = 'block';
     setSensorsTab(tab);
 }
@@ -53,12 +55,13 @@ function setSensorsTab(tab) {
         b.classList.toggle('active', b.dataset.tab === tab);
         b.setAttribute('aria-selected', b.dataset.tab === tab);
     });
-    ['data', 'list'].forEach(key => { document.getElementById(`sensors-${key}-panel`).hidden = key !== tab; });
+    ['data', 'list', 'config'].forEach(key => { document.getElementById(`sensors-${key}-panel`).hidden = key !== tab; });
     if (tab === 'list' && typeof setSensorsView === 'function') setSensorsView(sensorsView);
     const panel = document.getElementById(`sensors-${tab}-panel`);
     if (panel.dataset.loaded) return;
     panel.dataset.loaded = '1';
-    if (tab === 'data') startAllTempHistory();
+    if (tab === 'config') startZoneSettings();
+    else if (tab === 'data') startAllTempHistory();
     else startThermometerManagement();
 }
 
