@@ -4,7 +4,7 @@
 // the same color everywhere.
 
 const COMFORT_ZONES = [
-    { key: 'freezing', name: 'Freezing', max: 32, rgb: '167, 139, 250' },
+    { key: 'freezing', name: 'Freezing', max: 32, rgb: '167, 139, 250', strong: true },
     { key: 'cold', name: 'Cold', min: 32, max: 65, rgb: '59, 130, 246' },
     { key: 'cool', name: 'Cool', min: 65, max: 67, rgb: '6, 182, 212' },
     { key: 'comfy', name: 'Comfortable', min: 67, max: 76, rgb: '34, 197, 94' },
@@ -61,11 +61,20 @@ function drawComfortZones(chart, scaleId = 'y', options = {}) {
         const top = Math.max(zone.max === undefined ? area.top : at(zone.max), area.top);
         const bottom = Math.min(zone.min === undefined ? area.bottom : at(zone.min), area.bottom);
         if (bottom <= top) return;
-        ctx.fillStyle = `rgba(${zone.rgb}, ${fill})`;
+        ctx.fillStyle = `rgba(${zone.rgb}, ${zone.strong ? fill * 2 : fill})`;
         ctx.fillRect(area.left, top, area.right - area.left, bottom - top);
+        // Freezing: a line across the chart where it starts, not just a change of shade
+        if (zone.strong && at(zone.max) >= area.top && at(zone.max) <= area.bottom) {
+            ctx.strokeStyle = `rgb(${zone.rgb})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(area.left, at(zone.max));
+            ctx.lineTo(area.right, at(zone.max));
+            ctx.stroke();
+        }
         if (options.labels !== false && bottom - top >= 14) {
-            ctx.fillStyle = `rgba(${zone.rgb}, ${text})`;
-            ctx.fillText(zone.name, area.right - 4, top + 2);
+            ctx.fillStyle = `rgba(${zone.rgb}, ${zone.strong ? 1 : text})`;
+            ctx.fillText(zone.name, area.right - 4, top + (zone.strong ? 4 : 2));
         }
     });
     ctx.restore();
