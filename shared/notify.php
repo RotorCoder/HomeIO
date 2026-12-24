@@ -37,7 +37,7 @@ const NOTIFY_CATEGORIES = [
     'pump' => 'Sump pump (switched off, offline, hasn\'t run, running long)',
     'climate' => 'Heaters and fans in Auto (switched off when their sensor stops)',
     'cameras' => 'Cameras (a person, car or animal seen, with a picture)',
-    'system' => 'System (Govee requests running low)',
+    'system' => 'System (a sensor\'s battery low, Govee requests running low)',
     'power' => 'Power (power cuts: on UPS battery, power back, UPS battery low)',
     'security' => 'Security (high-severity internet threats the gateway detects, security updates installed)'
 ];
@@ -606,6 +606,49 @@ function runGoveeLimitAlert($pdo, $log) {
         . " left for today (resets " . date('g:i A', $usage['reset']) . "). If they run out, Govee lights wait until then.", 4, ['warning'], 'system');
     if ($ok) $log->logInfoMsg('Alert sent: Govee requests running low');
     return $ok ? 1 : 0;
+}
+
+// ---- A sensor's battery is low: below the Low limit in Sensors > Config (shared/comfort_zones.php) in every reading of
+// the last hour, so one odd reading says nothing. Once per battery: again only after it has been well above the limit
+// (BATTERY_REPLACED_ABOVE more; the cold alone moves a reading by that much), so a battery near its end doesn't alert every
+// night. Not air conditioners' sensors (no battery) or hidden ones. settings sensor_battery_alerts: mac => {at, battery}.
+const BATTERY_REPLACED_ABOVE = 20;
+const BATTERY_ALERT_RETRY_SECONDS = 3600;  // an alert that couldn't be sent
+
+function runSensorBatteryAlerts($pdo, $log) {
+    if (!notifyConfigured('system')) return 0;
+    require_once __DIR__ . '/comfort_zones.php';
+    $low = comfortZones($pdo)['battery'][0];
+    $before = $state = notifySetting($pdo, 'sensor_battery_alerts');
+    $hidden = notifySetting($pdo, 'sensor_hidden');
+    $hour = $pdo->prepare("SELECT COUNT(*) AS n, MIN(battery) AS lowest, MAX(battery) AS highest FROM thermometer_history
+                           WHERE mac = ? AND timestamp > NOW() - INTERVAL 1 HOUR AND battery > 0");  // 0: none reported yet
+    $sent = 0;
+    foreach ($pdo->query("SELECT mac, COALESCE(NULLIF(display_name, ''), name) AS name, battery FROM thermometers
+                          WHERE battery > 0 AND model NOT LIKE '% AC'")->fetchAll(PDO::FETCH_ASSOC) as $sensor) {
+        $mac = $sensor['mac'];
+        $told = $state[$mac] ?? null;
+        $isLow = (int)$sensor['battery'] < $low;
+        if (!$isLow && !$told) continue;
+        $hour->execute([$mac]);
+        $readings = $hour->fetch(PDO::FETCH_ASSOC);
+        if ((int)$readings['n'] < 3) continue;
+        if ($told && (int)$readings['lowest'] >= $low + BATTERY_REPLACED_ABOVE) {
+            unset($state[$mac]);
+            continue;
+        }
+        if (!$isLow || (int)$readings['highest'] >= $low || in_array($mac, $hidden, true)) continue;
+        if ($told && (!empty($told['sent']) || time() - $told['at'] < BATTERY_ALERT_RETRY_SECONDS)) continue;
+        $ok = sendNotification("{$sensor['name']} sensor battery low", "The {$sensor['name']} sensor's battery is at {$sensor['battery']}%. "
+            . 'Replace it soon, or its readings will stop.', 3, ['battery'], 'system');
+        $state[$mac] = ['at' => time(), 'battery' => (int)$sensor['battery'], 'sent' => $ok];
+        if ($ok) {
+            $sent++;
+            $log->logInfoMsg("Alert sent: {$sensor['name']} sensor battery low ({$sensor['battery']}%)");
+        }
+    }
+    if ($state !== $before) notifySaveSetting($pdo, 'sensor_battery_alerts', $state);
+    return $sent;
 }
 
 // ---- Camera alerts (Frigate, the listener scripts/frigate_monitor.php): which objects on which
