@@ -291,6 +291,7 @@ function toggleAllTempsSensor(card) {
         chart.data.datasets.forEach(ds => {
             if (ds.mac === mac) ds.hidden = !show;
         });
+        Object.assign(chart.options.scales.y, allTempsScale(chart.data.datasets, chart.$field));
         chart.update();
     });
     renderAllTempsTable();
@@ -474,6 +475,16 @@ function nearestAllTempsElements(chart, x) {
     return elements;
 }
 
+// The scale around the sensors that are showing (and the forecast), as a sensor's own graphs (js/temperature.js scaleAround)
+function allTempsScale(datasets, field) {
+    let low = Infinity, high = -Infinity;
+    datasets.forEach(ds => {
+        if (!ds.hidden) ds.data.forEach(({ y }) => { if (y !== null && y !== undefined && !isNaN(y)) { low = Math.min(low, y); high = Math.max(high, y); } });
+    });
+    if (low > high) return { min: undefined, max: undefined };  // none showing
+    return scaleAround(low, high, 5, field === 'humidity' ? [0, 100] : undefined);
+}
+
 function renderAllTempsChart(canvasId, existing, field, unit, view) {
     if (existing) existing.destroy();
 
@@ -546,9 +557,9 @@ function renderAllTempsChart(canvasId, existing, field, unit, view) {
                     ticks: { color: ALL_TEMPS_INK, maxRotation: 0, autoSkipPadding: 16, font: { size: 11 } }
                 },
                 y: {
-                    grace: '5%',
+                    ...allTempsScale(datasets, field),
                     grid: { color: 'rgba(255, 255, 255, 0.08)', drawBorder: false },
-                    ticks: { color: ALL_TEMPS_INK, maxTicksLimit: 6, font: { size: 11 }, callback: value => unit === '°' ? tempText(value) : `${value}${unit}` }
+                    ticks: { color: ALL_TEMPS_INK, maxTicksLimit: 6, includeBounds: false, font: { size: 11 }, callback: value => unit === '°' ? tempText(value) : `${value}${unit}` }
                 }
             },
             plugins: {

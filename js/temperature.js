@@ -372,16 +372,18 @@ function historyScale(graph, points) {
     const values = points.map(p => p.y).filter(v => v !== null && v !== undefined && !isNaN(v)).map(Number);
     const low = Math.min(...values), high = Math.max(...values);
     const [from, to] = graph.ends || [-Infinity, Infinity];
-    if (graph.around) {
-        const around = graph.around();
-        return { min: Math.max(from, Math.floor((low - around) / 5) * 5), max: Math.min(to, Math.ceil((high + around) / 5) * 5) };
-    }
+    if (graph.around) return scaleAround(low, high, graph.around(), [from, to]);
     const limits = graph.limits(), last = limits.length - 1;
     const lowZone = limits.filter(limit => limit <= low).length, highZone = limits.filter(limit => limit <= high).length;
     // The lowest and highest zones have no end of their own: some of it past its limit, or past the readings in it
     const min = lowZone >= 2 ? limits[lowZone - 2] : (lowZone ? limits[0] : low) - graph.open;
     const max = highZone < last ? limits[highZone + 1] : (highZone === last ? limits[last] : high) + graph.open;
     return { min: Math.max(from, Math.floor(min)), max: Math.min(to, Math.ceil(max)) };
+}
+
+// At least `around` past the lowest and highest readings, out to the next 5, within the ends. Sensor Data's too (js/all-temps.js)
+function scaleAround(low, high, around, [from, to] = [-Infinity, Infinity]) {
+    return { min: Math.max(from, Math.floor((low - around) / 5) * 5), max: Math.min(to, Math.ceil((high + around) / 5) * 5) };
 }
 
 // New readings, or new zones (js/zone-settings.js)
