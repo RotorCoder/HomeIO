@@ -415,8 +415,8 @@ function drawHistoryGraphs() {
         const chart = new Chart(canvas.getContext('2d'), {
             type: 'line',
             plugins: [historyZonesPlugin, historyTogetherPlugin],
-            data: { datasets: [{ data: historyPoints(graph.field), borderColor: ink, backgroundColor: ink, borderWidth: 2, spanGaps: true,
-                                 tension: hours === '1' ? 0 : 0.3, pointRadius: hours === '1' ? 2.5 : 0, pointHoverRadius: 5, ...graph.line }] },
+            data: { datasets: [{ data: historyPoints(graph.field), borderColor: ink, backgroundColor: ink, borderWidth: hours === '1' ? 1.25 : 2, spanGaps: true,
+                                 tension: hours === '1' ? 0 : 0.3, pointRadius: hours === '1' ? 1.6 : 0, pointBorderWidth: 0, pointHoverRadius: 5, ...graph.line }] },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
