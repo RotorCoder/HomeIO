@@ -94,6 +94,78 @@ function zigbeeLevel(lqi) {
     return lqi >= 100 ? 'good' : lqi >= 50 ? 'fair' : lqi > 0 ? 'weak' : 'none';
 }
 
+// ---- Where each device sits: the stronger a link (0-255, both directions averaged), the shorter its line. A flat page
+// can't fit every length exactly, so it's the arrangement that comes closest (stress majorization), strong links
+// counting most; devices with no link to each other are kept apart. The same scan always draws the same map. Devices nobody
+// hears go in a row at the bottom.
+const ZIGBEE_LINE = { short: 62, long: 260, apart: 300 };  // line lengths at 255 and at 0, and for no link at all
+
+function zigbeeLineLength(signal) {
+    return ZIGBEE_LINE.long - (ZIGBEE_LINE.long - ZIGBEE_LINE.short) * Math.min(255, signal) / 255;
+}
+
+function zigbeeLayout(nodes, pairs) {
+    const width = 360, side = 46, top = 28, bottom = 40;
+    const linked = nodes.filter(n => pairs.some(p => p.strong > 0 && (p.a === n || p.b === n)));
+    const alone = nodes.filter(n => !linked.includes(n));
+    const n = linked.length;
+    const want = linked.map(() => new Array(n).fill(ZIGBEE_LINE.apart));
+    const weight = linked.map(() => new Array(n).fill(0.1 / ZIGBEE_LINE.apart ** 2));
+    pairs.filter(p => p.strong > 0).forEach(p => {
+        const i = linked.indexOf(p.a), j = linked.indexOf(p.b);
+        want[i][j] = want[j][i] = zigbeeLineLength(p.signal);
+        weight[i][j] = weight[j][i] = 1 / want[i][j] ** 2;
+    });
+    // From many starting points, keeping the best: one start can get stuck with two devices on the wrong sides
+    let seed = 7;
+    const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    let best = null, bestStress = Infinity;
+    for (let start = 0; start < 40; start++) {
+        let at = linked.map(() => [random() * 400, random() * 400]);
+        for (let step = 0; step < 200; step++) {
+            at = at.map(([x, y], i) => {
+                let sx = 0, sy = 0, sum = 0;
+                at.forEach(([ox, oy], j) => {
+                    if (i === j) return;
+                    const gap = Math.hypot(x - ox, y - oy) || 0.01, w = weight[i][j];
+                    sx += w * (ox + want[i][j] * (x - ox) / gap);
+                    sy += w * (oy + want[i][j] * (y - oy) / gap);
+                    sum += w;
+                });
+                return sum ? [sx / sum, sy / sum] : [x, y];
+            });
+        }
+        let stress = 0;
+        at.forEach((a, i) => at.slice(i + 1).forEach((b, k) => {
+            const j = i + 1 + k;
+            stress += weight[i][j] * (Math.hypot(a[0] - b[0], a[1] - b[1]) - want[i][j]) ** 2;
+        }));
+        if (stress < bestStress) { bestStress = stress; best = at; }
+    }
+    // Turned so its long way runs down the page, and sized to the page's width
+    const pos = {};
+    let height = top;
+    if (n) {
+        const mean = k => best.reduce((sum, p) => sum + p[k], 0) / n;
+        const mx = mean(0), my = mean(1);
+        const xx = best.reduce((t, p) => t + (p[0] - mx) ** 2, 0), yy = best.reduce((t, p) => t + (p[1] - my) ** 2, 0),
+            xy = best.reduce((t, p) => t + (p[0] - mx) * (p[1] - my), 0);
+        const turn = Math.PI / 2 - Math.atan2(2 * xy, xx - yy) / 2;
+        const turned = best.map(([x, y]) => [(x - mx) * Math.cos(turn) - (y - my) * Math.sin(turn), (x - mx) * Math.sin(turn) + (y - my) * Math.cos(turn)]);
+        const xs = turned.map(p => p[0]), ys = turned.map(p => p[1]);
+        const left = Math.min(...xs), high = Math.min(...ys), w = Math.max(...xs) - left, h = Math.max(...ys) - high;
+        const scale = Math.min((width - 2 * side) / Math.max(w, 1), 370 / Math.max(h, 1), 1.4);
+        turned.forEach(([x, y], i) => { pos[linked[i].ieee] = [width / 2 + (x - left - w / 2) * scale, top + (y - high) * scale]; });
+        height = top + h * scale + bottom;
+    }
+    alone.forEach((node, i) => {
+        const perRow = 3;
+        pos[node.ieee] = [width * (i % perRow + 1) / (Math.min(perRow, alone.length - Math.floor(i / perRow) * perRow) + 1), height + 20 + Math.floor(i / perRow) * 52];
+    });
+    if (alone.length) height += 20 + Math.ceil(alone.length / 3) * 52;
+    return { pos, width, height: Math.round(height) };
+}
+
 function renderZigbeeMap() {
     const body = document.getElementById('zigbee-map-body');
     if (!body || !zigbeeMap) return;
@@ -114,24 +186,15 @@ function renderZigbeeMap() {
     };
     const others = nodes.filter(n => n !== coordinator);
 
-    // Where each sits: the dongle in the middle, routers on a ring, end devices on an outer ring
-    const W = 360, C = W / 2, pos = {};
-    if (coordinator) pos[coordinator.ieee] = [C, C];
-    const routers = others.filter(n => n.type === 'Router'), ends = others.filter(n => n.type !== 'Router');
-    const ring = (list, r, offset) => list.forEach((n, i) => {
-        const a = offset + i * 2 * Math.PI / Math.max(1, list.length) - Math.PI / 2;
-        pos[n.ieee] = [C + r * Math.cos(a), C + r * Math.sin(a)];
-    });
-    ring(routers, 120, 0);
-    ring(ends, 160, Math.PI / Math.max(2, ends.length));
-
     // One line per pair that hears each other at all
     const pairs = [];
     nodes.forEach((a, i) => nodes.slice(i + 1).forEach(b => {
         const ab = hear(a.ieee, b.ieee), ba = hear(b.ieee, a.ieee);
         if (ab === null && ba === null) return;
-        pairs.push({ a, b, ab, ba, weak: quality(a, b), strong: Math.max(ab ?? 0, ba ?? 0) });
+        pairs.push({ a, b, ab, ba, weak: quality(a, b), strong: Math.max(ab ?? 0, ba ?? 0),
+                     signal: asleep(a) || asleep(b) ? Math.max(ab ?? 0, ba ?? 0) : ((ab ?? 0) + (ba ?? 0)) / 2 });
     }));
+    const { pos, width: W, height: H } = zigbeeLayout(nodes, pairs);
     const colour = { good: '#22c55e', fair: '#f59e0b', weak: '#ef4444', none: '#64748b' };
     const lines = pairs.filter(p => p.strong > 0).map(p => {
         const [x1, y1] = pos[p.a.ieee], [x2, y2] = pos[p.b.ieee];
@@ -143,9 +206,9 @@ function renderZigbeeMap() {
     }).join('');
     const short = name => name.length > 16 ? name.slice(0, 15) + '…' : name;
     const circles = nodes.map(n => {
-        const [x, y] = pos[n.ieee] || [C, C];
+        const [x, y] = pos[n.ieee];
         const isC = n === coordinator;
-        return `<g class="zigbee-node"><circle cx="${x}" cy="${y}" r="${isC ? 16 : 11}" class="${isC ? 'coordinator' : n.type === 'Router' ? 'router' : 'end'}"/>
+        return `<g class="zigbee-node"><circle cx="${x}" cy="${y}" r="${isC ? 16 : 11}" class="${isC ? 'coordinator' : n.type === 'Router' ? 'router' : 'end'}${pairs.some(p => p.strong > 0 && (p.a === n || p.b === n)) ? '' : ' alone'}"/>
             <text x="${x}" y="${y + (isC ? 30 : 24)}" class="zigbee-map-name">${escapeHtml(short(n.name))}</text></g>`;
     }).join('');
 
@@ -171,8 +234,9 @@ function renderZigbeeMap() {
     }).join('');
 
     body.innerHTML = `
-        <svg viewBox="0 0 ${W} ${W}" class="zigbee-map-svg" role="img" aria-label="Zigbee network map">${lines}${circles}</svg>
-        <p class="tstat-note zigbee-map-key">Lines: how well each end hears the other (0–255, the two numbers are the two directions),
+        <svg viewBox="0 0 ${W} ${H}" class="zigbee-map-svg" role="img" aria-label="Zigbee network map">${lines}${circles}</svg>
+        <p class="tstat-note zigbee-map-key">The shorter a line, the stronger the link, so devices that hear each other well sit together. The numbers: how well each end
+            hears the other (0–255, one for each direction),
             <span class="zigbee-lqi good">100+ good</span> <span class="zigbee-lqi fair">50+ fair</span> <span class="zigbee-lqi weak">under 50 weak</span>,
             colored by the weaker direction. Battery devices sleep, so only how well they're heard is known. A device with a weak link to the dongle is fine if it has a good route through a router.</p>
         <ul class="zigbee-map-list">${rows}</ul>`;

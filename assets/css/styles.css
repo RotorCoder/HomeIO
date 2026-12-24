@@ -9532,12 +9532,16 @@ html[data-theme="dark"] .footage-stretch {
 .zigbee-map-svg circle.coordinator { fill: #3b82f6; }
 .zigbee-map-svg circle.router { fill: #22c55e; }
 .zigbee-map-svg circle.end { fill: #a78bfa; }
+.zigbee-map-svg circle.alone { fill: #6b7280; }  /* nobody hears it: no power, or out of reach */
 .zigbee-map-svg circle { stroke: #181818; stroke-width: 2; }
 
 .zigbee-map-name {
 	fill: currentColor;
 	font-size: 11px;
 	text-anchor: middle;
+	paint-order: stroke;  /* readable over the lines */
+	stroke: #1e1e1e;
+	stroke-width: 4px;
 }
 
 .zigbee-map-lqi {
