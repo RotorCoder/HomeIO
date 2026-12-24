@@ -339,7 +339,7 @@ $settings = [
                      'demo-humidifier' => 28, 'demo-dehumidifier' => 285, 'demo-string' => 18],
     'sensi_heartbeat' => $now,  // the thermostat counts as connected (api/sensi.php); --tick keeps it fresh
 ];
-$insertSetting = $pdo->prepare("INSERT INTO settings (name, value) VALUES (?, ?)");
+$insertSetting = $pdo->prepare("REPLACE INTO settings (name, value) VALUES (?, ?)");  // --tick may have just written one
 foreach ($settings as $name => $value) $insertSetting->execute([$name, $json($value)]);
 
 echo "Demo seeded: " . count($devices) . " devices, " . count($sensors) . " sensors, " . count($rooms) . " rooms\n";
