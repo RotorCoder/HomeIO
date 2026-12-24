@@ -351,6 +351,9 @@ class VeSyncRoutes {
         }
 
         recordPowerReading($pdo, $device['cid'], $reading['power'], $reading['voltage'], $reading['energy']);
+        // These outlets only measure voltage while something is drawing power: the last one isn't the voltage now, and it
+        // would count toward the house's average (shared/line_power.php)
+        if (!$reading['voltage']) $pdo->prepare("UPDATE devices SET voltage = NULL WHERE device = ?")->execute([$device['cid']]);
         return $reading;
     }
 
