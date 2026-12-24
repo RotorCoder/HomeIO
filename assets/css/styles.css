@@ -219,32 +219,10 @@ body {
 	flex: 1 1 50%;
 }
 
-/* Timer (a thermostat plug's card): amber while one runs */
-.device-controls .btn.active[data-timer] {
-	background-color: #fef3c7;
-	border-color: #d97706;
-	color: #b45309;
-}
-
-.device-controls .btn[data-timer] {
-	white-space: nowrap;
-}
-
-.device-controls .btn[data-timer] i {
-	margin-right: .35rem;  /* the button lays out as flex, which drops the space before "Timer" */
-}
-
 /* The card's Timer dialog: over everything, like the schedule dialog */
 #timer-popup {
 	z-index: 1004;
 	background: rgba(0, 0, 0, .85);
-}
-
-/* Auto (thermostat mode): blue when selected */
-.device-controls .btn.active[data-auto] {
-	background-color: #dbeafe;
-	border-color: #2563eb;
-	color: #1d4ed8;
 }
 
 /* Selected button colors: red for off, green for any on state */
@@ -3440,6 +3418,18 @@ body {
 	line-height: 1.1;
 }
 
+.thermostat-card .plug-range {  /* a thermostat-mode plug: where it starts again */
+	font-size: .68rem;
+	font-weight: 500;
+	opacity: .7;
+	white-space: nowrap;
+}
+
+.thermostat-card .btn[data-timer] {
+	white-space: nowrap;
+}
+
+.thermostat-card .btn[data-timer] i,
 .thermostat-card .fa-fan {
 	margin-right: .4rem;
 }

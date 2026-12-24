@@ -146,6 +146,29 @@ function savePlugClimate($pdo, $device, $data, $user) {
     return getPlugClimate($pdo, $device);
 }
 
+// The card's temperature button (js/plug-thermostat.js): the end of the range it works towards - the high for a heater or
+// humidifier, the low for a cooler or dehumidifier. The other end moves with it, so the gap stays as set up.
+function setPlugSetpoint($pdo, $device, $value, $user) {
+    $climate = getPlugClimate($pdo, $device);
+    if (!$climate || !$climate['enabled'] || $climate['low'] === null || $climate['high'] === null) throw new Exception('Set up thermostat mode in its settings (General tab) first');
+    if (!is_numeric($value)) throw new Exception('Invalid temperature');
+    $value = (float)$value;
+    $gap = max(1, $climate['high'] - $climate['low']);
+    [$low, $high] = CLIMATE_MODES[$climate['mode']]['on_when'] === 'low' ? [$value - $gap, $value] : [$value, $value + $gap];
+    $temp = CLIMATE_MODES[$climate['mode']]['measure'] === 'temp';
+    [$min, $max] = $temp ? [32, 100] : [5, 95];
+    if ($low < $min || $high > $max) throw new Exception("The range must be within $min to $max");
+    if ($climate['mode'] === 'heat' && $climate['heat_max'] !== null && $high > $climate['heat_max']) {
+        throw new Exception("That's above this heater's {$climate['heat_max']}° limit");
+    }
+    $pdo->prepare("UPDATE plug_climate SET low = ?, high = ? WHERE device = ?")->execute([$low, $high, $device]);
+    $stmt = $pdo->prepare("SELECT COALESCE(NULLIF(preferredName, ''), device_name) FROM devices WHERE device = ?");
+    $stmt->execute([$device]);
+    logActivity($pdo, 'user', $user, 'device', $device, $stmt->fetchColumn() ?: null, ['name' => 'setpoint', 'value' => $value] + ($temp ? [] : ['unit' => '%']));
+    if ($climate['auto']) runPlugClimate($pdo, new class { function logInfoMsg($m) {} function logErrorMsg($m) { error_log($m); } }, $device);
+    return getPlugClimate($pdo, $device);
+}
+
 // Whether a device has thermostat mode set up (so it can go to Auto)
 function plugCanAuto($pdo, $device) {
     ensureClimateTable($pdo);
@@ -185,13 +208,15 @@ function activePlugClimates($pdo) {
     $sensors = [];
     foreach (climateSensors($pdo) as $sensor) $sensors[$sensor['id']] = $sensor;
     $out = [];
-    foreach ($pdo->query("SELECT c.device, c.auto, c.sensor, c.mode, c.low, c.high FROM plug_climate c
+    foreach ($pdo->query("SELECT c.device, c.auto, c.sensor, c.mode, c.low, c.high, c.heat_max, c.rest_until FROM plug_climate c
                           JOIN devices d ON d.device = c.device WHERE c.enabled = 1 AND d.power_lock IS NULL")->fetchAll(PDO::FETCH_ASSOC) as $row) {
         $measure = CLIMATE_MODES[$row['mode']]['measure'] ?? 'temp';
         $sensor = $sensors[$row['sensor']] ?? null;
         $out[$row['device']] = ['auto' => (bool)$row['auto'], 'mode' => $row['mode'], 'measure' => $measure,
                                 'low' => (float)$row['low'], 'high' => (float)$row['high'], 'value' => $sensor[$measure] ?? null,
                                 'sensor' => $row['sensor'], 'sensor_name' => $sensor['name'] ?? null,
+                                'heat_max' => $row['heat_max'] !== null ? (int)$row['heat_max'] : null,
+                                'resting_until' => $row['rest_until'] && strtotime($row['rest_until']) > time() ? $row['rest_until'] : null,
                                 'temp' => $sensor['temp'] ?? null, 'humidity' => $sensor['humidity'] ?? null,  // both, for the card
                                 // not updating: Auto holds it off (runPlugClimate); the card says so
                                 'stale' => !$sensor || empty($sensor['updated'])

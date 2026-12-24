@@ -51,7 +51,7 @@ function describeActivityCommand($command) {
         case 'brightness':
             return "set to {$value}%";
         case 'setpoint':
-            return "set to {$value}°";
+            return "set to {$value}" . ($command['unit'] ?? '°');  // a humidifier plug's is %
         case 'mode':
             return 'switched to ' . ucfirst((string)$value);
         case 'fan':

@@ -2198,7 +2198,9 @@ $app->post('/plug-climate', function (Request $request, Response $response) use 
         $data = json_decode($request->getBody()->getContents(), true);
         validateRequiredParams($data, ['device']);
         $pdo = getDatabaseConnection($config);
-        $climate = savePlugClimate($pdo, $data['device'], $data, requestUser($request));
+        $climate = isset($data['setpoint'])  // just the temperature, from its card
+            ? setPlugSetpoint($pdo, $data['device'], $data['setpoint'], requestUser($request))
+            : savePlugClimate($pdo, $data['device'], $data, requestUser($request));
         return sendSuccessResponse($response, ['climate' => $climate]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
