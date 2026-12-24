@@ -241,13 +241,14 @@ function utilityWatch(PDO $pdo, $log) {
 const POWER_SOURCE_SHOW_BACK = 86400;
 function powerSource(PDO $pdo) {
     $state = notifySetting($pdo, 'utility_watch');
-    if (empty($state['since'])) return null;
-    if ($state['phase'] === 'generator') {
+    if (($state['phase'] ?? '') === 'generator') {
         if ($pdo->query("SELECT 1 FROM power_outages WHERE ended_at IS NULL LIMIT 1")->fetchColumn()) return null;
         return ['source' => 'generator', 'since' => (int)$state['since']];
     }
-    if ($state['phase'] === 'done' && !empty($state['back']) && time() - $state['back'] < POWER_SOURCE_SHOW_BACK) {
-        return ['source' => 'utility', 'since' => (int)$state['back'], 'generator_since' => (int)$state['since']];
-    }
-    return null;
+    // From the runs, not the state: another outage since (a UPS test) starts that over
+    $stmt = $pdo->prepare("SELECT UNIX_TIMESTAMP(generator_from) AS started, UNIX_TIMESTAMP(generator_to) AS back FROM power_outages
+                           WHERE generator_to > FROM_UNIXTIME(?) ORDER BY id DESC LIMIT 1");
+    $stmt->execute([time() - POWER_SOURCE_SHOW_BACK]);
+    $run = $stmt->fetch(PDO::FETCH_ASSOC);
+    return $run ? ['source' => 'utility', 'since' => (int)$run['back'], 'generator_since' => (int)$run['started']] : null;
 }

@@ -11360,3 +11360,15 @@ html[data-theme="dark"] .history-graph {
 	gap: .5rem;
 	margin: .4rem 0;
 }
+
+#electricity-popup .house-line-range {
+	margin-bottom: .75rem;
+}
+
+#electricity-popup .house-line-source .power-source {
+	margin: 0 0 .5rem;
+}
+
+#electricity-popup .house-line-plugs {
+	margin-top: .6rem;
+}
