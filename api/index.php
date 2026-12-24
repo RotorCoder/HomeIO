@@ -2329,6 +2329,7 @@ $app->get('/thermometer-list', function (Request $request, Response $response) u
         $acAddresses = [];
         foreach ($pdo->query("SELECT d.device, n.mac FROM devices d JOIN device_network n ON n.device = d.device
                               WHERE d.brand IN ('lg', 'midea')") as $row) $acAddresses[acSensorKey($row['device'])] = $row['mac'];
+        $outside = json_decode(getSetting($pdo, 'sensor_outside') ?? '{}', true) ?: [];
         $zigbeeNames = zigbeeHomeioNames($pdo);  // the device a Zigbee sensor is connected through
         foreach ($thermometers as &$thermometer) {
             if (isset($acAddresses[$thermometer['mac']])) $thermometer['address'] = $acAddresses[$thermometer['mac']];
@@ -2336,6 +2337,7 @@ $app->get('/thermometer-list', function (Request $request, Response $response) u
             if ($thermometer['lqi_via']) $thermometer['lqi_via'] = $zigbeeNames[$thermometer['lqi_via']] ?? 'the dongle';
             $thermometer['alert_muted'] = in_array($thermometer['mac'], $muted, true);
             $thermometer['hidden'] = in_array($thermometer['mac'], $hidden, true);
+            $thermometer['outside'] = $outside[$thermometer['mac']] ?? null;  // null: not said (the page goes by its name)
             $thermometer['rooms'] = sensorRoomList($thermometer['rooms']);  // every room showing its reading
         }
         unset($thermometer);
@@ -2376,6 +2378,13 @@ $app->post('/update-thermometer', function (Request $request, Response $response
                 $hidden[] = $data['mac'];
             }
             setSetting($pdo, 'sensor_hidden', json_encode($hidden));
+        }
+
+        // Inside the house or outside it (Sensors, in two sections): settings sensor_outside, mac => true / false
+        if (array_key_exists('outside', $data)) {
+            $outside = json_decode(getSetting($pdo, 'sensor_outside') ?? '{}', true) ?: [];
+            $outside[$data['mac']] = (bool)$data['outside'];
+            setSetting($pdo, 'sensor_outside', json_encode($outside));
         }
 
         // The rooms showing its reading: a list ('rooms'), or one room ('room', '' for none) from an older page

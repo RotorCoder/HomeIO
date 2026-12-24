@@ -11175,3 +11175,58 @@ html[data-theme="dark"] .zone-card {
 .zone-message.bad {
 	color: #f87171;
 }
+
+/* Sensors: Inside and Outside sections, the Inside one with what needs a look (js/temperature.js sensorSectionHtml) */
+.sensor-section-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .35rem .75rem;
+	grid-column: 1 / -1;
+	padding: .6rem .25rem .3rem;
+	font-size: 1rem;
+}
+
+.sensor-section-head strong i {
+	margin-right: .3rem;
+	opacity: .7;
+}
+
+.sensor-table .sensor-section td,
+.sensor-table .sensor-section:hover td {
+	padding: 0;
+	background: #202020;
+	cursor: default;
+}
+
+.sensor-table .sensor-section .sensor-section-head {
+	position: sticky;  /* stays in view while the table scrolls sideways */
+	left: 0;
+	box-sizing: border-box;
+	width: min(100%, calc(100vw - 1.5rem));
+	padding: .6rem .75rem;
+	white-space: normal;
+}
+
+.sensor-verdict {
+	font-size: .9rem;
+	font-weight: 600;
+}
+
+.sensor-verdict.fine { color: #22c55e; }
+.sensor-verdict.look { color: #f59e0b; }
+
+.sensor-concerns {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .2rem .9rem;
+	width: 100%;
+	font-size: .9rem;
+}
+
+/* The section headings are only as tall as their text (the other lists give every row of cards the same height) */
+@media (min-width: 1024px) {
+	#sensors-list-panel #thermometer-list {
+		grid-auto-rows: auto;
+	}
+}

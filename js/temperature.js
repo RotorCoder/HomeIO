@@ -558,6 +558,56 @@ function sortSensorTable(key) {
     renderSensorTable();
 }
 
+// ---- Inside the house or outside it (each sensor's settings): the Sensors tab lists them in two sections, and the
+// Inside one says at its top whether anything needs a look. Not said yet: a sensor called Outside is outside.
+function sensorIsOutside(therm) {
+    return therm.outside ?? isOutsideSensor(therm.display_name || therm.name);
+}
+
+// What's worth a look inside: a temperature in the Cold, Freezing or Hot zone, humidity in an orange or red one (js/comfort-zones.js;
+// Cool, Warm and yellow humidity are only a little off). A sensor that has stopped reporting isn't judged.
+function indoorConcerns() {
+    const inside = [
+        ...(sensorTableData?.thermometers || []).filter(t => !sensorIsOutside(t) && !t.hidden).map(t => ({ ...t, label: t.display_name || t.name })),
+        ...(window.thermostats || []).map(t => ({ ...t, label: t.name || 'Thermostat' }))
+    ].filter(t => { const age = minutesSince(t.updated); return age !== null && age < SENSOR_STALE_MINUTES; });
+    const concerns = [];
+    inside.forEach(t => {
+        const temp = t.temp === null || t.temp === undefined || t.temp === '' ? null : Math.round(Number(t.temp));
+        const zone = comfortZoneFor(temp);
+        if (zone && ['freezing', 'cold', 'hot'].includes(zone.key)) concerns.push({ text: `${t.label} ${tempText(temp)} ${zone.name.toLowerCase()}`, style: comfortColorStyle(temp) });
+        if (['poor', 'bad'].includes(humidityLevel(t.humidity))) {
+            const humidity = Math.round(Number(t.humidity));
+            concerns.push({ text: `${t.label} ${humidity}% ${humidity > comfortLimits.humidity[3] ? 'humid' : 'dry'}`, style: humidityColorStyle(humidity) });
+        }
+    });
+    return { count: inside.length, concerns };
+}
+
+function sensorSectionHtml(outside) {
+    if (outside) return '<strong><i class="fas fa-tree"></i> Outside</strong>';
+    const { count, concerns } = indoorConcerns();
+    const verdict = !count ? '' : concerns.length
+        ? `<span class="sensor-verdict look"><i class="fas fa-triangle-exclamation"></i> ${concerns.length} to look at</span>`
+        : '<span class="sensor-verdict fine"><i class="fas fa-circle-check"></i> All fine</span>';
+    return `<strong><i class="fas fa-house"></i> Inside</strong>${verdict}${concerns.length
+        ? `<div class="sensor-concerns">${concerns.map(c => `<span${c.style}>${escapeHtml(c.text)}</span>`).join('')}</div>` : ''}`;
+}
+
+async function setSensorOutside(mac, outside) {
+    try {
+        const response = await apiFetch('update-thermometer', { method: 'POST', body: JSON.stringify({ mac, outside }) });
+        if (!response.success) throw new Error(response.error || 'Failed to save');
+        document.querySelectorAll(`.sensor-place[data-mac="${CSS.escape(mac)}"] button`).forEach(b => {
+            b.classList.toggle('active', (b.dataset.outside === '1') === outside);
+            b.setAttribute('aria-pressed', (b.dataset.outside === '1') === outside);
+        });
+        if (document.getElementById('sensors-list-panel')?.getClientRects().length) await loadThermometerList();  // it moves to the other section
+    } catch (error) {
+        showError('Failed to change the sensor: ' + error.message);
+    }
+}
+
 function renderSensorTable() {
     const box = document.getElementById('sensor-table');
     if (!box || box.hidden || !sensorTableData) return;
@@ -568,7 +618,7 @@ function renderSensorTable() {
             const ac = /^AC/.test(t.mac) && / AC$/.test(t.model || '');
             const rssi = num(t.rssi) < 0 ? num(t.rssi) : null;
             const lqi = rssi === null ? num(t.lqi) : null, via = t.lqi_via;  // a Zigbee sensor: its link quality instead
-            return { mac: t.mac, name: t.display_name || t.name, hidden: t.hidden, wifi: ac,
+            return { mac: t.mac, name: t.display_name || t.name, hidden: t.hidden, outside: sensorIsOutside(t), wifi: ac,
                      rooms: (t.rooms || []).map(roomName).filter(Boolean).join(', '),
                      model: ac ? (t.model === 'LG AC' ? 'LG air conditioner' : 'Air conditioner') : t.mac.startsWith('HUE') ? `Hue ${t.model}` : t.model,
                      temp: num(t.temp), humidity: num(t.humidity), battery: ac ? null : num(t.battery), rssi, lqi, via, age: minutesSince(t.updated),
@@ -592,7 +642,9 @@ function renderSensorTable() {
     box.innerHTML = `
         <table class="devices-table sensor-table">
             <thead><tr>${head}</tr></thead>
-            <tbody>${rows.map(r => {
+            ${[false, true].map(outside => [outside, rows.filter(r => Boolean(r.outside) === outside)]).filter(([, list]) => list.length).map(([outside, list]) => `
+            <tbody><tr class="sensor-section"><td colspan="9"><div class="sensor-section-head">${sensorSectionHtml(outside)}</div></td></tr>
+            ${list.map(r => {
                 const stale = r.age === null || r.age >= SENSOR_STALE_MINUTES;
                 return `
                 <tr tabindex="0" data-mac="${escapeHtml(r.mac)}" data-name="${escapeHtml(r.name)}" title="History"
@@ -610,7 +662,7 @@ function renderSensorTable() {
                     <td class="devices-ip">${escapeHtml(r.address) || muted('—')}</td>
                 </tr>`;
             }).join('')}
-            </tbody>
+            </tbody>`).join('')}
         </table>`;
 }
 
@@ -724,8 +776,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // A sensor card's readings: temperature, humidity, what a Hue motion sensor sees, battery
 function sensorReadingsHtml(therm) {
-    return `<span class="temperature">${Math.round(tempValue(therm.temp))}${tempUnitLabel()}</span>
-        ${therm.humidity !== null ? `<span class="humidity">${therm.humidity}%</span>` : ''}
+    return `<span class="temperature"${comfortColorStyle(therm.temp)}>${Math.round(tempValue(therm.temp))}${tempUnitLabel()}</span>
+        ${therm.humidity !== null ? `<span class="humidity"${humidityColorStyle(therm.humidity)}>${therm.humidity}%</span>` : ''}
         ${therm.hue ? hueSensorReadingsHtml(therm.hue) : ''}
         ${/^AC/.test(therm.mac) && / AC$/.test(therm.model || '') ? '<span class="battery thermostat-wired" title="An air conditioner\'s own sensor: no battery"><i class="fas fa-plug"></i></span>'
             : `<span class="battery" style="color:${getBatteryColor(therm.battery)}">${therm.battery}%<i class="fas ${getBatteryIcon(therm.battery)}" style="margin-left:3px"></i></span>`}`;
@@ -745,6 +797,8 @@ function showNewSensorReadings(thermometers) {
         });
         sensorTableData.thermometers = sensorTableData.thermometers.map(t => byMac.get(t.mac) || t);
         renderSensorTable();
+        const head = document.querySelector('#thermometer-list .sensor-section-head[data-outside="0"]');
+        if (head) head.innerHTML = sensorSectionHtml(false);
     }
     const popup = document.getElementById('history-popup');
     const therm = popup?.getClientRects().length ? byMac.get(popup.dataset.mac) : null;
@@ -789,7 +843,7 @@ async function loadThermometerList() {
             const age = minutesSince(therm.updated);
             const stale = !therm.hidden && (age === null || age >= SENSOR_STALE_MINUTES);
 
-            return { name: displayName, html: `
+            return { name: displayName, outside: sensorIsOutside(therm), html: `
                 <div class="room-card ${stale ? 'sensor-stale' : ''} ${therm.hidden ? 'remote-is-hidden' : ''}" data-mac="${therm.mac}">
                     <div class="room-card-header" data-onclick="toggleThermometerCard('${therm.mac}')">
                         <div class="room-card-header-content">
@@ -813,10 +867,11 @@ async function loadThermometerList() {
         renderSensorTable();
         // The thermostat reads temperature and humidity too, so it's listed among the sensors (by name)
         const thermostatCards = (window.thermostats || []).map(t => ({ name: t.name || 'Thermostat', html: thermostatSensorCardHtml(t, data.rooms) }));
-        const thermometerCardsHtml = [...thermometerCards, ...thermostatCards]
-            .sort((a, b) => a.name.localeCompare(b.name))
-            .map(card => card.html)
-            .join('');
+        const allCards = [...thermometerCards, ...thermostatCards].sort((a, b) => a.name.localeCompare(b.name));
+        const thermometerCardsHtml = [false, true].map(outside => {
+            const cards = allCards.filter(card => Boolean(card.outside) === outside);
+            return cards.length ? `<div class="sensor-section-head" data-outside="${outside ? 1 : 0}">${sensorSectionHtml(outside)}</div>${cards.map(card => card.html).join('')}` : '';
+        }).join('');
 
         const staleNames = allThermometers
             .filter(therm => {
@@ -837,7 +892,7 @@ async function loadThermometerList() {
         if (staleBanner) thermometerList.insertAdjacentHTML('beforebegin', staleBanner);
         const addButton = thermometerList.querySelector('.add-room-btn');
         if (addButton) {
-            const cards = thermometerList.querySelectorAll('.room-card');
+            const cards = thermometerList.querySelectorAll('.room-card, .sensor-section-head');
             cards.forEach(card => card.remove());
             addButton.insertAdjacentHTML('beforebegin', thermometerCardsHtml);
         } else {
@@ -915,8 +970,8 @@ function thermostatSensorCardHtml(t, rooms = []) {
                     <span class="thermometer-title">${name}</span>${/thermostat/i.test(t.name || 'Thermostat') ? '' : ' <small class="sensor-hidden-tag">Thermostat</small>'}
                 </div>
                 <div class="current-readings">
-                    <span class="temperature">${reading(tempValue(t.temp), tempUnitLabel())}</span>
-                    <span class="humidity">${reading(t.humidity, '%')}</span>
+                    <span class="temperature"${comfortColorStyle(t.temp)}>${reading(tempValue(t.temp), tempUnitLabel())}</span>
+                    <span class="humidity"${humidityColorStyle(t.humidity)}>${reading(t.humidity, '%')}</span>
                     <span class="battery thermostat-wired" title="Wired: no battery"><i class="fas fa-plug"></i></span>
                 </div>
             </div>
@@ -961,6 +1016,14 @@ function sensorSettingsHtml(therm, rooms) {
                             </div>
                         </div>
                         ${sensorRoomsPickerHtml(rooms, therm.rooms || [])}
+                        <div class="group-rooms-field">
+                            <label>Where it is</label>
+                            <div class="at-range sensor-place" role="group" aria-label="Where it is" data-mac="${escapeHtml(therm.mac)}">
+                                ${[[false, 'fa-house', 'Inside'], [true, 'fa-tree', 'Outside']].map(([outside, icon, label]) => `
+                                <button type="button" class="${sensorIsOutside(therm) === outside ? 'active' : ''}" aria-pressed="${sensorIsOutside(therm) === outside}"
+                                        data-outside="${outside ? 1 : 0}" data-onclick="setSensorOutside('${escapeHtml(therm.mac)}', ${outside})"><i class="fas ${icon}"></i> ${label}</button>`).join('')}
+                            </div>
+                        </div>
                         ${isOutsideSensor(displayName) || therm.hidden ? '' : `
                         <label class="window-inside-toggle" title="Compared with the Outside sensor and the forecast to suggest when to open windows. Tick another sensor to switch.">
                             <input type="checkbox" class="window-inside-check" data-mac="${escapeHtml(therm.mac)}" data-onchange="toggleWindowSensor(this)">
@@ -983,6 +1046,7 @@ function sensorSettingsHtml(therm, rooms) {
                                     title="${therm.hidden ? 'Show this sensor again everywhere' : 'Leave this sensor out of this list and the rest of HomeIO'}">
                                 <i class="fas ${therm.hidden ? 'fa-eye' : 'fa-eye-slash'}"></i> ${therm.hidden ? 'Unhide' : 'Hide'}
                             </button>
+                        </div>
     `;
 }
 
