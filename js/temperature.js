@@ -558,40 +558,14 @@ function sortSensorTable(key) {
     renderSensorTable();
 }
 
-// ---- Inside the house or outside it (each sensor's settings): the Sensors tab lists them in two sections, and the
-// Inside one says at its top whether anything needs a look. Not said yet: a sensor called Outside is outside.
+// ---- Inside the house or outside it (each sensor's settings): the Sensors tab lists them in two sections.
+// Not said yet: a sensor called Outside is outside.
 function sensorIsOutside(therm) {
     return therm.outside ?? isOutsideSensor(therm.display_name || therm.name);
 }
 
-// What's worth a look inside: a temperature in the Cold, Freezing or Hot zone, humidity in an orange or red one (js/comfort-zones.js;
-// Cool, Warm and yellow humidity are only a little off). A sensor that has stopped reporting isn't judged.
-function indoorConcerns() {
-    const inside = [
-        ...(sensorTableData?.thermometers || []).filter(t => !sensorIsOutside(t) && !t.hidden).map(t => ({ ...t, label: t.display_name || t.name })),
-        ...(window.thermostats || []).map(t => ({ ...t, label: t.name || 'Thermostat' }))
-    ].filter(t => { const age = minutesSince(t.updated); return age !== null && age < SENSOR_STALE_MINUTES; });
-    const concerns = [];
-    inside.forEach(t => {
-        const temp = t.temp === null || t.temp === undefined || t.temp === '' ? null : Math.round(Number(t.temp));
-        const zone = comfortZoneFor(temp);
-        if (zone && ['freezing', 'cold', 'hot'].includes(zone.key)) concerns.push({ text: `${t.label} ${tempText(temp)} ${zone.name.toLowerCase()}`, style: comfortColorStyle(temp) });
-        if (['poor', 'bad'].includes(humidityLevel(t.humidity))) {
-            const humidity = Math.round(Number(t.humidity));
-            concerns.push({ text: `${t.label} ${humidity}% ${humidity > comfortLimits.humidity[3] ? 'humid' : 'dry'}`, style: humidityColorStyle(humidity) });
-        }
-    });
-    return { count: inside.length, concerns };
-}
-
 function sensorSectionHtml(outside) {
-    if (outside) return '<strong><i class="fas fa-tree"></i> Outside</strong>';
-    const { count, concerns } = indoorConcerns();
-    const verdict = !count ? '' : concerns.length
-        ? `<span class="sensor-verdict look"><i class="fas fa-triangle-exclamation"></i> ${concerns.length} to look at</span>`
-        : '<span class="sensor-verdict fine"><i class="fas fa-circle-check"></i> All fine</span>';
-    return `<strong><i class="fas fa-house"></i> Inside</strong>${verdict}${concerns.length
-        ? `<div class="sensor-concerns">${concerns.map(c => `<span${c.style}>${escapeHtml(c.text)}</span>`).join('')}</div>` : ''}`;
+    return outside ? '<strong><i class="fas fa-tree"></i> Outside</strong>' : '<strong><i class="fas fa-house"></i> Inside</strong>';
 }
 
 async function setSensorOutside(mac, outside) {
@@ -797,8 +771,6 @@ function showNewSensorReadings(thermometers) {
         });
         sensorTableData.thermometers = sensorTableData.thermometers.map(t => byMac.get(t.mac) || t);
         renderSensorTable();
-        const head = document.querySelector('#thermometer-list .sensor-section-head[data-outside="0"]');
-        if (head) head.innerHTML = sensorSectionHtml(false);
     }
     const popup = document.getElementById('history-popup');
     const therm = popup?.getClientRects().length ? byMac.get(popup.dataset.mac) : null;
@@ -870,7 +842,7 @@ async function loadThermometerList() {
         const allCards = [...thermometerCards, ...thermostatCards].sort((a, b) => a.name.localeCompare(b.name));
         const thermometerCardsHtml = [false, true].map(outside => {
             const cards = allCards.filter(card => Boolean(card.outside) === outside);
-            return cards.length ? `<div class="sensor-section-head" data-outside="${outside ? 1 : 0}">${sensorSectionHtml(outside)}</div>${cards.map(card => card.html).join('')}` : '';
+            return cards.length ? `<div class="sensor-section-head">${sensorSectionHtml(outside)}</div>${cards.map(card => card.html).join('')}` : '';
         }).join('');
 
         const staleNames = allThermometers

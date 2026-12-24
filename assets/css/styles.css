@@ -11176,7 +11176,7 @@ html[data-theme="dark"] .zone-card {
 	color: #f87171;
 }
 
-/* Sensors: Inside and Outside sections, the Inside one with what needs a look (js/temperature.js sensorSectionHtml) */
+/* Sensors: Inside and Outside sections (js/temperature.js sensorSectionHtml) */
 .sensor-section-head {
 	display: flex;
 	flex-wrap: wrap;
@@ -11206,22 +11206,6 @@ html[data-theme="dark"] .zone-card {
 	width: min(100%, calc(100vw - 1.5rem));
 	padding: .6rem .75rem;
 	white-space: normal;
-}
-
-.sensor-verdict {
-	font-size: .9rem;
-	font-weight: 600;
-}
-
-.sensor-verdict.fine { color: #22c55e; }
-.sensor-verdict.look { color: #f59e0b; }
-
-.sensor-concerns {
-	display: flex;
-	flex-wrap: wrap;
-	gap: .2rem .9rem;
-	width: 100%;
-	font-size: .9rem;
 }
 
 /* The section headings are only as tall as their text (the other lists give every row of cards the same height) */
