@@ -39,7 +39,7 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=202612240300">
+        <link rel="stylesheet" href="assets/css/styles.css?v=202612240400">
         <link rel="stylesheet" href="assets/css/dark.css?v=202612232350">
         <!-- First: binds data-on* handlers (no inline JavaScript is allowed: Content-Security-Policy) -->
         <script src="js/actions.js?v=202612202330"></script>

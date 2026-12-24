@@ -10460,10 +10460,10 @@ html[data-theme="dark"] .tabs .tab[data-room="config"]:not(.active):hover {
 	cursor: default;
 }
 
-/* ...with the battery level just before it */
+/* ...with the battery level midway between the name and the reading */
 #history-popup .popup-header .history-battery {
 	margin-left: auto;
-	margin-right: .75rem;
+	margin-right: auto;
 	font-size: 1rem;
 	white-space: nowrap;
 }
