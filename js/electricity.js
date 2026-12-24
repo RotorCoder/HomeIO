@@ -1,4 +1,4 @@
-// js/electricity.js - Configuration > Electricity, four tabs: House power (the voltage and frequency the plugs measure), UPS
+// js/electricity.js - Configuration > Electricity, four tabs: House power (the voltage the plugs measure), UPS
 // (the server's battery and the power cuts), Generator, and Config (the House power alerts, and what electricity costs).
 // Each keeps itself up to date while it's shown; the last tab used opens next time.
 const ELECTRICITY_TABS = [['house', 'fa-wave-square', 'House power'], ['ups', 'fa-car-battery', 'UPS'],
@@ -217,7 +217,8 @@ function generatorPanelHtml({ source, voltage, generator: gen, outages }) {
             exercise runs don't feed the house, so they don't show here: see the Mobile Link app.</small>`;
 }
 
-// Electricity > House power (api line-power, shared/line_power.php): voltage and frequency now and over the period,
+// Electricity > House power (api line-power, shared/line_power.php): the voltage now and over the period (not the
+// frequency: the plugs measure it in whole hertz, so it always reads 60; it only has an alert, in Config),
 // a chart of the averages with the plugs' spread as a band, the alerts (admins change them), and each plug's reading
 let houseLineHours = 24;
 let houseLineChart = null;
@@ -241,23 +242,15 @@ function renderHouseLine(box, data, hours) {
     const now = data.now;
     const points = data.history.points;
     const period = hours === 1 ? '60 min' : hours === 24 ? '24 h' : hours === 168 ? '7 days' : '30 days';
-    const digits = (values, unit) => unit === 'Hz' && values.some(v => v !== null && v % 1) ? 2 : unit === 'Hz' ? 0 : 1;
-    const range = (lowKey, highKey, unit) => {
-        const lows = points.map(p => p[lowKey]).filter(v => v !== null);
-        const highs = points.map(p => p[highKey]).filter(v => v !== null);
-        if (!lows.length) return '–';
-        const d = digits([...lows, ...highs], unit);
-        return `${Math.min(...lows).toFixed(d)}–${Math.max(...highs).toFixed(d)} ${unit}`;
-    };
-    const stat = (label, reading, unit, lowKey, highKey) => `
-        <div class="history-stat">
-            <span class="history-stat-label">${label}</span>
-            <span>${reading ? `${reading.avg.toFixed(digits([reading.avg], unit))} ${unit} <small>${reading.plugs} plug${reading.plugs === 1 ? '' : 's'}</small>` : '–'}</span>
-            <span><small>${range(lowKey, highKey, unit)} · ${period}</small></span>
-        </div>`;
+    const lows = points.map(p => p.volts_min).filter(v => v !== null), highs = points.map(p => p.volts_max).filter(v => v !== null);
+    const volts = now.voltage;
     box.querySelector('.house-line-source').innerHTML = powerSourceLine(data.source);
-    box.querySelector('.house-line-stats').innerHTML = stat('Voltage', now.voltage, 'V', 'volts_min', 'volts_max')
-        + stat('Frequency', now.frequency, 'Hz', 'hz_min', 'hz_max');
+    box.querySelector('.house-line-stats').innerHTML = `
+        <div class="history-stat">
+            <span class="history-stat-label">Voltage</span>
+            <span>${volts ? `${volts.avg.toFixed(1)} V <small>${volts.plugs} plug${volts.plugs === 1 ? '' : 's'}</small>` : '–'}</span>
+            <span><small>${lows.length ? `${Math.min(...lows).toFixed(1)}–${Math.max(...highs).toFixed(1)} V` : '–'} · ${period}</small></span>
+        </div>`;
 
     houseLineChart?.destroy();
     houseLineChart = null;
@@ -279,8 +272,7 @@ function renderHouseLine(box, data, hours) {
             { label: 'Voltage low', data: series('volts_min'), yAxisID: 'v', borderWidth: 0, pointRadius: 0, tension: 0 },
             { label: 'Voltage range', data: series('volts_max'), yAxisID: 'v', borderWidth: 0, pointRadius: 0, tension: 0,
               fill: '-1', backgroundColor: 'rgba(56, 189, 248, .15)' },
-            { label: 'Voltage', data: series('volts'), yAxisID: 'v', borderColor: '#38bdf8', borderWidth: 1.8, pointRadius: 0, tension: 0 },
-            { label: 'Frequency', data: series('hz'), yAxisID: 'hz', borderColor: '#a78bfa', borderWidth: 1.8, pointRadius: 0, stepped: true }
+            { label: 'Voltage', data: series('volts'), yAxisID: 'v', borderColor: '#38bdf8', borderWidth: 1.8, pointRadius: 0, tension: 0 }
         ] },
         options: {
             responsive: true,
@@ -295,26 +287,23 @@ function renderHouseLine(box, data, hours) {
                     time: { unit: hours === 1 ? 'minute' : hours === 24 ? 'hour' : 'day', stepSize: hours === 1 ? 10 : undefined },
                     ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 12 }
                 },
-                v: { position: 'left', grace: 1, title: { display: true, text: 'Volts', font: { size: 11 } }, ticks: { font: { size: 10 } } },
-                hz: { position: 'right', suggestedMin: 59.5, suggestedMax: 60.5, grid: { drawOnChartArea: false },
-                      title: { display: true, text: 'Hz', font: { size: 11 } }, ticks: { font: { size: 10 } } }
+                v: { position: 'left', grace: 1, title: { display: true, text: 'Volts', font: { size: 11 } }, ticks: { font: { size: 10 } } }
             },
             plugins: {
-                legend: { display: true, position: 'bottom',
-                          labels: { boxWidth: 10, padding: 8, font: { size: 11 }, filter: item => ['Voltage', 'Frequency'].includes(item.text) } },
+                legend: { display: false },
                 tooltip: {
                     filter: item => item.dataset.label !== 'Voltage low',
                     callbacks: { label: context => context.parsed.y === null ? null : context.dataset.label === 'Voltage range'
                         ? ` Highest plug: ${context.parsed.y.toFixed(1)} V`
-                        : ` ${context.dataset.label}: ${context.dataset.yAxisID === 'hz' ? `${context.parsed.y.toFixed(2)} Hz` : `${context.parsed.y.toFixed(1)} V`}` }
+                        : ` Average: ${context.parsed.y.toFixed(1)} V` }
                 }
             }
         }
     });
 
-    box.querySelector('.house-line-plug-list').innerHTML = now.plugs.length ? now.plugs.map(p => `
+    box.querySelector('.house-line-plug-list').innerHTML = now.plugs.some(p => p.voltage) ? now.plugs.filter(p => p.voltage).map(p => `
         <div class="house-line-plug"><span>${escapeHtml(p.name)}</span>
-            <span>${p.voltage ? `${p.voltage.toFixed(1)} V` : ''}${p.voltage && p.frequency ? ' · ' : ''}${p.frequency ? `${p.frequency} Hz` : ''}</span></div>`).join('')
+            <span>${p.voltage.toFixed(1)} V</span></div>`).join('')
         : '<p class="schedule-hint">No plug has reported in the last few minutes.</p>';
 }
 

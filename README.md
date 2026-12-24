@@ -163,10 +163,10 @@ there's something to install.
 </p>
 
 ### Power
-- Watts, energy and cost history for plugs that measure power (Zigbee, Kasa, VeSync); voltage and line
-  frequency where the plug reports them.
-- **House power** (Electricity): the house's voltage and frequency averaged across the plugs, with a chart and a
-  Power alert when the frequency (or voltage) leaves its range, such as when the generator takes over.
+- Watts, energy and cost history for plugs that measure power (Zigbee, Kasa, VeSync); and voltage where the
+  plug reports it.
+- **House power** (Electricity): the house's voltage averaged across the plugs, with a chart and a
+  Power alert when the voltage or frequency leaves its range, such as when the generator takes over.
 - **Washer & Dryer card** (running, done, door open) and appliance tracking for a dehumidifier and a sump pump,
   with phone alerts.
 - **Fuel tracking** for a fuel-burning device such as a kerosene heater: log each fill-up and its cost; HomeIO measures
@@ -178,7 +178,7 @@ there's something to install.
 - House power, UPS, Generator and their settings are the tabs of one **Electricity** page.
 
 <p align="center">
-    <img src="assets/images/readme/phone-electricity.png" width="260" alt="House power: voltage and frequency">
+    <img src="assets/images/readme/phone-electricity.png" width="260" alt="House power">
     &nbsp;
     <img src="assets/images/readme/phone-power.png" width="260" alt="A plug's power history">
     &nbsp;

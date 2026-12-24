@@ -24,7 +24,7 @@ function powerViewHtml() {
                 <div class="power-empty pv-empty" style="display: none;">No power readings in this period yet.</div>
             </div>
             <div class="pv-line" hidden>
-                <h4 class="pv-line-title"><i class="fas fa-wave-square"></i> Line voltage &amp; frequency</h4>
+                <h4 class="pv-line-title"><i class="fas fa-wave-square"></i> Line voltage</h4>
                 <div class="history-stats pv-line-stats"></div>
                 <div class="tstat-history-chart pv-line-chart"><canvas class="pv-line-canvas"></canvas></div>
             </div>
@@ -32,8 +32,7 @@ function powerViewHtml() {
         </div>`;
 }
 
-// The line feeding the plug (renderPowerLine): voltage, and frequency from plugs that measure it (Third Reality Gen3).
-// Grid power holds 60 Hz to within a few hundredths; a generator wanders, so it shows when the house is on one.
+// The line feeding the plug (renderPowerLine): its voltage, for plugs that log the line (Third Reality Gen3).
 let powerLineChart = null;
 
 function pv(selector) {
@@ -138,8 +137,7 @@ function renderPowerStats(data, hours) {
         <div class="history-stat">
             <span class="history-stat-label">Now</span>
             <span><i class="fas fa-bolt"></i> ${escapeHtml(now)}${current.at ? ` <small>${when(current.at)}</small>` : ''}</span>
-            ${current.online && (current.voltage || current.frequency) ? `<span><small>${[current.voltage ? `${current.voltage.toFixed(1)} V` : '',
-                current.frequency ? `${current.frequency.toFixed(current.frequency % 1 ? 2 : 0)} Hz` : ''].filter(Boolean).join(' · ')}</small></span>` : ''}
+            ${current.online && current.voltage ? `<span><small>${current.voltage.toFixed(1)} V</small></span>` : ''}
         </div>
         <div class="history-stat">
             <span class="history-stat-label">Peak</span>
@@ -361,8 +359,8 @@ function renderPumpRuns(data, hours) {
     });
 }
 
-// Line voltage & frequency: their low and high over the period, and a chart of both (voltage left, Hz right). Only
-// for plugs that report frequency; a plug with voltage alone keeps it in the Now figure.
+// Line voltage: its low and high over the period, and a chart. Only for the plugs that report the line's frequency too (not
+// shown: they measure whole hertz, so it always reads 60); a plug with voltage alone keeps it in the Now figure.
 function renderPowerLine(data, hours) {
     powerLineChart?.destroy();
     powerLineChart = null;
@@ -378,18 +376,12 @@ function renderPowerLine(data, hours) {
         if (!lows.length) return '–';
         return `${Math.min(...lows).toFixed(digits)}–${Math.max(...highs).toFixed(digits)} ${unit}`;
     };
-    const hzDigits = line.some(p => p.hz_min !== null && p.hz_min % 1) || line.some(p => p.hz_max !== null && p.hz_max % 1) ? 2 : 0;
     const period = hours === 1 ? '60 min' : hours === 24 ? '24 h' : hours === 168 ? '7 days' : '30 days';
     pv('.pv-line-stats').innerHTML = `
         <div class="history-stat">
             <span class="history-stat-label">Voltage</span>
             <span>${data.current?.voltage ? `${data.current.voltage.toFixed(1)} V` : '–'}</span>
             <span><small>${range('volts_min', 'volts_max', 'V', 1)} · ${period}</small></span>
-        </div>
-        <div class="history-stat">
-            <span class="history-stat-label">Frequency</span>
-            <span>${data.current?.frequency ? `${data.current.frequency.toFixed(hzDigits)} Hz` : '–'}</span>
-            <span><small>${range('hz_min', 'hz_max', 'Hz', hzDigits)} · ${period}</small></span>
         </div>`;
     const canvas = pv('.pv-line-canvas');
     pv('.pv-line-chart').style.display = line.length ? '' : 'none';
@@ -409,8 +401,7 @@ function renderPowerLine(data, hours) {
     powerLineChart = new Chart(canvas.getContext('2d'), {
         type: 'line',
         data: { datasets: [
-            { label: 'Voltage', data: series('volts'), yAxisID: 'v', borderColor: '#38bdf8', tension: 0, pointRadius: 0, borderWidth: 1.5 },
-            { label: 'Frequency', data: series('hz'), yAxisID: 'hz', borderColor: '#a78bfa', tension: 0, pointRadius: 0, borderWidth: 1.5, stepped: true }
+            { label: 'Voltage', data: series('volts'), yAxisID: 'v', borderColor: '#38bdf8', tension: 0, pointRadius: 0, borderWidth: 1.5 }
         ] },
         options: {
             responsive: true,
@@ -425,15 +416,11 @@ function renderPowerLine(data, hours) {
                     time: { unit: hours === 1 ? 'minute' : hours === 24 ? 'hour' : 'day', stepSize: hours === 1 ? 10 : undefined },
                     ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 12 }
                 },
-                v: { position: 'left', grace: 1, title: { display: true, text: 'Volts', font: { size: 11 } }, ticks: { font: { size: 10 } } },
-                // a band around 60 Hz, so a steady grid reads as a flat line and a generator's wander shows
-                hz: { position: 'right', suggestedMin: 59.5, suggestedMax: 60.5, grid: { drawOnChartArea: false },
-                      title: { display: true, text: 'Hz', font: { size: 11 } }, ticks: { font: { size: 10 } } }
+                v: { position: 'left', grace: 1, title: { display: true, text: 'Volts', font: { size: 11 } }, ticks: { font: { size: 10 } } }
             },
             plugins: {
-                legend: { display: true, position: 'bottom', labels: { boxWidth: 10, padding: 8, font: { size: 11 } } },
-                tooltip: { callbacks: { label: context => context.parsed.y === null ? null
-                    : `${context.dataset.label}: ${context.dataset.yAxisID === 'hz' ? `${context.parsed.y.toFixed(2)} Hz` : `${context.parsed.y.toFixed(1)} V`}` } }
+                legend: { display: false },
+                tooltip: { callbacks: { label: context => context.parsed.y === null ? null : `${context.parsed.y.toFixed(1)} V` } }
             }
         }
     });
