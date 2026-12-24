@@ -200,6 +200,77 @@ function calculateHourlyAverages(data, hours = 24) {
     return averagedData;
 }
 
+// The title bar's battery level and the reading now
+function showHistoryHeader(therm) {
+    const battery = document.getElementById('history-battery');
+    if (battery) {
+        battery.innerHTML = isAcSensor(therm) ? '<span><i class="fas fa-plug"></i> Air conditioner sensor</span>'
+            : `<span style="color: ${getBatteryColor(therm.battery)}">${therm.battery}% <i class="fas ${getBatteryIcon(therm.battery)}"></i></span>`;
+    }
+    renderHistoryNow(therm.mac, therm);
+}
+
+// ---- An open history keeps itself current: asked for again every few seconds (60 minutes) to minutes (longer ranges,
+// whose points are averages), and new readings are put into the same chart, highs and lows and table. The line colors,
+// hidden lines, tab and the point being looked at stay as they are; the Settings tab isn't touched.
+const HISTORY_REFRESH_MS = { 1: 5000, 24: 60000, 168: 300000, 720: 300000 };
+const HISTORY_FIELDS = { Temperature: 'temperature', Humidity: 'humidity', Battery: 'battery', Signal: 'rssi', 'Link quality': 'lqi' };
+let historyRefresh = { key: '', at: 0, newest: '', busy: false };
+
+function historyNewest(history) {
+    return history.reduce((newest, r) => (r.timestamp > newest ? r.timestamp : newest), '');
+}
+
+async function refreshTempHistory() {
+    const popup = document.getElementById('history-popup');
+    if (document.hidden || historyRefresh.busy || !popup?.getClientRects().length || historyTab === 'settings') return;
+    const mac = popup.dataset.mac;
+    const hours = popup.dataset.hours || '24';
+    const key = `${mac} ${hours}`;
+    if (historyRefresh.key !== key || Date.now() - historyRefresh.at < (HISTORY_REFRESH_MS[hours] || 60000)) return;  // still loading, or not due
+    historyRefresh.busy = true;
+    try {
+        const data = await apiFetch(`thermometer-history?mac=${encodeURIComponent(mac)}&hours=${hours}`);
+        if (historyRefresh.key !== key || `${popup.dataset.mac} ${popup.dataset.hours || '24'}` !== key || !data.success) return;  // moved on meanwhile
+        historyRefresh.at = Date.now();
+        const chart = window.tempHistoryChart;
+        if (!chart || !data.history.length) return;
+        const looking = chart.getActiveElements()[0];
+        const lookingAt = looking ? Number(chart.data.datasets[looking.datasetIndex].data[looking.index]?.x) : null;
+        const newest = historyNewest(data.history);
+        if (newest !== historyRefresh.newest || hours !== '1') {
+            historyRefresh.newest = newest;
+            renderHistoryStats(data.history, hours, data.stats);
+            const readings = calculateHourlyAverages(data.history, hours);
+            chart.data.datasets.forEach(set => {
+                const field = HISTORY_FIELDS[set.label];
+                set.data = readings.map(r => ({ x: r.timestamp, y: field === 'temperature' ? tempValue(r[field]) : r[field] }));
+            });
+            updateHistoryTable(readings);
+        }
+        chart.options.scales.x.min = Date.now() - Number(hours) * 3600000;  // the range still ends now
+        chart.options.scales.x.max = Date.now();
+        chart.update('none');
+        // The tooltip stays on its reading (they've shifted along), or goes once that reading has left the chart
+        if (lookingAt !== null) {
+            const index = chart.data.datasets[0].data.findIndex(p => Number(p.x) === lookingAt);
+            const points = index < 0 ? [] : chart.data.datasets.map((set, i) => ({ datasetIndex: i, index })).filter(p => chart.isDatasetVisible(p.datasetIndex));
+            const at = points.length ? chart.getDatasetMeta(points[0].datasetIndex).data[index] : { x: 0, y: 0 };
+            chart.setActiveElements(points);
+            chart.tooltip.setActiveElements(points, { x: at.x, y: at.y });
+            chart.update('none');
+        }
+    } catch (error) {
+        console.error('Sensor history refresh error:', error);  // tried again at the next turn
+        historyRefresh.at = Date.now();
+    } finally {
+        historyRefresh.busy = false;
+    }
+}
+
+setInterval(refreshTempHistory, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { historyRefresh.at = 0; refreshTempHistory(); } });
+
 async function loadTempHistory() {
     const popup = document.getElementById('history-popup');
     const mac = popup.dataset.mac;
@@ -226,9 +297,9 @@ async function loadTempHistory() {
         }
         const acSensor = isAcSensor(therm);  // an air conditioner's own sensor: Wi-Fi signal, no battery
         historyWifiSignal = acSensor;
-        renderHistoryNow(mac, therm);
-        nowEl.innerHTML = !therm ? '' : acSensor ? '<span><i class="fas fa-plug"></i> Air conditioner sensor</span>'
-            : `<span style="color: ${getBatteryColor(therm.battery)}">${therm.battery}% <i class="fas ${getBatteryIcon(therm.battery)}"></i></span>`;
+        nowEl.innerHTML = '';
+        if (therm) showHistoryHeader(therm);
+        else renderHistoryNow(mac, null);
 
         renderHistoryStats(data.history, hours, data.stats);
         const hourlyData = calculateHourlyAverages(data.history, hours);
@@ -325,6 +396,7 @@ async function loadTempHistory() {
         window.tempHistoryChart.$wifiSignal = acSensor;
         window.tempHistoryChart.$tempC = tempUnitC();
         historyTableData = hourlyData;
+        historyRefresh = { key: `${mac} ${hours}`, at: Date.now(), newest: historyNewest(data.history) };
         setHistoryTab(historyTab);  // shows the tab's lines, axes, chips and table
 
     } catch (error) {
@@ -641,6 +713,35 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
+// A sensor card's readings: temperature, humidity, what a Hue motion sensor sees, battery
+function sensorReadingsHtml(therm) {
+    return `<span class="temperature">${Math.round(tempValue(therm.temp))}${tempUnitLabel()}</span>
+        ${therm.humidity !== null ? `<span class="humidity">${therm.humidity}%</span>` : ''}
+        ${therm.hue ? hueSensorReadingsHtml(therm.hue) : ''}
+        ${/^AC/.test(therm.mac) && / AC$/.test(therm.model || '') ? '<span class="battery thermostat-wired" title="An air conditioner\'s own sensor: no battery"><i class="fas fa-plug"></i></span>'
+            : `<span class="battery" style="color:${getBatteryColor(therm.battery)}">${therm.battery}%<i class="fas ${getBatteryIcon(therm.battery)}" style="margin-left:3px"></i></span>`}`;
+}
+
+// The sensor list again (checkSensorHealth, every 10 seconds): new readings go into whatever shows them - the Sensors
+// tab's cards and table, and an open history's title bar - leaving open cards and what's being typed alone
+function showNewSensorReadings(thermometers) {
+    const byMac = new Map(thermometers.map(t => [t.mac, t]));
+    if (document.getElementById('sensors-list-panel')?.getClientRects().length && sensorTableData) {
+        document.querySelectorAll('#thermometer-list .room-card[data-mac]').forEach(card => {
+            const therm = byMac.get(card.dataset.mac);
+            const box = card.querySelector('.current-readings');
+            if (!therm || !box) return;
+            const html = sensorReadingsHtml(therm);
+            if (box.dataset.shown !== html) { box.innerHTML = html; box.dataset.shown = html; }
+        });
+        sensorTableData.thermometers = sensorTableData.thermometers.map(t => byMac.get(t.mac) || t);
+        renderSensorTable();
+    }
+    const popup = document.getElementById('history-popup');
+    const therm = popup?.getClientRects().length ? byMac.get(popup.dataset.mac) : null;
+    if (therm) showHistoryHeader(therm);
+}
+
 async function loadThermometerList() {
     try {
         const response = await apiFetch('thermometer-list');
@@ -687,11 +788,7 @@ async function loadThermometerList() {
                             <span class="thermometer-title">${escapeHtml(displayName)}</span>${therm.hidden ? ' <small class="sensor-hidden-tag">Hidden</small>' : ''}
                         </div>
                         <div class="current-readings">
-                            <span class="temperature">${Math.round(tempValue(therm.temp))}${tempUnitLabel()}</span>
-                            ${therm.humidity !== null ? `<span class="humidity">${therm.humidity}%</span>` : ''}
-                            ${therm.hue ? hueSensorReadingsHtml(therm.hue) : ''}
-                            ${/^AC/.test(therm.mac) && / AC$/.test(therm.model || '') ? '<span class="battery thermostat-wired" title="An air conditioner\'s own sensor: no battery"><i class="fas fa-plug"></i></span>'
-                                : `<span class="battery" style="color:${getBatteryColor(therm.battery)}">${therm.battery}%<i class="fas ${getBatteryIcon(therm.battery)}" style="margin-left:3px"></i></span>`}
+                            ${sensorReadingsHtml(therm)}
                         </div>
                     </div>
                     ${stale ? `
@@ -1037,7 +1134,10 @@ function updateSensorMenuAlert(thermometers) {
 async function checkSensorHealth() {
     try {
         const response = await apiFetch('thermometer-list');
-        if (response.success) updateSensorMenuAlert(response.thermometers);
+        if (response.success) {
+            updateSensorMenuAlert(response.thermometers);
+            showNewSensorReadings(response.thermometers);
+        }
     } catch (error) {
         console.error('Sensor health check error:', error);
     }

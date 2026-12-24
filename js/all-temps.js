@@ -123,7 +123,22 @@ function setAllTempsStatus(message) {
     status.style.display = message ? 'block' : 'none';
 }
 
-async function loadAllTempHistory() {
+// Sensor Data keeps itself current while it's open: a minute for the short ranges, five for the averages of the long
+// ones. A tooltip being read puts it off, up to a second turn.
+let allTempsLoadedAt = 0;
+function refreshAllTemps() {
+    if (document.hidden || !allTempsLoadedAt || !document.getElementById('sensors-data-panel')?.getClientRects().length) return;
+    const every = ['168', '720'].includes(allTempsView.range) ? 300000 : 60000;
+    const age = Date.now() - allTempsLoadedAt;
+    if (age < every || (age < every * 2 && allTempsCharts().some(chart => chart.getActiveElements().length))) return;
+    allTempsLoadedAt = Date.now();
+    loadAllTempHistory(true);
+}
+setInterval(refreshAllTemps, 5000);
+document.addEventListener('visibilitychange', refreshAllTemps);
+
+// quiet: a refresh while it's open - no "Loading", no fading, no animation, and a failure waits for the next one
+async function loadAllTempHistory(quiet = false) {
     const range = allTempsView.range;
     const wrap = document.querySelector('#all-temps-popup .at-wrap');
     const request = ++allTempsRequest;
@@ -131,8 +146,8 @@ async function loadAllTempHistory() {
     const forecastHours = { today: null, '24': 12, '48': 24 }[range];
     const showForecast = range in { today: 1, '24': 1, '48': 1 };
 
-    wrap.classList.add('loading');
-    setAllTempsStatus(range === '720' ? 'Loading 30 days of readings…' : 'Loading…');
+    if (!quiet) wrap.classList.add('loading');
+    if (!quiet) setAllTempsStatus(range === '720' ? 'Loading 30 days of readings…' : 'Loading…');
 
     try {
         const [data, advice] = await Promise.all([
@@ -213,16 +228,19 @@ async function loadAllTempHistory() {
 
         const view = {
             range, bucketMs, xMin, xMax, forecast,
+            quiet,
             nights: range === '720' ? [] : (data.nights || []).map(n => n.map(t => parseLocalTimestamp(t).getTime()))
         };
         window.allTempsChart = renderAllTempsChart('all-temps-chart', window.allTempsChart, 'temperature', '°', view);
         window.allHumidityChart = renderAllTempsChart('all-humidity-chart', window.allHumidityChart, 'humidity', '%', view);
+        allTempsLoadedAt = Date.now();
         document.getElementById('all-temps-forecast-key').style.display = forecast.length ? '' : 'none';
         setAllTempsStatus('');
 
     } catch (error) {
         if (request !== allTempsRequest) return;
         console.error('Error loading temperature history:', error);
+        if (quiet) return;
         setAllTempsStatus('Could not load temperature history.');
         showError('Failed to load temperature history: ' + error.message);
     } finally {
@@ -233,12 +251,14 @@ async function loadAllTempHistory() {
 // The charts' key: a chip per sensor in its line's color, dimmed while hidden
 function renderAllTempsSensors() {
     const container = document.getElementById('all-temps-sensors');
+    const scrolled = container.scrollLeft;
     container.innerHTML = allTempsSensors.map(s => {
         const hidden = allTempsView.hidden.has(s.mac);
         return `<button type="button" class="history-series-chip${hidden ? ' off' : ''}" data-mac="${escapeHtml(s.mac)}" aria-pressed="${!hidden}"
                     style="--series-color: ${s.color}" title="${hidden ? 'Show' : 'Hide'} on the charts">
                     <span class="history-series-swatch${s.outside ? ' dashed' : ''}"></span>${escapeHtml(s.name)}</button>`;
     }).join('');
+    container.scrollLeft = scrolled;
 
     container.querySelectorAll('[data-mac]').forEach(chip => {
         chip.addEventListener('click', () => toggleAllTempsSensor(chip));
@@ -513,7 +533,7 @@ function renderAllTempsChart(canvasId, existing, field, unit, view) {
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            animation: { duration: 300 },
+            animation: view.quiet ? false : { duration: 300 },
             interaction: { mode: 'nearest', axis: 'x', intersect: false },
             layout: { padding: { top: 4, right: 4 } },
             scales: {

@@ -114,8 +114,8 @@ curl_close($curl);
         <script src="js/timer-popup.js?v=202612240140"></script>
         <script src="js/comfort-zones.js?v=20261217u"></script>
         <script src="js/data-table.js?v=202612232300"></script>
-        <script src="js/temperature.js?v=202612232300"></script>
-        <script src="js/all-temps.js?v=202612232300"></script>
+        <script src="js/temperature.js?v=202612240500"></script>
+        <script src="js/all-temps.js?v=202612240500"></script>
         <script src="js/house-map.js?v=202612202100"></script>
         <script src="js/live-video.js?v=20261216a"></script>
         <script src="js/cameras.js?v=202612240300"></script>
