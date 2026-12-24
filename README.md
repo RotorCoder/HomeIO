@@ -140,7 +140,7 @@ there's something to install.
   sensors that report them. Each reading has its own chart, and pointing at one shows the same moment on the other. They fill
   the screen, update while they're open, and have the highs, lows and data table a tap away.
 - **Comfort zones**, freezing to hot and very dry to very humid, with battery and signal levels too (Bluetooth, Wi-Fi and
-  Zigbee): they shade the charts, which are scaled to the zones around the readings, and color the readings on cards, room headers and the House Map. An admin sets the limits.
+  Zigbee): they shade the charts, with a line where each starts, and color the readings on cards, room headers and the House Map. An admin sets the limits.
 - Air conditioners: LG (ThinQ) and Midea / Arctic King units, with modes, fan and target temperature.
 - **Smart plugs as thermostats** (a heater, fan, humidifier or dehumidifier plug): the same card as the Sensi
   thermostat, with the temperature to keep, a timer and a mode (Auto, On, Off), and what it's doing (heating, idle,
