@@ -14,7 +14,7 @@ const COMFORT_ZONES = [
     { key: 'hot', name: 'Hot', rgb: '239, 68, 68' }
 ];
 const COMFORT_LIMIT_DEFAULTS = { temp: [32, 62, 67, 76, 82], humidity: [31, 38, 45, 55, 62, 69], battery: [10, 20],
-                                 signal: [-88, -75], wifi: [-70, -60], link: [80, 150] };
+                                 signal: [-95, -75], wifi: [-70, -60], link: [80, 150] };
 // A sensor's signal, best first: Bluetooth and Wi-Fi (the air conditioners' sensors) in dBm, Zigbee link quality 0-255.
 // min: from setComfortZones; the last has none that matters
 const signalLevels = (...names) => [

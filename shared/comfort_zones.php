@@ -5,10 +5,12 @@
 //   humidity  %: dry (orange) from, slightly dry (yellow) from, comfortable from, comfortable to, slightly humid (yellow)
 //             to, humid (orange) to; red outside them
 //   battery   %: fair (orange) from, good (green) from; low (red) below (sensors' batteries)
-//   signal    dBm: OK (orange) from, strong (green) from; weak (red) below (Bluetooth sensors). wifi: the same for the air
+//   signal    dBm: OK (orange) from, strong (green) from; weak (red) below, about where readings
+//             start going missing: 14 days of history to 2026-12-24 had 56+ of 60 an hour at -94, 47 at -96, 8 at -98
+//             (Bluetooth sensors). wifi: the same for the air
 //             conditioners' Wi-Fi. link: a Zigbee sensor's link quality (0-255), fair and good from
 const COMFORT_ZONE_DEFAULTS = ['temp' => [32, 62, 67, 76, 82], 'humidity' => [31, 38, 45, 55, 62, 69], 'battery' => [10, 20],
-                                'signal' => [-88, -75], 'wifi' => [-70, -60], 'link' => [80, 150]];
+                                'signal' => [-95, -75], 'wifi' => [-70, -60], 'link' => [80, 150]];
 const COMFORT_ZONE_NAMES = [
     'temp' => ['Cold', 'Cool', 'Comfortable', 'Warm', 'Hot'],
     'humidity' => ['Dry', 'Slightly dry', 'Comfortable from', 'Comfortable to', 'Slightly humid', 'Humid'],
