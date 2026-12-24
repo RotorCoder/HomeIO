@@ -4086,6 +4086,11 @@ $app->get('/admin-links', function (Request $request, Response $response) use ($
         $links[] = ['title' => 'Frigate', 'icon' => 'fa-film', 'url' => 'frigate-sso.php',
                     'note' => 'Camera recordings, events and detection settings, opened signed in (home network only, admins with a second factor)'];
     }
+    if (!empty($config['unifi_ui_url'])) {
+        // Not behind the admin gate: UniFi's own port, with its own login
+        $links[] = ['title' => 'UniFi Network', 'icon' => 'fa-wifi', 'url' => $config['unifi_ui_url'],
+                    'note' => 'Router, switch and Wi-Fi (home network only, its own login; the browser warns about its certificate the first time)'];
+    }
     if (is_dir('/var/www/html/phpMyAdmin')) {
         $links[] = ['title' => 'phpMyAdmin', 'icon' => 'fa-database', 'url' => 'admin-gate.php?to=phpmyadmin',
                     'note' => 'The HomeIO database (home network only, admins with a second factor; then its own login)'];

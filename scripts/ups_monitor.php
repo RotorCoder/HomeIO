@@ -25,6 +25,7 @@ $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 
 const UPS_CHECK_SECONDS = 2;
 const UPS_ALERT_SECONDS = 5;    // on battery this long before the phone is told
+const BACK_ALERT_WAIT_SECONDS = 900;  // "Power is back" waits this long at most for the internet to answer
 const UPS_LOST_SECONDS = 60;    // unreadable this long: told once
 const GENERATOR_CHECK_SECONDS = 30;
 const GENERATOR_ALERT_SECONDS = 600;  // the generator's Wi-Fi gone this long before the phone is told
@@ -42,6 +43,8 @@ $lastSeen = time();
 $lostAlerted = false;
 $replaceAlertedDay = null;
 $published = null;
+$backMessage = null;  // a "Power is back" alert waiting for the internet, until $backUntil
+$backUntil = 0;
 
 // The generator's Wi-Fi module: told once when it has been off the network for GENERATOR_ALERT_SECONDS, and again when
 // it's back. The "offline since" time is kept in settings so a restart neither forgets nor repeats an alert.
@@ -80,6 +83,21 @@ function generatorWatch($pdo, $outage, $log) {
             . 'If the Mobile Link app shows it offline too, the generator\'s controller or Wi-Fi module may have lost power '
             . '(check its breaker), or Wi-Fi in the garage may be down.', $outage ? 4 : 3, ['warning', 'zap'], 'power');
     }
+}
+
+function measureBattery($pdo, $outage, $seconds, $log) {
+    if (!isset($outage['charge_from']) || $outage['lowest_charge'] === null) return;
+    $loads = $outage['loads'] ?? [];
+    $test = upsSaveBatteryTest($pdo, $seconds, (int)$outage['charge_from'], (int)$outage['lowest_charge'],
+        $loads ? array_sum($loads) / count($loads) : null, $outage['rated_full'] ?? null);
+    if ($test) $log->logInfoMsg("Battery measured: {$test['pct_per_second']} %/s at {$test['load']}% load, full "
+        . powerDurationText($test['full_seconds']) . ($test['health'] !== null ? ", health {$test['health']}%" : ''));
+}
+
+function internetAnswers() {
+    $socket = @fsockopen('ssl://' . parse_url(NOTIFY_DEFAULT_SERVER, PHP_URL_HOST), 443, $errno, $error, 3);
+    if ($socket) fclose($socket);
+    return (bool)$socket;
 }
 
 function powerActivity($pdo, $label) {
@@ -159,15 +177,16 @@ while (true) {
             if (!$outage['alerted'] && $now - $outage['started'] >= UPS_ALERT_SECONDS) {
                 $outage['alerted'] = 1;
                 $pdo->prepare("UPDATE power_outages SET alerted = 1 WHERE id = ?")->execute([$outage['id']]);
-                // Minutes as measured on this battery when there's a measurement (the UPS's own guess assumes a new one)
+                // How long it lasts, as measured on this battery (never the UPS's own guess: far too long)
                 $measured = upsWithMeasured($pdo, $ups)['measured'] ?? null;
-                $left = $measured ? 'about ' . powerDurationText($measured['to_shutdown_seconds']) . ' before the server shuts down, as measured'
-                                  : "about {$ups['runtime_minutes']} min at this load";
-                sendNotification('Power is out', "The server is running on its UPS battery ({$ups['charge']}%, $left). "
+                $left = $measured ? ', about ' . powerDurationText($measured['to_shutdown_seconds']) . ' before the server shuts down, as measured'
+                                  : '';
+                sendNotification('Power is out', "The server is running on its UPS battery ({$ups['charge']}%$left). "
                     . "If the generator takes over, it'll say power is back (not during your blackout hours).", 5, ['zap', 'warning'], 'power');
             }
             if ($ups['low_battery'] && !$lowAlerted) {
                 $lowAlerted = true;
+                measureBattery($pdo, $outage, $now - $outage['started'], $log);  // now: the server is about to be shut down
                 $log->logErrorMsg("Low battery ({$ups['charge']}%)");
                 powerActivity($pdo, "UPS battery low ({$ups['charge']}%): the server is shutting down");
                 sendNotification('UPS battery low', "The server's UPS is down to {$ups['charge']}%. The server is shutting down "
@@ -177,21 +196,24 @@ while (true) {
             $seconds = $now - $outage['started'];
             $pdo->prepare("UPDATE power_outages SET ended_at = NOW(), seconds = ? WHERE id = ?")->execute([$seconds, $outage['id']]);
             $log->logInfoMsg('Power back after ' . powerDurationText($seconds));
-            // Long enough with a big enough drop: a new measurement of the battery
-            if (isset($outage['charge_from']) && $outage['lowest_charge'] !== null) {
-                $loads = $outage['loads'] ?? [];
-                $test = upsSaveBatteryTest($pdo, $seconds, (int)$outage['charge_from'], (int)$outage['lowest_charge'],
-                    $loads ? array_sum($loads) / count($loads) : null, $outage['rated_full'] ?? null);
-                if ($test) $log->logInfoMsg("Battery measured: {$test['pct_per_second']} %/s at {$test['load']}% load, full "
-                    . powerDurationText($test['full_seconds']) . ($test['health'] !== null ? ", health {$test['health']}%" : ''));
-            }
+            // Long enough with a big enough drop: a new measurement of the battery (one that ran it down to the shutdown was
+            // measured then: what's needed for it isn't kept over a restart)
+            measureBattery($pdo, $outage, $seconds, $log);
             powerActivity($pdo, 'came back after ' . powerDurationText($seconds));
             if ($outage['alerted']) {
-                sendNotification('Power is back', 'Power came back after ' . powerDurationText($seconds)
-                    . " (utility or generator). The UPS battery got down to {$outage['lowest_charge']}%.", 3, ['zap', 'white_check_mark'], 'power');
+                $backMessage = 'Power came back after ' . powerDurationText($seconds)
+                    . " (utility or generator). The UPS battery got down to {$outage['lowest_charge']}%.";
+                $backUntil = $now + BACK_ALERT_WAIT_SECONDS;
             }
             $outage = null;
             $lowAlerted = false;
+        }
+
+        // Once the internet answers: after a shutdown the server is often up before the network is
+        if ($backMessage !== null && ($now >= $backUntil || internetAnswers())) {
+            $message = $backMessage;
+            $backMessage = null;
+            sendNotification('Power is back', $message, 3, ['zap', 'white_check_mark'], 'power');
         }
 
         if ($ups['replace_battery'] && $replaceAlertedDay !== date('Y-m-d')) {
