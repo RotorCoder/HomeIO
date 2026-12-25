@@ -22,13 +22,30 @@ function plugSetText(climate, value) {
     return climate.measure === 'humidity' ? `${Math.round(value)}%` : tempText(value);
 }
 
+// "4:07" until its rest (the run limit's) is over
+function plugRestLeft(until) {
+    const seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+    const minutes = Math.floor(seconds / 60), pad = n => String(n).padStart(2, '0');
+    return `${minutes >= 60 ? `${Math.floor(minutes / 60)}:${pad(minutes % 60)}` : minutes}:${pad(seconds % 60)}`;
+}
+
+// The countdown, each second on the cards of plugs that are resting (and once more as it ends)
+const plugsResting = new Set();
+setInterval(() => {
+    Object.entries(plugClimates).forEach(([id, climate]) => {
+        const resting = climate.auto && climate.resting_until && parseLocalTimestamp(climate.resting_until) > Date.now();
+        if (resting || plugsResting.has(id)) refreshPlugThermostats(id);
+        plugsResting[resting ? 'add' : 'delete'](id);
+    });
+}, 1000);
+
 function plugThermostatStatus(id, online, powerState) {
     const climate = plugClimates[id];
     if (!online) return offlineText(deviceStates.get(id));
     if (climate.auto && climate.stale) return 'Sensor not updating';
     if (climateIconState(id, powerState) === 'active') return PLUG_WORKING[climate.mode];
     const rest = climate.resting_until ? parseLocalTimestamp(climate.resting_until) : null;
-    if (climate.auto && rest > Date.now()) return `Resting until ${rest.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    if (climate.auto && rest > Date.now()) return `Resting · ${plugRestLeft(rest)} left`;
     if (climate.auto) return 'Idle';
     return powerState === 'on' ? 'On' : 'Off';
 }
