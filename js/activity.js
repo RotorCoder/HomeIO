@@ -192,6 +192,11 @@ function activityDayLabel(date) {
     return date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
+// "9:26:34.123 PM"; an entry from before milliseconds were kept (2026-12-24) goes without them
+function activityTime(at) {
+    return at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit', ...(at.getMilliseconds() ? { fractionalSecondDigits: 3 } : {}) });
+}
+
 function renderActivity() {
     document.querySelectorAll('#activity-filter button').forEach(button =>
         button.classList.toggle('active', button.dataset.filter === activityFilter));
@@ -224,7 +229,7 @@ function renderActivity() {
             : entry.source_name;
         html += `
             <div class="activity-row ${seen && !seen.has(activityKey(entry)) ? 'activity-new' : ''}">
-                <span class="activity-time">${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
+                <span class="activity-time">${activityTime(at)}</span>
                 <i class="fas ${source.icon} activity-source-icon activity-${escapeHtml(entry.source_type)}" title="${escapeHtml(source.label || '')}"></i>
                 <span class="activity-text">
                     <strong class="activity-device">${escapeHtml(entry.target_name || 'Unknown device')}</strong>

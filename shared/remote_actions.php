@@ -22,6 +22,8 @@ function ensureRemoteActionSchema($pdo) {
             ADD UNIQUE KEY unique_button_action (remote_name, button_number, position)");
     }
     $pdo->exec("ALTER TABLE remote_buttons ADD COLUMN IF NOT EXISTS extra_actions TEXT NULL AFTER command");
+    // When it was pressed, to the millisecond (Activity shows it)
+    $pdo->exec("ALTER TABLE remote_buttons MODIFY `timestamp` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3)");
     $done = true;
     schemaMarkReady(__FUNCTION__, __FILE__);
 }

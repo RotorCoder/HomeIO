@@ -3567,6 +3567,12 @@ body {
 	font-variant-numeric: tabular-nums;
 }
 
+/* Activity's go to the millisecond (js/activity.js activityTime) */
+#activity-list .activity-time {
+	width: 6.4rem;
+	white-space: nowrap;
+}
+
 .activity-source-icon {
 	flex: none;
 	width: 1.2rem;

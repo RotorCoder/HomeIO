@@ -12,7 +12,7 @@ function ensureActivityTable($pdo) {
     }
     $pdo->exec("CREATE TABLE IF NOT EXISTS activity_log (
         id INT AUTO_INCREMENT PRIMARY KEY,
-        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
         source_type VARCHAR(10) NOT NULL,
         source_name VARCHAR(50),
         target_type VARCHAR(12) NOT NULL,
@@ -21,6 +21,8 @@ function ensureActivityTable($pdo) {
         command TEXT,
         KEY idx_created (created_at)
     )");
+    // To the millisecond since 2026-12-24 (remote presses too: shared/remote_actions.php); older entries end in .000
+    $pdo->exec("ALTER TABLE activity_log MODIFY created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)");
     $done = true;
     schemaMarkReady(__FUNCTION__, __FILE__);
 }
@@ -33,7 +35,7 @@ function logActivity($pdo, $sourceType, $sourceName, $targetType, $targetId, $ta
         ensureActivityTable($pdo);
         $pdo->prepare("
             INSERT INTO activity_log (created_at, source_type, source_name, target_type, target_id, target_name, command)
-            VALUES (COALESCE(?, NOW()), ?, ?, ?, ?, ?, ?)
+            VALUES (COALESCE(?, NOW(3)), ?, ?, ?, ?, ?, ?)
         ")->execute([$at, $sourceType, $sourceName, $targetType, $targetId, $targetName, json_encode($command)]);
         if (function_exists('homeioNudge')) homeioNudge('activity');  // an open Activity view shows it now
     } catch (Exception $e) {
