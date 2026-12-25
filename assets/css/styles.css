@@ -11507,7 +11507,7 @@ html[data-theme="dark"] .compact-fridge.on {
 .fridge-stats .history-stat-label i.fridge-cooling { color: #60a5fa; }
 .fridge-stats .history-stat-label i.fridge-heating { color: #f97316; }
 
-/* A resting heater's countdown doesn't shift as it ticks (js/plug-thermostat.js plugRestLeft) */
+/* A heater's time doesn't shift as it ticks (js/plug-thermostat.js plugClock) */
 .plug-status {
 	font-variant-numeric: tabular-nums;
 }

@@ -203,6 +203,27 @@ function leavePlugAuto($pdo, $type, $id) {
     foreach ($devices as $device) $leave->execute([$device]);
 }
 
+// When a plug that's on started its run, for its card ("Heating · 4:07"), or null: when it last came on, or for a heater that
+// has been drawing next to nothing since (its own thermostat had it resting), its first reading over HEATING_WATTS_MIN
+// after that (they're logged about once a minute). A heater needs a moment to light: a low reading just after coming on
+// doesn't count.
+const HEATING_WATTS_MIN = 100;  // as js/devices.js HEATING_WATTS
+const HEATING_START_SECONDS = 90;
+function climateWorkingSince($pdo, $device, $mode) {
+    $stmt = $pdo->prepare("SELECT MIN(changed_at) FROM device_state_log WHERE device = ? AND id > COALESCE(
+                               (SELECT MAX(id) FROM device_state_log WHERE device = ? AND NOT (power_state <=> 'on' AND online = 1)), 0)");
+    $stmt->execute([$device, $device]);
+    $on = $stmt->fetchColumn();
+    if (!$on || $mode !== 'heat') return $on ?: null;
+    $stmt = $pdo->prepare("SELECT MAX(recorded_at) FROM device_power_log WHERE device = ? AND recorded_at > ? + INTERVAL ? SECOND AND power <= ?");
+    $stmt->execute([$device, $on, HEATING_START_SECONDS, HEATING_WATTS_MIN]);
+    $low = $stmt->fetchColumn();
+    if (!$low) return $on;
+    $stmt = $pdo->prepare("SELECT MIN(recorded_at) FROM device_power_log WHERE device = ? AND recorded_at > ?");
+    $stmt->execute([$device, $low]);
+    return $stmt->fetchColumn() ?: null;
+}
+
 // Plugs with thermostat mode set up as device => {auto, mode, measure, low, high, value}, for the cards (Auto button)
 function activePlugClimates($pdo) {
     ensureClimateTable($pdo);
@@ -210,16 +231,21 @@ function activePlugClimates($pdo) {
     foreach (climateSensors($pdo) as $sensor) $sensors[$sensor['id']] = $sensor;
     $out = [];
     $waiting = deviceResumeWaiting($pdo);  // shared/device_resume.php
-    foreach ($pdo->query("SELECT c.device, c.auto, c.sensor, c.mode, c.low, c.high, c.heat_max, c.rest_until FROM plug_climate c
+    foreach ($pdo->query("SELECT c.device, c.auto, c.sensor, c.mode, c.low, c.high, c.heat_max, c.rest_until, c.on_since, c.max_on_minutes, c.rest_minutes,
+                                 d.online AND COALESCE(d.powerState, d.preferredPowerState) = 'on' AS is_on FROM plug_climate c
                           JOIN devices d ON d.device = c.device WHERE c.enabled = 1 AND d.power_lock IS NULL")->fetchAll(PDO::FETCH_ASSOC) as $row) {
         $measure = CLIMATE_MODES[$row['mode']]['measure'] ?? 'temp';
         $sensor = $sensors[$row['sensor']] ?? null;
+        // In Auto with a run limit, its run is timed from on_since (runPlugClimates ends it after max_on_minutes)
+        $limited = $row['auto'] && $row['max_on_minutes'] !== null && $row['rest_minutes'] !== null;
         $out[$row['device']] = ['auto' => (bool)$row['auto'], 'mode' => $row['mode'], 'measure' => $measure,
                                 'low' => (float)$row['low'], 'high' => (float)$row['high'], 'value' => isset($sensor[$measure]) ? round($sensor[$measure]) : null,  // whole numbers: a card isn't redrawn for tenths
                                 'sensor' => $row['sensor'], 'sensor_name' => $sensor['name'] ?? null,
                                 'heat_max' => $row['heat_max'] !== null ? (int)$row['heat_max'] : null,
                                 'resume' => ($waiting[$row['device']]['name'] ?? '') === 'turn' ? $waiting[$row['device']]['value'] : null,  // offline: On or Off when it's back
                                 'resting_until' => $row['rest_until'] && strtotime($row['rest_until']) > time() ? $row['rest_until'] : null,
+                                'working_since' => !$row['is_on'] ? null : ($limited && $row['on_since'] ? $row['on_since'] : climateWorkingSince($pdo, $row['device'], $row['mode'])),
+                                'run_minutes' => $limited ? (int)$row['max_on_minutes'] : null,
                                 'temp' => isset($sensor['temp']) ? round($sensor['temp']) : null, 'humidity' => $sensor['humidity'] ?? null,  // both, for the card
                                 // not updating: Auto holds it off (runPlugClimate); the card says so
                                 'stale' => !$sensor || empty($sensor['updated'])
