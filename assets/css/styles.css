@@ -11380,3 +11380,96 @@ html[data-theme="dark"] .history-graph {
 #electricity-popup .house-line-plugs {
 	margin-top: .6rem;
 }
+
+/* The compact refrigerator (js/custom-icons.js): in the icon color when off; on, its black door in a light outline with the
+   blue sticker; its compressor running (js/devices.js refreshFlameIcons .appliance-cooling), a snowflake turns on the door */
+.compact-fridge {
+	display: block;
+	width: 2rem;
+	height: 2.25rem;
+	margin: -.12rem 0;
+	overflow: visible;
+}
+
+.compact-fridge .fr-line {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.35;
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+
+.compact-fridge .fr-line.thin {
+	stroke-width: .8;
+	opacity: .6;
+}
+
+.compact-fridge .fr-hinge {
+	stroke-width: 1.5;
+}
+
+.compact-fridge .fr-badge {
+	fill: currentColor;
+	opacity: .85;
+}
+
+.compact-fridge .fr-sticker {
+	fill: currentColor;
+	opacity: .6;
+}
+
+.compact-fridge .fr-snow {
+	display: none;
+	fill: none;
+	stroke: #60a5fa;
+	stroke-width: 1.1;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	transform-origin: 15px 22.6px;
+}
+
+.compact-fridge.on {
+	color: #4b5563;
+}
+
+.compact-fridge.on .fr-door {
+	fill: #15171b;
+}
+
+.compact-fridge.on .fr-top {
+	fill: #2b2f36;
+}
+
+.compact-fridge.on .fr-line.thin,
+.compact-fridge.on .fr-badge {
+	stroke: #9ca3af;
+}
+
+.compact-fridge.on .fr-badge {
+	fill: #d1d5db;
+	stroke: none;
+}
+
+.compact-fridge.on .fr-sticker {
+	fill: #0ea5e9;
+	opacity: 1;
+}
+
+html[data-theme="dark"] .compact-fridge.on {
+	color: #d1d5db;
+}
+
+.appliance-cooling .compact-fridge.on .fr-snow {
+	display: block;
+	animation: fridge-snow 9s linear infinite;
+}
+
+@keyframes fridge-snow {
+	to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.appliance-cooling .compact-fridge.on .fr-snow {
+		animation: none;
+	}
+}

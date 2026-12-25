@@ -192,6 +192,26 @@ const CUSTOM_ICONS = {
                 </g>
             </svg>`
     },
+    // The shop's compact refrigerator (a black Danby): its bowed door with the grip along the top, the oval badge, the top
+    // hinge and the blue sticker, its top seen from above. Its compressor running, a snowflake turns on the door
+    // (styles.css .appliance-cooling, js/devices.js refreshFlameIcons).
+    'fa-refrigerator-compact': {
+        label: 'compact refrigerator',
+        fallback: 'fa-temperature-low',
+        terms: 'refrigerator fridge mini compact bar beer drinks cooler freezer shop garage',
+        svg: () => `
+            <svg class="custom-icon compact-fridge" viewBox="0 0 30 34" role="img" aria-label="Refrigerator">
+                <path class="fr-line fr-top" d="M5 7.4 L8.2 3 H22.6 L25 7.4 Q15 9.6 5 7.4 Z" />
+                <path class="fr-line fr-door" d="M5 7.4 Q15 9.6 25 7.4 V30.4 Q15 32.6 5 30.4 Z" />
+                <path class="fr-line thin" d="M5.6 12.2 Q15 14.4 24.4 12.2 M7.7 16.2 V27.4" />
+                <path class="fr-line fr-hinge" d="M21.3 5.6 L23.2 6.3" />
+                <ellipse class="fr-badge" cx="15" cy="10.9" rx="2.8" ry="1" />
+                <rect class="fr-sticker" x="20.6" y="15" width="2.2" height="2.2" rx=".3" />
+                <g class="fr-snow">
+                    ${[0, 60, 120, 180, 240, 300].map(a => `<path transform="rotate(${a} 15 22.6)" d="M15 22.6 V18 M13.6 18.8 L15 20.2 L16.4 18.8" />`).join('')}
+                </g>
+            </svg>`
+    },
     // A plant shelf: a wooden frame with three shelves of potted plants, a grow light bar above each shelf. On, the
     // bars glow and light the plants below; off, it's all in the icon color.
     'fa-plant-shelf': {

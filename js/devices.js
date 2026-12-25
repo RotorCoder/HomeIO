@@ -50,16 +50,24 @@ function getDeviceIcon(device, isOn = false) {
 // icons (climateIconInner). The watts come from the live power readings (applyPowerWatts).
 const FLAME_ICONS = ['fa-fire', 'fa-fire-flame-curved', 'fa-fire-flame-simple'];
 const FLAME_WATTS = 10;
+const FRIDGE_WATTS = 20;  // a compact refrigerator's compressor; its thermostat alone takes a watt or two
 function flameIconBurning(id, baseIcon, online, powerState) {
     if (!FLAME_ICONS.includes(baseIcon) || (typeof plugClimates !== 'undefined' && plugClimates[id])) return false;
     return !!Number(online) && powerState === 'on' && (powerBadgeWatts.get(id) ?? 0) > FLAME_WATTS;
 }
 
-// Start or stop the flicker on every flame-icon card, after new power readings or a switch
+// Start or stop the flicker on every flame-icon card (and the snowflake on a refrigerator's), after new power readings or a switch
 function refreshFlameIcons() {
     document.querySelectorAll('.device-card:not([data-group-id]) .device-icon[data-base-icon]').forEach(box => {
-        if (!FLAME_ICONS.includes(box.dataset.baseIcon)) return;
+        const fridge = box.dataset.baseIcon === 'fa-refrigerator-compact';
+        if (!fridge && !FLAME_ICONS.includes(box.dataset.baseIcon)) return;
         const id = box.closest('.device-card').id.replace(/^device-/, '');
+        if (fridge) {  // the drawn refrigerator: its compressor running (js/custom-icons.js)
+            const fridgeState = deviceStates.get(id);
+            box.classList.toggle('appliance-cooling', !!Number(fridgeState?.online) && fridgeState?.preferredPowerState === 'on'
+                && (powerBadgeWatts.get(id) ?? 0) > FRIDGE_WATTS);
+            return;
+        }
         // A thermostat-mode heater's icon is the Auto animation's (refreshClimateIcons): its flame keeps its own class
         // (toggling it here turned the flame white after every power reading, until the card was drawn again)
         if (typeof plugClimates !== 'undefined' && plugClimates[id]) return;
