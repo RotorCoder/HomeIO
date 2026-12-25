@@ -42,8 +42,14 @@ const APPLIANCE_TYPES = [
     // A dehumidifier: on (its fan, about 80 W) above 'watts', a run lasting while the fan goes; drying (the compressor,
     // 350-400 W) above 'drying_watts', each stretch kept in appliance_drying. No alerts.
     'dehumidifier' => ['label' => 'Dehumidifier', 'watts' => 40, 'idle_minutes' => 1, 'off_watts' => 40, 'off_grace' => 30,
-                       'drying_watts' => 200, 'quiet' => true]
+                       'drying_watts' => 200, 'quiet' => true],
+    // The shop's refrigerator (2026-12-24): its plug feeds an Inkbird controller (about 2 W) that switches the refrigerator,
+    // or on cold days a small heating pad inside it. Measured together: 34 W heating, 71 to 76 W cooling. The watts tell which: heating above 'watts', cooling (the
+    // compressor) above 'cool_watts'. Every stretch, idle too, is kept in appliance_modes. No alerts.
+    'fridge' => ['label' => 'Refrigerator', 'watts' => 12, 'idle_minutes' => 1, 'cool_watts' => 53, 'quiet' => true]
 ];
+const FRIDGE_SETTLE_SECONDS = 10;  // heating or idle counts once it has lasted this long: the watts pass by on the way to and from cooling
+const FRIDGE_GAP_SECONDS = 900;    // no reading for this long (the plug was offline): what it did meanwhile isn't known
 // The compressor stops for good once below drying_watts this long (not a dip in one reading)
 const DRYING_OFF_GRACE_SECONDS = 30;
 
@@ -80,6 +86,15 @@ function ensurePowerTables($pdo) {
     $pdo->exec("CREATE TABLE IF NOT EXISTS appliance_drying (
         id INT AUTO_INCREMENT PRIMARY KEY,
         device VARCHAR(64) NOT NULL,
+        started_at DATETIME NOT NULL,
+        ended_at DATETIME NULL,
+        energy_kwh FLOAT NOT NULL DEFAULT 0,
+        KEY idx_device_start (device, started_at)
+    )");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS appliance_modes (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        device VARCHAR(64) NOT NULL,
+        mode VARCHAR(8) NOT NULL,
         started_at DATETIME NOT NULL,
         ended_at DATETIME NULL,
         energy_kwh FLOAT NOT NULL DEFAULT 0,
@@ -123,8 +138,9 @@ function setApplianceType($pdo, $deviceId, $type) {
     $stmt->execute([$deviceId]);
     if ($stmt->fetchColumn() === $type) return false;
     $pdo->prepare("UPDATE devices SET appliance_type = ?, appliance_state = NULL, appliance_since = NULL, appliance_last_active = NULL,
-                   appliance_door_since = NULL
+                   appliance_door_since = NULL, appliance_recent = NULL
                    WHERE device = ?")->execute([$type, $deviceId]);
+    $pdo->prepare("UPDATE appliance_modes SET ended_at = NOW() WHERE device = ? AND ended_at IS NULL")->execute([$deviceId]);
     $pdo->prepare("UPDATE appliance_cycles SET ended_at = NOW() WHERE device = ? AND ended_at IS NULL")->execute([$deviceId]);
     return true;
 }
@@ -144,6 +160,11 @@ function applianceSettings($device) {
         'off_watts' => isset($device['appliance_off_watts']) && $device['appliance_off_watts'] !== null && $device['appliance_off_watts'] !== ''
             ? (float)$device['appliance_off_watts'] : ($defaults['off_watts'] ?? null),
         'off_grace' => $defaults['off_grace'] ?? APPLIANCE_OFF_GRACE_SECONDS,
+        // The refrigerator's compressor (its own number is kept in the same column as a dehumidifier's)
+        'cool_watts' => isset($defaults['cool_watts'])
+            ? (isset($device['appliance_drying_watts']) && $device['appliance_drying_watts'] !== null && $device['appliance_drying_watts'] !== ''
+                ? (float)$device['appliance_drying_watts'] : $defaults['cool_watts'])
+            : null,
         'drying_watts' => isset($defaults['drying_watts'])
             ? (isset($device['appliance_drying_watts']) && $device['appliance_drying_watts'] !== null && $device['appliance_drying_watts'] !== ''
                 ? (float)$device['appliance_drying_watts'] : $defaults['drying_watts'])
@@ -203,6 +224,7 @@ function recordPowerReading($pdo, $deviceId, $power, $voltage = null, $energy = 
             $pdo->exec("DELETE FROM device_power_log WHERE recorded_at < NOW() - INTERVAL " . POWER_KEEP_DAYS . " DAY");
             $pdo->exec("DELETE FROM appliance_cycles WHERE started_at < NOW() - INTERVAL " . APPLIANCE_CYCLE_KEEP_DAYS . " DAY");
             $pdo->exec("DELETE FROM appliance_drying WHERE started_at < NOW() - INTERVAL " . APPLIANCE_CYCLE_KEEP_DAYS . " DAY");
+            $pdo->exec("DELETE FROM appliance_modes WHERE started_at < NOW() - INTERVAL " . APPLIANCE_CYCLE_KEEP_DAYS . " DAY");
         }
     } catch (Exception $e) {
         error_log('HomeIO power reading error: ' . $e->getMessage());
@@ -213,6 +235,10 @@ function recordPowerReading($pdo, $deviceId, $power, $voltage = null, $energy = 
 function updateApplianceState($pdo, $device, $power, $now, $previousAt, $previousPower, $estimated = false) {
     $settings = applianceSettings($device);
     if (!$settings) return;
+    if ($settings['type'] === 'fridge') {
+        if (!$estimated) updateFridgeState($pdo, $device, $settings, $power, $now, $previousAt, $previousPower);
+        return;
+    }
     $id = $device['device'];
     $name = $device['preferredName'] ?: $device['device_name'];
     $label = APPLIANCE_TYPES[$settings['type']]['label'];
@@ -385,6 +411,70 @@ function updateDryingState($pdo, $device, $settings, $power, $now, $previousAt, 
     logActivity($pdo, 'auto', $label, 'device', $id, $name, ['name' => 'drying', 'value' => 'stopped', 'minutes' => $minutes], $last);
 }
 
+// The refrigerator: cooling, heating or idle (devices.appliance_state, since appliance_since), by its watts. Cooling counts at
+// once (nothing else draws that much); a change to heating or idle once it has lasted FRIDGE_SETTLE_SECONDS, from when it
+// began (kept in appliance_recent until then). Each cooling and heating run's start and end go in Activity.
+function updateFridgeState($pdo, $device, $settings, $power, $now, $previousAt, $previousPower) {
+    $id = $device['device'];
+    $name = $device['preferredName'] ?: $device['device_name'];
+    $label = APPLIANCE_TYPES['fridge']['label'];
+    $mode = $power >= $settings['cool_watts'] ? 'cooling' : ($power >= $settings['watts'] ? 'heating' : 'idle');
+    $state = in_array($device['appliance_state'], ['cooling', 'heating', 'idle'], true) ? $device['appliance_state'] : null;
+    $since = $device['appliance_since'];
+
+    $end = function ($at) use ($pdo, $id, $name, $label, &$state, $since) {
+        $pdo->prepare("UPDATE appliance_modes SET ended_at = ? WHERE device = ? AND ended_at IS NULL")->execute([$at, $id]);
+        if ($state && $state !== 'idle') {
+            $seconds = max(0, strtotime($at) - strtotime($since));
+            logActivity($pdo, 'auto', $label, 'device', $id, $name, ['name' => 'fridge', 'value' => $state, 'event' => 'stopped', 'seconds' => $seconds], $at);
+        }
+        $state = null;
+    };
+    $begin = function ($mode, $at) use ($pdo, $id, $name, $label) {
+        $pdo->prepare("INSERT INTO appliance_modes (device, mode, started_at) VALUES (?, ?, ?)")->execute([$id, $mode, $at]);
+        $pdo->prepare("UPDATE devices SET appliance_state = ?, appliance_since = ?, appliance_recent = NULL WHERE device = ?")->execute([$mode, $at, $id]);
+        if ($mode !== 'idle') {
+            logActivity($pdo, 'auto', $label, 'device', $id, $name, ['name' => 'fridge', 'value' => $mode, 'event' => 'started'], $at);
+        }
+    };
+
+    $gap = $previousAt ? strtotime($now) - strtotime($previousAt) : 0;
+    if ($state && $gap > FRIDGE_GAP_SECONDS) $end($previousAt);
+    if (!$state) {
+        $begin($mode, $now);
+        return;
+    }
+    if ($gap > 0 && $gap <= POWER_GAP_SECONDS) {
+        $average = $previousPower !== null ? ($power + (float)$previousPower) / 2 : $power;
+        $pdo->prepare("UPDATE appliance_modes SET energy_kwh = energy_kwh + ? WHERE device = ? AND ended_at IS NULL")
+            ->execute([$average * $gap / 3600 / 1000, $id]);
+    }
+    $waiting = json_decode($device['appliance_recent'] ?? '', true);
+    if ($mode === $state) {
+        if ($waiting) $pdo->prepare("UPDATE devices SET appliance_recent = NULL WHERE device = ?")->execute([$id]);
+        return;
+    }
+    if ($mode === 'cooling') {
+        $end($now);
+        $begin($mode, $now);
+    } elseif (($waiting['mode'] ?? null) !== $mode) {
+        $pdo->prepare("UPDATE devices SET appliance_recent = ? WHERE device = ?")->execute([json_encode(['mode' => $mode, 'at' => $now]), $id]);
+    } elseif (strtotime($now) - strtotime($waiting['at']) >= FRIDGE_SETTLE_SECONDS) {
+        $end($waiting['at']);
+        $begin($mode, $waiting['at']);
+    }
+}
+
+// The refrigerator's stretches (cooling, heating, idle) in the last $seconds, newest first
+function fridgeModes($pdo, $deviceId, $seconds) {
+    $stmt = $pdo->prepare("SELECT mode, started_at, ended_at, TIMESTAMPDIFF(SECOND, started_at, COALESCE(ended_at, NOW())) AS seconds,
+                                  ROUND(energy_kwh, 5) AS energy_kwh
+                           FROM appliance_modes WHERE device = ? AND COALESCE(ended_at, NOW()) > NOW() - INTERVAL ? SECOND
+                           ORDER BY started_at DESC, id DESC LIMIT 10000");
+    $stmt->execute([$deviceId, $seconds]);
+    return array_map(fn($r) => ['seconds' => (int)$r['seconds'], 'energy_kwh' => (float)$r['energy_kwh']] + $r, $stmt->fetchAll(PDO::FETCH_ASSOC));
+}
+
 // A load is over: it ended when it last drew power. byDoor: its door was opened (being unloaded, so no Done alert).
 function finishApplianceCycle($pdo, $device, $settings, $cycleId, $lastActive, $byDoor) {
     $id = $device['device'];
@@ -471,6 +561,17 @@ function applianceUnloaded($pdo, $device, $settings, $last) {
 // A sump pump's runs per hour (last hour, day, week, month), or a dehumidifier's last 24 hours (drying minutes), over the hours it was watched
 // (24, or since its first record if newer). Whole minutes and finished runs only, so the card data stays steady.
 function applianceDayStats($pdo, $deviceId, $type) {
+    if ($type === 'fridge') {  // minutes cooling and heating in the last 24 hours
+        $minutes = ['cooling' => 0, 'heating' => 0];
+        $stmt = $pdo->prepare("SELECT mode, SUM(TIMESTAMPDIFF(SECOND, GREATEST(started_at, NOW() - INTERVAL 24 HOUR), ended_at)) FROM appliance_modes
+                               WHERE device = ? AND ended_at IS NOT NULL AND ended_at > NOW() - INTERVAL 24 HOUR AND mode <> 'idle' GROUP BY mode");
+        $stmt->execute([$deviceId]);
+        foreach ($stmt->fetchAll(PDO::FETCH_KEY_PAIR) as $mode => $seconds) $minutes[$mode] = (int)round($seconds / 60);
+        $stmt = $pdo->prepare("SELECT MIN(started_at) FROM appliance_modes WHERE device = ?");
+        $stmt->execute([$deviceId]);
+        $first = $stmt->fetchColumn();
+        return ['hours' => $first ? max(1, min(24, (int)floor((time() - strtotime($first)) / 3600))) : 24] + $minutes;
+    }
     $table = $type === 'dehumidifier' ? 'appliance_drying' : 'appliance_cycles';
     $stmt = $pdo->prepare("SELECT MIN(started_at) FROM $table WHERE device = ?");
     $stmt->execute([$deviceId]);
@@ -521,6 +622,12 @@ function lastDrying($pdo, $deviceId) {
     return $row ? ['started_at' => $row['started_at'], 'ended_at' => $row['ended_at'], 'seconds' => (int)$row['seconds']] : null;
 }
 
+function lastFridgeModes($pdo, $deviceId) {
+    $stmt = $pdo->prepare("SELECT mode, MAX(ended_at) FROM appliance_modes WHERE device = ? AND mode <> 'idle' AND ended_at IS NOT NULL GROUP BY mode");
+    $stmt->execute([$deviceId]);
+    return (object)$stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+}
+
 // A device's appliance status for its card: null when it isn't an appliance
 function applianceStatus($pdo, $device) {
     $settings = applianceSettings($device);
@@ -551,7 +658,9 @@ function applianceStatus($pdo, $device) {
         // A dehumidifier: drying (compressor on) since, or null, and its last finished drying stretch
         'drying_since' => $settings['drying_watts'] !== null ? ($device['appliance_drying_since'] ?? null) : null,
         // The last 24 hours summed up for the card (finished runs only, so it only changes as a run ends)
-        'day_stats' => in_array($settings['type'], ['pump', 'dehumidifier'], true) ? applianceDayStats($pdo, $device['device'], $settings['type']) : null,
+        'day_stats' => in_array($settings['type'], ['pump', 'dehumidifier', 'fridge'], true) ? applianceDayStats($pdo, $device['device'], $settings['type']) : null,
+        // The refrigerator: when it last cooled and last heated
+        'last_modes' => $settings['type'] === 'fridge' ? lastFridgeModes($pdo, $device['device']) : null,
         'last_drying' => $settings['drying_watts'] !== null ? lastDrying($pdo, $device['device']) : null,
         // Emptied since its last load ended (the washer when the dryer started; the dryer when its door opened): idle,
         // not "Done"

@@ -1923,7 +1923,7 @@ $app->post('/update-device-config', function (Request $request, Response $respon
         if (isset($data['appliance_drying_watts']) && $data['appliance_drying_watts'] !== '') {
             $data['appliance_drying_watts'] = (float)$data['appliance_drying_watts'];  // a dehumidifier's compressor
             if ($data['appliance_drying_watts'] < 1 || $data['appliance_drying_watts'] > 3000) {
-                throw new Exception('Drying above must be 1 to 3000 W');
+                throw new Exception('The watts must be 1 to 3000');
             }
             ensurePowerTables($pdo);
         }
@@ -3191,16 +3191,16 @@ $app->get('/activity', function (Request $request, Response $response) use ($con
 
         $stmt = $pdo->prepare("
             SELECT created_at AS at, source_type, source_name, NULL AS button, target_type, target_id, target_name, command,
-                   NULL AS extra_actions
+                   NULL AS extra_actions, id
             FROM activity_log
             WHERE created_at > NOW() - INTERVAL ? SECOND$logWhere
             UNION ALL
             SELECT rb.timestamp, 'remote', COALESCE(rn.display_name, rb.remote_name), rb.button_number,
-                   rb.target_type, rb.target_id, NULL, rb.command, rb.extra_actions
+                   rb.target_type, rb.target_id, NULL, rb.command, rb.extra_actions, rb.id
             FROM remote_buttons rb
             LEFT JOIN remote_names rn ON rn.remote_name = rb.remote_name
             WHERE rb.timestamp > NOW() - INTERVAL ? SECOND AND rb.status = 'executed' AND rb.target_type IN ('device', 'group')$remoteWhere
-            ORDER BY at DESC
+            ORDER BY at DESC, id DESC
             LIMIT 1000
         ");
         $stmt->execute(array_merge($args, $remoteArgs));
@@ -3390,6 +3390,8 @@ $app->get('/power-history', function (Request $request, Response $response) use 
                              'energy_kwh' => (float)$cycle['energy_kwh'], 'peak_power' => (float)$cycle['peak_power']];
             }
         }
+        // A refrigerator: its cooling, heating and idle stretches (shared/power.php updateFridgeState)
+        $modes = $appliance && $appliance['type'] === 'fridge' ? fridgeModes($pdo, $params['device'], $hours * 3600) : [];
         // A dehumidifier: its drying (compressor) stretches in the period too, newest first
         $drying = [];
         if ($appliance && $appliance['type'] === 'dehumidifier') {
@@ -3481,6 +3483,7 @@ $app->get('/power-history', function (Request $request, Response $response) use 
             'appliance' => $appliance,
             'cycles' => $cycles,
             'drying' => $drying,
+            'modes' => $modes,
             'current' => [
                 'power' => $now['power'] !== null ? (float)$now['power'] : null,
                 'voltage' => $now['voltage'] !== null ? (float)$now['voltage'] : null,
@@ -3532,6 +3535,23 @@ $app->get('/device-state-history', function (Request $request, Response $respons
             $stmt = $pdo->prepare("SELECT appliance_type FROM devices WHERE device = ?");
             $stmt->execute([$devices[0]]);
             $applianceType = $stmt->fetchColumn();
+            if ($applianceType === 'fridge') {  // Heating (0) / Idle (50) / Cooling (100); offline where nothing was recorded
+                ensurePowerTables($pdo);
+                $points = [];
+                $start = strtotime($since);
+                $last = $start;
+                foreach (array_reverse(fridgeModes($pdo, $devices[0], $seconds)) as $run) {
+                    $from = max($start, strtotime($run['started_at']));
+                    if ($points && $from > $last) $points[] = ['t' => $last, 'on' => false, 'brightness' => null, 'online' => false];
+                    $points[] = ['t' => $from, 'on' => true, 'brightness' => ['heating' => 0, 'idle' => 50, 'cooling' => 100][$run['mode']], 'online' => true];
+                    $last = $run['ended_at'] !== null ? strtotime($run['ended_at']) : time();
+                }
+                if ($points && $last < time() - 60) $points[] = ['t' => $last, 'on' => false, 'brightness' => null, 'online' => false];
+                $first = $pdo->prepare("SELECT UNIX_TIMESTAMP(MIN(started_at)) FROM appliance_modes WHERE device = ?");
+                $first->execute([$devices[0]]);
+                return sendSuccessResponse($response, ['points' => $points, 'dimmable' => false, 'mode' => 'fridge',
+                    'since' => $start, 'recorded_since' => $first->fetchColumn() ?: null]);
+            }
             if ($applianceType === 'dehumidifier') {
                 // Off / Fan / Drying: its runs (the fan going) and its drying stretches (the compressor), as a level
                 // (brightness 50 = fan, 100 = drying)

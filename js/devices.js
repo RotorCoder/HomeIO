@@ -50,24 +50,16 @@ function getDeviceIcon(device, isOn = false) {
 // icons (climateIconInner). The watts come from the live power readings (applyPowerWatts).
 const FLAME_ICONS = ['fa-fire', 'fa-fire-flame-curved', 'fa-fire-flame-simple'];
 const FLAME_WATTS = 10;
-const FRIDGE_WATTS = 20;  // a compact refrigerator's compressor; its thermostat alone takes a watt or two
 function flameIconBurning(id, baseIcon, online, powerState) {
     if (!FLAME_ICONS.includes(baseIcon) || (typeof plugClimates !== 'undefined' && plugClimates[id])) return false;
     return !!Number(online) && powerState === 'on' && (powerBadgeWatts.get(id) ?? 0) > FLAME_WATTS;
 }
 
-// Start or stop the flicker on every flame-icon card (and the snowflake on a refrigerator's), after new power readings or a switch
+// Start or stop the flicker on every flame-icon card, after new power readings or a switch
 function refreshFlameIcons() {
     document.querySelectorAll('.device-card:not([data-group-id]) .device-icon[data-base-icon]').forEach(box => {
-        const fridge = box.dataset.baseIcon === 'fa-refrigerator-compact';
-        if (!fridge && !FLAME_ICONS.includes(box.dataset.baseIcon)) return;
+        if (!FLAME_ICONS.includes(box.dataset.baseIcon)) return;
         const id = box.closest('.device-card').id.replace(/^device-/, '');
-        if (fridge) {  // the drawn refrigerator: its compressor running (js/custom-icons.js)
-            const fridgeState = deviceStates.get(id);
-            box.classList.toggle('appliance-cooling', !!Number(fridgeState?.online) && fridgeState?.preferredPowerState === 'on'
-                && (powerBadgeWatts.get(id) ?? 0) > FRIDGE_WATTS);
-            return;
-        }
         // A thermostat-mode heater's icon is the Auto animation's (refreshClimateIcons): its flame keeps its own class
         // (toggling it here turned the flame white after every power reading, until the card was drawn again)
         if (typeof plugClimates !== 'undefined' && plugClimates[id]) return;
@@ -589,12 +581,42 @@ function dehumidifierStatus(appliance, online, plugOn) {
     return { state: 'standby', text: 'Standby', detail: last ? `dried ${formatAgo(minutesSince(last.ended_at))}` : '' };
 }
 
+// The refrigerator's status: cooling (its compressor), heating (the pad that keeps the drinks from freezing), or idle, with
+// how long, or which it did last and when (shared/power.php updateFridgeState)
+function fridgeStatus(appliance, online, plugOn) {
+    if (!online) return { state: 'offline', text: 'Offline', detail: '' };
+    if (!plugOn) return { state: 'off', text: 'Off', detail: '' };
+    const minutesSince = value => (Date.now() - parseLocalTimestamp(value).getTime()) / 60000;
+    if (['cooling', 'heating'].includes(appliance.state) && appliance.since) {
+        return { state: appliance.state, text: appliance.state === 'cooling' ? 'Cooling' : 'Heating', detail: formatApplianceMinutes(minutesSince(appliance.since)) };
+    }
+    const [mode, ended] = Object.entries(appliance.last_modes || {}).sort((a, b) => b[1].localeCompare(a[1]))[0] || [];
+    return { state: 'idle', text: 'Idle', detail: mode ? `${mode === 'cooling' ? 'cooled' : 'heated'} ${formatAgo(minutesSince(ended))}` : '' };
+}
+
+// Its minutes kept current on the card between dashboard updates
+const fridgeCards = new Map();  // device -> what fridgeStatus takes
+setInterval(() => {
+    fridgeCards.forEach((args, id) => {
+        const status = fridgeStatus(...args);
+        const text = status.detail ? `${status.text} · ${status.detail}` : status.text;
+        document.querySelectorAll(`[id="device-${CSS.escape(id)}"] .device-status`).forEach(el => {
+            const node = [...el.childNodes].find(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+            if (node && node.textContent.trim() !== text) node.textContent = text;
+        });
+    });
+}, 5000);
+
 // The last 24 hours on a sump pump's or dehumidifier's card (shared/power.php applianceDayStats), or '' for others:
 // each figure its own item, spread across the row
 function applianceDayStatsHtml(appliance) {
     const stats = appliance?.day_stats;
     if (!stats) return '';
     const item = (value, label) => `<span class="day-stat"><strong>${value}</strong> ${label}</span>`;
+    if (appliance.type === 'fridge') {
+        return `<span class="day-stats-span">${stats.hours < 24 ? stats.hours : 24} h</span>`
+            + item(formatApplianceMinutes(stats.cooling), 'cooling') + item(formatApplianceMinutes(stats.heating), 'heating');
+    }
     if (appliance.type === 'dehumidifier') {
         const span = `<span class="day-stats-span">${stats.hours < 24 ? stats.hours : 24} h</span>`;
         return span + item(formatApplianceMinutes(stats.drying_minutes), 'drying')
@@ -678,6 +700,10 @@ function applianceIconClass(device, online, powerState) {
         const state = dehumidifierStatus(appliance, online, powerState === 'on').state;
         return state === 'drying' || state === 'fan' ? ` appliance-${state}` : '';
     }
+    if (!device.isGroup && appliance?.type === 'fridge') {
+        const state = fridgeStatus(appliance, online, powerState === 'on').state;
+        return state === 'cooling' || state === 'heating' ? ` appliance-${state}` : '';
+    }
     if (device.isGroup || !appliance || !['washer', 'dryer'].includes(appliance.type)) return '';
     return ` appliance-${applianceCardStatus(appliance, online, powerState === 'on').state}`;
 }
@@ -731,7 +757,7 @@ function createDeviceCard(device, roomName = null) {
                             data-brightness="${device[level]}" data-level="${level}">${label}</button>`).join('')}
                 </div>`;
         } else if (isOnline && applianceDayStatsHtml(device.appliance)) {
-            // A sump pump or dehumidifier kept on: its last 24 hours instead of "Kept on"
+            // A sump pump, dehumidifier or refrigerator kept on: its last 24 hours instead of "Kept on"
             controlButtons = `
                 <div class="device-controls device-controls-locked">
                     <span class="locked-note appliance-day-stats" title="${note}: the last 24 hours">${applianceDayStatsHtml(device.appliance)}</span>
@@ -783,6 +809,10 @@ function createDeviceCard(device, roomName = null) {
     } else if (device.appliance?.type === 'pump' && !device.isGroup) {
         // A sump pump plug says what the pump is doing, not just that the plug is on
         const status = pumpStatus(device.appliance, isOnline);
+        statusText = status.detail ? `${status.text} · ${status.detail}` : status.text;
+    } else if (device.appliance?.type === 'fridge' && !device.isGroup) {
+        const status = fridgeStatus(device.appliance, isOnline, preferredPowerState === 'on');
+        fridgeCards.set(String(device.device), [device.appliance, isOnline, preferredPowerState === 'on']);
         statusText = status.detail ? `${status.text} · ${status.detail}` : status.text;
     } else if (device.appliance?.type === 'dehumidifier' && !device.isGroup) {
         // What the dehumidifier is doing: drying, fan only, or standing by

@@ -90,6 +90,12 @@ function describeActivityCommand($command) {
             if ($value === 'started') return 'started drying';
             $minutes = (int)($command['minutes'] ?? 0);
             return 'stopped drying' . ($minutes > 0 ? ' (' . ($minutes >= 60 ? intdiv($minutes, 60) . ' h ' . ($minutes % 60) . ' min' : "$minutes min") . ')' : '');
+        case 'fridge':  // a refrigerator with a heating pad (shared/power.php updateFridgeState)
+            $doing = $value === 'heating' ? 'heating' : 'cooling';
+            if (($command['event'] ?? '') === 'started') return "started $doing";
+            $seconds = (int)($command['seconds'] ?? 0);
+            $minutes = intdiv($seconds, 60);
+            return "stopped $doing (" . ($seconds < 120 ? "$seconds s" : ($minutes >= 60 ? intdiv($minutes, 60) . ' h ' . ($minutes % 60) . ' min' : "$minutes min")) . ')';
         case 'unload':  // a washer's or dryer's finished load marked as taken out (the card's settings)
             return 'marked as emptied';
         case 'cycle':  // an appliance watched through its plug (shared/power.php)

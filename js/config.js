@@ -123,10 +123,15 @@ async function showConfigMenu(deviceId) {
         document.getElementById('config-appliance-off').value = configData.appliance_off_watts ?? '';
         // A dehumidifier has a second level (drying) and no door or pause to sense
         const dehumidifier = applianceType === 'dehumidifier';
-        popup.querySelectorAll('.appliance-drying-field').forEach(el => { el.hidden = !dehumidifier; });
-        popup.querySelectorAll('.appliance-door-field, .appliance-off-field').forEach(el => { el.hidden = dehumidifier; });
+        // (the refrigerator too: heating above one, cooling above the other)
+        const fridge = applianceType === 'fridge';
+        popup.querySelectorAll('.appliance-drying-field').forEach(el => { el.hidden = !dehumidifier && !fridge; });
+        popup.querySelectorAll('.appliance-door-field, .appliance-off-field').forEach(el => { el.hidden = dehumidifier || fridge; });
+        popup.querySelector('.appliance-idle-field').hidden = fridge;
+        popup.querySelector('.appliance-watts-label').textContent = fridge ? 'Heating above' : 'Running above';
+        popup.querySelector('.appliance-drying-label').textContent = fridge ? 'Cooling above' : 'Drying above';
         document.getElementById('config-appliance-drying').value = configData.appliance_drying_watts ?? '';
-        document.getElementById('config-appliance-drying').placeholder = applianceDefaults.drying_watts ?? '';
+        document.getElementById('config-appliance-drying').placeholder = applianceDefaults.drying_watts ?? applianceDefaults.cool_watts ?? '';
         document.getElementById('config-door-status').textContent = '';
         document.getElementById('config-refresh-status').textContent = '';
         {
@@ -1031,7 +1036,7 @@ function prepareConfigTabs(isGroup, supportedCmds) {
     document.querySelectorAll('#config-tabs button').forEach(button => {
         button.hidden = !show[button.dataset.tab];
     });
-    const activityFirst = pump || popup.dataset.applianceType === 'dehumidifier';
+    const activityFirst = pump || ['dehumidifier', 'fridge'].includes(popup.dataset.applianceType);
     setConfigTab(fuel ? 'fuel' : alwaysOn && hasPower && !activityFirst ? 'power' : 'activity');
 }
 
@@ -1059,9 +1064,9 @@ function setConfigTab(tab) {
             type: scheduleState.type, id: scheduleState.id,
             name: document.getElementById('config-device-title').textContent.trim() || 'Device',
             // a sump pump's runs / a dehumidifier's drying summed up above its chart; a washer's or dryer's loads
-            runs: pump || applianceType === 'dehumidifier' ? applianceType : null,
+            runs: ['pump', 'dehumidifier', 'fridge'].includes(applianceType) ? applianceType : null,
             loads: ['washer', 'dryer'].includes(applianceType)
-        }, pump ? 1 : 7);
+        }, pump || applianceType === 'fridge' ? 1 : 7);
     } else if (activityBox === document.getElementById('config-activity-view')) {
         unmountActivityView();
     }
@@ -1194,7 +1199,7 @@ async function saveDeviceConfig() {
                 config.appliance_idle_minutes = document.getElementById('config-appliance-idle').value.trim();
                 config.appliance_door_watts = document.getElementById('config-appliance-door').value.trim();
                 config.appliance_off_watts = document.getElementById('config-appliance-off').value.trim();
-                if (document.getElementById('config-popup').dataset.applianceType === 'dehumidifier') {
+                if (['dehumidifier', 'fridge'].includes(document.getElementById('config-popup').dataset.applianceType)) {
                     config.appliance_drying_watts = document.getElementById('config-appliance-drying').value.trim();
                 }
             }

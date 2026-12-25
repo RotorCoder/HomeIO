@@ -11382,7 +11382,8 @@ html[data-theme="dark"] .history-graph {
 }
 
 /* The compact refrigerator (js/custom-icons.js): in the icon color when off; on, its black door in a light outline with the
-   blue sticker; its compressor running (js/devices.js refreshFlameIcons .appliance-cooling), a snowflake turns on the door */
+   blue sticker; its compressor running (js/devices.js applianceIconClass .appliance-cooling), a snowflake turns on the door;
+   its heating pad on (.appliance-heating), warmth rises there */
 .compact-fridge {
 	display: block;
 	width: 2rem;
@@ -11473,3 +11474,35 @@ html[data-theme="dark"] .compact-fridge.on {
 		animation: none;
 	}
 }
+
+.compact-fridge .fr-heat {
+	display: none;
+	fill: none;
+	stroke: #f97316;
+	stroke-width: 1.5;
+	stroke-linecap: round;
+}
+
+.appliance-heating .compact-fridge.on .fr-heat {
+	display: block;
+	animation: fridge-heat 1.8s ease-in-out infinite;
+}
+
+@keyframes fridge-heat {
+	0%, 100% { transform: translateY(.9px); opacity: .45; }
+	50% { transform: translateY(-.9px); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.appliance-heating .compact-fridge.on .fr-heat {
+		animation: none;
+	}
+}
+
+/* Its time cooling and heating (js/power.js fridgeStatsHtml) */
+.fridge-stats .history-stat-label {
+	white-space: nowrap;
+}
+
+.fridge-stats .history-stat-label i.fridge-cooling { color: #60a5fa; }
+.fridge-stats .history-stat-label i.fridge-heating { color: #f97316; }

@@ -193,8 +193,8 @@ const CUSTOM_ICONS = {
             </svg>`
     },
     // The shop's compact refrigerator (a black Danby): its bowed door with the grip along the top, the oval badge, the top
-    // hinge and the blue sticker, its top seen from above. Its compressor running, a snowflake turns on the door
-    // (styles.css .appliance-cooling, js/devices.js refreshFlameIcons).
+    // hinge and the blue sticker, its top seen from above. Its compressor running, a snowflake turns on the door; its
+    // heating pad on, warmth rises there instead (styles.css .appliance-cooling / -heating, js/devices.js applianceIconClass).
     'fa-refrigerator-compact': {
         label: 'compact refrigerator',
         fallback: 'fa-temperature-low',
@@ -207,6 +207,7 @@ const CUSTOM_ICONS = {
                 <path class="fr-line fr-hinge" d="M21.3 5.6 L23.2 6.3" />
                 <ellipse class="fr-badge" cx="15" cy="10.9" rx="2.8" ry="1" />
                 <rect class="fr-sticker" x="20.6" y="15" width="2.2" height="2.2" rx=".3" />
+                <path class="fr-heat" d="M11.4 26.4 q-1.7 -1.9 0 -3.8 t0 -3.8 M15 26.4 q-1.7 -1.9 0 -3.8 t0 -3.8 M18.6 26.4 q-1.7 -1.9 0 -3.8 t0 -3.8" />
                 <g class="fr-snow">
                     ${[0, 60, 120, 180, 240, 300].map(a => `<path transform="rotate(${a} 15 22.6)" d="M15 22.6 V18 M13.6 18.8 L15 20.2 L16.4 18.8" />`).join('')}
                 </g>

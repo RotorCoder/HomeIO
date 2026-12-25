@@ -39,7 +39,7 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=202612252300">
+        <link rel="stylesheet" href="assets/css/styles.css?v=202612260000">
         <link rel="stylesheet" href="assets/css/dark.css?v=202612232350">
         <!-- First: binds data-on* handlers (no inline JavaScript is allowed: Content-Security-Policy) -->
         <script src="js/actions.js?v=202612202330"></script>
@@ -107,10 +107,10 @@ curl_close($curl);
         <script src="js/units.js?v=20261217a"></script>
         <script src="js/api-secure.js?v=202612241400"></script>
         <script src="js/ui.js?v=202612251145"></script>
-        <script src="js/custom-icons.js?v=202612252300"></script>
-        <script src="js/devices.js?v=202612252300"></script>
+        <script src="js/custom-icons.js?v=202612252345"></script>
+        <script src="js/devices.js?v=202612252345"></script>
         <script src="js/groups.js?v=202612202100"></script>
-        <script src="js/config.js?v=202612240810"></script>
+        <script src="js/config.js?v=202612252345"></script>
         <script src="js/timer-popup.js?v=202612240140"></script>
         <script src="js/comfort-zones.js?v=202612250030"></script>
         <script src="js/data-table.js?v=202612232300"></script>
@@ -136,8 +136,8 @@ curl_close($curl);
         <script src="js/demo-visitors.js?v=202612221110"></script>
         <script src="js/reauth.js?v=202612212100"></script>
         <script src="js/fuel.js?v=202612202100"></script>
-        <script src="js/activity.js?v=202612252200"></script>
-        <script src="js/power.js?v=202612251215"></script>
+        <script src="js/activity.js?v=202612260015"></script>
+        <script src="js/power.js?v=202612260015"></script>
         <script src="js/electricity.js?v=202612251500"></script>
         <script src="js/network.js?v=202612202100"></script>
         <script src="js/threats.js?v=202612202100"></script>

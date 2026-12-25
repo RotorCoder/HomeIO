@@ -170,7 +170,8 @@ async function loadActivityLoads(days, quiet) {
         const response = await apiFetch(`power-history?device=${encodeURIComponent(target.id)}&hours=${Math.round(days * 24)}`);
         if (activityTarget !== target || days !== activityDays) return;  // moved on meanwhile
         if (!response.success) throw new Error(response.error || 'Failed to load the loads');
-        box.innerHTML = target.runs === 'dehumidifier' ? dryingStatsHtml(response.drying || [], days * 24)
+        box.innerHTML = target.runs === 'fridge' ? fridgeStatsHtml(response.modes || [], days * 24, response.rate)
+            : target.runs === 'dehumidifier' ? dryingStatsHtml(response.drying || [], days * 24)
             : target.runs ? runStatsHtml(response.cycles || [], days * 24)
             : applianceLoadStatsHtml(response.cycles || [], response.rate);
     } catch (error) {
@@ -274,7 +275,9 @@ function drawActivityState(box, data, days) {
     const dimmable = data.dimmable;
     const running = data.mode === 'running';  // an appliance's loads: Running / Idle
     const dehumidifier = data.mode === 'dehumidifier';  // Off / Fan (50) / Drying (100)
-    const level = point => point.on ? ((dimmable || dehumidifier) && point.brightness !== null ? Math.max(1, point.brightness) : 100) : 0;
+    const fridge = data.mode === 'fridge';  // Heating (0) / Idle (50) / Cooling (100)
+    const fridgeWord = value => value >= 100 ? 'Cooling' : value >= 50 ? 'Idle' : 'Heating';
+    const level = point => fridge ? point.brightness : point.on ? ((dimmable || dehumidifier) && point.brightness !== null ? Math.max(1, point.brightness) : 100) : 0;
     const dehumidifierWord = value => value >= 100 ? 'Drying' : value >= 50 ? 'Fan' : 'Off';
     const start = Date.now() - days * 86400000;
     const end = Date.now();
@@ -304,7 +307,7 @@ function drawActivityState(box, data, days) {
 
     activityStateChart?.destroy();
     const dark = document.documentElement.dataset.theme === 'dark';
-    const color = dimmable ? '#f59e0b' : running ? '#3b82f6' : '#10b981';
+    const color = fridge ? '#94a3b8' : dimmable ? '#f59e0b' : running ? '#3b82f6' : '#10b981';
     activityStateChart = new Chart(box.querySelector('canvas').getContext('2d'), {
         type: 'line',
         data: {
@@ -313,9 +316,9 @@ function drawActivityState(box, data, days) {
                 data: line,
                 borderColor: color,
                 backgroundColor: dimmable ? 'rgba(245, 158, 11, .18)' : running ? 'rgba(59, 130, 246, .2)' : 'rgba(16, 185, 129, .18)',
-                fill: true,
+                fill: fridge ? { target: { value: 50 }, above: 'rgba(59, 130, 246, .45)', below: 'rgba(249, 115, 22, .45)' } : true,  // from idle
                 pointRadius: 0,
-                borderWidth: 2,
+                borderWidth: fridge ? .75 : 2,
                 spanGaps: false
             }, {
                 label: 'Offline',
@@ -345,6 +348,7 @@ function drawActivityState(box, data, days) {
                     max: 100,
                     ticks: dimmable
                         ? { font: { size: 10 }, stepSize: 50, callback: value => `${value}%` }
+                        : fridge ? { font: { size: 10 }, stepSize: 50, callback: fridgeWord }
                         : dehumidifier ? { font: { size: 10 }, stepSize: 50, callback: dehumidifierWord }
                         : { font: { size: 10 }, stepSize: 100, callback: value => value === 100 ? (running ? 'Running' : 'On')
                             : value === 0 ? (running ? 'Idle' : 'Off') : '' }
@@ -356,6 +360,7 @@ function drawActivityState(box, data, days) {
                     filter: item => item.parsed.y !== null && (item.datasetIndex === 0 || item.parsed.y > 0),
                     callbacks: {
                         label: context => context.datasetIndex === 1 ? 'Offline'
+                            : fridge ? fridgeWord(context.parsed.y)
                             : dehumidifier ? dehumidifierWord(context.parsed.y)
                             : running ? (context.parsed.y ? 'Running' : 'Idle')
                             : context.parsed.y === 0 ? 'Off' : dimmable ? `On · ${context.parsed.y}%` : 'On'

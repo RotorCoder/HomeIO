@@ -284,17 +284,17 @@
                         <label id="config-appliance-label">Washer</label>
                         <div class="appliance-fields" id="appliance-fields">
                             <label class="appliance-field">
-                                <span>Running above</span>
+                                <span class="appliance-watts-label">Running above</span>
                                 <input type="number" id="config-appliance-watts" min="1" max="3000" step="1" inputmode="numeric">
                                 <span>W</span>
                             </label>
-                            <label class="appliance-field">
+                            <label class="appliance-field appliance-idle-field">
                                 <span>Done after</span>
                                 <input type="number" id="config-appliance-idle" min="1" max="60" step="1" inputmode="numeric">
                                 <span>min below</span>
                             </label>
-                            <label class="appliance-field appliance-drying-field" title="A dehumidifier: drying (its compressor on) above this; its fan alone draws less">
-                                <span>Drying above</span>
+                            <label class="appliance-field appliance-drying-field" title="The compressor is on above this; a dehumidifier's fan or a refrigerator's heating pad alone draws less">
+                                <span class="appliance-drying-label">Drying above</span>
                                 <input type="number" id="config-appliance-drying" min="1" max="3000" step="1" inputmode="numeric">
                                 <span>W</span>
                             </label>

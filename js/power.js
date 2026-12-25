@@ -210,6 +210,25 @@ function dryingStatsHtml(drying, hours) {
         </div>`;
 }
 
+// The refrigerator's cooling and heating in a period (hours long): the time each ran, its share of the time watched, how many
+// runs and their average, and what it cost. modes: its stretches, idle ones too. Shared with Activity.
+function fridgeStatsHtml(modes, hours, rate) {
+    const watched = modes.reduce((sum, run) => sum + secondsInPeriod(run, hours), 0);
+    return `<div class="history-stats pump-stats fridge-stats">${[['cooling', 'Cooling', 'fa-snowflake'], ['heating', 'Heating', 'fa-fire']].map(([mode, label, icon]) => {
+        const runs = modes.filter(run => run.mode === mode);
+        const total = runs.reduce((sum, run) => sum + secondsInPeriod(run, hours), 0);
+        const done = runs.filter(run => run.ended_at);
+        const average = done.length ? done.reduce((sum, run) => sum + run.seconds, 0) / done.length : null;
+        const share = watched ? total / watched * 100 : 0;
+        const kwh = runs.reduce((sum, run) => sum + run.energy_kwh, 0);
+        return `
+            <div class="history-stat"><span class="history-stat-label"><i class="fas ${icon} fridge-${mode}"></i> ${label}</span>
+                <span>${total ? formatLongSeconds(total) : 'None'}${total ? ` <small>${share >= 10 ? Math.round(share) : share.toFixed(1)}%</small>` : ''}</span>
+                ${runs.length ? `<span><small>${runs.length} run${runs.length === 1 ? '' : 's'}${average === null ? '' : ` · avg ${average < 120 ? formatRunSeconds(average) : formatApplianceMinutes(average / 60)}`} · ${formatEnergyCost(kwh, rate)}</small></span>` : ''}
+            </div>`;
+    }).join('')}</div>`;
+}
+
 // A washer's or dryer's loads in a period, summed up: how many, the average length and cost, and the total cost.
 // Averages count finished loads only (one still running would pull them down). Shared with the Activity view.
 function applianceLoadStatsHtml(cycles, rate) {
@@ -234,6 +253,11 @@ function renderPowerCycles(data, hours) {
     const container = pv('.pv-cycles');
     if (!data.appliance) {
         container.innerHTML = '';
+        return;
+    }
+    if (data.appliance.type === 'fridge') {
+        const period = hours === 1 ? 'the last 60 minutes' : hours === 24 ? 'the last 24 hours' : hours === 168 ? 'the last 7 days' : 'the last 30 days';
+        container.innerHTML = `<h4 class="power-cycles-title">Cooling and heating in ${period}</h4>${fridgeStatsHtml(data.modes || [], hours, data.rate)}`;
         return;
     }
     if (data.appliance.type === 'dehumidifier') {  // no loads list: how much it dried

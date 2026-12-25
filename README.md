@@ -176,8 +176,8 @@ there's something to install.
     voltage is compared with its own from before: a drop shared by all of them is the generator, and a lasting step back up
     is the utility returning. There's an alert for each and a history of runs, and its Wi-Fi module is watched too.
   - **Config**: the alert limits and the cost per kWh.
-- **Washer & Dryer card** (running, done, door open) and appliance tracking for a dehumidifier and a sump pump,
-  with phone alerts.
+- **Washer & Dryer card** (running, done, door open) and appliance tracking for a dehumidifier, a sump pump
+  and a shop refrigerator (when it cools, and when the heating pad inside keeps its drinks from freezing), with phone alerts.
 - **Fuel tracking** for a fuel-burning device such as a kerosene heater: log each fill-up and its cost; HomeIO measures
   the hours it burned from its plug's power and works out fuel used and cost per hour, plus what's left in the tank.
 
