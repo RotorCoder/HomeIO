@@ -55,11 +55,23 @@ function flameIconBurning(id, baseIcon, online, powerState) {
     return !!Number(online) && powerState === 'on' && (powerBadgeWatts.get(id) ?? 0) > FLAME_WATTS;
 }
 
-// Start or stop the flicker on every flame-icon card, after new power readings or a switch
+// The drawn battery charger charges (js/custom-icons.js) while it's on and drawing more than a full battery's trickle
+const CHARGING_WATTS = 5;
+function chargingIcon(id, baseIcon, online, powerState) {
+    return baseIcon === 'fa-car-battery-charger' && !!Number(online) && powerState === 'on' && (powerBadgeWatts.get(id) ?? 0) > CHARGING_WATTS;
+}
+
+// Start or stop the flicker on every flame-icon card (and the charging on a battery charger's), after new power readings or a switch
 function refreshFlameIcons() {
     document.querySelectorAll('.device-card:not([data-group-id]) .device-icon[data-base-icon]').forEach(box => {
-        if (!FLAME_ICONS.includes(box.dataset.baseIcon)) return;
+        const charger = box.dataset.baseIcon === 'fa-car-battery-charger';
+        if (!charger && !FLAME_ICONS.includes(box.dataset.baseIcon)) return;
         const id = box.closest('.device-card').id.replace(/^device-/, '');
+        if (charger) {
+            const plug = deviceStates.get(id);
+            box.classList.toggle('icon-charging', chargingIcon(id, box.dataset.baseIcon, plug?.online, plug?.preferredPowerState));
+            return;
+        }
         // A thermostat-mode heater's icon is the Auto animation's (refreshClimateIcons): its flame keeps its own class
         // (toggling it here turned the flame white after every power reading, until the card was drawn again)
         if (typeof plugClimates !== 'undefined' && plugClimates[id]) return;
@@ -844,7 +856,7 @@ function createDeviceCard(device, roomName = null) {
             data-full-group-name="${device.isGroup ? device.device_name : ''}">
             ${energyBadge(device)}
             <div class="device-info">
-                <div class="device-icon${applianceIconClass(device, isOnline, preferredPowerState)}" data-base-icon="${escapeHtml(deviceBaseIcon(device))}">
+                <div class="device-icon${applianceIconClass(device, isOnline, preferredPowerState)}${!device.isGroup && chargingIcon(device.device, deviceBaseIcon(device), isOnline, preferredPowerState) ? ' icon-charging' : ''}" data-base-icon="${escapeHtml(deviceBaseIcon(device))}">
                     ${!device.isGroup && plugClimates[device.device]
                         ? climateIconInner(device.device, deviceBaseIcon(device), isOnline, preferredPowerState, iconSpinsWhenOn(device))
                         : festiveIconHtml(deviceBaseIcon(device), isOnline, preferredPowerState, iconColor)

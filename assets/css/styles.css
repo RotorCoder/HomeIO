@@ -11511,3 +11511,96 @@ html[data-theme="dark"] .compact-fridge.on {
 .plug-status {
 	font-variant-numeric: tabular-nums;
 }
+
+/* The car battery charger (js/custom-icons.js): in the icon color when off; on, in color and full; charging (js/devices.js
+   chargingIcon), it fills up over and over with a bolt on the front */
+.battery-charger {
+	display: block;
+	width: 2.2rem;
+	height: 2.2rem;
+	margin: -.1rem 0;
+	overflow: visible;
+}
+
+.battery-charger .bc-line,
+.battery-charger .bc-cable,
+.battery-charger .bc-mark {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.4;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.battery-charger .bc-line.thin {
+	stroke-width: 1.1;
+}
+
+.battery-charger .bc-cable,
+.battery-charger .bc-mark {
+	stroke-width: 1.6;
+}
+
+.battery-charger .bc-clamp {
+	fill: currentColor;
+	stroke: none;
+}
+
+.battery-charger .bc-case,
+.battery-charger .bc-level,
+.battery-charger .bc-bolt {
+	display: none;
+}
+
+.battery-charger.on {
+	color: #4b5563;
+}
+
+html[data-theme="dark"] .battery-charger.on {
+	color: #d1d5db;
+}
+
+.battery-charger.on .bc-case {
+	display: block;
+	fill: #1b1e24;
+}
+
+.battery-charger.on .bc-level {
+	display: block;
+	fill: #16a34a;
+	opacity: .75;
+	transform-origin: 17px 31.2px;
+}
+
+.battery-charger.on .bc-mark {
+	stroke: #f3f4f6;
+}
+
+.battery-charger.on .bc-cable.bc-red { stroke: #ef4444; }
+.battery-charger.on .bc-clamp.bc-red { fill: #ef4444; }
+.battery-charger.on .bc-cable.bc-black { stroke: #8b95a5; }
+.battery-charger.on .bc-clamp.bc-black { fill: #8b95a5; }
+
+.icon-charging .battery-charger.on .bc-level {
+	animation: battery-fill 3s ease-in-out infinite;
+}
+
+.icon-charging .battery-charger.on .bc-bolt {
+	display: block;
+	fill: #facc15;
+	stroke: #1b1e24;
+	stroke-width: .7;
+	stroke-linejoin: round;
+}
+
+@keyframes battery-fill {
+	0% { transform: scaleY(.12); }
+	80%, 100% { transform: scaleY(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.icon-charging .battery-charger.on .bc-level {
+		animation: none;
+		transform: scaleY(.6);
+	}
+}

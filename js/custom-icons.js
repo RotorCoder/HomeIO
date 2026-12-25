@@ -192,6 +192,27 @@ const CUSTOM_ICONS = {
                 </g>
             </svg>`
     },
+    // A car battery on its trickle charger: the case with its lid and posts, the red and black clamps on them and their
+    // cables going up to the charger. On, it's full and in color; drawing power, it fills up over and over with a bolt on
+    // the front (styles.css .icon-charging, js/devices.js chargingIcon).
+    'fa-car-battery-charger': {
+        label: 'car battery charger',
+        fallback: 'fa-car-battery',
+        terms: 'car battery charger trickle maintainer tender jumper clamps automotive 12v',
+        svg: () => `
+            <svg class="custom-icon battery-charger" viewBox="0 0 34 34" role="img" aria-label="Car battery charger">
+                <path class="bc-case" d="M3 15.5 H31 V31 Q31 32.2 29.8 32.2 H4.2 Q3 32.2 3 31 Z" />
+                <rect class="bc-level" x="4.2" y="19.6" width="25.6" height="11.6" />
+                <path class="bc-line" d="M3 15.5 H31 V31 Q31 32.2 29.8 32.2 H4.2 Q3 32.2 3 31 Z M3 18.9 H31" />
+                <path class="bc-line thin" d="M7 15.3 V13.2 H11.6 V15.3 M22.4 15.3 V13.2 H27 V15.3" />
+                <path class="bc-cable bc-red" d="M9.3 8.6 C9.3 3.6 15.6 6 15.6 1.4" />
+                <path class="bc-cable bc-black" d="M24.7 8.6 C24.7 3.6 18.4 6 18.4 1.4" />
+                <path class="bc-clamp bc-red" d="M7.6 8.2 H11 L12 13 H6.6 Z" />
+                <path class="bc-clamp bc-black" d="M23 8.2 H26.4 L27.4 13 H22 Z" />
+                <path class="bc-mark" d="M6.6 25.4 H11 M8.8 23.2 V27.6 M23 25.4 H27.4" />
+                <path class="bc-bolt" d="M18.2 20.4 L13.6 26.2 H16.6 L15.6 30.4 L20.4 24.4 H17.4 Z" />
+            </svg>`
+    },
     // The shop's compact refrigerator (a black Danby): its bowed door with the grip along the top, the oval badge, the top
     // hinge and the blue sticker, its top seen from above. Its compressor running, a snowflake turns on the door; its
     // heating pad on, warmth rises there instead (styles.css .appliance-cooling / -heating, js/devices.js applianceIconClass).
