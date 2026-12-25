@@ -930,7 +930,7 @@ async function showRemoteHistory(remoteName) {
                     <div class="button-number">${buttonBadge(press.button_number)}</div>
                     <div class="remote-history-detail">${holdTag(press.button_number)}${detail}</div>
                     <div class="remote-history-time" title="${escapeHtml(press.timestamp)}">
-                        ${isNaN(when) ? escapeHtml(press.timestamp) : when.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                        ${isNaN(when) ? escapeHtml(press.timestamp) : `${when.toLocaleDateString([], { month: 'short', day: 'numeric' })}<br>${activityTime(when)}`}
                     </div>
                 </div>
             `;

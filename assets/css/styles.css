@@ -4571,6 +4571,8 @@ button.icon-preview:hover {
     font-size: 0.85rem;
     color: #6b7280;
     text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
 
 .remote-history-empty {
