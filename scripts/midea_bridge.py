@@ -22,6 +22,10 @@ DEVICES_FILE = '/var/lib/homeio-midea/devices.json'
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(message)s')
 logging.getLogger('msmart').setLevel(logging.WARNING)
+# The unit hangs up on an idle connection every couple of minutes, about 700 times a day: refresh() connects again at once, so
+# that isn't an error worth a line. Anything else the library says is, and refresh() notes a unit that doesn't answer.
+# (On the logger that says it: a filter on 'msmart' wouldn't see what comes from the loggers under it.)
+logging.getLogger('msmart.base_device').addFilter(lambda record: 'Transport is closing or closed' not in record.getMessage())
 log = logging.getLogger('midea-bridge')
 
 MODES = {AC.OperationalMode.COOL: 'COOL', AC.OperationalMode.DRY: 'AIR_DRY', AC.OperationalMode.SMART_DRY: 'AIR_DRY',
