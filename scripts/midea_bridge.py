@@ -21,11 +21,10 @@ OFFLINE_AFTER_SECONDS = 30  # the unit drops idle connections every couple of mi
 DEVICES_FILE = '/var/lib/homeio-midea/devices.json'
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(message)s')
-logging.getLogger('msmart').setLevel(logging.WARNING)
-# The unit hangs up on an idle connection every couple of minutes, about 700 times a day: refresh() connects again at once, so
-# that isn't an error worth a line. Anything else the library says is, and refresh() notes a unit that doesn't answer.
-# (On the logger that says it: a filter on 'msmart' wouldn't see what comes from the loggers under it.)
-logging.getLogger('msmart.base_device').addFilter(lambda record: 'Transport is closing or closed' not in record.getMessage())
+# The library has a line for every try that fails: the unit hanging up on an idle connection (every couple of minutes, about 700
+# a day; refresh() connects again at once), and every few seconds while it's unplugged. refresh() says once that a unit has
+# stopped answering, and once that it's back, so only what isn't about the connection is taken from the library.
+logging.getLogger('msmart').setLevel(logging.CRITICAL)
 log = logging.getLogger('midea-bridge')
 
 MODES = {AC.OperationalMode.COOL: 'COOL', AC.OperationalMode.DRY: 'AIR_DRY', AC.OperationalMode.SMART_DRY: 'AIR_DRY',
@@ -58,6 +57,8 @@ class Unit:
         self.ac = None
         self.lock = asyncio.Lock()
         self.last_good = None   # (time, state) of the last answer, shown through a brief reconnect
+        self.away = False       # noted as not answering: said once, and once more when it's back
+        self.why = ''
 
 
     async def connect(self):
@@ -76,15 +77,20 @@ class Unit:
                     if self.ac.online:
                         break
                 except Exception as ex:
-                    if attempt == 2:
-                        log.info('%s: not answering (%s)', self.entry['name'], ex)
+                    self.why = str(ex) or type(ex).__name__
                 self.ac = None
             state = self.state()
             loop = asyncio.get_running_loop()
             if state['online']:
                 self.last_good = (loop.time(), state)
+                if self.away:
+                    log.info('%s: answering again', self.entry['name'])
+                    self.away = False
             elif self.last_good and loop.time() - self.last_good[0] < OFFLINE_AFTER_SECONDS:
                 return self.last_good[1]  # a moment without an answer is not offline yet
+            elif not self.away:
+                log.warning('%s: not answering (%s)', self.entry['name'], self.why or 'no answer')
+                self.away = True
             return state
 
     def state(self):
