@@ -1064,7 +1064,7 @@ function setConfigTab(tab) {
             // a sump pump's runs / a dehumidifier's drying summed up above its chart; a washer's or dryer's loads
             runs: ['pump', 'dehumidifier', 'fridge'].includes(applianceType) ? applianceType : null,
             loads: ['washer', 'dryer'].includes(applianceType)
-        }, applianceType === 'fridge' ? 1 : 7);
+        });
     } else if (activityBox === document.getElementById('config-activity-view')) {
         unmountActivityView();
     }
@@ -1073,8 +1073,7 @@ function setConfigTab(tab) {
 // The Power tab: the plug's power history (js/power.js), with its power settings behind the gear
 function showConfigPowerTab() {
     const deviceId = document.getElementById('config-device-id').value;
-    const pump = document.getElementById('config-popup').dataset.applianceType === 'pump';  // opens on 7 days, as its Activity does
-    mountPowerView(document.getElementById('config-power-view'), deviceId, powerView?.hours ?? (pump ? 168 : POWER_DEFAULT_HOURS));
+    mountPowerView(document.getElementById('config-power-view'), deviceId, powerView?.hours ?? POWER_DEFAULT_HOURS);
 }
 
 function toggleConfigPowerSettings(open) {

@@ -2,7 +2,7 @@
 // One view at a time: in a plug's settings (the Power tab) or in a popup (a Washer & Dryer half, the House Map).
 // Its parts are found inside its own box, so the two places never get each other's elements.
 
-const POWER_DEFAULT_HOURS = 1;  // power graphs open on the last 60 minutes
+const POWER_DEFAULT_HOURS = 168;  // power graphs open on 7 days, as Activity does
 let powerView = null;      // { root, device, hours } of the view showing now
 let powerHistoryChart = null;
 
