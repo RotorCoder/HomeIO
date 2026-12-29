@@ -494,27 +494,28 @@ function pumpRunsPerDay($pdo, $deviceId, $days) {
     return $out;
 }
 
-// Its runs in each 6 hours (from midnight, 6 AM, noon and 6 PM) of the last $days days, up to now: [{at, runs, seconds}]
-const PUMP_BLOCK_HOURS = 6;
-function pumpRunsPerBlock($pdo, $deviceId, $days) {
-    $from = $days > 1 ? date('Y-m-d', strtotime('-' . ($days - 1) . ' days')) : date('Y-m-d');
-    $stmt = $pdo->prepare("SELECT CONCAT(DATE(started_at), ' ', LPAD(HOUR(started_at) DIV " . PUMP_BLOCK_HOURS . " * " . PUMP_BLOCK_HOURS . ", 2, '0'), ':00:00') AS at, COUNT(*) AS runs,
-                                  SUM(TIMESTAMPDIFF(SECOND, started_at, COALESCE(ended_at, NOW()))) AS seconds
-                           FROM appliance_cycles WHERE device = ? AND started_at >= ? GROUP BY at");
-    $stmt->execute([$deviceId, $from]);
-    $found = array_column($stmt->fetchAll(PDO::FETCH_ASSOC), null, 'at');
+// Its runs in blocks of $hours hours, up to now: [{at, runs, seconds}]. 6: from midnight, 6 AM, noon and 6 PM, for the last 7
+// days; 1: each of the last 24 hours. Before it was watched, runs is null: not 0, unknown.
+function pumpRunsPerBlock($pdo, $deviceId, $hours) {
+    $now = time();
+    $from = $hours === 1 ? strtotime(date('Y-m-d H:00:00', $now)) - 23 * 3600 : strtotime(date('Y-m-d', $now) . ' -6 days');
+    $block = fn($t) => date('Y-m-d ', $t) . sprintf('%02d:00:00', intdiv((int)date('G', $t), $hours) * $hours);
+    $stmt = $pdo->prepare("SELECT started_at, TIMESTAMPDIFF(SECOND, started_at, COALESCE(ended_at, NOW())) AS seconds FROM appliance_cycles
+                           WHERE device = ? AND started_at >= ?");
+    $stmt->execute([$deviceId, date('Y-m-d H:i:s', $from)]);
+    $found = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $run) {
+        $at = $block(strtotime($run['started_at']));
+        $found[$at] = [($found[$at][0] ?? 0) + 1, ($found[$at][1] ?? 0) + (int)$run['seconds']];
+    }
     $stmt = $pdo->prepare("SELECT MIN(started_at) FROM appliance_cycles WHERE device = ?");
     $stmt->execute([$deviceId]);
-    $first = $stmt->fetchColumn();
+    $first = strtotime((string)$stmt->fetchColumn()) ?: PHP_INT_MAX;
     $out = [];
-    for ($day = $from; $day <= date('Y-m-d'); $day = date('Y-m-d', strtotime("$day +1 day"))) {
-        for ($hour = 0; $hour < 24; $hour += PUMP_BLOCK_HOURS) {
-            $at = sprintf('%s %02d:00:00', $day, $hour);
-            if ($at > date('Y-m-d H:i:s')) break;
-            // before it was watched: not 0, unknown
-            $known = $first && $first < sprintf('%s %02d:59:59', $day, $hour + PUMP_BLOCK_HOURS - 1);
-            $out[] = ['at' => $at, 'runs' => $known ? (int)($found[$at]['runs'] ?? 0) : null, 'seconds' => (int)($found[$at]['seconds'] ?? 0)];
-        }
+    for ($t = $from; $t <= $now; $t += 3600) {  // by the hour, so a clock change doesn't put it out
+        $at = $block($t);
+        if ($out && end($out)['at'] === $at) continue;
+        $out[] = ['at' => $at, 'runs' => $first < $t + $hours * 3600 ? ($found[$at][0] ?? 0) : null, 'seconds' => $found[$at][1] ?? 0];
     }
     return $out;
 }

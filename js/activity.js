@@ -158,8 +158,8 @@ async function loadActivity(days, quiet = false) {
         activityEntries = response.entries;
         list.dataset.limited = response.limited ? '1' : '';
         renderActivity();
-        // A sump pump's 7 or 30 days: its runs per day (drawn by loadActivityLoads)
-        const pumpDays = activityTarget?.runs === 'pump' && days >= 7;
+        // A sump pump's 24 hours, 7 or 30 days: its runs per day (drawn by loadActivityLoads)
+        const pumpDays = activityTarget?.runs === 'pump' && days >= 1;
         document.getElementById('activity-state')?.classList.toggle('pump-days', pumpDays);
         if (['device', 'group'].includes(activityTarget?.type) && !pumpDays) loadActivityState(days);
         if (activityTarget?.loads || activityTarget?.runs) loadActivityLoads(days, quiet);
@@ -185,7 +185,7 @@ async function loadActivityLoads(days, quiet) {
             : target.runs ? runStatsHtml(response.cycles || [], days * 24, response.runs_per_day)
             : applianceLoadStatsHtml(response.cycles || [], response.rate);
         const state = document.getElementById('activity-state');
-        if (response.runs_per_day && state) {
+        if ((response.runs_per_day || response.runs_per_block) && state) {
             const key = JSON.stringify(['pump-days', response.runs_per_day, response.runs_per_block]);
             if (key === activityStateKey && activityStateChart) return;  // nothing new: whoever is reading a bar isn't disturbed
             activityStateKey = key;
