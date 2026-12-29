@@ -362,12 +362,7 @@ function selectHouseMapItem(id) {
 
 function showHouseMapHistory(id) {
     const sensor = houseMapSensors.find(s => s.id === id);
-    if (!sensor) return;
-    if (sensor.kind === 'thermostat') {
-        showThermostatHistory(id.slice('thermostat:'.length));
-    } else {
-        showTempHistory(sensor.id, sensor.name);
-    }
+    if (sensor) showTempHistory(sensor.id, sensor.name);  // the thermostat ("thermostat:<id>") too, like any other sensor
 }
 
 function setHouseMapEditControls(editing) {
