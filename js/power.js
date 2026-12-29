@@ -247,15 +247,15 @@ function applianceLoadStatsHtml(cycles, rate) {
         </div>`;
 }
 
-// Rain and estimated snowmelt for each day (api rain-history, api/weather.php), for the pump's 30 days: day -> {rain, melt, snow}
-// in inches, or null when there's none to be had (the graph is drawn without)
+// Rain and estimated snowmelt (api rain-history, api/weather.php) for the pump's 30 and 7 days: each day ('2026-12-28') and each
+// 6 hours ('2026-12-28 06') -> {rain, melt, snow} in inches, or null when there's none to be had (the graph is drawn without)
 let pumpWaterCache = null;
 async function pumpWater() {
     if (pumpWaterCache && Date.now() - pumpWaterCache.at < 600000) return pumpWaterCache.days;
     try {
         const response = await apiFetch('rain-history');
         if (!response.success || !response.days?.length) return null;
-        pumpWaterCache = { at: Date.now(), days: Object.fromEntries(response.days.map(d => [d.day, d])) };
+        pumpWaterCache = { at: Date.now(), days: Object.fromEntries([...response.days.map(d => [d.day, d]), ...(response.blocks || []).map(b => [b.at, b])]) };
         return pumpWaterCache.days;
     } catch (error) {
         console.warn('Rain history:', error.message);
@@ -266,7 +266,7 @@ async function pumpWater() {
 // How often the pump ran, as runs per day, with the average of the whole days as a dashed line. 30 days: a bar a day. 7 days
 // (blocks: its runs in each 6 hours): four bars a day, each the pace of its 6 hours (its runs, times four), over the day's name
 // and total. 24 hours (blocks of an hour, no days): its runs each hour, as they are (one run more would be 24 a day more). The last bar is lighter: its time isn't up.
-// water (30 days: pumpWater): rain and snowmelt in a strip of their own above, on the same days. Drawn by js/activity.js.
+// water (30 or 7 days: pumpWater): rain and snowmelt in a strip of their own above, over the same days or 6 hours. Drawn by js/activity.js.
 function pumpDaysChart(canvas, days, blocks = null, water = null) {
     const hourly = !days;
     const size = hourly ? 1 : 6;  // hours in a block
@@ -279,7 +279,7 @@ function pumpDaysChart(canvas, days, blocks = null, water = null) {
         const hour = h => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' });
         return { runs: b.runs, value: b.runs === null ? null : hourly ? b.runs : b.runs * 24 / size, seconds: b.seconds, hour: start.getHours(),
                  label: hourly ? (start.getHours() % 6 ? '' : hour(start.getHours())) : start.getHours() === 12 ? [start.toLocaleDateString([], { weekday: 'short' }), String(total[b.at.slice(0, 10)] ?? '–')] : '',
-                 title: `${start.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}, ${hour(start.getHours())} to ${hour(start.getHours() + size)}` };
+                 title: `${start.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}, ${hour(start.getHours())} to ${hour(start.getHours() + size)}`, water: water?.[b.at.slice(0, 13)] };
     }) : days.map(d => ({ runs: d.runs, value: d.runs, seconds: d.seconds, label: date(d).toLocaleDateString([], { month: 'short', day: 'numeric' }),
                           title: date(d).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }), water: water?.[d.day] }));
     const inches = value => `${value < 0.1 ? value.toFixed(2) : value.toFixed(1)} in`;

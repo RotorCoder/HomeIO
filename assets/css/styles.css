@@ -6096,6 +6096,41 @@ html[data-theme="dark"] .button-bridge-note {
 	margin-bottom: .5rem;
 }
 
+/* On a phone they share one row, each label over its number, so the graph and Events button fit without scrolling */
+@media (max-width: 700px) {
+	.pump-stats:not(.fridge-stats) {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: .4rem .6rem;
+		padding: 0 .25rem;
+	}
+	.pump-stats:not(.fridge-stats) .history-stat {
+		flex-direction: column;
+		gap: 0;
+		padding: 0;
+		background: none;
+		box-shadow: none;
+		line-height: 1.35;
+		white-space: nowrap;
+	}
+	.pump-stats:not(.fridge-stats) .history-stat-label {
+		font-size: .72rem;
+		font-weight: 500;
+		opacity: .7;
+	}
+	.pump-stats:not(.fridge-stats) .history-stat small {
+		display: block;
+		font-size: .72rem;
+	}
+	.fridge-stats {
+		gap: .2rem;
+	}
+	.fridge-stats .history-stat {
+		padding: .3rem .5rem;
+	}
+}
+
 
 
 /* Device settings: tabs for groups of settings (js/config.js setConfigTab) */

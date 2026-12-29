@@ -179,7 +179,7 @@ async function loadActivityLoads(days, quiet) {
         const target = activityTarget;
         const [response, water] = await Promise.all([
             apiFetch(`power-history?device=${encodeURIComponent(target.id)}&hours=${Math.round(days * 24)}`),
-            target.runs === 'pump' && days === 30 ? pumpWater() : null]);
+            target.runs === 'pump' && days >= 7 ? pumpWater() : null]);
         if (activityTarget !== target || days !== activityDays) return;  // moved on meanwhile
         if (!response.success) throw new Error(response.error || 'Failed to load the loads');
         box.innerHTML = target.runs === 'fridge' ? fridgeStatsHtml(response.modes || [], days * 24, response.rate)
