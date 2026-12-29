@@ -431,7 +431,7 @@ function drawHistoryGraphs() {
                          // On a phone the times are always slanted: a week's dates just fit side by side, with no space between them
                          ticks: window.innerWidth < 700 ? { minRotation: 45, maxRotation: 45 } : {} },
                     // The same width in each graph, so a time is at the same place in all of them
-                    y: { ...historyScale(graph, historyPoints(graph.field)), ticks: { maxTicksLimit: 7, precision: 0, includeBounds: false }, afterFit: scale => { scale.width = 40; } }
+                    y: { ...historyScale(graph, historyPoints(graph.field)), ticks: { maxTicksLimit: 7, precision: 0, includeBounds: false }, afterFit: scale => { scale.width = chartOnPhone() ? 30 : 40; } }
                 },
                 plugins: {
                     legend: { display: false },

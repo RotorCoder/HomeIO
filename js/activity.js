@@ -388,15 +388,17 @@ function drawPlugActivity(box, data, days) {
     const rows = [...(data.working ? [[word, data.working, workingColor]] : []), ['Plug on', data.on, '#10b981'], ...(data.auto ? [['Auto', data.auto, '#818cf8']] : [])];
     const spans = rows.flatMap(([label, stretches, color]) => stretches.map(([a, b]) => ({ x: [a * 1000, b * 1000], y: label, color })));
     const clock = (at, day) => new Date(at).toLocaleString([], { ...(day ? { month: 'short', day: 'numeric' } : {}), hour: 'numeric', minute: '2-digit' });
+    const phone = chartOnPhone(), thick = phone ? .5 : .62;  // on a phone each row's name is over it, not beside it
     activityStateChart?.destroy();
     activityStateChart = new Chart(box.querySelector('.activity-state-chart canvas').getContext('2d'), {
         type: 'bar',
         data: {
             labels: rows.map(([label]) => label),
-            datasets: [{ data: spans, backgroundColor: spans.map(s => s.color), borderSkipped: false, minBarLength: 1.5, barPercentage: .62, categoryPercentage: 1 }]
+            datasets: [{ data: spans, backgroundColor: spans.map(s => s.color), borderSkipped: false, minBarLength: 1.5, barPercentage: thick, categoryPercentage: 1 }]
         },
         options: {
             indexAxis: 'y',
+            layout: { padding: { top: phone ? 8 : 0 } },
             responsive: true,
             maintainAspectRatio: false,
             animation: false,
@@ -409,7 +411,7 @@ function drawPlugActivity(box, data, days) {
                     time: { unit: days < 1 ? 'minute' : days === 1 ? 'hour' : 'day', stepSize: days < 1 && innerWidth < 700 ? 20 : undefined },
                     ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 12 }
                 },
-                y: { grid: { display: false }, ticks: { autoSkip: false, font: { size: 11 } } }
+                y: { display: !phone, grid: { display: false }, ticks: { autoSkip: false, font: { size: 11 } } }
             },
             plugins: {
                 legend: { display: false },
@@ -431,8 +433,17 @@ function drawPlugActivity(box, data, days) {
             beforeDatasetsDraw({ ctx, chartArea: area, scales: { x, y } }) {
                 ctx.save();
                 ctx.fillStyle = dark ? 'rgba(255, 255, 255, .05)' : 'rgba(0, 0, 0, .05)';
-                const tall = area.height / rows.length * .62;
-                rows.forEach((row, i) => ctx.fillRect(area.left, y.getPixelForValue(i) - tall / 2, area.width, tall));
+                const tall = area.height / rows.length * thick;
+                rows.forEach(([label], i) => {
+                    const top = y.getPixelForValue(i) - tall / 2;
+                    ctx.fillStyle = dark ? 'rgba(255, 255, 255, .05)' : 'rgba(0, 0, 0, .05)';
+                    ctx.fillRect(area.left, top, area.width, tall);
+                    if (!phone) return;
+                    ctx.fillStyle = dark ? '#a3a3a3' : '#52525b';
+                    ctx.font = '11px system-ui, sans-serif';
+                    ctx.textBaseline = 'bottom';
+                    ctx.fillText(label, area.left + 1, top - 1);
+                });
                 data.offline.forEach(([a, b]) => {
                     const from = x.getPixelForValue(a * 1000), to = x.getPixelForValue(b * 1000);
                     ctx.fillStyle = dark ? 'rgba(148, 163, 184, .22)' : 'rgba(100, 116, 139, .16)';

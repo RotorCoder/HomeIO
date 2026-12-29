@@ -11307,6 +11307,10 @@ html[data-theme="dark"] .history-graph {
 	overflow: visible;
 }
 
+.data-table-popup .history-table th {
+	top: -.5rem;  /* up through the popup's padding, so no row shows above it as it scrolls */
+}
+
 .data-table-popup .history-stats {
 	gap: .35rem;
 	margin-bottom: .5rem;
@@ -11703,5 +11707,73 @@ html[data-theme="dark"] .battery-charger.on {
 	}
 	.power-view.has-line .pv-line-stats {
 		margin-bottom: .2rem;
+	}
+}
+
+/* Graphs on a phone (js/chart-phone.js): out to the edges of their card, the card out to the edges of the screen */
+@media (max-width: 700px) {
+	#config-popup .popup-content,
+	.popup-content:has(#thermostat-config-form),
+	#thermostat-history-popup .popup-content,
+	#history-popup .popup-content,
+	#all-temps-popup .popup-content,
+	#electricity-popup .popup-content,
+	#laundry-popup .popup-content,
+	#power-popup .popup-content,
+	#activity-popup .popup-content {
+		padding-left: 4px;
+		padding-right: 4px;
+	}
+	.tstat-history-chart {
+		padding-left: 2px;
+		padding-right: 2px;
+	}
+	#config-popup .tstat-history-chart,
+	#thermostat-config-form .tstat-history-chart {
+		margin-left: -14px;
+		margin-right: -14px;
+		padding-left: 0;
+		padding-right: 0;
+		background: none;
+		box-shadow: none;
+	}
+	#thermostat-config-form .tsv-compact {
+		padding-left: 0;
+		padding-right: 0;
+	}
+	#power-popup .tstat-history-chart,
+	#thermostat-history-popup .tstat-history-chart {
+		padding-left: 0;
+		padding-right: 0;
+		background: none;
+		box-shadow: none;
+	}
+	#thermostat-history-popup .tstat-history,
+	#power-popup .power-view,
+	#history-popup .tstat-history {
+		padding-left: 0;
+		padding-right: 0;
+	}
+	#history-popup .history-graph,
+	#all-temps-popup .at-chart-card {
+		padding-left: 2px;
+		padding-right: 2px;
+	}
+	#history-popup .history-graph-head,
+	#all-temps-popup .at-chart-card > :not(:has(canvas)):not(canvas) {
+		padding-left: 8px;
+		padding-right: 6px;
+	}
+	#all-temps-popup #sensors-data-panel {
+		padding-left: 0;
+		padding-right: 0;
+	}
+	.weather-chart {
+		margin-left: -14px;
+		margin-right: -14px;
+	}
+	.window-chart-card {
+		padding-left: 2px;
+		padding-right: 2px;
 	}
 }

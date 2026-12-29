@@ -343,7 +343,7 @@ function pumpDaysChart(canvas, days, blocks = null, water = null) {
         data: {
             labels: bars.map(b => b.label),
             datasets: [{
-                label: 'Pump runs',
+                label: hourly ? 'Runs per hour' : 'Runs per day',
                 yAxisID: 'y',
                 grouped: false,  // full width, not beside the rain
                 data: bars.map(b => b.value),
@@ -354,7 +354,7 @@ function pumpDaysChart(canvas, days, blocks = null, water = null) {
                 categoryPercentage: .92,
                 barPercentage: .88
             }, ...(water ? [
-                { label: 'Rain', data: bars.map(b => b.water?.rain || null), backgroundColor: '#818cf8', ...strip },
+                { label: 'Rain, inches', data: bars.map(b => b.water?.rain || null), backgroundColor: '#818cf8', ...strip },
                 { label: 'Snowmelt (estimated)', data: bars.map(b => b.water?.melt || null), backgroundColor: dark ? '#e2e8f0' : '#94a3b8', ...strip }
             ] : [])]
         },
@@ -376,7 +376,7 @@ function pumpDaysChart(canvas, days, blocks = null, water = null) {
                     title: { display: true, text: 'Inches', font: { size: 11 } }, ticks: { maxTicksLimit: 3, font: { size: 10 } } } } : {})
             },
             plugins: {
-                legend: water ? { position: 'bottom', labels: { boxWidth: 10, padding: 10, font: { size: 11 } }, onClick: () => {} } : { display: false },
+                legend: water || chartOnPhone() ? { position: 'bottom', labels: { boxWidth: 10, padding: 10, font: { size: 11 } }, onClick: () => {} } : { display: false },
                 tooltip: {
                     displayColors: false,
                     filter: item => item.raw !== null && item.datasetIndex === 0,

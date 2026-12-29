@@ -39,7 +39,7 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=202612290730">
+        <link rel="stylesheet" href="assets/css/styles.css?v=202612290820">
         <link rel="stylesheet" href="assets/css/dark.css?v=202612282200">
         <!-- First: binds data-on* handlers (no inline JavaScript is allowed: Content-Security-Policy) -->
         <script src="js/actions.js?v=202612202330"></script>
@@ -105,6 +105,7 @@ curl_close($curl);
         <script src="js/boot.js?v=202612202100"></script>
         <?php if (!empty($config['demo'])): ?><script src="js/demo-visit.js?v=202612221000"></script><?php endif; ?>
         <script src="js/units.js?v=20261217a"></script>
+        <script src="js/chart-phone.js?v=202612290800"></script>
         <script src="js/api-secure.js?v=202612241400"></script>
         <script src="js/ui.js?v=202612251145"></script>
         <script src="js/custom-icons.js?v=202612260100"></script>
@@ -114,7 +115,7 @@ curl_close($curl);
         <script src="js/timer-popup.js?v=202612240140"></script>
         <script src="js/comfort-zones.js?v=202612250030"></script>
         <script src="js/data-table.js?v=202612281945"></script>
-        <script src="js/temperature.js?v=202612290720"></script>
+        <script src="js/temperature.js?v=202612290800"></script>
         <script src="js/all-temps.js?v=202612290720"></script>
         <script src="js/zone-settings.js?v=202612250000"></script>
         <script src="js/house-map.js?v=202612242010"></script>
@@ -136,10 +137,10 @@ curl_close($curl);
         <script src="js/demo-visitors.js?v=202612221110"></script>
         <script src="js/reauth.js?v=202612212100"></script>
         <script src="js/fuel.js?v=202612202100"></script>
-        <script src="js/activity.js?v=202612290500"></script>
-        <script src="js/power.js?v=202612290440"></script>
+        <script src="js/activity.js?v=202612290800"></script>
+        <script src="js/power.js?v=202612290800"></script>
         <script src="js/electricity.js?v=202612282315"></script>
-        <script src="js/network.js?v=202612202100"></script>
+        <script src="js/network.js?v=202612290820"></script>
         <script src="js/threats.js?v=202612202100"></script>
         <script src="js/zigbee-map.js?v=202612240800"></script>
         <script src="js/laundry.js?v=202612240040"></script>

@@ -259,8 +259,8 @@ function drawNetworkChart(client) {
         type: 'bar',
         data: {
             datasets: [
-                { label: 'Download', data: points.map(p => ({ x: p[0], y: toMB(p[1]) })), backgroundColor: '#3b82f6', stack: 'traffic' },
-                { label: 'Upload', data: points.map(p => ({ x: p[0], y: toMB(p[2]) })), backgroundColor: '#f59e0b', stack: 'traffic' }
+                { label: 'Download (MB)', data: points.map(p => ({ x: p[0], y: toMB(p[1]) })), backgroundColor: '#3b82f6', stack: 'traffic' },
+                { label: 'Upload (MB)', data: points.map(p => ({ x: p[0], y: toMB(p[2]) })), backgroundColor: '#f59e0b', stack: 'traffic' }
             ]
         },
         options: {
@@ -269,14 +269,14 @@ function drawNetworkChart(client) {
             animation: false,
             scales: {
                 x: { type: 'time', stacked: true, min: since, max: Date.now(), time: { unit: networkPeriod === '24h' ? 'hour' : 'day' } },
-                y: { stacked: true, beginAtZero: true, title: { display: true, text: 'MB' } }
+                y: { stacked: true, beginAtZero: true }
             },
             plugins: {
                 tooltip: {
                     callbacks: {
                         title: items => new Date(items[0].parsed.x).toLocaleString([], networkPeriod === '30d'
                             ? { weekday: 'short', month: 'short', day: 'numeric' } : { weekday: 'short', hour: 'numeric' }),
-                        label: item => `${item.dataset.label}: ${networkBytes(item.parsed.y * 1e6)}`
+                        label: item => `${item.dataset.label.split(' ')[0]}: ${networkBytes(item.parsed.y * 1e6)}`
                     }
                 }
             }
