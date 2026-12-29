@@ -11609,3 +11609,7 @@ html[data-theme="dark"] .battery-charger.on {
 .activity-state.pump-days .activity-state-chart {
 	height: 230px;
 }
+
+#activity-events #activity-filter {
+	margin-bottom: .75rem;
+}
