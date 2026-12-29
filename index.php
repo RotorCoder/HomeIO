@@ -136,7 +136,7 @@ curl_close($curl);
         <script src="js/demo-visitors.js?v=202612221110"></script>
         <script src="js/reauth.js?v=202612212100"></script>
         <script src="js/fuel.js?v=202612202100"></script>
-        <script src="js/activity.js?v=202612290430"></script>
+        <script src="js/activity.js?v=202612290500"></script>
         <script src="js/power.js?v=202612290440"></script>
         <script src="js/electricity.js?v=202612282315"></script>
         <script src="js/network.js?v=202612202100"></script>

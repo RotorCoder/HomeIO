@@ -454,7 +454,7 @@ function drawPlugActivity(box, data, days) {
     const amounts = stretches => buckets.starts.map((from, i) => secondsWithin(stretches, from, buckets.starts[i + 1] ?? data.until) / buckets.size);
     const on = amounts(data.on), working = data.working ? amounts(data.working) : null;
     const label = at => new Date(at * 1000).toLocaleString([], days < 1 ? { hour: 'numeric', minute: '2-digit' } : days === 1 ? { hour: 'numeric' }
-        : days === 7 ? { weekday: 'short' } : { month: 'short', day: 'numeric' });
+        : { month: 'short', day: 'numeric' });
     const bar = { stack: 'on', categoryPercentage: .92, barPercentage: .88 };
     activityHoursChart?.destroy();
     activityHoursChart = new Chart(box.querySelector('.activity-hours-chart canvas').getContext('2d'), {
@@ -472,7 +472,7 @@ function drawPlugActivity(box, data, days) {
             animation: false,
             interaction: { mode: 'index', intersect: false },
             scales: {
-                x: { stacked: true, grid: { display: false }, ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 12 } },
+                x: { stacked: true, grid: { display: false }, ticks: { font: { size: 10 }, maxRotation: 0, autoSkip: days !== 7, autoSkipPadding: 12 } },
                 y: { stacked: true, beginAtZero: true, suggestedMax: buckets.unit === 'h' ? 1 : buckets.most, max: Math.max(...on) > buckets.most * .8 ? buckets.most : undefined,
                      title: { display: true, text: buckets.unit === 'h' ? 'Hours' : 'Minutes', font: { size: 11 } }, ticks: { maxTicksLimit: 6, font: { size: 10 } } }
             },
