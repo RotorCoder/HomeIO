@@ -16,6 +16,9 @@ const HOUSE_MAP_LAYERS = {
     devices: { hint: 'Drag devices to where they are. Add more from the list below.', empty: 'No devices on the map yet. Hold the map to add them.' }
 };
 
+// Put away for now (the owner, 2026-12-29): their places on the map are kept. Empty this to bring them back.
+const HOUSE_MAP_LAYERS_OFF = ['cameras', 'devices'];
+
 let houseMapLayer = 'temps';
 let houseMapLayouts = { temps: {}, cameras: {}, devices: {} };  // layer -> {id: {x, y, floor}}
 let houseMapSelected = { cameras: null, devices: null };       // the camera / device whose card shows
@@ -29,7 +32,7 @@ let houseMapUpdatedText = '';
 
 try {
     const saved = localStorage.getItem('houseMapLayer');
-    if (HOUSE_MAP_LAYERS[saved]) houseMapLayer = saved;
+    if (HOUSE_MAP_LAYERS[saved] && !HOUSE_MAP_LAYERS_OFF.includes(saved)) houseMapLayer = saved;
     houseMapSelected = { ...houseMapSelected, ...JSON.parse(localStorage.getItem('houseMapSelected') || '{}') };
 } catch (e) { /* storage unavailable: start on temps with nothing picked */ }
 
@@ -77,7 +80,7 @@ function houseMapOpen() {
 // Temps / Cameras / Devices: show that layer (leaving Arrange without saving)
 // Views hidden from this user (Users > Pages: map-temps / map-cameras / map-devices) aren't offered
 function houseMapLayerAllowed(layer) {
-    return !!HOUSE_MAP_LAYERS[layer] && !(typeof userPageHidden === 'function' && userPageHidden(`map-${layer}`));
+    return !!HOUSE_MAP_LAYERS[layer] && !HOUSE_MAP_LAYERS_OFF.includes(layer) && !(typeof userPageHidden === 'function' && userPageHidden(`map-${layer}`));
 }
 
 function setHouseMapLayer(layer, render = true) {
