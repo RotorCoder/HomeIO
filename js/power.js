@@ -271,15 +271,13 @@ async function pumpWater() {
     }
 }
 
-// How often the pump ran, as runs per day, with the average of the whole days as a dashed line. 30 days: a bar a day. 7 days
+// How often the pump ran, as runs per day. 30 days: a bar a day. 7 days
 // (blocks: its runs in each 6 hours): four bars a day, each the pace of its 6 hours (its runs, times four), over the day's name
 // and total. 24 hours (blocks of an hour, no days): its runs each hour, as they are (one run more would be 24 a day more). The last bar is lighter: its time isn't up.
 // water (30 or 7 days: pumpWater): rain and snowmelt in a strip of their own above, over the same days or 6 hours. Drawn by js/activity.js.
 function pumpDaysChart(canvas, days, blocks = null, water = null) {
     const hourly = !days;
     const size = hourly ? 1 : 6;  // hours in a block
-    const whole = (hourly ? blocks.filter(b => b.runs !== null) : days).slice(0, -1);
-    const average = whole.length ? whole.reduce((sum, d) => sum + d.runs, 0) / whole.length : null;
     const date = d => parseLocalTimestamp(`${d.day} 12:00:00`);
     const total = Object.fromEntries((days || []).map(d => [d.day, d.runs]));
     const bars = blocks ? blocks.map(b => {
@@ -352,30 +350,7 @@ function pumpDaysChart(canvas, days, blocks = null, water = null) {
                     }
                 }
             }
-        },
-        plugins: [{
-            id: 'pumpAverage',
-            afterDatasetsDraw(chart) {
-                if (average === null) return;
-                const { ctx, chartArea: area, scales: { y } } = chart;
-                const at = y.getPixelForValue(average);
-                const text = `Average ${average >= 10 ? Math.round(average) : average.toFixed(1)}`;
-                ctx.save();
-                ctx.strokeStyle = '#f59e0b';
-                ctx.lineWidth = 1.5;
-                ctx.setLineDash([5, 4]);
-                ctx.beginPath();
-                ctx.moveTo(area.left, at);
-                ctx.lineTo(area.right, at);
-                ctx.stroke();
-                ctx.font = '600 10px system-ui, sans-serif';
-                ctx.fillStyle = dark ? 'rgba(36, 36, 36, .85)' : 'rgba(255, 255, 255, .85)';
-                ctx.fillRect(area.left + 1, at - 17, ctx.measureText(text).width + 8, 14);
-                ctx.fillStyle = dark ? '#f59e0b' : '#b45309';
-                ctx.fillText(text, area.left + 5, at - 6);
-                ctx.restore();
-            }
-        }]
+        }
     });
 }
 
