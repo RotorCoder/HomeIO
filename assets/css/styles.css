@@ -6288,6 +6288,24 @@ html[data-theme="dark"] .button-bridge-note {
 	margin-bottom: .4rem;
 }
 
+/* On a phone the time ranges share one line, beside the gear */
+@media (max-width: 700px) {
+	.config-power-view .power-view {
+		padding: 0;  /* lined up with the Activity tab */
+	}
+	.config-tab-panel:not(:has(.config-power-gear[hidden])) .config-power-view .history-controls {
+		min-height: 2.6rem;  /* as tall as the gear, so they sit level */
+	}
+	.power-view .pv-range {
+		flex-wrap: nowrap;
+		gap: .3rem;
+	}
+	.power-view .pv-range button {
+		padding: .4rem .55rem;
+		white-space: nowrap;
+	}
+}
+
 .power-view .history-stats {
 	gap: .3rem;
 	margin-bottom: .5rem;

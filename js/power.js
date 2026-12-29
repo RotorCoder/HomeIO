@@ -408,7 +408,7 @@ function renderPowerLine(data, hours) {
                     type: 'time',
                     min: Date.now() - hours * 3600000,
                     max: Date.now(),
-                    time: { unit: hours === 1 ? 'minute' : hours === 24 ? 'hour' : 'day', stepSize: hours === 1 ? 10 : undefined },
+                    time: { unit: hours === 1 ? 'minute' : hours === 24 ? 'hour' : 'day', stepSize: hours === 1 ? (innerWidth < 700 ? 20 : 10) : undefined },
                     ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 12 }
                 },
                 v: { position: 'left', grace: 1, title: { display: true, text: 'Volts', font: { size: 11 } }, ticks: { font: { size: 10 } } }
@@ -485,7 +485,7 @@ function renderPowerChart(data, hours) {
                     type: 'time',
                     min: Date.now() - hours * 3600000,
                     max: Date.now(),
-                    time: { unit: hours === 1 ? 'minute' : hours === 24 ? 'hour' : 'day', stepSize: hours === 1 ? 10 : undefined },
+                    time: { unit: hours === 1 ? 'minute' : hours === 24 ? 'hour' : 'day', stepSize: hours === 1 ? (innerWidth < 700 ? 20 : 10) : undefined },
                     ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 12 }
                 },
                 y: {
