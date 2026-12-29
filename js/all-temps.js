@@ -5,7 +5,7 @@ const ALL_TEMPS_COLORS = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4',
 const ALL_TEMPS_OUTSIDE_COLOR = '#bdbdbd';
 const ALL_TEMPS_EXTRA_COLOR = '#a3a29c';
 const ALL_TEMPS_STALE_MINUTES = 120;
-const ALL_TEMPS_RANGES = ['today', '24', '48', '168', '720'];
+const ALL_TEMPS_RANGES = ['today', '24', '48', '168', '720', '2160'];
 const ALL_TEMPS_INK = '#9e9e9e';
 let allTempsRequest = 0;
 let allTempsSensors = [];
@@ -130,7 +130,7 @@ function setAllTempsStatus(message) {
 let allTempsLoadedAt = 0;
 function refreshAllTemps() {
     if (document.hidden || !allTempsLoadedAt || !document.getElementById('sensors-data-panel')?.getClientRects().length) return;
-    const every = ['168', '720'].includes(allTempsView.range) ? 300000 : 60000;
+    const every = ['168', '720', '2160'].includes(allTempsView.range) ? 300000 : 60000;
     const age = Date.now() - allTempsLoadedAt;
     if (age < every || (age < every * 2 && allTempsCharts().some(chart => chart.getActiveElements().length))) return;
     allTempsLoadedAt = Date.now();
@@ -149,7 +149,7 @@ async function loadAllTempHistory(quiet = false) {
     const showForecast = range in { today: 1, '24': 1, '48': 1 };
 
     if (!quiet) wrap.classList.add('loading');
-    if (!quiet) setAllTempsStatus(range === '720' ? 'Loading 30 days of readings…' : 'Loading…');
+    if (!quiet) setAllTempsStatus(Number(range) >= 720 ? `Loading ${range / 24} days of readings…` : 'Loading…');
 
     try {
         const [data, advice] = await Promise.all([
@@ -231,7 +231,7 @@ async function loadAllTempHistory(quiet = false) {
         const view = {
             range, bucketMs, xMin, xMax, forecast,
             quiet,
-            nights: range === '720' ? [] : (data.nights || []).map(n => n.map(t => parseLocalTimestamp(t).getTime()))
+            nights: Number(range) >= 720 ? [] : (data.nights || []).map(n => n.map(t => parseLocalTimestamp(t).getTime()))
         };
         window.allTempsChart = renderAllTempsChart('all-temps-chart', window.allTempsChart, 'temperature', '°', view);
         window.allHumidityChart = renderAllTempsChart('all-humidity-chart', window.allHumidityChart, 'humidity', '%', view);
@@ -405,7 +405,7 @@ const allTempsBackdropPlugin = {
         }
 
         ctx.lineWidth = 1;
-        if (view.range !== '720') {
+        if (!(Number(view.range) >= 720)) {
             for (let day = new Date(view.xMin).setHours(24, 0, 0, 0); day < view.xMax; day = new Date(day).setHours(24, 0, 0, 0)) {
                 vline(day, 'rgba(255, 255, 255, 0.1)');
             }

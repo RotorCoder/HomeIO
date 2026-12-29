@@ -39,6 +39,7 @@
                         <button type="button" data-hours="48" aria-pressed="false">48 hours</button>
                         <button type="button" data-hours="168" aria-pressed="false">7 days</button>
                         <button type="button" data-hours="720" aria-pressed="false">30 days</button>
+                        <button type="button" data-hours="2160" aria-pressed="false">90 days</button>
                     </div>
                 </div>
 

@@ -2441,6 +2441,14 @@ $app->get('/demo-visitors', function (Request $request, Response $response) use 
     }
 });
 
+// The time slot a reading falls in for a sensor's longer ranges (js/temperature.js calculateHourlyAverages has the same): an hour
+// for 7 days, 4 hours for 30, 12 for 90, by the clock
+function sensorHistoryBucket($hours, $column) {
+    if ($hours < 720) return "DATE_FORMAT($column, '%Y-%m-%d %H:00')";
+    $size = $hours >= 2160 ? 12 : 4;
+    return "CONCAT(DATE($column), ' ', LPAD(FLOOR(HOUR($column) / $size) * $size, 2, '0'), ':00')";
+}
+
 $app->get('/thermometer-history', function (Request $request, Response $response) use ($config) {
     try {
         validateRequiredParams($request->getQueryParams(), ['mac']);
@@ -2457,6 +2465,25 @@ $app->get('/thermometer-history', function (Request $request, Response $response
             $stmt = $pdo->prepare("SELECT name FROM sensi_thermostats WHERE id = ?");
             $stmt->execute([$id]);
             $name = $stmt->fetchColumn();
+            if ($hours >= 168) {  // averaged, with the exact highs and lows, as a sensor's (below)
+                $since = "NOW() - INTERVAL ? HOUR";
+                $stmt = $pdo->prepare("SELECT " . sensorHistoryBucket($hours, 'recorded_at') . " AS timestamp, ROUND(AVG(temp), 2) AS temperature,
+                                              ROUND(AVG(humidity), 2) AS humidity, NULL AS battery, NULL AS rssi
+                                       FROM sensi_history WHERE thermostat_id = ? AND recorded_at >= $since AND temp IS NOT NULL
+                                       GROUP BY 1 ORDER BY 1 DESC");
+                $stmt->execute([$id, $hours]);
+                $history = $stmt->fetchAll(PDO::FETCH_ASSOC);
+                $stats = [];
+                foreach (['temperature' => 'temp', 'humidity' => 'humidity'] as $field => $column) {
+                    foreach (['high' => 'DESC', 'low' => 'ASC'] as $which => $order) {
+                        $find = $pdo->prepare("SELECT $column AS value, DATE_FORMAT(recorded_at, '%Y-%m-%d %H:%i') AS timestamp FROM sensi_history
+                                               WHERE thermostat_id = ? AND recorded_at >= $since AND $column IS NOT NULL ORDER BY $column $order, recorded_at LIMIT 1");
+                        $find->execute([$id, $hours]);
+                        if ($row = $find->fetch(PDO::FETCH_ASSOC)) $stats[$field][$which] = ['value' => (float)$row['value'], 'timestamp' => $row['timestamp']];
+                    }
+                }
+                return sendSuccessResponse($response, ['history' => $history, 'stats' => (object)$stats, 'device_name' => $name ?: 'Thermostat']);
+            }
             $format = $hours == 1 ? '%Y-%m-%d %H:%i:%s' : '%Y-%m-%d %H:%i';
             $stmt = $pdo->prepare("
                 SELECT temp AS temperature, humidity, NULL AS battery, NULL AS rssi,
@@ -2483,15 +2510,13 @@ $app->get('/thermometer-history', function (Request $request, Response $response
         
         $name = $device ? ($device['display_name'] ?: $device['name']) : 'Unknown Device';
 
-        // 7 and 30 days: averaged here from the 15-minute summary (shared/sensor_history.php), in the buckets the chart
-        // draws (an hour; 4 hours, by the clock), instead of sending every reading (30 days was 40,000 of them, 3.8 MB).
+        // 7, 30 and 90 days: averaged here from the 15-minute summary (shared/sensor_history.php), in the buckets the chart
+        // draws (sensorHistoryBucket), instead of sending every reading (30 days was 40,000 of them, 3.8 MB).
         // The highs and lows are still the exact readings and times: the summary finds the 15 minutes they're in,
         // then the raw readings there give them.
         if ($hours >= 168) {
             freshSensorSummary($pdo, $mac);
-            $bucket = $hours >= 720
-                ? "CONCAT(DATE(timestamp), ' ', LPAD(FLOOR(HOUR(timestamp) / 4) * 4, 2, '0'), ':00')"
-                : "DATE_FORMAT(timestamp, '%Y-%m-%d %H:00')";
+            $bucket = sensorHistoryBucket($hours, 'timestamp');
             $since = "FROM_UNIXTIME(FLOOR(UNIX_TIMESTAMP(NOW() - INTERVAL ? HOUR) / 900) * 900)";
             $stmt = $pdo->prepare("
                 SELECT $bucket AS bucket,
@@ -2525,7 +2550,7 @@ $app->get('/thermometer-history', function (Request $request, Response $response
                 }
             }
             return sendSuccessResponse($response, ['history' => $history, 'stats' => (object)$stats,
-                'averaged_minutes' => $hours >= 720 ? 240 : 60, 'device_name' => $name]);
+                'averaged_minutes' => $hours >= 2160 ? 720 : ($hours >= 720 ? 240 : 60), 'device_name' => $name]);
         }
 
         // Get the history based on hours parameter
@@ -2576,7 +2601,7 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
         // Range: "today" (since midnight) or a number of hours; each maps to an averaging bucket so the
         // response stays small (~100-200 points per sensor)
         $range = $request->getQueryParams()['hours'] ?? '24';
-        $bucketMinutes = ['today' => 15, '24' => 15, '48' => 30, '168' => 60, '720' => 240];
+        $bucketMinutes = ['today' => 15, '24' => 15, '48' => 30, '168' => 60, '720' => 240, '2160' => 720];
         if (!isset($bucketMinutes[$range])) {
             throw new Exception('Invalid hours parameter');
         }
@@ -2586,7 +2611,7 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
 
         $pdo = getDatabaseConnection($config);
         // From the 15-minute summary (shared/sensor_history.php), its newest buckets brought up to date first: every
-        // range's buckets (15 min to 4 h) are whole 15-minute buckets, so the averages, sums and min/max are the
+        // range's buckets (15 min to 12 h) are whole 15-minute buckets, so the averages, sums and min/max are the
         // same as from the raw readings (the first bucket may start up to 15 minutes before the range)
         freshSensorSummary($pdo);
 

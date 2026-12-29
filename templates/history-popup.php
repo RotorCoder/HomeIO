@@ -18,6 +18,7 @@
                         <button type="button" class="login-range-btn active" data-hours="24" data-onclick="setTempHistoryRange(24)">24 hours</button>
                         <button type="button" class="login-range-btn" data-hours="168" data-onclick="setTempHistoryRange(168)">7 days</button>
                         <button type="button" class="login-range-btn" data-hours="720" data-onclick="setTempHistoryRange(720)">30 days</button>
+                        <button type="button" class="login-range-btn" data-hours="2160" data-onclick="setTempHistoryRange(2160)">90 days</button>
                     </div>
                 </div>
                 <!-- Temp & Humidity / Battery & Signal / Settings (js/temperature.js setHistoryTab) -->

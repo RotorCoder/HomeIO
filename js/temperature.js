@@ -10,7 +10,7 @@ async function showTempHistory(mac, deviceName) {
     await loadTempHistory();
 }
 
-// Range buttons (60 min / 24 hours / 7 days / 30 days): highlight the chosen one and reload unless told not to
+// Range buttons (60 min / 24 hours / 7, 30 or 90 days): highlight the chosen one and reload unless told not to
 function setTempHistoryRange(hours, reload = true) {
     const popup = document.getElementById('history-popup');
     popup.dataset.hours = hours;
@@ -130,7 +130,7 @@ function calculateHourlyAverages(data, hours = 24) {
         }).filter(r => r.timestamp).sort((a, b) => a.timestamp - b.timestamp);
     }
     const timeGroups = {};
-    const interval = hours == 24 ? 15 : (hours == 720 ? 240 : 60);
+    const interval = hours == 24 ? 15 : (hours == 2160 ? 720 : hours == 720 ? 240 : 60);
     
     data.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
     
@@ -139,9 +139,9 @@ function calculateHourlyAverages(data, hours = 24) {
         if (interval === 15) {
             const minutes = date.getMinutes();
             date.setMinutes(Math.floor(minutes / 15) * 15, 0, 0);
-        } else if (interval === 240) {
-            const hours = date.getHours();
-            date.setHours(Math.floor(hours / 4) * 4, 0, 0, 0);
+        } else if (interval >= 240) {  // 4 or 12 hours, by the clock
+            const size = interval / 60;
+            date.setHours(Math.floor(date.getHours() / size) * size, 0, 0, 0);
         } else {
             date.setMinutes(0, 0, 0);
         }
@@ -204,8 +204,8 @@ function calculateHourlyAverages(data, hours = 24) {
             time = new Date(time);  // never change a Date that's already in the list
             if (interval === 15) {
                 time.setMinutes(time.getMinutes() + 15);
-            } else if (interval === 240) {
-                time.setHours(time.getHours() + 4);
+            } else if (interval >= 240) {
+                time.setHours(time.getHours() + interval / 60);
             } else {
                 time.setHours(time.getHours() + 1);
             }
@@ -230,7 +230,7 @@ function showHistoryHeader(therm) {
 // ---- An open history keeps itself current: asked for again every few seconds (60 minutes) to minutes (longer ranges,
 // whose points are averages), and new readings are put into the same graphs, highs and lows and table. The tab and the
 // point being looked at stay as they are; the Settings tab isn't touched.
-const HISTORY_REFRESH_MS = { 1: 5000, 24: 60000, 168: 300000, 720: 300000 };
+const HISTORY_REFRESH_MS = { 1: 5000, 24: 60000, 168: 300000, 720: 300000, 2160: 300000 };
 let historyRefresh = { key: '', at: 0, newest: '', busy: false };
 
 function historyNewest(history) {
@@ -613,7 +613,7 @@ function renderSensorTable() {
 }
 
 // High and low for the selected period, from the raw readings rather than the averaged chart points
-// stats (7 and 30 days, whose history comes averaged): the exact highs and lows, worked out on the server
+// stats (7, 30 and 90 days, whose history comes averaged): the exact highs and lows, worked out on the server
 function renderHistoryStats(history, hours, stats = null) {
     const container = document.getElementById('history-stats');
     const when = record => parseLocalTimestamp(record.timestamp).toLocaleString([], hours === '1'

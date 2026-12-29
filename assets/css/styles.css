@@ -10039,7 +10039,7 @@ html[data-theme="dark"] .footage-stretch {
 	background: rgba(255, 255, 255, .04);
 }
 
-/* Sensor Data's five time ranges on one row: they share it evenly */
+/* Sensor Data's six time ranges on one row: they share it evenly */
 #all-temps-history-range {
 	display: flex;
 	flex-wrap: nowrap;
@@ -10057,8 +10057,27 @@ html[data-theme="dark"] .footage-stretch {
 }
 
 @media (max-width: 600px) {
+	#all-temps-history-range {
+		gap: .2rem;
+	}
 	#all-temps-history-range button {
-		font-size: .85rem;
+		flex: 1 1 auto;  /* the longer names get more of it */
+		padding-left: .1rem;
+		padding-right: .1rem;
+		font-size: .78rem;
+	}
+}
+
+/* A sensor's five ranges on one row on a phone */
+@media (max-width: 700px) {
+	#history-range {
+		flex-wrap: nowrap;
+		gap: .25rem;
+	}
+	#history-range button {
+		padding-left: .5rem;
+		padding-right: .5rem;
+		white-space: nowrap;
 	}
 }
 
