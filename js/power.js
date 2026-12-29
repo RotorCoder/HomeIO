@@ -177,7 +177,9 @@ function formatLongSeconds(seconds) {
 
 // A sump pump's runs in a period (hours long), summed up: how many, how many an hour, the average length (finished
 // runs) and the total time. Shared with Activity.
-function runStatsHtml(runs, hours) {
+function runStatsHtml(runs, hours, perDay = null) {  // perDay: 30 days, each day's (then it's runs per day, of whole days)
+    const whole = perDay?.length > 1 ? perDay.slice(0, -1) : null;
+    const daily = whole ? whole.reduce((sum, d) => sum + d.runs, 0) / whole.length : null;
     const span = statsHours(runs, hours);
     const done = runs.filter(run => run.ended_at);
     const average = done.length ? done.reduce((sum, run) => sum + run.seconds, 0) / done.length : null;
@@ -186,8 +188,8 @@ function runStatsHtml(runs, hours) {
     return `
         <div class="history-stats pump-stats">
             <div class="history-stat"><span class="history-stat-label">Runs</span><span>${runs.length}</span></div>
-            <div class="history-stat"><span class="history-stat-label">Runs per hour</span>
-                <span>${perHour >= 10 ? Math.round(perHour) : perHour.toFixed(1)}</span></div>
+            <div class="history-stat"><span class="history-stat-label">${whole ? 'Runs per day' : 'Runs per hour'}</span>
+                <span>${(n => n >= 10 ? Math.round(n) : n.toFixed(1))(daily ?? perHour)}</span></div>
             <div class="history-stat"><span class="history-stat-label">Average run</span>
                 <span>${average === null ? '–' : formatRunSeconds(average)}</span></div>
             <div class="history-stat"><span class="history-stat-label">Total run time</span><span>${formatLongSeconds(total)}</span></div>
@@ -304,6 +306,72 @@ function renderPowerCycles(data, hours) {
 // measured from the 2-second readings, so short ones the per-minute power line misses still show here.
 let pumpRunsChart = null;
 
+// A bar for each of the last 30 days: how many times the pump ran, with the average of the whole days as a dashed line. Today's
+// bar is lighter: it's still going. Shared with Activity.
+function pumpDaysChart(canvas, days) {
+    const today = days.length - 1;
+    const whole = days.slice(0, -1);
+    const average = whole.length ? whole.reduce((sum, d) => sum + d.runs, 0) / whole.length : null;
+    const date = d => parseLocalTimestamp(`${d.day} 12:00:00`);
+    return new Chart(canvas.getContext('2d'), {
+        type: 'bar',
+        data: {
+            labels: days.map(d => date(d).toLocaleDateString([], { month: 'short', day: 'numeric' })),
+            datasets: [{
+                data: days.map(d => d.runs),
+                backgroundColor: days.map((d, i) => i === today ? 'rgba(14, 165, 233, .4)' : '#0ea5e9'),
+                borderColor: '#0ea5e9',
+                borderWidth: days.map((d, i) => i === today ? 1 : 0),
+                borderRadius: 2,
+                categoryPercentage: .92,
+                barPercentage: .88
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            interaction: { mode: 'index', intersect: false },
+            scales: {
+                x: { grid: { display: false }, ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 14 } },
+                y: { beginAtZero: true, title: { display: true, text: 'Runs per day', font: { size: 11 } }, ticks: { precision: 0, maxTicksLimit: 6, font: { size: 10 } } }
+            },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    displayColors: false,
+                    callbacks: {
+                        title: items => date(days[items[0].dataIndex]).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }),
+                        label: item => `${item.parsed.y} run${item.parsed.y === 1 ? '' : 's'}${item.dataIndex === today ? ' so far today' : ''}`,
+                        afterLabel: item => (days[item.dataIndex].seconds ? `${formatLongSeconds(days[item.dataIndex].seconds)} in all` : '')
+                    }
+                }
+            }
+        },
+        plugins: [{
+            id: 'pumpAverage',
+            afterDatasetsDraw(chart) {
+                if (average === null) return;
+                const { ctx, chartArea: area, scales: { y } } = chart;
+                const at = y.getPixelForValue(average);
+                const text = `Average ${average >= 10 ? Math.round(average) : average.toFixed(1)}`;
+                ctx.save();
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 1.5;
+                ctx.setLineDash([5, 4]);
+                ctx.beginPath();
+                ctx.moveTo(area.left, at);
+                ctx.lineTo(area.right, at);
+                ctx.stroke();
+                ctx.font = '600 10px system-ui, sans-serif';
+                ctx.fillStyle = '#f59e0b';
+                ctx.fillText(text, area.left + 4, at - 5);
+                ctx.restore();
+            }
+        }]
+    });
+}
+
 function renderPumpRuns(data, hours) {
     const container = pv('.pv-cycles');
     pumpRunsChart?.destroy();
@@ -322,7 +390,7 @@ function renderPumpRuns(data, hours) {
     const sinceLast = (Date.now() - parseLocalTimestamp(last.ended_at || last.started_at).getTime()) / 60000;
     container.innerHTML = `
         <h4 class="power-cycles-title">Runs in ${period}</h4>
-        ${runStatsHtml(runs, hours)}
+        ${runStatsHtml(runs, hours, data.runs_per_day)}
         <div class="history-stats pump-stats">
             <div class="history-stat"><span class="history-stat-label">Longest</span>
                 <span>${formatRunSeconds(longest.seconds)} <small>${escapeHtml(when(longest.started_at))}</small></span></div>
@@ -345,6 +413,10 @@ function renderPumpRuns(data, hours) {
             ${runs.length > 100 ? '<p class="tstat-note">The latest 100 runs; the chart shows them all.</p>' : ''}
         </div>`;
 
+    if (data.runs_per_day) {  // 30 days
+        pumpRunsChart = pumpDaysChart(pv('.pv-pump-canvas'), data.runs_per_day);
+        return;
+    }
     // One bar per run: its start time across, how long it ran up
     pumpRunsChart = new Chart(pv('.pv-pump-canvas').getContext('2d'), {
         type: 'bar',

@@ -11604,3 +11604,8 @@ html[data-theme="dark"] .battery-charger.on {
 		transform: scaleY(.6);
 	}
 }
+
+/* A sump pump's runs per day (js/power.js pumpDaysChart) */
+.activity-state.pump-days .activity-state-chart {
+	height: 230px;
+}

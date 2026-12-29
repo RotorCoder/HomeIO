@@ -151,7 +151,10 @@ async function loadActivity(days, quiet = false) {
         activityEntries = response.entries;
         list.dataset.limited = response.limited ? '1' : '';
         renderActivity();
-        if (['device', 'group'].includes(activityTarget?.type)) loadActivityState(days);
+        // A sump pump's 30 days: its runs per day (drawn by loadActivityLoads)
+        const pumpDays = activityTarget?.runs === 'pump' && days === 30;
+        document.getElementById('activity-state')?.classList.toggle('pump-days', pumpDays);
+        if (['device', 'group'].includes(activityTarget?.type) && !pumpDays) loadActivityState(days);
         if (activityTarget?.loads || activityTarget?.runs) loadActivityLoads(days, quiet);
     } catch (error) {
         console.error('Activity error:', error);
@@ -172,8 +175,17 @@ async function loadActivityLoads(days, quiet) {
         if (!response.success) throw new Error(response.error || 'Failed to load the loads');
         box.innerHTML = target.runs === 'fridge' ? fridgeStatsHtml(response.modes || [], days * 24, response.rate)
             : target.runs === 'dehumidifier' ? dryingStatsHtml(response.drying || [], days * 24)
-            : target.runs ? runStatsHtml(response.cycles || [], days * 24)
+            : target.runs ? runStatsHtml(response.cycles || [], days * 24, response.runs_per_day)
             : applianceLoadStatsHtml(response.cycles || [], response.rate);
+        const state = document.getElementById('activity-state');
+        if (response.runs_per_day && state) {
+            const key = JSON.stringify(['pump-days', response.runs_per_day]);
+            if (key === activityStateKey && activityStateChart) return;  // nothing new: whoever is reading a bar isn't disturbed
+            activityStateKey = key;
+            activityStateChart?.destroy();
+            activityStateChart = pumpDaysChart(state.querySelector('canvas'), response.runs_per_day);
+            state.querySelector('.activity-state-note').style.display = 'none';
+        }
     } catch (error) {
         console.error('Activity loads error:', error);
         box.innerHTML = '';
