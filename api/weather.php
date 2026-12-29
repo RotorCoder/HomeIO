@@ -56,6 +56,53 @@ function fetchWeather($pdo, $config) {
     return $weather;
 }
 
+// The water reaching the ground each of the last 31 days, today so far, in inches: [{day, rain, melt, snow}] (snow: how deep it
+// fell). For the sump pump's 30-day graph. Open-Meteo has no snowmelt, so it's estimated, by the hour, as the usual
+// degree-day method does: the snow lying (as water; from 92 days back, so what's on the ground by day 31 is known) melts
+// MELT_INCHES_PER_DEGREE_DAY for each °F above freezing. Cached an hour; an old copy is better than none,
+// and after a failed try the next is RAIN_HISTORY_RETRY later, so a graph never waits on a weather service that's down.
+const MELT_INCHES_PER_DEGREE_DAY = 0.06;
+const RAIN_HISTORY_AGE = 3600;
+const RAIN_HISTORY_RETRY = 300;
+function fetchRainAndMelt($pdo, $config) {
+    $location = $config['weather_location'] ?? null;
+    if (!$location || (!$location['lat'] && !$location['lon'])) return null;
+    $cached = json_decode(getSetting($pdo, 'rain_history') ?? 'null', true);
+    if ($cached && (time() - $cached['fetched'] < RAIN_HISTORY_AGE || time() - ($cached['failed'] ?? 0) < RAIN_HISTORY_RETRY)) return $cached['days'];
+    $ch = curl_init('https://api.open-meteo.com/v1/forecast?' . http_build_query([
+        'latitude' => $location['lat'], 'longitude' => $location['lon'],
+        'hourly' => 'temperature_2m,precipitation,rain,showers,snowfall', 'temperature_unit' => 'fahrenheit', 'precipitation_unit' => 'inch',
+        'timezone' => date_default_timezone_get(), 'past_days' => 92, 'forecast_days' => 1]));
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5, CURLOPT_CONNECTTIMEOUT => 3]);
+    $body = curl_exec($ch);
+    $hourly = curl_getinfo($ch, CURLINFO_HTTP_CODE) === 200 ? (json_decode((string)$body, true)['hourly'] ?? null) : null;
+    curl_close($ch);
+    if (empty($hourly['time'])) {
+        setSetting($pdo, 'rain_history', json_encode(['fetched' => $cached['fetched'] ?? 0, 'failed' => time(), 'days' => $cached['days'] ?? null]));
+        return $cached['days'] ?? null;
+    }
+    $days = [];
+    $lying = 0.0;  // snow on the ground, as inches of water
+    $now = date('Y-m-d\TH:i');
+    foreach ($hourly['time'] as $i => $time) {
+        if ($time > $now) break;  // the rest of today is a forecast
+        $value = fn($key) => (float)($hourly[$key][$i] ?? 0);
+        $rain = $value('rain') + $value('showers');
+        $lying += max(0, $value('precipitation') - $rain);
+        $melt = isset($hourly['temperature_2m'][$i]) ? min($lying, max(0, $hourly['temperature_2m'][$i] - 32) * MELT_INCHES_PER_DEGREE_DAY / 24) : 0;
+        $lying -= $melt;
+        $day = substr($time, 0, 10);
+        $days[$day] ??= ['day' => $day, 'rain' => 0.0, 'melt' => 0.0, 'snow' => 0.0];
+        $days[$day]['rain'] += $rain;
+        $days[$day]['melt'] += $melt;
+        $days[$day]['snow'] += $value('snowfall');
+    }
+    $days = array_map(fn($d) => ['day' => $d['day'], 'rain' => round($d['rain'], 2), 'melt' => round($d['melt'], 2), 'snow' => round($d['snow'], 1)],
+        array_slice(array_values($days), -31));
+    setSetting($pdo, 'rain_history', json_encode(['fetched' => time(), 'days' => $days]));
+    return $days;
+}
+
 class WeatherRoutes {
     private $app;
     private $config;
@@ -69,6 +116,14 @@ class WeatherRoutes {
         $config = $this->config;
 
         // Current conditions, the next 48 hours and the next 7 days, plus the Outside sensor for comparison
+        $this->app->get('/rain-history', function (Request $request, Response $response) use ($config) {
+            try {
+                return sendSuccessResponse($response, ['days' => fetchRainAndMelt(getDatabaseConnection($config), $config)]);
+            } catch (Exception $e) {
+                return sendErrorResponse($response, $e);
+            }
+        });
+
         $this->app->get('/weather', function (Request $request, Response $response) use ($config) {
             try {
                 $pdo = getDatabaseConnection($config);

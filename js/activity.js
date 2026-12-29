@@ -177,7 +177,9 @@ async function loadActivityLoads(days, quiet) {
     if (!quiet) box.innerHTML = '';
     try {
         const target = activityTarget;
-        const response = await apiFetch(`power-history?device=${encodeURIComponent(target.id)}&hours=${Math.round(days * 24)}`);
+        const [response, water] = await Promise.all([
+            apiFetch(`power-history?device=${encodeURIComponent(target.id)}&hours=${Math.round(days * 24)}`),
+            target.runs === 'pump' && days === 30 ? pumpWater() : null]);
         if (activityTarget !== target || days !== activityDays) return;  // moved on meanwhile
         if (!response.success) throw new Error(response.error || 'Failed to load the loads');
         box.innerHTML = target.runs === 'fridge' ? fridgeStatsHtml(response.modes || [], days * 24, response.rate)
@@ -186,11 +188,12 @@ async function loadActivityLoads(days, quiet) {
             : applianceLoadStatsHtml(response.cycles || [], response.rate);
         const state = document.getElementById('activity-state');
         if ((response.runs_per_day || response.runs_per_block) && state) {
-            const key = JSON.stringify(['pump-days', response.runs_per_day, response.runs_per_block]);
+            state.classList.toggle('pump-water', !!water);
+            const key = JSON.stringify(['pump-days', response.runs_per_day, response.runs_per_block, water]);
             if (key === activityStateKey && activityStateChart) return;  // nothing new: whoever is reading a bar isn't disturbed
             activityStateKey = key;
             activityStateChart?.destroy();
-            activityStateChart = pumpDaysChart(state.querySelector('canvas'), response.runs_per_day, response.runs_per_block);
+            activityStateChart = pumpDaysChart(state.querySelector('canvas'), response.runs_per_day, response.runs_per_block, water);
             state.querySelector('.activity-state-note').style.display = 'none';
         }
     } catch (error) {

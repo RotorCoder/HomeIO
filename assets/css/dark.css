@@ -924,8 +924,7 @@ html[data-theme="dark"] .appliance-done .appliance-icon {
 	color: #38bdf8;
 }
 
-html[data-theme="dark"] .appliance-running .laundry-state,
-html[data-theme="dark"] .power-cycles-table .power-cycle-running td {
+html[data-theme="dark"] .appliance-running .laundry-state {
 	color: #4ade80;
 }
 
@@ -937,9 +936,6 @@ html[data-theme="dark"] .appliance-plug-off .laundry-state {
 	color: #fbbf24;
 }
 
-html[data-theme="dark"] .power-cycles-title small {
-	color: var(--d-muted);
-}
 
 
 html[data-theme="dark"] .device-controls .locked-note {
@@ -992,8 +988,7 @@ html[data-theme="dark"] .room-sensors-hint {
 }
 
 
-html[data-theme="dark"] .power-rate,
-html[data-theme="dark"] .power-cycle-cost {
+html[data-theme="dark"] .power-rate {
 	color: var(--d-muted);
 }
 

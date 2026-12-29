@@ -28,7 +28,6 @@ function powerViewHtml() {
                 <div class="history-stats pv-line-stats"></div>
                 <div class="tstat-history-chart pv-line-chart"><canvas class="pv-line-canvas"></canvas></div>
             </div>
-            <div class="pv-cycles"></div>
         </div>`;
 }
 
@@ -52,8 +51,6 @@ function unmountPowerView() {
     powerHistoryChart = null;
     powerLineChart?.destroy();
     powerLineChart = null;
-    pumpRunsChart?.destroy();
-    pumpRunsChart = null;
     powerView = null;
 }
 
@@ -113,7 +110,6 @@ async function loadPowerHistory(hours) {
         renderPowerStats(response, hours);
         renderPowerChart(response, hours);
         renderPowerLine(response, hours);
-        renderPowerCycles(response, hours);
     } catch (error) {
         console.error('Power history error:', error);
         stats.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
@@ -151,7 +147,7 @@ function renderPowerStats(data, hours) {
         </div>`;
 }
 
-// Appliances: each run in the period (start, length, energy, peak), newest first
+// An appliance's runs, summed up for its Activity tab (js/activity.js); the Power tab is about power alone
 // How many hours of the period (hours long) the stats cover: from its start, or from the first run if that was later
 // (a device added during the period: the hours before it was watched don't count)
 function statsHours(runs, hours) {
@@ -251,66 +247,27 @@ function applianceLoadStatsHtml(cycles, rate) {
         </div>`;
 }
 
-function renderPowerCycles(data, hours) {
-    const container = pv('.pv-cycles');
-    if (!data.appliance) {
-        container.innerHTML = '';
-        return;
+// Rain and estimated snowmelt for each day (api rain-history, api/weather.php), for the pump's 30 days: day -> {rain, melt, snow}
+// in inches, or null when there's none to be had (the graph is drawn without)
+let pumpWaterCache = null;
+async function pumpWater() {
+    if (pumpWaterCache && Date.now() - pumpWaterCache.at < 600000) return pumpWaterCache.days;
+    try {
+        const response = await apiFetch('rain-history');
+        if (!response.success || !response.days?.length) return null;
+        pumpWaterCache = { at: Date.now(), days: Object.fromEntries(response.days.map(d => [d.day, d])) };
+        return pumpWaterCache.days;
+    } catch (error) {
+        console.warn('Rain history:', error.message);
+        return null;
     }
-    if (data.appliance.type === 'fridge') {
-        const period = hours === 1 ? 'the last 60 minutes' : hours === 24 ? 'the last 24 hours' : hours === 168 ? 'the last 7 days' : 'the last 30 days';
-        container.innerHTML = `<h4 class="power-cycles-title">Cooling and heating in ${period}</h4>${fridgeStatsHtml(data.modes || [], hours, data.rate)}`;
-        return;
-    }
-    if (data.appliance.type === 'dehumidifier') {  // no loads list: how much it dried
-        const period = hours === 1 ? 'the last 60 minutes' : hours === 24 ? 'the last 24 hours' : hours === 168 ? 'the last 7 days' : 'the last 30 days';
-        container.innerHTML = `<h4 class="power-cycles-title">Drying in ${period}</h4>${dryingStatsHtml(data.drying || [], hours)}`;
-        return;
-    }
-    if (data.appliance.type === 'pump') {
-        renderPumpRuns(data, hours);
-        return;
-    }
-    const period = hours === 1 ? 'the last 60 minutes' : hours === 24 ? 'the last 24 hours' : hours === 168 ? 'the last 7 days' : 'the last 30 days';
-    if (!data.cycles.length) {
-        container.innerHTML = `<p class="tstat-note">No ${escapeHtml(data.appliance.label.toLowerCase())} cycles in ${period}.
-            It counts as running above ${data.appliance.watts} W.</p>`;
-        return;
-    }
-    const rows = data.cycles.map(cycle => {
-        const start = parseLocalTimestamp(cycle.started_at);
-        const when = start.toLocaleString([], hours <= 24
-            ? { hour: 'numeric', minute: '2-digit' }
-            : { weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-        return `
-            <tr${cycle.ended_at ? '' : ' class="power-cycle-running"'}>
-                <td>${escapeHtml(when)}</td>
-                <td>${cycle.ended_at ? formatApplianceMinutes(cycle.minutes) : `Running ${formatApplianceMinutes(cycle.minutes)}`}</td>
-                <td>${cycle.energy_kwh.toFixed(2)} kWh <small class="power-cycle-cost">${formatEnergyCost(cycle.energy_kwh, data.rate)}</small></td>
-                <td>${formatWatts(cycle.peak_power)}</td>
-            </tr>`;
-    }).join('');
-    container.innerHTML = `
-        <h4 class="power-cycles-title">Loads in ${period}</h4>
-        ${applianceLoadStatsHtml(data.cycles, data.rate)}
-        ${dataTableButton(`Loads in ${period}`)}
-        <div class="history-table-container data-table-source">
-            <table class="history-table power-cycles-table">
-                <thead><tr><th>Started</th><th>Length</th><th>Energy</th><th>Peak</th></tr></thead>
-                <tbody>${rows}</tbody>
-            </table>
-        </div>`;
 }
-
-// A sump pump: every run in the period as a bar (when it started, how long it ran), and a summary. Runs are
-// measured from the 2-second readings, so short ones the per-minute power line misses still show here.
-let pumpRunsChart = null;
 
 // How often the pump ran, as runs per day, with the average of the whole days as a dashed line. 30 days: a bar a day. 7 days
 // (blocks: its runs in each 6 hours): four bars a day, each the pace of its 6 hours (its runs, times four), over the day's name
-// and total. 24 hours (blocks of an hour, no days): its runs each hour, as they are (one run more would be 24 a day more). The last bar is lighter: its time isn't up. Shared
-// with Activity.
-function pumpDaysChart(canvas, days, blocks = null) {
+// and total. 24 hours (blocks of an hour, no days): its runs each hour, as they are (one run more would be 24 a day more). The last bar is lighter: its time isn't up.
+// water (30 days: pumpWater): rain and snowmelt in a strip of their own above, on the same days. Drawn by js/activity.js.
+function pumpDaysChart(canvas, days, blocks = null, water = null) {
     const hourly = !days;
     const size = hourly ? 1 : 6;  // hours in a block
     const whole = (hourly ? blocks.filter(b => b.runs !== null) : days).slice(0, -1);
@@ -324,7 +281,10 @@ function pumpDaysChart(canvas, days, blocks = null) {
                  label: hourly ? (start.getHours() % 6 ? '' : hour(start.getHours())) : start.getHours() === 12 ? [start.toLocaleDateString([], { weekday: 'short' }), String(total[b.at.slice(0, 10)] ?? '–')] : '',
                  title: `${start.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}, ${hour(start.getHours())} to ${hour(start.getHours() + size)}` };
     }) : days.map(d => ({ runs: d.runs, value: d.runs, seconds: d.seconds, label: date(d).toLocaleDateString([], { month: 'short', day: 'numeric' }),
-                          title: date(d).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }) }));
+                          title: date(d).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }), water: water?.[d.day] }));
+    const inches = value => `${value < 0.1 ? value.toFixed(2) : value.toFixed(1)} in`;
+    const wettest = water ? Math.max(0.25, ...bars.map(b => (b.water ? b.water.rain + b.water.melt : 0))) : 0;
+    const strip = { yAxisID: 'water', stack: 'water', grouped: false, categoryPercentage: .92, barPercentage: .88 };
     // The rest of today still has its place, so its name is under the middle of it
     while (blocks && !hourly && bars.length % 4) {
         const hour = bars.length % 4 * 6, today = new Date();
@@ -337,6 +297,9 @@ function pumpDaysChart(canvas, days, blocks = null) {
         data: {
             labels: bars.map(b => b.label),
             datasets: [{
+                label: 'Pump runs',
+                yAxisID: 'y',
+                grouped: false,  // full width, not beside the rain
                 data: bars.map(b => b.value),
                 backgroundColor: bars.map((b, i) => i === now ? 'rgba(14, 165, 233, .4)' : '#0ea5e9'),
                 borderColor: '#0ea5e9',
@@ -344,7 +307,10 @@ function pumpDaysChart(canvas, days, blocks = null) {
                 borderRadius: 2,
                 categoryPercentage: .92,
                 barPercentage: .88
-            }]
+            }, ...(water ? [
+                { label: 'Rain', data: bars.map(b => b.water?.rain || null), backgroundColor: '#818cf8', ...strip },
+                { label: 'Snowmelt (estimated)', data: bars.map(b => b.water?.melt || null), backgroundColor: dark ? '#e2e8f0' : '#94a3b8', ...strip }
+            ] : [])]
         },
         options: {
             responsive: true,
@@ -358,18 +324,23 @@ function pumpDaysChart(canvas, days, blocks = null) {
                         ? (dark ? 'rgba(255, 255, 255, .14)' : 'rgba(0, 0, 0, .12)') : 'transparent' } : { display: false },
                     ticks: blocks ? { autoSkip: false, maxRotation: 0, font: { size: 11 } } : { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 14 }
                 },
-                y: { beginAtZero: true, title: { display: true, text: hourly ? 'Runs per hour' : 'Runs per day', font: { size: 11 } }, ticks: { precision: 0, maxTicksLimit: 6, font: { size: 10 } } }
+                y: { ...(water ? { stack: 'pump', stackWeight: 2.4 } : {}), beginAtZero: true, title: { display: true, text: hourly ? 'Runs per hour' : 'Runs per day', font: { size: 11 } }, ticks: { precision: 0, maxTicksLimit: 6, font: { size: 10 } } },
+                // The strip above the runs: the two share the height, one over the other
+                ...(water ? { water: { position: 'left', stack: 'pump', stackWeight: 1, offset: true, stacked: true, min: 0, max: Math.ceil(wettest * 2) / 2,
+                    title: { display: true, text: 'Inches', font: { size: 11 } }, ticks: { maxTicksLimit: 3, font: { size: 10 } } } } : {})
             },
             plugins: {
-                legend: { display: false },
+                legend: water ? { position: 'bottom', labels: { boxWidth: 10, padding: 10, font: { size: 11 } }, onClick: () => {} } : { display: false },
                 tooltip: {
                     displayColors: false,
-                    filter: item => item.raw !== null,
+                    filter: item => item.raw !== null && item.datasetIndex === 0,
                     callbacks: {
                         title: items => (items.length ? bars[items[0].dataIndex].title : ''),
                         label: item => `${bars[item.dataIndex].runs} run${bars[item.dataIndex].runs === 1 ? '' : 's'}${item.dataIndex === now ? ' so far' : ''}`,
                         afterLabel: item => [blocks && !hourly && item.dataIndex !== now ? `A pace of ${item.raw} a day` : '',
-                            bars[item.dataIndex].seconds ? `${formatLongSeconds(bars[item.dataIndex].seconds)} in all` : ''].filter(Boolean)
+                            bars[item.dataIndex].seconds ? `${formatLongSeconds(bars[item.dataIndex].seconds)} in all` : '',
+                            ...(w => (w ? [w.rain ? `Rain: ${inches(w.rain)}` : '', w.melt ? `Snowmelt: about ${inches(w.melt)}` : '',
+                                           w.snow ? `Snowfall: ${inches(w.snow)}` : ''] : []))(bars[item.dataIndex].water)].filter(Boolean)
                     }
                 }
             }
@@ -397,89 +368,6 @@ function pumpDaysChart(canvas, days, blocks = null) {
                 ctx.restore();
             }
         }]
-    });
-}
-
-function renderPumpRuns(data, hours) {
-    const container = pv('.pv-cycles');
-    pumpRunsChart?.destroy();
-    pumpRunsChart = null;
-    const period = hours === 1 ? 'the last 60 minutes' : hours === 24 ? 'the last 24 hours' : hours === 168 ? 'the last 7 days' : 'the last 30 days';
-    const runs = data.cycles;
-    if (!runs.length) {
-        container.innerHTML = `<p class="tstat-note">The pump hasn't run in ${period}. A run counts above ${data.appliance.watts} W.</p>`;
-        return;
-    }
-    const longest = runs.reduce((a, b) => (b.seconds > a.seconds ? b : a));
-    const last = runs[0];
-    const when = at => parseLocalTimestamp(at).toLocaleString([], hours <= 24
-        ? { hour: 'numeric', minute: '2-digit' }
-        : { weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-    const sinceLast = (Date.now() - parseLocalTimestamp(last.ended_at || last.started_at).getTime()) / 60000;
-    container.innerHTML = `
-        <h4 class="power-cycles-title">Runs in ${period}</h4>
-        ${runStatsHtml(runs, hours, data.runs_per_day)}
-        <div class="history-stats pump-stats">
-            <div class="history-stat"><span class="history-stat-label">Longest</span>
-                <span>${formatRunSeconds(longest.seconds)} <small>${escapeHtml(when(longest.started_at))}</small></span></div>
-            <div class="history-stat"><span class="history-stat-label">Last run</span>
-                <span>${last.ended_at ? formatAgo(sinceLast) : 'running now'}
-                <small>${formatRunSeconds(last.seconds)}</small></span></div>
-        </div>
-        <div class="tstat-history-chart pump-runs-chart"><canvas class="pv-pump-canvas"></canvas></div>
-        ${dataTableButton(`Runs in ${period}`)}
-        <div class="history-table-container data-table-source">
-            <table class="history-table power-cycles-table">
-                <thead><tr><th>Started</th><th>Ran for</th><th>Peak</th></tr></thead>
-                <tbody>${runs.slice(0, 100).map(run => `
-                    <tr${run.ended_at ? '' : ' class="power-cycle-running"'}>
-                        <td>${escapeHtml(when(run.started_at))}</td>
-                        <td>${formatRunSeconds(run.seconds)}${run.ended_at ? '' : ' (running)'}</td>
-                        <td>${formatWatts(run.peak_power)}</td>
-                    </tr>`).join('')}</tbody>
-            </table>
-            ${runs.length > 100 ? '<p class="tstat-note">The latest 100 runs; the chart shows them all.</p>' : ''}
-        </div>`;
-
-    if (data.runs_per_day || data.runs_per_block) {  // 24 hours, 7 or 30 days
-        pumpRunsChart = pumpDaysChart(pv('.pv-pump-canvas'), data.runs_per_day, data.runs_per_block);
-        return;
-    }
-    // One bar per run: its start time across, how long it ran up
-    pumpRunsChart = new Chart(pv('.pv-pump-canvas').getContext('2d'), {
-        type: 'bar',
-        data: {
-            datasets: [{
-                label: 'Run length',
-                data: runs.map(run => ({ x: parseLocalTimestamp(run.started_at).getTime(), y: run.seconds })),
-                backgroundColor: '#0ea5e9',
-                barThickness: hours <= 24 ? 4 : 2,
-                minBarLength: 2
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            animation: false,
-            scales: {
-                x: {
-                    type: 'time',
-                    min: Date.now() - hours * 3600000,
-                    max: Date.now(),
-                    time: { unit: hours === 1 ? 'minute' : hours === 24 ? 'hour' : 'day', stepSize: hours === 1 ? 10 : undefined }
-                },
-                y: { beginAtZero: true, title: { display: true, text: 'Seconds' } }
-            },
-            plugins: {
-                legend: { display: false },
-                tooltip: {
-                    callbacks: {
-                        title: items => new Date(items[0].parsed.x).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', second: '2-digit' }),
-                        label: item => `Ran ${formatRunSeconds(item.parsed.y)}`
-                    }
-                }
-            }
-        }
     });
 }
 

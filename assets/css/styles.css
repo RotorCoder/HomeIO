@@ -5668,23 +5668,6 @@ html[data-theme="dark"] .button-bridge-note {
 	flex-basis: 100%;
 }
 
-/* Appliance cycles under the power graph */
-.power-cycles-title {
-	margin: 1rem 0 .5rem;
-	font-size: 1rem;
-}
-
-.power-cycles-title small {
-	margin-left: .4rem;
-	color: #6b7280;
-	font-weight: 400;
-}
-
-.power-cycles-table .power-cycle-running td {
-	color: #15803d;
-	font-weight: 600;
-}
-
 
 /* Devices set to stay on (device settings, On/off): no Off button */
 .device-controls-locked .locked-note {
@@ -6059,11 +6042,6 @@ html[data-theme="dark"] .button-bridge-note {
 	font-weight: 600;
 }
 
-.power-cycle-cost {
-	display: block;
-	color: #6b7280;
-}
-
 
 /* Room camera cards: the name as a small label in the top right corner, the status (Live / time) bottom right,
    so no shaded strip covers the picture */
@@ -6113,15 +6091,11 @@ html[data-theme="dark"] .button-bridge-note {
 }
 
 
-/* Sump pump: its runs under the power graph (js/power.js) */
+/* An appliance's runs, summed up (js/power.js runStatsHtml and the like) */
 .pump-stats {
 	margin-bottom: .5rem;
 }
 
-.pump-runs-chart {
-	height: 220px;
-	margin-bottom: .75rem;
-}
 
 
 /* Device settings: tabs for groups of settings (js/config.js setConfigTab) */
@@ -11612,4 +11586,9 @@ html[data-theme="dark"] .battery-charger.on {
 
 #activity-events #activity-filter {
 	margin-bottom: .75rem;
+}
+
+/* ...with rain and snowmelt in a strip above it */
+.activity-state.pump-days.pump-water .activity-state-chart {
+	height: 340px;
 }
