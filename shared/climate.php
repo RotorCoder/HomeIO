@@ -52,7 +52,7 @@ function ensureClimateTable($pdo) {
     $pdo->exec("ALTER TABLE plug_climate ADD COLUMN IF NOT EXISTS max_on_minutes SMALLINT NULL, ADD COLUMN IF NOT EXISTS rest_minutes SMALLINT NULL,
                 ADD COLUMN IF NOT EXISTS on_since DATETIME NULL, ADD COLUMN IF NOT EXISTS rest_until DATETIME NULL");
     $pdo->exec("ALTER TABLE plug_climate ADD COLUMN IF NOT EXISTS heat_max SMALLINT NULL DEFAULT " . HEATER_LIMIT_DEFAULT);  // shared/heater_limit.php
-    // When each plug went to Auto and left it, for its Activity graph (climateTimeline)
+    // When each plug went to Auto and left it, for its Activity graph (plugTimeline)
     $pdo->exec("CREATE TABLE IF NOT EXISTS plug_auto_log (
         id INT AUTO_INCREMENT PRIMARY KEY,
         device VARCHAR(64) NOT NULL,
@@ -96,16 +96,21 @@ function noteAutoChanges($pdo) {
                 WHERE c.auto <> COALESCE((SELECT l.auto FROM plug_auto_log l WHERE l.device = c.device ORDER BY l.id DESC LIMIT 1), 0)");
 }
 
-// A plug with thermostat mode over the last $seconds, for its Activity: when the plug was on, when what's on it was really
-// working (a heater drawing over HEATING_WATTS_MIN; null: it doesn't measure power), when it was in Auto, and when it was
-// offline, each as [[from, to], ...] in Unix time. Null if it has no thermostat mode.
+// A plug over the last $seconds, for its Activity: when it was on, when what's on it was really working (a heater drawing over
+// HEATING_WATTS_MIN, anything else the plug's own in_use_watts or more; null: it doesn't measure power), when it was in Auto
+// (null: no thermostat mode), and when it was offline, each as [[from, to], ...] in Unix time. Null for a plug with neither
+// thermostat mode nor power readings.
+const IN_USE_WATTS = 3;  // unless the plug has its own (Power tab, the gear): more than most things draw in standby
 const CLIMATE_READING_GAP = 300;  // a power reading holds until the next, at most this long (they come about once a minute)
-function climateTimeline($pdo, $device, $seconds) {
+function plugTimeline($pdo, $device, $seconds) {
     ensureClimateTable($pdo);
+    ensurePowerTables($pdo);
     $stmt = $pdo->prepare("SELECT mode FROM plug_climate WHERE device = ? AND enabled = 1");
     $stmt->execute([$device]);
     $mode = $stmt->fetchColumn();
-    if (!$mode) return null;
+    $stmt = $pdo->prepare("SELECT in_use_watts FROM devices WHERE device = ?");
+    $stmt->execute([$device]);
+    $least = $mode === 'heat' ? HEATING_WATTS_MIN : (float)($stmt->fetchColumn() ?: IN_USE_WATTS);
     $end = time();
     $start = $end - $seconds;
     $since = date('Y-m-d H:i:s', $start);
@@ -135,11 +140,11 @@ function climateTimeline($pdo, $device, $seconds) {
     $offline = $stretches($states, 'changed_at', fn($r) => !$r['online']);
     $auto = $stretches($rows('plug_auto_log', 'changed_at', 'auto'), 'changed_at', fn($r) => (bool)$r['auto']);
     $readings = $rows('device_power_log', 'recorded_at', 'power');
+    if (!$mode && !$readings) return null;
     $working = null;
     if ($readings) {
-        $least = $mode === 'heat' ? HEATING_WATTS_MIN : 5;
         $working = [];
-        $drawing = $stretches($readings, 'recorded_at', fn($r) => $r['power'] > $least, CLIMATE_READING_GAP);
+        $drawing = $stretches($readings, 'recorded_at', fn($r) => $r['power'] >= $least, CLIMATE_READING_GAP);
         foreach ($on as [$from, $to]) {
             foreach ($drawing as [$a, $b]) {
                 if ($a - $from <= HEATING_START_SECONDS && $a > $from) $a = $from;  // its first reading came a little after it did
@@ -147,7 +152,8 @@ function climateTimeline($pdo, $device, $seconds) {
             }
         }
     }
-    return ['kind' => $mode, 'since' => $start, 'until' => $end, 'on' => $on, 'working' => $working, 'auto' => $auto, 'offline' => $offline];
+    return ['kind' => $mode ?: 'plug', 'watts' => $least, 'since' => $start, 'until' => $end, 'on' => $on, 'working' => $working,
+            'auto' => $mode ? $auto : null, 'offline' => $offline];
 }
 
 // The sensors to choose from: thermometers (by MAC) and the thermostat ("thermostat:<id>"), with their latest readings

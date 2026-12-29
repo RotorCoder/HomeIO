@@ -112,8 +112,13 @@ async function showConfigMenu(deviceId) {
         const applianceDefaults = (configData.appliance_types || {})[applianceType] || {};
         popup.querySelector('.appliance-setting').style.display = applianceType ? '' : 'none';
         popup.dataset.applianceType = applianceType || '';
-        // The gear's settings are a washer, dryer or sump pump plug's: other plugs have none
-        document.getElementById('config-power-gear').hidden = !applianceType;
+        // The gear's settings are a washer, dryer or sump pump plug's, or for any other plug but a heater the watts that count as in use
+        const plainPlug = !isGroup && Boolean(configData.measures_power) && !applianceType && !plugClimates[deviceId];
+        popup.dataset.plainPlug = plainPlug ? '1' : '';
+        popup.querySelector('.in-use-setting').style.display = plainPlug ? '' : 'none';
+        document.getElementById('config-in-use-watts').value = configData.in_use_watts ?? '';
+        document.getElementById('config-in-use-watts').placeholder = configData.in_use_default ?? '';
+        document.getElementById('config-power-gear').hidden = !applianceType && !plainPlug;
         document.getElementById('config-appliance-label').textContent = applianceDefaults.label || '';
         document.getElementById('config-appliance-watts').value = configData.appliance_watts ?? '';
         document.getElementById('config-appliance-watts').placeholder = applianceDefaults.watts ?? '';
@@ -1063,7 +1068,8 @@ function setConfigTab(tab) {
             name: document.getElementById('config-device-title').textContent.trim() || 'Device',
             // a sump pump's runs / a dehumidifier's drying summed up above its chart; a washer's or dryer's loads
             runs: ['pump', 'dehumidifier', 'fridge'].includes(applianceType) ? applianceType : null,
-            loads: ['washer', 'dryer'].includes(applianceType)
+            loads: ['washer', 'dryer'].includes(applianceType),
+            power: document.getElementById('config-popup').dataset.plainPlug === '1'  // when it was on and when in use
         });
     } else if (activityBox === document.getElementById('config-activity-view')) {
         unmountActivityView();
@@ -1191,6 +1197,9 @@ async function saveDeviceConfig() {
             config.card_sensor = document.getElementById('config-card-sensor').value;
             if (document.querySelector('#config-popup .show-power-setting').style.display !== 'none') {
                 config.show_power = document.getElementById('config-show-power').checked ? 1 : 0;
+            }
+            if (document.querySelector('#config-popup .in-use-setting').style.display !== 'none') {
+                config.in_use_watts = document.getElementById('config-in-use-watts').value.trim();
             }
             if (document.querySelector('#config-popup .appliance-setting').style.display !== 'none') {
                 config.appliance_watts = document.getElementById('config-appliance-watts').value.trim();

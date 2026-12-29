@@ -10405,15 +10405,7 @@ html[data-theme="dark"] .tabs .tab[data-room="config"]:not(.active):hover {
 	margin-top: 1rem;
 }
 
-.pv-line-title {
-	margin: 0 0 .5rem;
-	font-size: .95rem;
-}
 
-.pv-line-title i {
-	margin-right: .35rem;
-	opacity: .7;
-}
 
 .pv-line-chart {
 	height: 180px;
@@ -11665,7 +11657,7 @@ html[data-theme="dark"] .battery-charger.on {
 	height: 340px;
 }
 
-/* A heater's Activity: when it heated, was on and was in Auto; under it, how long (js/activity.js drawClimateActivity) */
+/* A plug's Activity: when it was in use (or heating), on and in Auto; under it, how long (js/activity.js drawPlugActivity) */
 .activity-hours-title {
 	margin: .75rem 0 .25rem;
 	font-size: .85rem;
@@ -11677,4 +11669,17 @@ html[data-theme="dark"] .battery-charger.on {
 	padding: 0;
 	background: transparent;
 	box-shadow: none;
+}
+
+/* A plug with a voltage graph too: on a phone the two share what's left of the screen, so neither needs scrolling to */
+@media (max-width: 700px) {
+	.power-view.has-line .tstat-history-chart {
+		height: clamp(130px, calc((100dvh - 400px) / 2), 230px);
+	}
+	.power-view.has-line .pv-line {
+		margin-top: .4rem;
+	}
+	.power-view.has-line .pv-line-stats {
+		margin-bottom: .2rem;
+	}
 }

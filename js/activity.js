@@ -14,7 +14,7 @@ let activityTimer = null;
 let activitySeen = null;  // keys of entries already shown, so new ones can be highlighted
 let activityTarget = null;  // { type, id, name }: only that device or group (from its settings), else everything
 let activityStateChart = null;  // a device's state over time, above its actions
-let activityHoursChart = null;  // a heater's second graph: its hours a day (drawClimateActivity)
+let activityHoursChart = null;  // a heater's second graph: its hours a day (drawPlugActivity)
 let activityStateKey = null;    // what that chart shows now, so live updates only redraw when it changed
 
 const ACTIVITY_CHECK_MS = 1000;
@@ -63,10 +63,16 @@ function startActivityUpdates() {
     }, ACTIVITY_CHECK_MS);
 }
 
-// A plug with thermostat mode set up (js/plug-thermostat.js plugClimates), such as a heater: its own two graphs
-function activityClimate() {
-    return activityTarget?.type === 'device' && !activityTarget.runs && !activityTarget.loads
-        && typeof plugClimates !== 'undefined' ? plugClimates[activityTarget.id] || null : null;
+// A plug with thermostat mode set up (js/plug-thermostat.js plugClimates), such as a heater, or any other that measures power
+// (target.power): what it does ("heat", or "plug") if its Activity has the two graphs of drawPlugActivity, else null
+function activityPlugKind() {
+    if (activityTarget?.type !== 'device' || activityTarget.runs || activityTarget.loads) return null;
+    return (typeof plugClimates !== 'undefined' && plugClimates[activityTarget.id]?.mode) || (activityTarget.power ? 'plug' : null);
+}
+
+// What a plug's device does while it draws power
+function plugWorkingWord(kind) {
+    return PLUG_WORKING[kind] || 'In use';
 }
 
 function activityViewHtml() {
@@ -90,11 +96,11 @@ function activityViewHtml() {
                 </div>
                 ${graph ? '' : filter}
             </div>
-            ${activityTarget?.loads || activityTarget?.runs || activityClimate() ? '<div id="activity-loads"></div>' : ''}
+            ${activityTarget?.loads || activityTarget?.runs || activityPlugKind() ? '<div id="activity-loads"></div>' : ''}
             ${graph ? `
-                <div class="activity-state${activityClimate() ? ' climate-activity' : ''}" id="activity-state">
+                <div class="activity-state${activityPlugKind() ? ' plug-activity' : ''}" id="activity-state">
                     <div class="tstat-history-chart activity-state-chart"><canvas></canvas></div>
-                    ${activityClimate() ? `
+                    ${activityPlugKind() ? `
                         <h4 class="activity-hours-title"></h4>
                         <div class="tstat-history-chart activity-hours-chart"><canvas></canvas></div>` : ''}
                     <p class="tstat-note activity-state-note"></p>
@@ -157,7 +163,7 @@ function reserveActivityLayout(days) {
     const target = activityTarget;
     const stats = document.getElementById('activity-loads');
     if (stats && (!stats.childElementCount || stats.classList.contains('stats-loading'))) {
-        stats.innerHTML = activityClimate() ? climateStatsHtml({ kind: activityClimate().mode, on: [], working: [], auto: [] })
+        stats.innerHTML = activityPlugKind() ? plugStatsHtml({ kind: activityPlugKind(), on: [], working: [], auto: activityPlugKind() === 'plug' ? null : [] })
             : target.runs === 'fridge' ? fridgeStatsHtml([], days * 24, 0)
             : target.runs === 'dehumidifier' ? dryingStatsHtml([], days * 24)
             : target.runs ? runStatsHtml([], days * 24)
@@ -166,7 +172,7 @@ function reserveActivityLayout(days) {
     }
     const state = document.getElementById('activity-state');
     if (!state) return;
-    if (activityClimate()) state.querySelector('.activity-hours-title').textContent = climateBuckets(days).title;
+    if (activityPlugKind()) state.querySelector('.activity-hours-title').textContent = activityBuckets(days).title;
     // A sump pump's 24 hours, 7 or 30 days: its runs per day (drawn by loadActivityLoads), the last two with rain above
     const pumpDays = target.runs === 'pump' && days >= 1;
     const pumpRain = pumpDays && days >= 7 && !pumpWaterFailed;
@@ -313,12 +319,12 @@ async function loadActivityState(days) {
     if (!box || !activityTarget) return;
     try {
         const target = activityTarget;
-        const climate = activityClimate();
-        const response = await apiFetch(`device-state-history?${target.type}=${encodeURIComponent(target.id)}&${activityRangeQuery(days)}${climate ? '&climate=1' : ''}`);
+        const plug = activityPlugKind();
+        const response = await apiFetch(`device-state-history?${target.type}=${encodeURIComponent(target.id)}&${activityRangeQuery(days)}${plug ? '&plug=1' : ''}`);
         if (activityTarget !== target || days !== activityDays || !box.isConnected) return;  // moved on meanwhile
         if (!response.success) throw new Error(response.error || 'Failed to load state history');
-        if (climate && response.kind) {
-            drawClimateActivity(box, response, days);
+        if (plug && response.kind) {
+            drawPlugActivity(box, response, days);
             return;
         }
         const key = JSON.stringify([days, response.points]);
@@ -343,7 +349,7 @@ function secondsWithin(stretches, from, to) {
 }
 
 // The bars of a heater's second graph: 5 minutes, an hour or a day each, the last still going
-function climateBuckets(days) {
+function activityBuckets(days) {
     const [title, unit, size] = days < 1 ? ['Minutes in every 5', 'min', 60] : days === 1 ? ['Minutes each hour', 'min', 60] : ['Hours each day', 'h', 3600];
     const starts = [], count = days < 1 ? 12 : days === 1 ? 24 : days;
     const now = new Date();
@@ -355,8 +361,8 @@ function climateBuckets(days) {
     return { title, unit, size, starts: starts.map(d => d.getTime() / 1000), most: days < 1 ? 5 : days === 1 ? 60 : 24 };
 }
 
-// Above the graphs: how long it worked, how long the plug was on, and how long it was in Auto
-function climateStatsHtml(data) {
+// Above the graphs: how long it worked, how long the plug was on, and with thermostat mode how long it was in Auto
+function plugStatsHtml(data) {
     const total = stretches => secondsWithin(stretches, 0, Infinity);
     const on = total(data.on), working = data.working ? total(data.working) : null;
     const stat = (label, seconds, note) => `
@@ -364,21 +370,22 @@ function climateStatsHtml(data) {
             <span>${seconds ? formatLongSeconds(seconds) : 'None'} <small>${note || '&nbsp;'}</small></span></div>`;
     return `
         <div class="history-stats pump-stats">
-            ${working === null ? '' : stat(PLUG_WORKING[data.kind] || 'Working', working, on ? `${Math.round(working / on * 100)}% of plug on` : '')}
+            ${working === null ? '' : stat(plugWorkingWord(data.kind), working, on ? `${Math.round(working / on * 100)}% of plug on` : '')}
             ${stat('Plug on', on, '')}
-            ${stat('In Auto', total(data.auto), '')}
+            ${data.auto ? stat('In Auto', total(data.auto), '') : ''}
         </div>`;
 }
 
-// A plug with thermostat mode: a timeline with a row each for when it was really heating, when the plug was on and when it
-// was in Auto (api climateTimeline), and under it how long it heated and how long it was on without heating, bar by bar
-function drawClimateActivity(box, data, days) {
+// A plug: a timeline with a row each for when it was really heating (or in use), when the plug was on and, with thermostat mode,
+// when it was in Auto (api plugTimeline), and under it how long it was heating and how long just on, bar by bar
+function drawPlugActivity(box, data, days) {
     const stats = document.getElementById('activity-loads');
-    stats.innerHTML = climateStatsHtml(data);
+    stats.innerHTML = plugStatsHtml(data);
     stats.classList.remove('stats-loading');
     const dark = document.documentElement.dataset.theme === 'dark';
-    const word = PLUG_WORKING[data.kind] || 'Working';
-    const rows = [...(data.working ? [[word, data.working, '#f97316']] : []), ['Plug on', data.on, '#10b981'], ['Auto', data.auto, '#818cf8']];
+    const word = plugWorkingWord(data.kind);
+    const workingColor = data.kind === 'plug' ? '#f59e0b' : '#f97316';
+    const rows = [...(data.working ? [[word, data.working, workingColor]] : []), ['Plug on', data.on, '#10b981'], ...(data.auto ? [['Auto', data.auto, '#818cf8']] : [])];
     const spans = rows.flatMap(([label, stretches, color]) => stretches.map(([a, b]) => ({ x: [a * 1000, b * 1000], y: label, color })));
     const clock = (at, day) => new Date(at).toLocaleString([], { ...(day ? { month: 'short', day: 'numeric' } : {}), hour: 'numeric', minute: '2-digit' });
     activityStateChart?.destroy();
@@ -420,7 +427,7 @@ function drawClimateActivity(box, data, days) {
             }
         },
         plugins: [{
-            id: 'climateRows',  // a faint track under each row, and a shaded band while the plug wasn't answering
+            id: 'plugRows',  // a faint track under each row, and a shaded band while the plug wasn't answering
             beforeDatasetsDraw({ ctx, chartArea: area, scales: { x, y } }) {
                 ctx.save();
                 ctx.fillStyle = dark ? 'rgba(255, 255, 255, .05)' : 'rgba(0, 0, 0, .05)';
@@ -442,7 +449,7 @@ function drawClimateActivity(box, data, days) {
         }]
     });
 
-    const buckets = climateBuckets(days);
+    const buckets = activityBuckets(days);
     box.querySelector('.activity-hours-title').textContent = buckets.title;
     const amounts = stretches => buckets.starts.map((from, i) => secondsWithin(stretches, from, buckets.starts[i + 1] ?? data.until) / buckets.size);
     const on = amounts(data.on), working = data.working ? amounts(data.working) : null;
@@ -455,7 +462,7 @@ function drawClimateActivity(box, data, days) {
         data: {
             labels: buckets.starts.map(label),
             datasets: working
-                ? [{ label: word, data: working, backgroundColor: '#f97316', ...bar },
+                ? [{ label: data.kind === 'plug' ? `In use (${data.watts} W or more)` : word, data: working, backgroundColor: workingColor, ...bar },
                    { label: `Plug on, not ${word.toLowerCase()}`, data: on.map((v, i) => Math.max(0, v - working[i])), backgroundColor: '#10b981', ...bar }]
                 : [{ label: 'Plug on', data: on, backgroundColor: '#10b981', ...bar }]
         },

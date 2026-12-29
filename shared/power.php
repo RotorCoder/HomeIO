@@ -62,7 +62,7 @@ function ensurePowerTables($pdo) {
     }
     require_once __DIR__ . '/device_commands.php';  // devicesHasColumns()
     if (!devicesHasColumns($pdo, ['power_updated', 'appliance_type', 'show_power', 'appliance_recent', 'appliance_door_logged',
-                                  'appliance_drying_watts', 'appliance_drying_since', 'appliance_drying_last']))
+                                  'appliance_drying_watts', 'appliance_drying_since', 'appliance_drying_last', 'in_use_watts']))
     $pdo->exec("ALTER TABLE devices
         ADD COLUMN IF NOT EXISTS power_updated DATETIME NULL AFTER voltage,
         ADD COLUMN IF NOT EXISTS appliance_type VARCHAR(12) NULL,
@@ -82,7 +82,8 @@ function ensurePowerTables($pdo) {
         ADD COLUMN IF NOT EXISTS appliance_door_logged TINYINT(1) NOT NULL DEFAULT 0,
         ADD COLUMN IF NOT EXISTS appliance_drying_watts FLOAT NULL,
         ADD COLUMN IF NOT EXISTS appliance_drying_since DATETIME NULL,
-        ADD COLUMN IF NOT EXISTS appliance_drying_last DATETIME NULL");
+        ADD COLUMN IF NOT EXISTS appliance_drying_last DATETIME NULL,
+        ADD COLUMN IF NOT EXISTS in_use_watts FLOAT NULL");  // shared/climate.php plugTimeline
     $pdo->exec("CREATE TABLE IF NOT EXISTS appliance_drying (
         id INT AUTO_INCREMENT PRIMARY KEY,
         device VARCHAR(64) NOT NULL,

@@ -24,7 +24,6 @@ function powerViewHtml() {
                 <div class="power-empty pv-empty" style="display: none;">No power readings in this period yet.</div>
             </div>
             <div class="pv-line" hidden>
-                <h4 class="pv-line-title"><i class="fas fa-wave-square"></i> Line voltage</h4>
                 <div class="history-stats pv-line-stats"></div>
                 <div class="tstat-history-chart pv-line-chart"><canvas class="pv-line-canvas"></canvas></div>
             </div>
@@ -33,6 +32,32 @@ function powerViewHtml() {
 
 // The line feeding the plug (renderPowerLine): its voltage, for plugs that log the line (Third Reality Gen3).
 let powerLineChart = null;
+
+// Whether a plug has that second graph, as last seen (or by its kind, a Zigbee one), so both have their place from the start
+function hasPowerLine(deviceId, seen = null) {
+    const key = `powerLine:${deviceId}`;
+    try {
+        if (seen !== null) localStorage.setItem(key, seen ? '1' : '');
+        const kept = localStorage.getItem(key);
+        if (kept !== null) return kept === '1';
+    } catch (e) { /* storage blocked */ }
+    return seen ?? deviceId.startsWith('0x');
+}
+
+// With the second graph, the two share the screen (styles.css .has-line)
+function showPowerLine(shown) {
+    pv('.pv-line').hidden = !shown;
+    powerView.root.querySelector('.power-view').classList.toggle('has-line', shown);
+}
+
+function powerLineStatsHtml(voltage, range) {
+    return `
+        <div class="history-stat">
+            <span class="history-stat-label">Voltage</span>
+            <span>${voltage ? `${voltage.toFixed(1)} V` : '–'}</span>
+            <span><small>${range}</small></span>
+        </div>`;
+}
 
 function pv(selector) {
     return powerView?.root.querySelector(selector) || null;
@@ -46,6 +71,9 @@ function mountPowerView(container, deviceId, hours = POWER_DEFAULT_HOURS) {
     // The figures' places, blank until they're in, so the graph doesn't move
     renderPowerStats({ points: [], current: { online: true, on: true, power: 0 }, energy_kwh: 0, rate: 0 }, hours);
     pv('.pv-stats').classList.add('stats-loading');
+    pv('.pv-line-stats').innerHTML = powerLineStatsHtml(null, '–');
+    pv('.pv-line-stats').classList.add('stats-loading');
+    showPowerLine(hasPowerLine(deviceId));
     loadPowerHistory(hours);
 }
 
@@ -375,7 +403,8 @@ function renderPowerLine(data, hours) {
     if (!box) return;
     const line = data.line || [];
     const hasHz = line.some(p => p.hz !== null) || data.current?.frequency;
-    box.hidden = !hasHz;
+    hasPowerLine(powerView.device, Boolean(hasHz));
+    showPowerLine(Boolean(hasHz));
     if (!hasHz) return;
     const range = (lowKey, highKey, unit, digits) => {
         const lows = line.map(p => p[lowKey]).filter(v => v !== null);
@@ -384,12 +413,8 @@ function renderPowerLine(data, hours) {
         return `${Math.min(...lows).toFixed(digits)}–${Math.max(...highs).toFixed(digits)} ${unit}`;
     };
     const period = hours === 1 ? '60 min' : hours === 24 ? '24 h' : hours === 168 ? '7 days' : '30 days';
-    pv('.pv-line-stats').innerHTML = `
-        <div class="history-stat">
-            <span class="history-stat-label">Voltage</span>
-            <span>${data.current?.voltage ? `${data.current.voltage.toFixed(1)} V` : '–'}</span>
-            <span><small>${range('volts_min', 'volts_max', 'V', 1)} · ${period}</small></span>
-        </div>`;
+    pv('.pv-line-stats').classList.remove('stats-loading');
+    pv('.pv-line-stats').innerHTML = powerLineStatsHtml(data.current?.voltage, `${range('volts_min', 'volts_max', 'V', 1)} · ${period}`);
     const canvas = pv('.pv-line-canvas');
     pv('.pv-line-chart').style.display = line.length ? '' : 'none';
     if (!line.length) return;

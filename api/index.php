@@ -799,7 +799,7 @@ $app->get('/device-config', function (Request $request, Response $response) use 
             ensurePowerLock($pdo);
             $stmt = $pdo->prepare("SELECT low, medium, high, preferredColorTem, show_in_room, preferredName, icon, spin_when_on,
                                           brand, model, supportCmds, appliance_type, appliance_watts, appliance_idle_minutes,
-                                          appliance_door_watts, appliance_off_watts, appliance_drying_watts, power_lock, show_power
+                                          appliance_door_watts, appliance_off_watts, appliance_drying_watts, power_lock, show_power, in_use_watts
                                    FROM devices WHERE device = ?");
             $stmt->execute([$deviceId]);
             $deviceConfig = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -810,6 +810,7 @@ $app->get('/device-config', function (Request $request, Response $response) use 
             // Plugs that report their power draw get a Power history button and can watch an appliance
             $deviceConfig['measures_power'] = deviceMeasuresPower($deviceConfig);
             $deviceConfig['appliance_types'] = APPLIANCE_TYPES;
+            $deviceConfig['in_use_default'] = IN_USE_WATTS;
             unset($deviceConfig['brand'], $deviceConfig['model'], $deviceConfig['supportCmds']);
             // A sensor whose humidity the card shows (display only), and the sensors to choose from
             ensureCardSensorColumn($pdo);
@@ -1857,6 +1858,7 @@ $app->post('/update-device-config', function (Request $request, Response $respon
             'appliance_door_watts' => 'appliance_door_watts',
             'appliance_off_watts' => 'appliance_off_watts',
             'appliance_drying_watts' => 'appliance_drying_watts',
+            'in_use_watts' => 'in_use_watts',
             'card_sensor' => 'card_sensor',
             'power_lock' => 'power_lock'
         ];
@@ -1926,6 +1928,13 @@ $app->post('/update-device-config', function (Request $request, Response $respon
                 throw new Exception('The watts must be 1 to 3000');
             }
             ensurePowerTables($pdo);
+        }
+        if (isset($data['in_use_watts'])) {  // when what's on a plug counts as in use, on its Activity
+            ensurePowerTables($pdo);
+            if ($data['in_use_watts'] !== '') {
+                $data['in_use_watts'] = round((float)$data['in_use_watts'], 1);
+                if ($data['in_use_watts'] < 0.5 || $data['in_use_watts'] > 3000) throw new Exception('In use from must be 0.5 to 3000 W');
+            }
         }
         if (isset($data['appliance_idle_minutes']) && $data['appliance_idle_minutes'] !== '') {
             $data['appliance_idle_minutes'] = (int)$data['appliance_idle_minutes'];
@@ -3533,9 +3542,9 @@ $app->get('/device-state-history', function (Request $request, Response $respons
                 $dimmable = $dimmable || in_array('brightness', json_decode($cmds ?: '[]', true) ?: [], true);
             }
         }
-        // A plug with thermostat mode: when it was on, working and in Auto (js/activity.js drawClimateActivity)
-        if (!empty($params['climate']) && !isset($params['group'])) {
-            $timeline = climateTimeline($pdo, $devices[0], $seconds);
+        // A plug that measures power or has thermostat mode: when it was on, working and in Auto (js/activity.js drawPlugActivity)
+        if (!empty($params['plug']) && !isset($params['group'])) {
+            $timeline = plugTimeline($pdo, $devices[0], $seconds);
             if ($timeline) return sendSuccessResponse($response, $timeline);
         }
         $since = date('Y-m-d H:i:s', time() - $seconds);

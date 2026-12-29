@@ -268,7 +268,7 @@
                 </div>
 
                 <!-- Power (plugs that measure it): its power history (js/power.js); a washer, dryer or sump pump plug's
-                     settings behind the gear (the electricity rate is set in Configuration > Electricity only) -->
+                     settings behind the gear, or for any other plug the watts that count as in use (the electricity rate is set in Configuration > Electricity only) -->
                 <div class="config-tab-panel" data-tab="power">
                     <div class="config-power-head">
                         <button type="button" class="config-power-gear" id="config-power-gear" data-onclick="toggleConfigPowerSettings()"
@@ -314,6 +314,19 @@
                             <span class="room-saved" id="config-door-status" aria-live="polite"></span>
                             <small class="schedule-hint appliance-door-field">For the Washer &amp; Dryer card. Leave a number blank for the usual setting.
                                 To sense the door, open it with the machine stopped and tap Measure now: its light's draw is saved.</small>
+                        </div>
+                    </div>
+
+                    <!-- Any other plug: when what's on it counts as in use, on its Activity tab (shared/climate.php plugTimeline) -->
+                    <div class="form-group in-use-setting" style="display: none;">
+                        <div class="appliance-fields">
+                            <label class="appliance-field">
+                                <span>In use from</span>
+                                <input type="number" id="config-in-use-watts" min="0.5" max="3000" step="0.1" inputmode="decimal">
+                                <span>W up</span>
+                            </label>
+                            <small class="schedule-hint">For the graphs on the Activity tab, past days too. Set it above what the device draws in standby.
+                                Leave it blank for the usual setting.</small>
                         </div>
                     </div>
                     </div>
