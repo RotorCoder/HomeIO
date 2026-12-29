@@ -308,19 +308,19 @@ let pumpRunsChart = null;
 
 // How often the pump ran, as runs per day, with the average of the whole days as a dashed line. 30 days: a bar a day. 7 days
 // (blocks: its runs in each 6 hours): four bars a day, each the pace of its 6 hours (its runs, times four), over the day's name
-// and total. 24 hours (blocks of an hour, no days): the pace of each hour. The last bar is lighter: its time isn't up. Shared
+// and total. 24 hours (blocks of an hour, no days): its runs each hour, as they are (one run more would be 24 a day more). The last bar is lighter: its time isn't up. Shared
 // with Activity.
 function pumpDaysChart(canvas, days, blocks = null) {
     const hourly = !days;
     const size = hourly ? 1 : 6;  // hours in a block
-    const whole = (hourly ? blocks.filter(b => b.runs !== null).map(b => ({ runs: b.runs * 24 })) : days).slice(0, -1);
+    const whole = (hourly ? blocks.filter(b => b.runs !== null) : days).slice(0, -1);
     const average = whole.length ? whole.reduce((sum, d) => sum + d.runs, 0) / whole.length : null;
     const date = d => parseLocalTimestamp(`${d.day} 12:00:00`);
     const total = Object.fromEntries((days || []).map(d => [d.day, d.runs]));
     const bars = blocks ? blocks.map(b => {
         const start = parseLocalTimestamp(b.at);
         const hour = h => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' });
-        return { runs: b.runs, value: b.runs === null ? null : b.runs * 24 / size, seconds: b.seconds, hour: start.getHours(),
+        return { runs: b.runs, value: b.runs === null ? null : hourly ? b.runs : b.runs * 24 / size, seconds: b.seconds, hour: start.getHours(),
                  label: hourly ? (start.getHours() % 6 ? '' : hour(start.getHours())) : start.getHours() === 12 ? [start.toLocaleDateString([], { weekday: 'short' }), String(total[b.at.slice(0, 10)] ?? '–')] : '',
                  title: `${start.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}, ${hour(start.getHours())} to ${hour(start.getHours() + size)}` };
     }) : days.map(d => ({ runs: d.runs, value: d.runs, seconds: d.seconds, label: date(d).toLocaleDateString([], { month: 'short', day: 'numeric' }),
@@ -358,7 +358,7 @@ function pumpDaysChart(canvas, days, blocks = null) {
                         ? (dark ? 'rgba(255, 255, 255, .14)' : 'rgba(0, 0, 0, .12)') : 'transparent' } : { display: false },
                     ticks: blocks ? { autoSkip: false, maxRotation: 0, font: { size: 11 } } : { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 14 }
                 },
-                y: { beginAtZero: true, title: { display: true, text: 'Runs per day', font: { size: 11 } }, ticks: { precision: 0, maxTicksLimit: 6, font: { size: 10 } } }
+                y: { beginAtZero: true, title: { display: true, text: hourly ? 'Runs per hour' : 'Runs per day', font: { size: 11 } }, ticks: { precision: 0, maxTicksLimit: 6, font: { size: 10 } } }
             },
             plugins: {
                 legend: { display: false },
@@ -368,7 +368,7 @@ function pumpDaysChart(canvas, days, blocks = null) {
                     callbacks: {
                         title: items => (items.length ? bars[items[0].dataIndex].title : ''),
                         label: item => `${bars[item.dataIndex].runs} run${bars[item.dataIndex].runs === 1 ? '' : 's'}${item.dataIndex === now ? ' so far' : ''}`,
-                        afterLabel: item => [blocks && item.dataIndex !== now ? `A pace of ${item.raw} a day` : '',
+                        afterLabel: item => [blocks && !hourly && item.dataIndex !== now ? `A pace of ${item.raw} a day` : '',
                             bars[item.dataIndex].seconds ? `${formatLongSeconds(bars[item.dataIndex].seconds)} in all` : ''].filter(Boolean)
                     }
                 }
