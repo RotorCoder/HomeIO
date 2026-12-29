@@ -68,9 +68,10 @@ function activityViewHtml() {
                     ${[['all', 'All'], ...Object.entries(ACTIVITY_SOURCES).map(([key, s]) => [key, s.label])].map(([key, label]) => `
                         <button type="button" data-filter="${key}" data-onclick="setActivityFilter('${key}')">${label}</button>`).join('')}
                 </div>`;
-    // A sump pump's, dehumidifier's or refrigerator's graph and totals say it all: every start and stop is behind a button, in a
-    // popup (js/data-table.js), with the choice of whose
-    const list = activityTarget?.runs ? `
+    // A device or group: its graph says it all, so every action is behind a button, in a popup (js/data-table.js), with the
+    // choice of whose. Without a graph (everything, or a thermostat) the list is the page.
+    const graph = ['device', 'group'].includes(activityTarget?.type);
+    const list = graph ? `
             ${dataTableButton(`${activityTarget.name} events`, 'activity-events', 'Events', 'fa-list')}
             <div class="data-table-source" id="activity-events">${filter}<div id="activity-list"></div></div>` : '<div id="activity-list"></div>';
     return `
@@ -81,10 +82,10 @@ function activityViewHtml() {
                        [1, '24 hours'], [7, '7 days'], [30, '30 days']].map(([days, label]) => `
                         <button type="button" data-days="${days}" data-onclick="loadActivity(${days})">${label}</button>`).join('')}
                 </div>
-                ${activityTarget?.runs ? '' : filter}
+                ${graph ? '' : filter}
             </div>
             ${activityTarget?.loads || activityTarget?.runs ? '<div id="activity-loads"></div>' : ''}
-            ${['device', 'group'].includes(activityTarget?.type) ? `
+            ${graph ? `
                 <div class="activity-state" id="activity-state">
                     <div class="tstat-history-chart activity-state-chart"><canvas></canvas></div>
                     <p class="tstat-note activity-state-note"></p>
