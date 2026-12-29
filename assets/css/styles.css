@@ -11664,3 +11664,17 @@ html[data-theme="dark"] .battery-charger.on {
 .activity-state.pump-days.pump-water .activity-state-chart {
 	height: 340px;
 }
+
+/* A heater's Activity: when it heated, was on and was in Auto; under it, how long (js/activity.js drawClimateActivity) */
+.activity-hours-title {
+	margin: .75rem 0 .25rem;
+	font-size: .85rem;
+	font-weight: 600;
+}
+
+.activity-state .activity-hours-chart {
+	height: 200px;
+	padding: 0;
+	background: transparent;
+	box-shadow: none;
+}

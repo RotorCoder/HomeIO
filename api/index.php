@@ -3533,6 +3533,11 @@ $app->get('/device-state-history', function (Request $request, Response $respons
                 $dimmable = $dimmable || in_array('brightness', json_decode($cmds ?: '[]', true) ?: [], true);
             }
         }
+        // A plug with thermostat mode: when it was on, working and in Auto (js/activity.js drawClimateActivity)
+        if (!empty($params['climate']) && !isset($params['group'])) {
+            $timeline = climateTimeline($pdo, $devices[0], $seconds);
+            if ($timeline) return sendSuccessResponse($response, $timeline);
+        }
         $since = date('Y-m-d H:i:s', time() - $seconds);
         if (!isset($params['group'])) {
             $stmt = $pdo->prepare("SELECT appliance_type FROM devices WHERE device = ?");

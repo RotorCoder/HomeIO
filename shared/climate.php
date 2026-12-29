@@ -52,8 +52,102 @@ function ensureClimateTable($pdo) {
     $pdo->exec("ALTER TABLE plug_climate ADD COLUMN IF NOT EXISTS max_on_minutes SMALLINT NULL, ADD COLUMN IF NOT EXISTS rest_minutes SMALLINT NULL,
                 ADD COLUMN IF NOT EXISTS on_since DATETIME NULL, ADD COLUMN IF NOT EXISTS rest_until DATETIME NULL");
     $pdo->exec("ALTER TABLE plug_climate ADD COLUMN IF NOT EXISTS heat_max SMALLINT NULL DEFAULT " . HEATER_LIMIT_DEFAULT);  // shared/heater_limit.php
+    // When each plug went to Auto and left it, for its Activity graph (climateTimeline)
+    $pdo->exec("CREATE TABLE IF NOT EXISTS plug_auto_log (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        device VARCHAR(64) NOT NULL,
+        auto TINYINT(1) NOT NULL,
+        changed_at DATETIME NOT NULL,
+        KEY device_time (device, changed_at)
+    )");
+    if (!$pdo->query("SELECT 1 FROM plug_auto_log LIMIT 1")->fetchColumn()) fillAutoLog($pdo);
     $done = true;
     schemaMarkReady(__FUNCTION__, __FILE__);
+}
+
+// Before 2026-12-29 Auto was only in the activity log: it began with "auto on" (or a timer run as Auto), and ended with
+// anyone's On, Off or timer. Auto's own switching, and a plug picking up where it was after an outage, leave it as it is.
+function fillAutoLog($pdo) {
+    $insert = $pdo->prepare("INSERT INTO plug_auto_log (device, auto, changed_at) VALUES (?, ?, ?)");
+    $stmt = $pdo->prepare("SELECT created_at, command FROM activity_log
+                           WHERE target_type = 'device' AND target_id = ? AND NOT (source_type = 'auto' AND source_name IN ('Auto', 'Back online'))
+                           ORDER BY created_at, id");
+    foreach ($pdo->query("SELECT device FROM plug_climate")->fetchAll(PDO::FETCH_COLUMN) as $device) {
+        $auto = false;
+        $stmt->execute([$device]);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $command = json_decode($row['command'] ?? '', true) ?: [];
+            $name = $command['name'] ?? '';
+            if ($name === 'auto') $now = true;
+            elseif ($name === 'timer' && !empty($command['value'])) $now = ($command['as'] ?? '') === 'auto';
+            elseif ($name === 'turn') $now = false;
+            else continue;
+            if ($now === $auto) continue;
+            $auto = $now;
+            $insert->execute([$device, $auto ? 1 : 0, substr($row['created_at'], 0, 19)]);
+        }
+    }
+}
+
+// Log each plug whose Auto isn't what was last logged. Called as a plug goes to Auto or leaves it, and every minute.
+function noteAutoChanges($pdo) {
+    $pdo->exec("INSERT INTO plug_auto_log (device, auto, changed_at)
+                SELECT c.device, c.auto, NOW() FROM plug_climate c
+                WHERE c.auto <> COALESCE((SELECT l.auto FROM plug_auto_log l WHERE l.device = c.device ORDER BY l.id DESC LIMIT 1), 0)");
+}
+
+// A plug with thermostat mode over the last $seconds, for its Activity: when the plug was on, when what's on it was really
+// working (a heater drawing over HEATING_WATTS_MIN; null: it doesn't measure power), when it was in Auto, and when it was
+// offline, each as [[from, to], ...] in Unix time. Null if it has no thermostat mode.
+const CLIMATE_READING_GAP = 300;  // a power reading holds until the next, at most this long (they come about once a minute)
+function climateTimeline($pdo, $device, $seconds) {
+    ensureClimateTable($pdo);
+    $stmt = $pdo->prepare("SELECT mode FROM plug_climate WHERE device = ? AND enabled = 1");
+    $stmt->execute([$device]);
+    $mode = $stmt->fetchColumn();
+    if (!$mode) return null;
+    $end = time();
+    $start = $end - $seconds;
+    $since = date('Y-m-d H:i:s', $start);
+    // The stretches during which $is(row) held, each row lasting until the next one; the first may be from before the start
+    $stretches = function ($rows, $time, $is, $longest = null) use ($start, $end) {
+        $out = [];
+        foreach ($rows as $i => $row) {
+            if (!$is($row)) continue;
+            $from = strtotime($row[$time]);
+            $to = isset($rows[$i + 1]) ? strtotime($rows[$i + 1][$time]) : $end;
+            if ($longest !== null) $to = min($to, $from + $longest);
+            $from = max($from, $start);
+            if ($to <= $from) continue;
+            if ($out && end($out)[1] >= $from) $out[count($out) - 1][1] = $to;
+            else $out[] = [$from, $to];
+        }
+        return $out;
+    };
+    $rows = function ($table, $time, $columns) use ($pdo, $device, $since) {
+        $stmt = $pdo->prepare("(SELECT id, $time, $columns FROM $table WHERE device = ? AND $time < ? ORDER BY $time DESC, id DESC LIMIT 1)
+                               UNION ALL (SELECT id, $time, $columns FROM $table WHERE device = ? AND $time >= ?) ORDER BY $time, id");
+        $stmt->execute([$device, $since, $device, $since]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    };
+    $states = $rows('device_state_log', 'changed_at', 'power_state, online');
+    $on = $stretches($states, 'changed_at', fn($r) => $r['online'] && $r['power_state'] === 'on');
+    $offline = $stretches($states, 'changed_at', fn($r) => !$r['online']);
+    $auto = $stretches($rows('plug_auto_log', 'changed_at', 'auto'), 'changed_at', fn($r) => (bool)$r['auto']);
+    $readings = $rows('device_power_log', 'recorded_at', 'power');
+    $working = null;
+    if ($readings) {
+        $least = $mode === 'heat' ? HEATING_WATTS_MIN : 5;
+        $working = [];
+        $drawing = $stretches($readings, 'recorded_at', fn($r) => $r['power'] > $least, CLIMATE_READING_GAP);
+        foreach ($on as [$from, $to]) {
+            foreach ($drawing as [$a, $b]) {
+                if ($a - $from <= HEATING_START_SECONDS && $a > $from) $a = $from;  // its first reading came a little after it did
+                if (min($b, $to) > max($a, $from)) $working[] = [max($a, $from), min($b, $to)];
+            }
+        }
+    }
+    return ['kind' => $mode, 'since' => $start, 'until' => $end, 'on' => $on, 'working' => $working, 'auto' => $auto, 'offline' => $offline];
 }
 
 // The sensors to choose from: thermometers (by MAC) and the thermostat ("thermostat:<id>"), with their latest readings
@@ -201,6 +295,7 @@ function leavePlugAuto($pdo, $type, $id) {
     }
     $leave = $pdo->prepare("UPDATE plug_climate SET auto = 0 WHERE device = ?");
     foreach ($devices as $device) $leave->execute([$device]);
+    noteAutoChanges($pdo);
 }
 
 // When a plug that's on started its run, for its card ("Heating · 4:07"), or null: when it last came on, or for a heater that
@@ -292,6 +387,7 @@ function cardSensorReadings($pdo) {
 // to Auto). Returns how many switched.
 function runPlugClimate($pdo, $log, $only = null) {
     ensureClimateTable($pdo);
+    noteAutoChanges($pdo);
     ensurePowerLock($pdo);
     $stmt = $pdo->prepare("SELECT c.*, d.online, d.powerState, d.preferredPowerState, d.power_lock,
                                   COALESCE(NULLIF(d.preferredName, ''), d.device_name) AS name

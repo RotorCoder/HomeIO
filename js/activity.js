@@ -14,6 +14,7 @@ let activityTimer = null;
 let activitySeen = null;  // keys of entries already shown, so new ones can be highlighted
 let activityTarget = null;  // { type, id, name }: only that device or group (from its settings), else everything
 let activityStateChart = null;  // a device's state over time, above its actions
+let activityHoursChart = null;  // a heater's second graph: its hours a day (drawClimateActivity)
 let activityStateKey = null;    // what that chart shows now, so live updates only redraw when it changed
 
 const ACTIVITY_CHECK_MS = 1000;
@@ -62,6 +63,12 @@ function startActivityUpdates() {
     }, ACTIVITY_CHECK_MS);
 }
 
+// A plug with thermostat mode set up (js/plug-thermostat.js plugClimates), such as a heater: its own two graphs
+function activityClimate() {
+    return activityTarget?.type === 'device' && !activityTarget.runs && !activityTarget.loads
+        && typeof plugClimates !== 'undefined' ? plugClimates[activityTarget.id] || null : null;
+}
+
 function activityViewHtml() {
     const filter = `
                 <div class="at-range" id="activity-filter" role="group" aria-label="Who">
@@ -83,10 +90,13 @@ function activityViewHtml() {
                 </div>
                 ${graph ? '' : filter}
             </div>
-            ${activityTarget?.loads || activityTarget?.runs ? '<div id="activity-loads"></div>' : ''}
+            ${activityTarget?.loads || activityTarget?.runs || activityClimate() ? '<div id="activity-loads"></div>' : ''}
             ${graph ? `
-                <div class="activity-state" id="activity-state">
+                <div class="activity-state${activityClimate() ? ' climate-activity' : ''}" id="activity-state">
                     <div class="tstat-history-chart activity-state-chart"><canvas></canvas></div>
+                    ${activityClimate() ? `
+                        <h4 class="activity-hours-title"></h4>
+                        <div class="tstat-history-chart activity-hours-chart"><canvas></canvas></div>` : ''}
                     <p class="tstat-note activity-state-note"></p>
                 </div>` : ''}
             ${list}
@@ -113,6 +123,8 @@ function unmountActivityView() {
     clearInterval(activityTimer);
     activityStateChart?.destroy();
     activityStateChart = null;
+    activityHoursChart?.destroy();
+    activityHoursChart = null;
     activityStateKey = null;
     if (activityBox) activityBox.innerHTML = '';
     activityBox = null;
@@ -145,7 +157,8 @@ function reserveActivityLayout(days) {
     const target = activityTarget;
     const stats = document.getElementById('activity-loads');
     if (stats && (!stats.childElementCount || stats.classList.contains('stats-loading'))) {
-        stats.innerHTML = target.runs === 'fridge' ? fridgeStatsHtml([], days * 24, 0)
+        stats.innerHTML = activityClimate() ? climateStatsHtml({ kind: activityClimate().mode, on: [], working: [], auto: [] })
+            : target.runs === 'fridge' ? fridgeStatsHtml([], days * 24, 0)
             : target.runs === 'dehumidifier' ? dryingStatsHtml([], days * 24)
             : target.runs ? runStatsHtml([], days * 24)
             : applianceLoadStatsHtml([], 0);
@@ -153,6 +166,7 @@ function reserveActivityLayout(days) {
     }
     const state = document.getElementById('activity-state');
     if (!state) return;
+    if (activityClimate()) state.querySelector('.activity-hours-title').textContent = climateBuckets(days).title;
     // A sump pump's 24 hours, 7 or 30 days: its runs per day (drawn by loadActivityLoads), the last two with rain above
     const pumpDays = target.runs === 'pump' && days >= 1;
     const pumpRain = pumpDays && days >= 7 && !pumpWaterFailed;
@@ -298,8 +312,15 @@ async function loadActivityState(days) {
     const box = document.getElementById('activity-state');
     if (!box || !activityTarget) return;
     try {
-        const response = await apiFetch(`device-state-history?${activityTarget.type}=${encodeURIComponent(activityTarget.id)}&${activityRangeQuery(days)}`);
+        const target = activityTarget;
+        const climate = activityClimate();
+        const response = await apiFetch(`device-state-history?${target.type}=${encodeURIComponent(target.id)}&${activityRangeQuery(days)}${climate ? '&climate=1' : ''}`);
+        if (activityTarget !== target || days !== activityDays || !box.isConnected) return;  // moved on meanwhile
         if (!response.success) throw new Error(response.error || 'Failed to load state history');
+        if (climate && response.kind) {
+            drawClimateActivity(box, response, days);
+            return;
+        }
         const key = JSON.stringify([days, response.points]);
         if (key === activityStateKey && activityStateChart) {
             // nothing changed but the time: slide the window along
@@ -314,6 +335,153 @@ async function loadActivityState(days) {
         console.error('State history error:', error);
         box.querySelector('.activity-state-note').textContent = error.message;
     }
+}
+
+// Seconds of the stretches [[from, to], ...] between two moments (Unix time)
+function secondsWithin(stretches, from, to) {
+    return stretches.reduce((sum, [a, b]) => sum + Math.max(0, Math.min(b, to) - Math.max(a, from)), 0);
+}
+
+// The bars of a heater's second graph: 5 minutes, an hour or a day each, the last still going
+function climateBuckets(days) {
+    const [title, unit, size] = days < 1 ? ['Minutes in every 5', 'min', 60] : days === 1 ? ['Minutes each hour', 'min', 60] : ['Hours each day', 'h', 3600];
+    const starts = [], count = days < 1 ? 12 : days === 1 ? 24 : days;
+    const now = new Date();
+    for (let i = count - 1; i >= 0; i--) {
+        starts.push(days < 1 ? new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), Math.floor(now.getMinutes() / 5) * 5 - i * 5)
+            : days === 1 ? new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() - i)
+            : new Date(now.getFullYear(), now.getMonth(), now.getDate() - i));
+    }
+    return { title, unit, size, starts: starts.map(d => d.getTime() / 1000), most: days < 1 ? 5 : days === 1 ? 60 : 24 };
+}
+
+// Above the graphs: how long it worked, how long the plug was on, and how long it was in Auto
+function climateStatsHtml(data) {
+    const total = stretches => secondsWithin(stretches, 0, Infinity);
+    const on = total(data.on), working = data.working ? total(data.working) : null;
+    const stat = (label, seconds, note) => `
+        <div class="history-stat"><span class="history-stat-label">${label}</span>
+            <span>${seconds ? formatLongSeconds(seconds) : 'None'} <small>${note || '&nbsp;'}</small></span></div>`;
+    return `
+        <div class="history-stats pump-stats">
+            ${working === null ? '' : stat(PLUG_WORKING[data.kind] || 'Working', working, on ? `${Math.round(working / on * 100)}% of plug on` : '')}
+            ${stat('Plug on', on, '')}
+            ${stat('In Auto', total(data.auto), '')}
+        </div>`;
+}
+
+// A plug with thermostat mode: a timeline with a row each for when it was really heating, when the plug was on and when it
+// was in Auto (api climateTimeline), and under it how long it heated and how long it was on without heating, bar by bar
+function drawClimateActivity(box, data, days) {
+    const stats = document.getElementById('activity-loads');
+    stats.innerHTML = climateStatsHtml(data);
+    stats.classList.remove('stats-loading');
+    const dark = document.documentElement.dataset.theme === 'dark';
+    const word = PLUG_WORKING[data.kind] || 'Working';
+    const rows = [...(data.working ? [[word, data.working, '#f97316']] : []), ['Plug on', data.on, '#10b981'], ['Auto', data.auto, '#818cf8']];
+    const spans = rows.flatMap(([label, stretches, color]) => stretches.map(([a, b]) => ({ x: [a * 1000, b * 1000], y: label, color })));
+    const clock = (at, day) => new Date(at).toLocaleString([], { ...(day ? { month: 'short', day: 'numeric' } : {}), hour: 'numeric', minute: '2-digit' });
+    activityStateChart?.destroy();
+    activityStateChart = new Chart(box.querySelector('.activity-state-chart canvas').getContext('2d'), {
+        type: 'bar',
+        data: {
+            labels: rows.map(([label]) => label),
+            datasets: [{ data: spans, backgroundColor: spans.map(s => s.color), borderSkipped: false, minBarLength: 1.5, barPercentage: .62, categoryPercentage: 1 }]
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            interaction: { mode: 'nearest', axis: 'xy', intersect: false },
+            scales: {
+                x: {
+                    type: 'time',
+                    min: data.since * 1000,
+                    max: data.until * 1000,
+                    time: { unit: days < 1 ? 'minute' : days === 1 ? 'hour' : 'day', stepSize: days < 1 && innerWidth < 700 ? 20 : undefined },
+                    ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 12 }
+                },
+                y: { grid: { display: false }, ticks: { autoSkip: false, font: { size: 11 } } }
+            },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    displayColors: false,
+                    callbacks: {
+                        title: items => items[0]?.label || '',
+                        label: ({ raw: { x: [from, to] } }) => {
+                            const twoDays = new Date(from).toDateString() !== new Date(to).toDateString();
+                            const start = from <= data.since * 1000 ? 'Before ' + clock(from, true) : clock(from, true);
+                            return [`${start} to ${to >= data.until * 1000 ? 'now' : clock(to, twoDays)}`, formatLongSeconds(Math.round((to - from) / 1000))];
+                        }
+                    }
+                }
+            }
+        },
+        plugins: [{
+            id: 'climateRows',  // a faint track under each row, and a shaded band while the plug wasn't answering
+            beforeDatasetsDraw({ ctx, chartArea: area, scales: { x, y } }) {
+                ctx.save();
+                ctx.fillStyle = dark ? 'rgba(255, 255, 255, .05)' : 'rgba(0, 0, 0, .05)';
+                const tall = area.height / rows.length * .62;
+                rows.forEach((row, i) => ctx.fillRect(area.left, y.getPixelForValue(i) - tall / 2, area.width, tall));
+                data.offline.forEach(([a, b]) => {
+                    const from = x.getPixelForValue(a * 1000), to = x.getPixelForValue(b * 1000);
+                    ctx.fillStyle = dark ? 'rgba(148, 163, 184, .22)' : 'rgba(100, 116, 139, .16)';
+                    ctx.fillRect(from, area.top, to - from, area.height);
+                    if (to - from < 60) return;
+                    ctx.fillStyle = dark ? '#cbd5e1' : '#475569';
+                    ctx.font = '11px system-ui, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('Offline', (from + to) / 2, area.top + area.height / 2);
+                });
+                ctx.restore();
+            }
+        }]
+    });
+
+    const buckets = climateBuckets(days);
+    box.querySelector('.activity-hours-title').textContent = buckets.title;
+    const amounts = stretches => buckets.starts.map((from, i) => secondsWithin(stretches, from, buckets.starts[i + 1] ?? data.until) / buckets.size);
+    const on = amounts(data.on), working = data.working ? amounts(data.working) : null;
+    const label = at => new Date(at * 1000).toLocaleString([], days < 1 ? { hour: 'numeric', minute: '2-digit' } : days === 1 ? { hour: 'numeric' }
+        : days === 7 ? { weekday: 'short' } : { month: 'short', day: 'numeric' });
+    const bar = { stack: 'on', categoryPercentage: .92, barPercentage: .88 };
+    activityHoursChart?.destroy();
+    activityHoursChart = new Chart(box.querySelector('.activity-hours-chart canvas').getContext('2d'), {
+        type: 'bar',
+        data: {
+            labels: buckets.starts.map(label),
+            datasets: working
+                ? [{ label: word, data: working, backgroundColor: '#f97316', ...bar },
+                   { label: `Plug on, not ${word.toLowerCase()}`, data: on.map((v, i) => Math.max(0, v - working[i])), backgroundColor: '#10b981', ...bar }]
+                : [{ label: 'Plug on', data: on, backgroundColor: '#10b981', ...bar }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            interaction: { mode: 'index', intersect: false },
+            scales: {
+                x: { stacked: true, grid: { display: false }, ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 12 } },
+                y: { stacked: true, beginAtZero: true, suggestedMax: buckets.unit === 'h' ? 1 : buckets.most, max: Math.max(...on) > buckets.most * .8 ? buckets.most : undefined,
+                     title: { display: true, text: buckets.unit === 'h' ? 'Hours' : 'Minutes', font: { size: 11 } }, ticks: { maxTicksLimit: 6, font: { size: 10 } } }
+            },
+            plugins: {
+                legend: { position: 'bottom', labels: { boxWidth: 10, padding: 10, font: { size: 11 } }, onClick: () => {} },
+                tooltip: {
+                    filter: item => item.raw > 0,
+                    callbacks: {
+                        title: items => (items.length ? new Date(buckets.starts[items[0].dataIndex] * 1000).toLocaleString([], days <= 1
+                            ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'long', month: 'short', day: 'numeric' }) : ''),
+                        label: item => `${item.dataset.label}: ${formatLongSeconds(Math.round(item.raw * buckets.size))}`
+                    }
+                }
+            }
+        }
+    });
 }
 
 function drawActivityState(box, data, days) {
