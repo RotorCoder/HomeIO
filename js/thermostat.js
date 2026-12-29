@@ -429,7 +429,7 @@ function thermostatHistoryHtml(id) {
         <div class="tstat-history tsv-compact">
             <div class="history-controls">
                 <div class="at-range" role="group" aria-label="Time range">
-                    ${[[24, '24 hours'], [168, '7 days'], [720, '30 days']].map(([hours, label]) => `
+                    ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days']].map(([hours, label]) => `
                         <button type="button" class="login-range-btn" data-hours="${hours}" data-onclick="loadThermostatHistory('${escapeHtml(id)}', ${hours})">${label}</button>
                     `).join('')}
                 </div>
@@ -569,14 +569,14 @@ function drawThermostatChart(hours) {
                             const date = new Date(ticks[index].value);
                             return hours > 24
                                 ? date.toLocaleDateString([], { month: 'numeric', day: 'numeric' })
-                                : date.toLocaleTimeString([], { hour: 'numeric' });
+                                : date.toLocaleTimeString([], hours > 1 ? { hour: 'numeric' } : { hour: 'numeric', minute: '2-digit' });
                         }
                     }
                 },
                 y: {
                     grace: 1,
                     grid: { color: 'rgba(158, 158, 158, 0.15)' },
-                    ticks: { color: ink, font: { size: 11 }, callback: value => tempText(value, tempUnitC() ? 1 : 0) }
+                    ticks: { color: ink, font: { size: 11 }, precision: 0, callback: value => tempText(value, tempUnitC() ? 1 : 0) }
                 }
             },
             plugins: {

@@ -164,9 +164,9 @@ class SensiRoutes {
                 $params = $request->getQueryParams();
                 validateRequiredParams($params, ['id']);
                 $hours = (int)($params['hours'] ?? 24);
-                $bucket = [24 => 60, 168 => 600, 720 => 1800][$hours] ?? null;
+                $bucket = [1 => 30, 24 => 60, 168 => 600, 720 => 1800][$hours] ?? null;
                 if (!$bucket) {
-                    throw new Exception('hours must be 24, 168 or 720');
+                    throw new Exception('hours must be 1, 24, 168 or 720');
                 }
                 $pdo = getDatabaseConnection($config);
                 ensureSensiTable($pdo);
