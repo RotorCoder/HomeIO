@@ -65,7 +65,7 @@ const HISTORY_GRAPHS = [
     { tab: 'climate', field: 'humidity', title: () => 'Humidity <span>%</span>', zones: chart => drawHumidityZones(chart),
       around: () => 5, ends: [0, 100], text: v => `${v.toFixed(1)}%` },
     { tab: 'device', field: 'battery', title: () => 'Battery <span>%</span>', zones: chart => drawBatteryZones(chart),
-      limits: () => comfortLimits.battery, open: 100, ends: [0, 100], text: v => `${Math.round(v)}%`, line: { stepped: true, tension: 0, pointRadius: 0 } },
+      full: true, ends: [0, 100], text: v => `${Math.round(v)}%`, line: { stepped: true, tension: 0, pointRadius: 0 } },
     { tab: 'device', field: 'rssi', title: () => 'Signal <span>dBm</span>', zones: chart => drawSignalZones(chart),
       limits: () => levelLimits(historyWifiSignal ? WIFI_SIGNAL_LEVELS : SIGNAL_LEVELS), open: 15, text: v => `${Math.round(v)} dBm` },
     { tab: 'device', field: 'lqi', title: () => `Link quality <span>${historySignalVia ? `to ${escapeHtml(historySignalVia)}, ` : ''}0–255</span>`, zones: chart => drawLinkZones(chart),
@@ -372,6 +372,7 @@ function historyScale(graph, points) {
     const values = points.map(p => p.y).filter(v => v !== null && v !== undefined && !isNaN(v)).map(Number);
     const low = Math.min(...values), high = Math.max(...values);
     const [from, to] = graph.ends || [-Infinity, Infinity];
+    if (graph.full) return { min: from, max: to };  // the battery: always all of it
     if (graph.around) return scaleAround(low, high, graph.around(), [from, to]);
     const limits = graph.limits(), last = limits.length - 1;
     const lowZone = limits.filter(limit => limit <= low).length, highZone = limits.filter(limit => limit <= high).length;
