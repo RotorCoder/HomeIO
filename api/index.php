@@ -3484,7 +3484,8 @@ $app->get('/power-history', function (Request $request, Response $response) use 
             'cycles' => $cycles,
             'drying' => $drying,
             'modes' => $modes,
-            'runs_per_day' => $appliance && $appliance['type'] === 'pump' && $hours === 720 ? pumpRunsPerDay($pdo, $params['device'], 30) : null,
+            'runs_per_day' => $appliance && $appliance['type'] === 'pump' && $hours >= 168 ? pumpRunsPerDay($pdo, $params['device'], intdiv($hours, 24)) : null,
+            'runs_per_block' => $appliance && $appliance['type'] === 'pump' && $hours === 168 ? pumpRunsPerBlock($pdo, $params['device'], 7) : null,
             'current' => [
                 'power' => $now['power'] !== null ? (float)$now['power'] : null,
                 'voltage' => $now['voltage'] !== null ? (float)$now['voltage'] : null,

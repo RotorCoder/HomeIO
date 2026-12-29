@@ -494,6 +494,31 @@ function pumpRunsPerDay($pdo, $deviceId, $days) {
     return $out;
 }
 
+// Its runs in each 6 hours (from midnight, 6 AM, noon and 6 PM) of the last $days days, up to now: [{at, runs, seconds}]
+const PUMP_BLOCK_HOURS = 6;
+function pumpRunsPerBlock($pdo, $deviceId, $days) {
+    $from = $days > 1 ? date('Y-m-d', strtotime('-' . ($days - 1) . ' days')) : date('Y-m-d');
+    $stmt = $pdo->prepare("SELECT CONCAT(DATE(started_at), ' ', LPAD(HOUR(started_at) DIV " . PUMP_BLOCK_HOURS . " * " . PUMP_BLOCK_HOURS . ", 2, '0'), ':00:00') AS at, COUNT(*) AS runs,
+                                  SUM(TIMESTAMPDIFF(SECOND, started_at, COALESCE(ended_at, NOW()))) AS seconds
+                           FROM appliance_cycles WHERE device = ? AND started_at >= ? GROUP BY at");
+    $stmt->execute([$deviceId, $from]);
+    $found = array_column($stmt->fetchAll(PDO::FETCH_ASSOC), null, 'at');
+    $stmt = $pdo->prepare("SELECT MIN(started_at) FROM appliance_cycles WHERE device = ?");
+    $stmt->execute([$deviceId]);
+    $first = $stmt->fetchColumn();
+    $out = [];
+    for ($day = $from; $day <= date('Y-m-d'); $day = date('Y-m-d', strtotime("$day +1 day"))) {
+        for ($hour = 0; $hour < 24; $hour += PUMP_BLOCK_HOURS) {
+            $at = sprintf('%s %02d:00:00', $day, $hour);
+            if ($at > date('Y-m-d H:i:s')) break;
+            // before it was watched: not 0, unknown
+            $known = $first && $first < sprintf('%s %02d:59:59', $day, $hour + PUMP_BLOCK_HOURS - 1);
+            $out[] = ['at' => $at, 'runs' => $known ? (int)($found[$at]['runs'] ?? 0) : null, 'seconds' => (int)($found[$at]['seconds'] ?? 0)];
+        }
+    }
+    return $out;
+}
+
 // A load is over: it ended when it last drew power. byDoor: its door was opened (being unloaded, so no Done alert).
 function finishApplianceCycle($pdo, $device, $settings, $cycleId, $lastActive, $byDoor) {
     $id = $device['device'];

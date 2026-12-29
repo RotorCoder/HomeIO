@@ -177,7 +177,7 @@ function formatLongSeconds(seconds) {
 
 // A sump pump's runs in a period (hours long), summed up: how many, how many an hour, the average length (finished
 // runs) and the total time. Shared with Activity.
-function runStatsHtml(runs, hours, perDay = null) {  // perDay: 30 days, each day's (then it's runs per day, of whole days)
+function runStatsHtml(runs, hours, perDay = null) {  // perDay: 7 or 30 days, each day's (then it's runs per day, of whole days)
     const whole = perDay?.length > 1 ? perDay.slice(0, -1) : null;
     const daily = whole ? whole.reduce((sum, d) => sum + d.runs, 0) / whole.length : null;
     const span = statsHours(runs, hours);
@@ -306,22 +306,38 @@ function renderPowerCycles(data, hours) {
 // measured from the 2-second readings, so short ones the per-minute power line misses still show here.
 let pumpRunsChart = null;
 
-// A bar for each of the last 30 days: how many times the pump ran, with the average of the whole days as a dashed line. Today's
-// bar is lighter: it's still going. Shared with Activity.
-function pumpDaysChart(canvas, days) {
-    const today = days.length - 1;
+// How often the pump ran, as runs per day, with the average of the whole days as a dashed line. 30 days: a bar a day. 7 days
+// (blocks: its runs in each 6 hours): four bars a day, each the pace of its 6 hours (its runs, times four), over the day's name
+// and total. The last bar is lighter: its time isn't up. Shared with Activity.
+function pumpDaysChart(canvas, days, blocks = null) {
     const whole = days.slice(0, -1);
     const average = whole.length ? whole.reduce((sum, d) => sum + d.runs, 0) / whole.length : null;
     const date = d => parseLocalTimestamp(`${d.day} 12:00:00`);
+    const total = Object.fromEntries(days.map(d => [d.day, d.runs]));
+    const bars = blocks ? blocks.map(b => {
+        const start = parseLocalTimestamp(b.at);
+        const hour = h => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' });
+        return { runs: b.runs, value: b.runs === null ? null : b.runs * 4, seconds: b.seconds, hour: start.getHours(),
+                 label: start.getHours() === 12 ? [start.toLocaleDateString([], { weekday: 'short' }), String(total[b.at.slice(0, 10)] ?? '–')] : '',
+                 title: `${start.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}, ${hour(start.getHours())} to ${hour(start.getHours() + 6)}` };
+    }) : days.map(d => ({ runs: d.runs, value: d.runs, seconds: d.seconds, label: date(d).toLocaleDateString([], { month: 'short', day: 'numeric' }),
+                          title: date(d).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }) }));
+    // The rest of today still has its place, so its name is under the middle of it
+    while (blocks && bars.length % 4) {
+        const hour = bars.length % 4 * 6, today = new Date();
+        bars.push({ runs: null, value: null, hour, title: '', label: hour === 12 ? [today.toLocaleDateString([], { weekday: 'short' }), String(days[days.length - 1].runs)] : '' });
+    }
+    const now = blocks ? blocks.length - 1 : days.length - 1;
+    const dark = document.documentElement.dataset.theme === 'dark';
     return new Chart(canvas.getContext('2d'), {
         type: 'bar',
         data: {
-            labels: days.map(d => date(d).toLocaleDateString([], { month: 'short', day: 'numeric' })),
+            labels: bars.map(b => b.label),
             datasets: [{
-                data: days.map(d => d.runs),
-                backgroundColor: days.map((d, i) => i === today ? 'rgba(14, 165, 233, .4)' : '#0ea5e9'),
+                data: bars.map(b => b.value),
+                backgroundColor: bars.map((b, i) => i === now ? 'rgba(14, 165, 233, .4)' : '#0ea5e9'),
                 borderColor: '#0ea5e9',
-                borderWidth: days.map((d, i) => i === today ? 1 : 0),
+                borderWidth: bars.map((b, i) => i === now ? 1 : 0),
                 borderRadius: 2,
                 categoryPercentage: .92,
                 barPercentage: .88
@@ -333,17 +349,24 @@ function pumpDaysChart(canvas, days) {
             animation: false,
             interaction: { mode: 'index', intersect: false },
             scales: {
-                x: { grid: { display: false }, ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 14 } },
+                x: {
+                    // four bars a day: a line where each day begins
+                    grid: blocks ? { offset: true, drawTicks: false, color: context => bars[context.index]?.hour === 0 && context.index
+                        ? (dark ? 'rgba(255, 255, 255, .14)' : 'rgba(0, 0, 0, .12)') : 'transparent' } : { display: false },
+                    ticks: blocks ? { autoSkip: false, maxRotation: 0, font: { size: 11 } } : { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 14 }
+                },
                 y: { beginAtZero: true, title: { display: true, text: 'Runs per day', font: { size: 11 } }, ticks: { precision: 0, maxTicksLimit: 6, font: { size: 10 } } }
             },
             plugins: {
                 legend: { display: false },
                 tooltip: {
                     displayColors: false,
+                    filter: item => item.raw !== null,
                     callbacks: {
-                        title: items => date(days[items[0].dataIndex]).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }),
-                        label: item => `${item.parsed.y} run${item.parsed.y === 1 ? '' : 's'}${item.dataIndex === today ? ' so far today' : ''}`,
-                        afterLabel: item => (days[item.dataIndex].seconds ? `${formatLongSeconds(days[item.dataIndex].seconds)} in all` : '')
+                        title: items => (items.length ? bars[items[0].dataIndex].title : ''),
+                        label: item => `${bars[item.dataIndex].runs} run${bars[item.dataIndex].runs === 1 ? '' : 's'}${item.dataIndex === now ? ' so far' : ''}`,
+                        afterLabel: item => [blocks && item.dataIndex !== now ? `A pace of ${item.raw} a day` : '',
+                            bars[item.dataIndex].seconds ? `${formatLongSeconds(bars[item.dataIndex].seconds)} in all` : ''].filter(Boolean)
                     }
                 }
             }
@@ -364,8 +387,10 @@ function pumpDaysChart(canvas, days) {
                 ctx.lineTo(area.right, at);
                 ctx.stroke();
                 ctx.font = '600 10px system-ui, sans-serif';
-                ctx.fillStyle = '#f59e0b';
-                ctx.fillText(text, area.left + 4, at - 5);
+                ctx.fillStyle = dark ? 'rgba(36, 36, 36, .85)' : 'rgba(255, 255, 255, .85)';
+                ctx.fillRect(area.left + 1, at - 17, ctx.measureText(text).width + 8, 14);
+                ctx.fillStyle = dark ? '#f59e0b' : '#b45309';
+                ctx.fillText(text, area.left + 5, at - 6);
                 ctx.restore();
             }
         }]
@@ -413,8 +438,8 @@ function renderPumpRuns(data, hours) {
             ${runs.length > 100 ? '<p class="tstat-note">The latest 100 runs; the chart shows them all.</p>' : ''}
         </div>`;
 
-    if (data.runs_per_day) {  // 30 days
-        pumpRunsChart = pumpDaysChart(pv('.pv-pump-canvas'), data.runs_per_day);
+    if (data.runs_per_day) {  // 7 or 30 days
+        pumpRunsChart = pumpDaysChart(pv('.pv-pump-canvas'), data.runs_per_day, data.runs_per_block);
         return;
     }
     // One bar per run: its start time across, how long it ran up
