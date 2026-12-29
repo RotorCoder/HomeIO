@@ -139,6 +139,31 @@ function showActivity(target = null) {
     mountActivityView(popup.querySelector('.popup-content'), target);
 }
 
+// Everything has its place from the start, so nothing moves when the numbers arrive: the stats' labels show with their values
+// left blank (after that, the last range's stay until the new ones are in), and the graph has its final height
+function reserveActivityLayout(days) {
+    const target = activityTarget;
+    const stats = document.getElementById('activity-loads');
+    if (stats && (!stats.childElementCount || stats.classList.contains('stats-loading'))) {
+        stats.innerHTML = target.runs === 'fridge' ? fridgeStatsHtml([], days * 24, 0)
+            : target.runs === 'dehumidifier' ? dryingStatsHtml([], days * 24)
+            : target.runs ? runStatsHtml([], days * 24, days >= 7 ? [{ runs: 0 }, { runs: 0 }] : null)
+            : applianceLoadStatsHtml([], 0);
+        stats.classList.add('stats-loading');
+    }
+    const state = document.getElementById('activity-state');
+    if (!state) return;
+    // A sump pump's 24 hours, 7 or 30 days: its runs per day (drawn by loadActivityLoads), the last two with rain above
+    const pumpDays = target.runs === 'pump' && days >= 1;
+    const pumpRain = pumpDays && days >= 7 && !pumpWaterFailed;
+    if (state.classList.contains('pump-days') === pumpDays && state.classList.contains('pump-water') === pumpRain) return;
+    activityStateChart?.destroy();  // not stretched to the new height meanwhile
+    activityStateChart = null;
+    activityStateKey = null;
+    state.classList.toggle('pump-days', pumpDays);
+    state.classList.toggle('pump-water', pumpRain);
+}
+
 // quiet: a live update, so no "Loading" flash and new entries get highlighted
 async function loadActivity(days, quiet = false) {
     if (days !== activityDays) activitySeen = null;  // a different range isn't "new" activity
@@ -148,6 +173,7 @@ async function loadActivity(days, quiet = false) {
     const list = document.getElementById('activity-list');
     if (!list) return;
     if (!quiet) {
+        reserveActivityLayout(days);
         list.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading activity...</div>';
     }
     try {
@@ -158,9 +184,7 @@ async function loadActivity(days, quiet = false) {
         activityEntries = response.entries;
         list.dataset.limited = response.limited ? '1' : '';
         renderActivity();
-        // A sump pump's 24 hours, 7 or 30 days: its runs per day (drawn by loadActivityLoads)
-        const pumpDays = activityTarget?.runs === 'pump' && days >= 1;
-        document.getElementById('activity-state')?.classList.toggle('pump-days', pumpDays);
+        const pumpDays = activityTarget?.runs === 'pump' && days >= 1;  // drawn by loadActivityLoads
         if (['device', 'group'].includes(activityTarget?.type) && !pumpDays) loadActivityState(days);
         if (activityTarget?.loads || activityTarget?.runs) loadActivityLoads(days, quiet);
     } catch (error) {
@@ -174,7 +198,6 @@ async function loadActivity(days, quiet = false) {
 async function loadActivityLoads(days, quiet) {
     const box = document.getElementById('activity-loads');
     if (!box) return;
-    if (!quiet) box.innerHTML = '';
     try {
         const target = activityTarget;
         const [response, water] = await Promise.all([
@@ -186,6 +209,7 @@ async function loadActivityLoads(days, quiet) {
             : target.runs === 'dehumidifier' ? dryingStatsHtml(response.drying || [], days * 24)
             : target.runs ? runStatsHtml(response.cycles || [], days * 24, response.runs_per_day)
             : applianceLoadStatsHtml(response.cycles || [], response.rate);
+        box.classList.remove('stats-loading');
         const state = document.getElementById('activity-state');
         if ((response.runs_per_day || response.runs_per_block) && state) {
             state.classList.toggle('pump-water', !!water);
@@ -194,7 +218,6 @@ async function loadActivityLoads(days, quiet) {
             activityStateKey = key;
             activityStateChart?.destroy();
             activityStateChart = pumpDaysChart(state.querySelector('canvas'), response.runs_per_day, response.runs_per_block, water);
-            state.querySelector('.activity-state-note').style.display = 'none';
         }
     } catch (error) {
         console.error('Activity loads error:', error);
@@ -321,11 +344,11 @@ function drawActivityState(box, data, days) {
 
     const note = box.querySelector('.activity-state-note');
     const recorded = data.recorded_since ? Number(data.recorded_since) * 1000 : null;
-    note.textContent = !last ? 'No state recorded in this period yet.'
+    const noteText = !last ? 'No state recorded in this period yet.'
         : recorded && recorded > start
             ? `State recorded since ${new Date(recorded).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.`
             : '';
-    note.style.display = note.textContent ? '' : 'none';
+    note.textContent = '';  // (an error's); this one is written inside the graph, so it takes no room of its own
 
     activityStateChart?.destroy();
     const dark = document.documentElement.dataset.theme === 'dark';
@@ -378,6 +401,7 @@ function drawActivityState(box, data, days) {
             },
             plugins: {
                 legend: { display: false },
+                title: { display: !!noteText, text: noteText, position: 'bottom', padding: { top: 4, bottom: 0 }, font: { size: 11, weight: 'normal' } },
                 tooltip: {
                     filter: item => item.parsed.y !== null && (item.datasetIndex === 0 || item.parsed.y > 0),
                     callbacks: {

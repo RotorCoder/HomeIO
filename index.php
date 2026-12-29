@@ -39,7 +39,7 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=202612282240">
+        <link rel="stylesheet" href="assets/css/styles.css?v=202612282315">
         <link rel="stylesheet" href="assets/css/dark.css?v=202612282200">
         <!-- First: binds data-on* handlers (no inline JavaScript is allowed: Content-Security-Policy) -->
         <script src="js/actions.js?v=202612202330"></script>
@@ -123,7 +123,7 @@ curl_close($curl);
         <script src="js/frigate.js?v=202612202100"></script>
         <script src="js/weather.js?v=20261217u"></script>
         <script src="js/windows.js?v=202612202100"></script>
-        <script src="js/thermostat.js?v=202612240140"></script>
+        <script src="js/thermostat.js?v=202612282315"></script>
         <script src="js/plug-thermostat.js?v=202612260045"></script>
         <script src="js/main.js?v=202612232230"></script>
         <script src="js/rooms.js?v=202612202100"></script>
@@ -136,9 +136,9 @@ curl_close($curl);
         <script src="js/demo-visitors.js?v=202612221110"></script>
         <script src="js/reauth.js?v=202612212100"></script>
         <script src="js/fuel.js?v=202612202100"></script>
-        <script src="js/activity.js?v=202612282230"></script>
-        <script src="js/power.js?v=202612282230"></script>
-        <script src="js/electricity.js?v=202612251500"></script>
+        <script src="js/activity.js?v=202612282315"></script>
+        <script src="js/power.js?v=202612282300"></script>
+        <script src="js/electricity.js?v=202612282315"></script>
         <script src="js/network.js?v=202612202100"></script>
         <script src="js/threats.js?v=202612202100"></script>
         <script src="js/zigbee-map.js?v=202612240800"></script>

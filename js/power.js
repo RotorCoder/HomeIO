@@ -43,6 +43,9 @@ function mountPowerView(container, deviceId, hours = POWER_DEFAULT_HOURS) {
     unmountPowerView();
     container.innerHTML = powerViewHtml();
     powerView = { root: container, device: deviceId, hours };
+    // The figures' places, blank until they're in, so the graph doesn't move
+    renderPowerStats({ points: [], current: { online: true, on: true, power: 0 }, energy_kwh: 0, rate: 0 }, hours);
+    pv('.pv-stats').classList.add('stats-loading');
     loadPowerHistory(hours);
 }
 
@@ -107,11 +110,13 @@ async function loadPowerHistory(hours) {
         const response = await apiFetch(`power-history?device=${encodeURIComponent(view.device)}&hours=${hours}`);
         if (!response.success) throw new Error(response.error || 'Failed to load power history');
         if (powerView !== view || hours !== view.hours || !view.root.isConnected) return;  // closed or changed meanwhile
+        stats.classList.remove('stats-loading');
         renderPowerStats(response, hours);
         renderPowerChart(response, hours);
         renderPowerLine(response, hours);
     } catch (error) {
         console.error('Power history error:', error);
+        stats.classList.remove('stats-loading');
         stats.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
     }
 }
@@ -250,14 +255,17 @@ function applianceLoadStatsHtml(cycles, rate) {
 // Rain and estimated snowmelt (api rain-history, api/weather.php) for the pump's 30 and 7 days: each day ('2026-12-28') and each
 // 6 hours ('2026-12-28 06') -> {rain, melt, snow} in inches, or null when there's none to be had (the graph is drawn without)
 let pumpWaterCache = null;
+let pumpWaterFailed = false;  // the last try: no room is kept for the strip (js/activity.js reserveActivityLayout)
 async function pumpWater() {
     if (pumpWaterCache && Date.now() - pumpWaterCache.at < 600000) return pumpWaterCache.days;
     try {
         const response = await apiFetch('rain-history');
-        if (!response.success || !response.days?.length) return null;
+        pumpWaterFailed = !response.success || !response.days?.length;
+        if (pumpWaterFailed) return null;
         pumpWaterCache = { at: Date.now(), days: Object.fromEntries([...response.days.map(d => [d.day, d]), ...(response.blocks || []).map(b => [b.at, b])]) };
         return pumpWaterCache.days;
     } catch (error) {
+        pumpWaterFailed = true;
         console.warn('Rain history:', error.message);
         return null;
     }

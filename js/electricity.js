@@ -27,8 +27,8 @@ function showElectricitySettings(tab) {
                         ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days']].map(([hours, label]) => `
                             <button type="button" data-hours="${hours}" data-onclick="loadHouseLine(${hours})">${label}</button>`).join('')}
                     </div>
-                    <div class="house-line-source"></div>
-                    <div class="history-stats house-line-stats"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
+                    <div class="house-line-source">${powerSourceLine(houseLineSource)}</div>
+                    <div class="history-stats house-line-stats stats-loading">${houseLineStatsHtml(null, [], houseLineHours)}</div>
                     <div class="tstat-history-chart house-line-chart"><canvas id="house-line-canvas"></canvas></div>
                     <small class="schedule-hint">Averaged across the plugs that measure it. The shaded band is the lowest to highest any plug read.</small>
                     <details class="house-line-plugs"><summary>Each plug now</summary><div class="house-line-plug-list"></div></details>
@@ -37,7 +37,7 @@ function showElectricitySettings(tab) {
                 <div id="electricity-generator-panel" hidden><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
                 <div id="electricity-config-panel" hidden>
                     <div class="house-line-alerts"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
-                    <div class="form-group electricity-rate-section">
+                    <div class="form-group electricity-rate-section" hidden>
                         <h4 class="house-line-alerts-title"><i class="fas fa-dollar-sign"></i> Cost</h4>
                         <label for="electricity-rate">Cost per kWh</label>
                         <div class="room-input-group electricity-rate-group">
@@ -102,11 +102,17 @@ async function loadElectricityConfig() {
             if (panel.isConnected) show(response);
         } catch (error) {
             const waiting = path === 'line-power?hours=1' && panel.querySelector('.house-line-alerts .loading-state');
-            if (waiting) waiting.innerHTML = escapeHtml(error.message);
+            if (waiting) {
+                waiting.innerHTML = escapeHtml(error.message);
+                panel.querySelector('.electricity-rate-section').hidden = false;
+            }
             else showError('Failed to load the electricity settings: ' + error.message);
         }
     };
-    load('line-power?hours=1', line => renderHouseLineAlerts(panel, line.alerts));
+    load('line-power?hours=1', line => {
+        renderHouseLineAlerts(panel, line.alerts);
+        panel.querySelector('.electricity-rate-section').hidden = false;  // under the alerts, so not before they're in
+    });
     load('electricity-rate', ({ rate }) => {
         const input = document.getElementById('electricity-rate');
         input.value = rate;
@@ -223,6 +229,7 @@ function generatorPanelHtml({ source, voltage, generator: gen, outages }) {
 // a chart of the averages with the plugs' spread as a band, the alerts (admins change them), and each plug's reading
 let houseLineHours = 24;
 let houseLineChart = null;
+let houseLineSource = null;  // what fed the house when last asked, so its line is there from the start next time
 
 async function loadHouseLine(hours) {
     houseLineHours = hours;
@@ -235,23 +242,29 @@ async function loadHouseLine(hours) {
         if (!box.isConnected || hours !== houseLineHours) return;
         renderHouseLine(box, response, hours);
     } catch (error) {
+        box.querySelector('.house-line-stats').classList.remove('stats-loading');
         box.querySelector('.house-line-stats').innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
     }
 }
 
-function renderHouseLine(box, data, hours) {
-    const now = data.now;
-    const points = data.history.points;
+function houseLineStatsHtml(volts, points, hours) {
     const period = hours === 1 ? '60 min' : hours === 24 ? '24 h' : hours === 168 ? '7 days' : '30 days';
     const lows = points.map(p => p.volts_min).filter(v => v !== null), highs = points.map(p => p.volts_max).filter(v => v !== null);
-    const volts = now.voltage;
-    box.querySelector('.house-line-source').innerHTML = powerSourceLine(data.source);
-    box.querySelector('.house-line-stats').innerHTML = `
+    return `
         <div class="history-stat">
             <span class="history-stat-label">Voltage</span>
             <span>${volts ? `${volts.avg.toFixed(1)} V <small>${volts.plugs} plug${volts.plugs === 1 ? '' : 's'}</small>` : '–'}</span>
             <span><small>${lows.length ? `${Math.min(...lows).toFixed(1)}–${Math.max(...highs).toFixed(1)} V` : '–'} · ${period}</small></span>
         </div>`;
+}
+
+function renderHouseLine(box, data, hours) {
+    const now = data.now;
+    const points = data.history.points;
+    houseLineSource = data.source;
+    box.querySelector('.house-line-source').innerHTML = powerSourceLine(data.source);
+    box.querySelector('.house-line-stats').classList.remove('stats-loading');
+    box.querySelector('.house-line-stats').innerHTML = houseLineStatsHtml(now.voltage, points, hours);
 
     houseLineChart?.destroy();
     houseLineChart = null;

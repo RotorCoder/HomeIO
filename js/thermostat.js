@@ -415,6 +415,15 @@ function formatRunTime(seconds) {
 
 let thermostatView = null;   // { root, id, hours }: the thermostat history showing now
 
+// How long it ran and the average temperature, above the graph (blank until they're in, holding their place)
+function thermostatSummaryHtml(s) {
+    return `
+        <div class="login-tile"><div class="login-tile-value">${formatRunTime(s.heat_seconds)}</div><div>Heat ran</div></div>
+        <div class="login-tile"><div class="login-tile-value">${formatRunTime(s.cool_seconds)}</div><div>Cool ran</div></div>
+        <div class="login-tile"><div class="login-tile-value">${formatRunTime(s.fan_seconds)}</div><div>Fan ran</div></div>
+        <div class="login-tile"><div class="login-tile-value">${s.avg_temp !== null ? tempText(s.avg_temp) : '—'}</div><div>Avg temp</div></div>`;
+}
+
 function thermostatHistoryHtml(id) {
     return `
         <div class="tstat-history tsv-compact">
@@ -425,7 +434,7 @@ function thermostatHistoryHtml(id) {
                     `).join('')}
                 </div>
             </div>
-            <div class="login-summary tsv-summary"></div>
+            <div class="login-summary tsv-summary stats-loading">${thermostatSummaryHtml({ heat_seconds: 0, cool_seconds: 0, fan_seconds: 0, avg_temp: null })}</div>
             <div class="tstat-history-chart"><canvas class="tsv-canvas"></canvas></div>
             <div class="tstat-history-legend">
                 <span><i class="tstat-swatch" style="background:${THERMOSTAT_CHART_COLORS.temp}"></i> Temperature</span>
@@ -488,11 +497,8 @@ async function loadThermostatHistory(id, hours) {
         if (thermostatView !== view || view.hours !== hours) return;  // closed or changed meanwhile
         thermostatChartData = { points: response.points, bucket: response.bucket };
         const s = response.summary;
-        summary.innerHTML = `
-            <div class="login-tile"><div class="login-tile-value">${formatRunTime(s.heat_seconds)}</div><div>Heat ran</div></div>
-            <div class="login-tile"><div class="login-tile-value">${formatRunTime(s.cool_seconds)}</div><div>Cool ran</div></div>
-            <div class="login-tile"><div class="login-tile-value">${formatRunTime(s.fan_seconds)}</div><div>Fan ran</div></div>
-            <div class="login-tile"><div class="login-tile-value">${s.avg_temp !== null ? tempText(s.avg_temp) : '—'}</div><div>Avg temp</div></div>`;
+        summary.classList.remove('stats-loading');
+        summary.innerHTML = thermostatSummaryHtml(s);
         note.textContent = s.since
             ? `Recorded since ${parseLocalTimestamp(s.since).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.`
             : 'No readings yet.';

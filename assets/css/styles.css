@@ -6096,6 +6096,12 @@ html[data-theme="dark"] .button-bridge-note {
 	margin-bottom: .5rem;
 }
 
+/* Not in yet: the labels in place, the values blank */
+.stats-loading .history-stat > span:not(.history-stat-label),
+.stats-loading .login-tile-value {
+	visibility: hidden;
+}
+
 /* On a phone they share one row, each label over its number, so the graph and Events button fit without scrolling */
 @media (max-width: 700px) {
 	.pump-stats:not(.fridge-stats) {
@@ -6123,10 +6129,14 @@ html[data-theme="dark"] .button-bridge-note {
 		display: block;
 		font-size: .72rem;
 	}
+	.pump-stats:not(.fridge-stats) .history-stat:last-child {
+		min-width: 5.8rem;  /* the widest value ("36 min 10 s"), so the row keeps its places */
+	}
 	.fridge-stats {
 		gap: .2rem;
 	}
 	.fridge-stats .history-stat {
+		min-height: 3rem;  /* its two lines, also when there's nothing for the second */
 		padding: .3rem .5rem;
 	}
 }
@@ -6485,6 +6495,15 @@ html[data-theme="dark"] .button-bridge-note {
 
 .activity-state .activity-state-note {
 	margin: .25rem 0 0;
+}
+
+.activity-state .activity-state-note:empty {
+	display: none;
+}
+
+/* The loading line starts where the list's first day will */
+#activity-list > .loading-state {
+	margin-top: 1rem;
 }
 
 /* Washer / Dryer: Activity and Power, under the machine's tab */
