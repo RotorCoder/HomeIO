@@ -176,21 +176,21 @@ function formatLongSeconds(seconds) {
     return seconds >= 3600 ? formatApplianceMinutes(seconds / 60) : formatRunSeconds(seconds);
 }
 
-// A sump pump's runs in a period (hours long), summed up: how many, how many an hour, the average length (finished
+// A sump pump's runs in a period (hours long), summed up: how many, how many a day, the average length (finished
 // runs) and the total time. Shared with Activity.
-function runStatsHtml(runs, hours, perDay = null) {  // perDay: 7 or 30 days, each day's (then it's runs per day, of whole days)
+function runStatsHtml(runs, hours, perDay = null) {  // perDay: 7 or 30 days, each day's (the average is then of whole days; else it's the pace of the period)
     const whole = perDay?.length > 1 ? perDay.slice(0, -1) : null;
     const daily = whole ? whole.reduce((sum, d) => sum + d.runs, 0) / whole.length : null;
     const span = statsHours(runs, hours);
     const done = runs.filter(run => run.ended_at);
     const average = done.length ? done.reduce((sum, run) => sum + run.seconds, 0) / done.length : null;
     const total = runs.reduce((sum, run) => sum + secondsInPeriod(run, hours), 0);
-    const perHour = runs.length / span;
+    const pace = runs.length / span * 24;
     return `
         <div class="history-stats pump-stats">
             <div class="history-stat"><span class="history-stat-label">Runs</span><span>${runs.length}</span></div>
-            <div class="history-stat"><span class="history-stat-label">${whole ? 'Runs per day' : 'Runs per hour'}</span>
-                <span>${(n => n >= 10 ? Math.round(n) : n.toFixed(1))(daily ?? perHour)}</span></div>
+            <div class="history-stat"><span class="history-stat-label">Runs per day</span>
+                <span>${(n => n >= 10 ? Math.round(n) : n.toFixed(1))(daily ?? pace)}</span></div>
             <div class="history-stat"><span class="history-stat-label">Average run</span>
                 <span>${average === null ? '–' : formatRunSeconds(average)}</span></div>
             <div class="history-stat"><span class="history-stat-label">Total run time</span><span>${formatLongSeconds(total)}</span></div>

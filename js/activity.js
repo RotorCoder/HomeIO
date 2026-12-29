@@ -147,7 +147,7 @@ function reserveActivityLayout(days) {
     if (stats && (!stats.childElementCount || stats.classList.contains('stats-loading'))) {
         stats.innerHTML = target.runs === 'fridge' ? fridgeStatsHtml([], days * 24, 0)
             : target.runs === 'dehumidifier' ? dryingStatsHtml([], days * 24)
-            : target.runs ? runStatsHtml([], days * 24, days >= 7 ? [{ runs: 0 }, { runs: 0 }] : null)
+            : target.runs ? runStatsHtml([], days * 24)
             : applianceLoadStatsHtml([], 0);
         stats.classList.add('stats-loading');
     }
