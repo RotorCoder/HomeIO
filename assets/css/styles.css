@@ -10068,15 +10068,18 @@ html[data-theme="dark"] .footage-stretch {
 	}
 }
 
-/* A sensor's five ranges on one row on a phone */
+/* A sensor's five ranges on one row on a phone, sharing it evenly */
 @media (max-width: 700px) {
 	#history-range {
+		flex: 1 1 100%;
 		flex-wrap: nowrap;
-		gap: .25rem;
+		gap: .3rem;
 	}
 	#history-range button {
-		padding-left: .5rem;
-		padding-right: .5rem;
+		flex: 1 1 0;
+		min-width: 0;
+		padding-left: .1rem;
+		padding-right: .1rem;
 		white-space: nowrap;
 	}
 }
