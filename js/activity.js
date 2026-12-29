@@ -207,7 +207,7 @@ async function loadActivityLoads(days, quiet) {
         if (!response.success) throw new Error(response.error || 'Failed to load the loads');
         box.innerHTML = target.runs === 'fridge' ? fridgeStatsHtml(response.modes || [], days * 24, response.rate)
             : target.runs === 'dehumidifier' ? dryingStatsHtml(response.drying || [], days * 24)
-            : target.runs ? runStatsHtml(response.cycles || [], days * 24, response.runs_per_day)
+            : target.runs ? runStatsHtml(response.cycles || [], days * 24, response.runs_per_day, response.run_before)
             : applianceLoadStatsHtml(response.cycles || [], response.rate);
         box.classList.remove('stats-loading');
         const state = document.getElementById('activity-state');

@@ -178,14 +178,26 @@ function formatLongSeconds(seconds) {
 
 // A sump pump's runs in a period (hours long), summed up: how many, how many a day, the average length (finished
 // runs) and the total time. Shared with Activity.
-function runStatsHtml(runs, hours, perDay = null) {  // perDay: 7 or 30 days, each day's (the average is then of whole days; else it's the pace of the period)
+// Runs a day at the average time between runs, start to start: the runs given (newest first) and the one before them. The
+// wait since the last run counts too once it's longer than that average, so the number drops as the pump slows down
+function runsPerDayByGap(runs, before) {
+    const starts = [...new Set([...runs.map(run => run.started_at), before])].filter(Boolean)  // (one under way as the hour began is both)
+       .map(at => parseLocalTimestamp(at).getTime()).sort((a, b) => a - b);
+    if (!starts.length) return 0;
+    const between = starts[starts.length - 1] - starts[0], gaps = starts.length - 1;
+    const waited = Date.now() - starts[starts.length - 1];
+    const gap = !gaps ? waited : waited > between / gaps ? (between + waited) / (gaps + 1) : between / gaps;
+    return 86400000 / Math.max(gap, 1000);
+}
+
+function runStatsHtml(runs, hours, perDay = null, before = null) {  // perDay: 7 or 30 days, each day's (the average is then of whole days; else the pace of the period; the last hour's from the time between runs, before: the run ahead of it)
     const whole = perDay?.length > 1 ? perDay.slice(0, -1) : null;
     const daily = whole ? whole.reduce((sum, d) => sum + d.runs, 0) / whole.length : null;
     const span = statsHours(runs, hours);
     const done = runs.filter(run => run.ended_at);
     const average = done.length ? done.reduce((sum, run) => sum + run.seconds, 0) / done.length : null;
     const total = runs.reduce((sum, run) => sum + secondsInPeriod(run, hours), 0);
-    const pace = runs.length / span * 24;
+    const pace = hours <= 1 ? runsPerDayByGap(runs, before) : runs.length / span * 24;
     return `
         <div class="history-stats pump-stats">
             <div class="history-stat"><span class="history-stat-label">Runs</span><span>${runs.length}</span></div>

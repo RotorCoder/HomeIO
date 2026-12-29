@@ -475,6 +475,13 @@ function fridgeModes($pdo, $deviceId, $seconds) {
     return array_map(fn($r) => ['seconds' => (int)$r['seconds'], 'energy_kwh' => (float)$r['energy_kwh']] + $r, $stmt->fetchAll(PDO::FETCH_ASSOC));
 }
 
+// When the last run before the past $hours hours began (null: none kept), to measure the time between runs from
+function pumpRunBefore($pdo, $deviceId, $hours) {
+    $stmt = $pdo->prepare("SELECT MAX(started_at) FROM appliance_cycles WHERE device = ? AND started_at < NOW() - INTERVAL ? HOUR");
+    $stmt->execute([$deviceId, (int)$hours]);
+    return $stmt->fetchColumn() ?: null;
+}
+
 // A sump pump's runs each day for the last $days days, today (so far) last: [{day, runs, seconds}], from the first day it was
 // watched. A day without a run is 0; that first day only counts if it's all there is, as it was watched for just part of it.
 function pumpRunsPerDay($pdo, $deviceId, $days) {
