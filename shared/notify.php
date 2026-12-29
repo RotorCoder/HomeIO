@@ -165,6 +165,14 @@ function flushHeldAlerts() {
 function notifyPdo() {
     global $config;
     static $pdo = null;
+    // A service keeps this for days, and the database restarts for its updates: a connection that no longer answers is replaced
+    if ($pdo && PHP_SAPI === 'cli') {
+        try {
+            @$pdo->query('SELECT 1')->fetchColumn();
+        } catch (Throwable $e) {
+            $pdo = null;
+        }
+    }
     if (!$pdo) {
         $db = $config['db_config'];
         $pdo = new PDO("mysql:host={$db['host']};dbname={$db['dbname']};charset=utf8mb4", $db['user'], $db['password'],

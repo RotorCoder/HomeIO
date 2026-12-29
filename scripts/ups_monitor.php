@@ -105,6 +105,7 @@ function powerActivity($pdo, $label) {
 }
 
 while (true) {
+    try { $pdo = notifyPdo(); } catch (Throwable $e) { /* the database is restarting: each check below says so, and it's tried again next time */ }
     flushHeldAlerts();  // alerts held during the startup quiet (shared/notify.php) go out as soon as it's over
     if (time() >= $nextBluetoothCheck) {
         $nextBluetoothCheck = time() + 60;
@@ -229,7 +230,6 @@ while (true) {
         }
     } catch (Throwable $e) {
         $log->logErrorMsg('UPS monitor: ' . $e->getMessage());
-        try { $pdo = notifyPdo(); } catch (Throwable $e2) { /* next time */ }
     }
     sleep(UPS_CHECK_SECONDS);
 }
