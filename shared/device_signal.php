@@ -42,6 +42,7 @@ function recordZigbeeSignal(PDO $pdo, string $device, int $lqi) {
 function recordWifiSignals(PDO $pdo, array $config) {
     $report = json_decode(@file_get_contents(DEVICE_SIGNAL_FILE) ?: 'null', true);
     if (empty($report['signals'])) return 0;
+    saveNetworkMacs($pdo, $config, $report);
     ensureDeviceSignalTable($pdo);
     $newest = $pdo->prepare("SELECT UNIX_TIMESTAMP(MAX(recorded_at)) FROM device_signal_log WHERE device = ?");
     $save = $pdo->prepare("INSERT INTO device_signal_log (device, recorded_at, `signal`) VALUES (?, ?, ?)

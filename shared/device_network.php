@@ -6,6 +6,9 @@
 // - Govee lights: their LAN address (govee_lan), or the Wi-Fi MAC inside their device id (its last 6 bytes, for most)
 // - cameras: their address in config.php; the Hue Bridge: hue_bridge_ip; Sensi thermostats: their hostname
 //   ("Sensi-..."); this server: its own addresses
+// Once one is matched on the network its MAC is saved (saveNetworkMacs, every minute), and from then on it's known by that
+// alone, whatever its address becomes. Cameras, the bridge and thermostats are in device_network as camera:<id>,
+// hue-bridge and thermostat:<id>. A MAC is never replaced by a guess: after swapping one of those for new hardware, delete its row.
 // Zigbee, Hue bulbs and Bluetooth sensors aren't on the network, so they have no client.
 require_once __DIR__ . '/schema_cache.php';
 require_once __DIR__ . '/comfort_zones.php';
@@ -42,10 +45,12 @@ function saveDeviceNetwork($pdo, $device, $mac, $ip) {
         ->execute([$device, $mac, $ip ?: null]);
 }
 
-// Every HomeIO device that's on the network: [{name, kind, mac, ip, hostname_prefix}]
+// Every HomeIO device that's on the network: [{name, kind, key: its device_network id, mac, saved: that MAC is saved, ip, hostname_prefix}]
 function homeioNetworkDevices($pdo, $config) {
     ensureDeviceNetworkTable($pdo);
     $out = [];
+    $saved = $pdo->query("SELECT device, mac FROM device_network WHERE mac IS NOT NULL")->fetchAll(PDO::FETCH_KEY_PAIR);
+    $other = fn($key) => ['key' => $key, 'mac' => $saved[$key] ?? null, 'saved' => isset($saved[$key])];  // not in devices
     $kinds = ['kasa' => 'Kasa plug', 'vesync' => 'VeSync outlet', 'govee' => 'Govee light', 'lg' => 'LG air conditioner', 'midea' => 'Air conditioner'];
     foreach ($pdo->query("SELECT d.device, d.brand, COALESCE(NULLIF(d.preferredName, ''), d.device_name) AS name, n.mac, n.ip, g.ip AS lan_ip
                           FROM devices d LEFT JOIN device_network n ON n.device = d.device
@@ -58,15 +63,15 @@ function homeioNetworkDevices($pdo, $config) {
             if (count($bytes) === 8) $mac = normalizeMac(implode('', array_slice($bytes, 2)));
         }
         $out[] = ['name' => $row['name'], 'kind' => $kinds[$row['brand']], 'mac' => $mac, 'ip' => $row['ip'] ?: $row['lan_ip'],
-                  'device' => $row['device']];
+                  'device' => $row['device'], 'key' => $row['device'], 'saved' => (bool)$row['mac']];
     }
     foreach ($config['cameras'] ?? [] as $camera) {
-        if (!empty($camera['host'])) $out[] = ['name' => ($camera['name'] ?? $camera['id']) . ' camera', 'kind' => 'Camera', 'mac' => null, 'ip' => $camera['host']];
+        if (!empty($camera['host'])) $out[] = ['name' => ($camera['name'] ?? $camera['id']) . ' camera', 'kind' => 'Camera', 'ip' => $camera['host']] + $other('camera:' . $camera['id']);
     }
-    if (!empty($config['hue_bridge_ip'])) $out[] = ['name' => 'Hue Bridge', 'kind' => 'Hue', 'mac' => null, 'ip' => $config['hue_bridge_ip']];
+    if (!empty($config['hue_bridge_ip'])) $out[] = ['name' => 'Hue Bridge', 'kind' => 'Hue', 'ip' => $config['hue_bridge_ip']] + $other('hue-bridge');
     try {
-        foreach ($pdo->query("SELECT name FROM sensi_thermostats") as $row) {
-            $out[] = ['name' => $row['name'] ?: 'Thermostat', 'kind' => 'Sensi thermostat', 'mac' => null, 'ip' => null, 'hostname_prefix' => 'Sensi-'];
+        foreach ($pdo->query("SELECT id, name FROM sensi_thermostats") as $row) {
+            $out[] = ['name' => $row['name'] ?: 'Thermostat', 'kind' => 'Sensi thermostat', 'ip' => null, 'hostname_prefix' => 'Sensi-'] + $other('thermostat:' . $row['id']);
         }
     } catch (PDOException $e) { /* no thermostat table */ }
     foreach (array_filter(explode(' ', trim((string)@shell_exec('hostname -I')))) as $ip) {
@@ -81,13 +86,13 @@ function linkNetworkClients($pdo, $config, array $clients) {
     $byMac = $byIp = [];
     foreach ($devices as $d) {
         if ($d['mac']) $byMac[$d['mac']] = $d;
-        if ($d['ip']) $byIp[$d['ip']] = $byIp[$d['ip']] ?? $d;
+        if ($d['ip'] && empty($d['saved'])) $byIp[$d['ip']] = $byIp[$d['ip']] ?? $d;
     }
     foreach ($clients as &$c) {
         $d = $byMac[normalizeMac($c['mac'] ?? '')] ?? ($c['ip'] ? ($byIp[$c['ip']] ?? null) : null);
         if (!$d) {
             foreach ($devices as $candidate) {
-                if (!empty($candidate['hostname_prefix']) && str_starts_with((string)($c['hostname'] ?? ''), $candidate['hostname_prefix'])) {
+                if (!empty($candidate['hostname_prefix']) && empty($candidate['saved']) && str_starts_with((string)($c['hostname'] ?? ''), $candidate['hostname_prefix'])) {
                     $d = $candidate;
                     break;
                 }
@@ -101,10 +106,31 @@ function linkNetworkClients($pdo, $config, array $clients) {
 
 // The network client (from the report, clients.json) a homeioNetworkDevices() device is, or null
 function deviceNetworkClient(array $device, array $report) {
-    foreach ($report['clients'] ?? [] as $c) {
-        if (($device['mac'] && normalizeMac($c['mac']) === $device['mac']) || ($device['ip'] && $c['ip'] === $device['ip'])) return $c;
+    $clients = $report['clients'] ?? [];
+    foreach ($device['mac'] ? $clients : [] as $c) if (normalizeMac($c['mac']) === $device['mac']) return $c;
+    if (!empty($device['saved'])) return null;
+    // Not saved yet: by its address (one online now before an old client that had it), else its hostname
+    $found = null;
+    foreach ($clients as $c) {
+        if (($device['ip'] && ($c['ip'] ?? null) === $device['ip'])
+            || (!empty($device['hostname_prefix']) && str_starts_with((string)($c['hostname'] ?? ''), $device['hostname_prefix']))) {
+            if (!empty($c['online'])) return $c;
+            $found ??= $c;
+        }
     }
-    return null;
+    return $found;
+}
+
+// Saves the MAC of each device that has none saved, once it's matched. By address or hostname only while it's online: an
+// old client may have had that address. Two thermostats would share the hostname, so then neither is saved by it
+function saveNetworkMacs($pdo, array $config, array $report) {
+    $devices = homeioNetworkDevices($pdo, $config);
+    $prefixes = array_count_values(array_filter(array_column($devices, 'hostname_prefix')));
+    foreach ($devices as $d) {
+        if (empty($d['key']) || $d['saved'] || ($prefixes[$d['hostname_prefix'] ?? ''] ?? 1) > 1) continue;
+        $c = deviceNetworkClient($d, $report);
+        if ($c && (!empty($c['online']) || normalizeMac($c['mac']) === $d['mac'])) saveDeviceNetwork($pdo, $d['key'], $c['mac'], null);
+    }
 }
 
 // A device's connection for its settings (Connection row, js/config.js): how it's connected, through what, and how
