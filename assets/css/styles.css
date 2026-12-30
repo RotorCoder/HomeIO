@@ -10068,14 +10068,16 @@ html[data-theme="dark"] .footage-stretch {
 	}
 }
 
-/* A sensor's five ranges on one row on a phone, sharing it evenly */
+/* A sensor's or the thermostat's five ranges on one row on a phone, sharing it evenly */
 @media (max-width: 700px) {
-	#history-range {
+	#history-range,
+	.tsv-compact .at-range {
 		flex: 1 1 100%;
 		flex-wrap: nowrap;
 		gap: .3rem;
 	}
-	#history-range button {
+	#history-range button,
+	.tsv-compact .at-range button {
 		flex: 1 1 0;
 		min-width: 0;
 		padding-left: .1rem;

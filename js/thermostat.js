@@ -429,7 +429,7 @@ function thermostatHistoryHtml(id) {
         <div class="tstat-history tsv-compact">
             <div class="history-controls">
                 <div class="at-range" role="group" aria-label="Time range">
-                    ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days']].map(([hours, label]) => `
+                    ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days'], [2160, '90 days']].map(([hours, label]) => `
                         <button type="button" class="login-range-btn" data-hours="${hours}" data-onclick="loadThermostatHistory('${escapeHtml(id)}', ${hours})">${label}</button>
                     `).join('')}
                 </div>
