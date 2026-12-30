@@ -2,7 +2,7 @@
 // history_period.php - The stretch of time a history request is about. Without start and end: the last $seconds, up to now. With them
 // (Unix time; js/date-range.js, a chosen day, week or month): that stretch, as far as it has got. Every history API takes both.
 // {start, end: Unix time; from, to: the same for SQL (from <= time < to); chosen: a stretch was asked for; complete: it's over}
-const HISTORY_PERIOD_MAX_DAYS = 100;
+const HISTORY_PERIOD_MAX_DAYS = 370;
 
 function historyPeriod(array $params, int $seconds): array {
     $now = time();

@@ -39,11 +39,12 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=202612301300">
+        <link rel="stylesheet" href="assets/css/styles.css?v=202612301530">
         <link rel="stylesheet" href="assets/css/dark.css?v=202612282200">
         <!-- First: binds data-on* handlers (no inline JavaScript is allowed: Content-Security-Policy) -->
         <script src="js/actions.js?v=202612202330"></script>
-        <script src="js/date-range.js?v=202612301300"></script>
+        <script src="js/date-range.js?v=202612301530"></script>
+        <script src="js/year-history.js?v=202612301530"></script>
         <script src="assets/vendor/chartjs/chart.min.js" integrity="sha384-7NrRHqlWUj2hJl3a/dZj/a1GxuQc56mJ3aYsEnydBYrY1jR+RSt6SBvK3sHfj+mJ"></script>
         <script src="assets/vendor/chartjs/chartjs-adapter-date-fns.bundle.min.js" integrity="sha384-cVMg8E3QFwTvGCDuK+ET4PD341jF3W8nO1auiXfuZNQkzbUUiBGLsIQUE+b1mxws"></script>
         <script src="js/theme.js?v=20261027d"></script>
@@ -116,36 +117,36 @@ curl_close($curl);
         <script src="js/timer-popup.js?v=202612240140"></script>
         <script src="js/comfort-zones.js?v=202612250030"></script>
         <script src="js/data-table.js?v=202612281945"></script>
-        <script src="js/temperature.js?v=202612301300"></script>
-        <script src="js/all-temps.js?v=202612301300"></script>
+        <script src="js/temperature.js?v=202612301530"></script>
+        <script src="js/all-temps.js?v=202612301530"></script>
         <script src="js/zone-settings.js?v=202612250000"></script>
         <script src="js/house-map.js?v=202612290840"></script>
         <script src="js/live-video.js?v=20261216a"></script>
-        <script src="js/cameras.js?v=202612301300"></script>
+        <script src="js/cameras.js?v=202612301530"></script>
         <script src="js/frigate.js?v=202612202100"></script>
         <script src="js/weather.js?v=20261217u"></script>
         <script src="js/windows.js?v=202612202100"></script>
-        <script src="js/thermostat.js?v=202612301300"></script>
+        <script src="js/thermostat.js?v=202612301530"></script>
         <script src="js/plug-thermostat.js?v=202612260045"></script>
         <script src="js/main.js?v=202612232230"></script>
         <script src="js/rooms.js?v=202612202100"></script>
         <script src="js/icon-picker.js?v=20261215a"></script>
         <script src="js/remote.js?v=202612252215"></script>
-        <script src="js/users.js?v=202612301300"></script>
+        <script src="js/users.js?v=202612301530"></script>
         <script src="js/webauthn.js?v=202612191306"></script>
         <script src="js/account.js?v=202612210200"></script>
         <script src="js/sessions.js?v=202612210200"></script>
         <script src="js/demo-visitors.js?v=202612221110"></script>
         <script src="js/reauth.js?v=202612212100"></script>
         <script src="js/fuel.js?v=202612202100"></script>
-        <script src="js/activity.js?v=202612301300"></script>
-        <script src="js/power.js?v=202612301300"></script>
-        <script src="js/electricity.js?v=202612301300"></script>
-        <script src="js/network.js?v=202612301300"></script>
-        <script src="js/threats.js?v=202612301300"></script>
+        <script src="js/activity.js?v=202612301530"></script>
+        <script src="js/power.js?v=202612301530"></script>
+        <script src="js/electricity.js?v=202612301530"></script>
+        <script src="js/network.js?v=202612301530"></script>
+        <script src="js/threats.js?v=202612301530"></script>
         <script src="js/zigbee-map.js?v=202612240800"></script>
         <script src="js/laundry.js?v=202612240040"></script>
-        <script src="js/notifications.js?v=202612301300"></script>
+        <script src="js/notifications.js?v=202612301530"></script>
         <script src="js/server.js?v=202612251145"></script>
         <script src="js/popups.js?v=20261127a"></script>
         <script src="js/app-build.js?v=202612222140"></script>

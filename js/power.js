@@ -14,7 +14,7 @@ function powerViewHtml() {
         <div class="tstat-history power-view">
             <div class="history-controls">
                 <div class="at-range pv-range" role="group" aria-label="Time range">
-                    ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days'], [2160, '90 days']].map(([hours, label]) => `
+                    ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days'], [2160, '90 days'], [8760, '1 year']].map(([hours, label]) => `
                         <button type="button" data-hours="${hours}" data-onclick="loadPowerHistory(${hours})">${label}</button>`).join('')}
                 </div>
             </div>
@@ -139,10 +139,12 @@ async function loadPowerHistory(hours) {
     const stats = pv('.pv-stats');
     if (!stats) return;
     try {
-        const response = await apiFetch(`power-history?device=${encodeURIComponent(view.device)}&hours=${hours}${asked}`);
+        const year = hours === 8760;  // by the month (js/year-history.js)
+        const response = await apiFetch(`${year ? 'year-history' : 'power-history'}?device=${encodeURIComponent(view.device)}&hours=${hours}${asked}`);
         if (!response.success) throw new Error(response.error || 'Failed to load power history');
         if (powerView !== view || hours !== view.hours || asked !== periodQuery('power', hours) || !view.root.isConnected) return;  // closed or changed meanwhile
         stats.classList.remove('stats-loading');
+        if (year) return renderPowerYear(response);
         renderPowerStats(response, hours);
         renderPowerChart(response, hours);
         renderPowerLine(response, hours);
@@ -155,7 +157,7 @@ async function loadPowerHistory(hours) {
 
 // "24 h", or the day chosen
 function powerPeriodText(hours, key = 'power') {
-    return periodSpan(key, hours).chosen ? periodText(key, hours) : hours === 1 ? '60 min' : hours === 24 ? '24 h' : `${hours / 24} days`;
+    return periodSpan(key, hours).chosen ? periodText(key, hours) : hours === 1 ? '60 min' : hours === 24 ? '24 h' : hours === 8760 ? '12 months' : `${hours / 24} days`;
 }
 
 function renderPowerStats(data, hours) {
@@ -173,7 +175,7 @@ function renderPowerStats(data, hours) {
 
     // What it draws now isn't about a chosen day
     pv('.pv-stats').innerHTML = `
-        <div class="history-stat" ${periodSpan('power', hours).chosen ? 'hidden' : ''}>
+        <div class="history-stat" ${periodSpan('power', hours).chosen ? 'style="display: none"' : ''}>
             <span class="history-stat-label">Now</span>
             <span><i class="fas fa-bolt"></i> ${escapeHtml(now)}${current.at ? ` <small>${when(current.at)}</small>` : ''}</span>
             ${current.online && current.voltage ? `<span><small>${current.voltage.toFixed(1)} V</small></span>` : ''}

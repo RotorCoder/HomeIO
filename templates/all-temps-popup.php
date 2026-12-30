@@ -40,6 +40,7 @@
                         <button type="button" data-hours="168" aria-pressed="false">7 days</button>
                         <button type="button" data-hours="720" aria-pressed="false">30 days</button>
                         <button type="button" data-hours="2160" aria-pressed="false">90 days</button>
+                        <button type="button" data-hours="8760" aria-pressed="false">1 year</button>
                     </div>
                 </div>
                 <div class="period-nav" data-period-nav="sensors" role="group" aria-label="Date"></div>

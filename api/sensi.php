@@ -158,15 +158,21 @@ class SensiRoutes {
         });
 
         // Readings from sensi_history for the chart, averaged into buckets so a month stays light, plus how long
-        // heat, cool and the fan ran. hours: 1, 24, 168 (7 days), 720 (30 days) or 2160 (90 days).
+        // heat, cool and the fan ran. hours: 1, 24, 168 (7 days), 720 (30 days) or 2160 (90 days); 8760 (a year): by the month.
         $this->app->get('/thermostat-history', function (Request $request, Response $response) use ($config) {
             try {
                 $params = $request->getQueryParams();
                 validateRequiredParams($params, ['id']);
                 $hours = (int)($params['hours'] ?? 24);
+                if ($hours === 8760) {  // by the month (shared/year_history.php)
+                    require_once __DIR__ . '/../shared/year_history.php';
+                    $pdo = getDatabaseConnection($config);
+                    ensureSensiTable($pdo);
+                    return sendSuccessResponse($response, thermostatYear($pdo, (string)$params['id'], historyPeriod($params, $hours * 3600)));
+                }
                 $bucket = [1 => 30, 24 => 60, 168 => 600, 720 => 1800, 2160 => 3600][$hours] ?? null;
                 if (!$bucket) {
-                    throw new Exception('hours must be 1, 24, 168, 720 or 2160');
+                    throw new Exception('hours must be 1, 24, 168, 720, 2160 or 8760');
                 }
                 $period = historyPeriod($params, $hours * 3600);
                 $pdo = getDatabaseConnection($config);

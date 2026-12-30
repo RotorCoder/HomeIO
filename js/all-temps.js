@@ -5,7 +5,7 @@ const ALL_TEMPS_COLORS = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4',
 const ALL_TEMPS_OUTSIDE_COLOR = '#bdbdbd';
 const ALL_TEMPS_EXTRA_COLOR = '#a3a29c';
 const ALL_TEMPS_STALE_MINUTES = 120;
-const ALL_TEMPS_RANGES = ['today', '24', '48', '168', '720', '2160'];
+const ALL_TEMPS_RANGES = ['today', '24', '48', '168', '720', '2160', '8760'];
 const ALL_TEMPS_INK = '#9e9e9e';
 let allTempsRequest = 0;
 let allTempsSensors = [];
@@ -139,7 +139,7 @@ let allTempsLoadedAt = 0;
 function refreshAllTemps() {
     if (document.hidden || !allTempsLoadedAt || !document.getElementById('sensors-data-panel')?.getClientRects().length) return;
     if (!periodSpan('sensors', allTempsHours()).current) return;  // a period that's over: nothing new
-    const every = ['168', '720', '2160'].includes(allTempsView.range) ? 300000 : 60000;
+    const every = ['168', '720', '2160', '8760'].includes(allTempsView.range) ? 300000 : 60000;
     const age = Date.now() - allTempsLoadedAt;
     if (age < every || (age < every * 2 && allTempsCharts().some(chart => chart.getActiveElements().length))) return;
     allTempsLoadedAt = Date.now();
@@ -164,7 +164,7 @@ async function loadAllTempHistory(quiet = false) {
     const showForecast = !span.chosen && range in { today: 1, '24': 1, '48': 1 };
 
     if (!quiet) wrap.classList.add('loading');
-    if (!quiet) setAllTempsStatus(Number(range) >= 720 ? `Loading ${range / 24} days of readings…` : 'Loading…');
+    if (!quiet) setAllTempsStatus(Number(range) >= 720 ? `Loading ${range === '8760' ? 'a year' : `${range / 24} days`} of readings…` : 'Loading…');
 
     try {
         const [data, advice] = await Promise.all([
@@ -564,9 +564,9 @@ function renderAllTempsChart(canvasId, existing, field, unit, view) {
                     min: view.xMin,
                     max: view.xMax,
                     time: {
-                        unit: short ? 'hour' : 'day',
-                        displayFormats: { hour: 'h a', day: 'MMM d' },
-                        tooltipFormat: short ? 'EEE h:mm a' : 'EEE MMM d, h a'
+                        unit: short ? 'hour' : view.range === '8760' ? 'month' : 'day',
+                        displayFormats: { hour: 'h a', day: 'MMM d', month: 'MMM' },
+                        tooltipFormat: short ? 'EEE h:mm a' : view.range === '8760' ? 'EEE MMM d, yyyy' : 'EEE MMM d, h a'
                     },
                     grid: { display: false },
                     ticks: { color: ALL_TEMPS_INK, maxRotation: 0, autoSkipPadding: 16, font: { size: 11 } }

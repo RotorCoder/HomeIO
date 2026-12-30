@@ -11708,7 +11708,14 @@ html[data-theme="dark"] .battery-charger.on {
 /* A plug with a voltage graph too: on a phone the two share what's left of the screen, so neither needs scrolling to */
 @media (max-width: 700px) {
 	.power-view.has-line .tstat-history-chart {
-		height: clamp(130px, calc((100dvh - 400px) / 2), 230px);
+		height: clamp(120px, calc((100dvh - 450px) / 2), 230px);
+	}
+	/* ...and a plug's Activity, its two graphs */
+	.activity-state.plug-activity .activity-state-chart {
+		height: clamp(105px, calc((100dvh - 454px) * .41), 140px);
+	}
+	.activity-state.plug-activity .activity-hours-chart {
+		height: clamp(130px, calc((100dvh - 454px) * .59), 200px);
 	}
 	.power-view.has-line .pv-line {
 		margin-top: .4rem;
@@ -11796,7 +11803,7 @@ html[data-theme="dark"] .battery-charger.on {
 }
 .period-nav button,
 .period-date {
-	height: 2.25rem;
+	height: 2.75rem;
 	border: 1px solid #d1d5db;
 	border-radius: 8px;
 	background: white;
@@ -11837,6 +11844,21 @@ html[data-theme="dark"] .battery-charger.on {
 	outline-offset: 1px;
 }
 /* The picker's own field lies over it, unseen, so a tap anywhere opens the picker */
+.period-date > span {
+	min-width: 0;
+	line-height: 1.2;
+	text-align: center;
+}
+.period-date small {
+	display: block;
+	overflow: hidden;
+	font-size: .7rem;
+	font-weight: 400;
+	opacity: .75;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.period-date select,
 .period-date input {
 	position: absolute;
 	inset: 0;

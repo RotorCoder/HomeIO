@@ -115,6 +115,7 @@ function updateHistoryTable(historyData) {
         // 60 minutes: to the second (each reading as it came); longer ranges: the averaged time slot
         const when = record.timestamp.toLocaleString([], historyTableSeconds()
             ? { hour: 'numeric', minute: '2-digit', second: '2-digit' }
+            : document.getElementById('history-popup').dataset.hours === '8760' ? { month: 'numeric', day: 'numeric', year: 'numeric' }
             : { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
         return `<tr><td>${when}</td>${shown.map(([, cell]) => `<td>${cell(record)}</td>`).join('')}</tr>`;
     }).join('');
@@ -131,7 +132,7 @@ function calculateHourlyAverages(data, hours = 24) {
         }).filter(r => r.timestamp).sort((a, b) => a.timestamp - b.timestamp);
     }
     const timeGroups = {};
-    const interval = hours == 24 ? 15 : (hours == 2160 ? 720 : hours == 720 ? 240 : 60);
+    const interval = hours == 8760 ? 1440 : hours == 24 ? 15 : (hours == 2160 ? 720 : hours == 720 ? 240 : 60);
     
     data.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
     
@@ -140,7 +141,7 @@ function calculateHourlyAverages(data, hours = 24) {
         if (interval === 15) {
             const minutes = date.getMinutes();
             date.setMinutes(Math.floor(minutes / 15) * 15, 0, 0);
-        } else if (interval >= 240) {  // 4 or 12 hours, by the clock
+        } else if (interval >= 240) {  // 4 or 12 hours or a day, by the clock
             const size = interval / 60;
             date.setHours(Math.floor(date.getHours() / size) * size, 0, 0, 0);
         } else {
@@ -231,7 +232,7 @@ function showHistoryHeader(therm) {
 // ---- An open history keeps itself current: asked for again every few seconds (60 minutes) to minutes (longer ranges,
 // whose points are averages), and new readings are put into the same graphs, highs and lows and table. The tab and the
 // point being looked at stay as they are; the Settings tab isn't touched.
-const HISTORY_REFRESH_MS = { 1: 5000, 24: 60000, 168: 300000, 720: 300000, 2160: 300000 };
+const HISTORY_REFRESH_MS = { 1: 5000, 24: 60000, 168: 300000, 720: 300000, 2160: 300000, 8760: 300000 };
 let historyRefresh = { key: '', at: 0, newest: '', busy: false };
 
 function historyNewest(history) {
@@ -431,7 +432,8 @@ function drawHistoryGraphs() {
                 animation: false,
                 interaction: { mode: 'index', intersect: false },
                 scales: {
-                    x: { type: 'time', time: { unit: hours === '1' ? 'minute' : hours === '24' ? 'hour' : 'day', stepSize: hours === '1' ? 10 : undefined },
+                    x: { type: 'time', time: { unit: hours === '1' ? 'minute' : hours === '24' ? 'hour' : hours === '8760' ? 'month' : 'day', stepSize: hours === '1' ? 10 : undefined,
+                                 ...(hours === '8760' ? { displayFormats: { month: 'MMM' }, tooltipFormat: 'EEE MMM d, yyyy' } : {}) },
                          ...historyRange(hours),
                          // On a phone the times are always slanted: a week's dates just fit side by side, with no space between them
                          ticks: window.innerWidth < 700 ? { minRotation: 45, maxRotation: 45 } : {} },

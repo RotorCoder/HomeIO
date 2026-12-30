@@ -19,6 +19,7 @@
                         <button type="button" class="login-range-btn" data-hours="168" data-onclick="setTempHistoryRange(168)">7 days</button>
                         <button type="button" class="login-range-btn" data-hours="720" data-onclick="setTempHistoryRange(720)">30 days</button>
                         <button type="button" class="login-range-btn" data-hours="2160" data-onclick="setTempHistoryRange(2160)">90 days</button>
+                        <button type="button" class="login-range-btn" data-hours="8760" data-onclick="setTempHistoryRange(8760)">1 year</button>
                     </div>
                 </div>
                 <div class="period-nav" data-period-nav="sensor" role="group" aria-label="Date"></div>

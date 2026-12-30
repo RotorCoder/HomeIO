@@ -17,7 +17,7 @@ require_once __DIR__ . '/notify.php';
 const POWER_LOG_SECONDS = 55;      // one history row per plug about every minute
 const POWER_KEEP_DAYS = 90;
 const POWER_GAP_SECONDS = 120;     // readings further apart than this don't count toward a cycle's energy
-const APPLIANCE_CYCLE_KEEP_DAYS = 365;
+const APPLIANCE_CYCLE_KEEP_DAYS = 3660;  // ten years: a few thousand rows a year, for comparing years (shared/year_history.php)
 // "Done right away" still waits this long below its watts: a washer can drop to 0 W for 20-30 seconds between wash
 // and spin (its timer moving on), which a shorter wait took as the end of the load
 const APPLIANCE_OFF_GRACE_SECONDS = 120;
@@ -221,7 +221,9 @@ function recordPowerReading($pdo, $deviceId, $power, $voltage = null, $energy = 
 
         updateApplianceState($pdo, $device, (float)$power, $now, $previousAt, $device['power'], $estimated);
 
-        if (mt_rand(1, 1000) === 1) {  // now and then, drop old history
+        if (mt_rand(1, 1000) === 1) {  // now and then, drop old history (each day's totals are kept)
+            require_once __DIR__ . '/year_history.php';
+            dailyCatchUp($pdo);
             $pdo->exec("DELETE FROM device_power_log WHERE recorded_at < NOW() - INTERVAL " . POWER_KEEP_DAYS . " DAY");
             $pdo->exec("DELETE FROM appliance_cycles WHERE started_at < NOW() - INTERVAL " . APPLIANCE_CYCLE_KEEP_DAYS . " DAY");
             $pdo->exec("DELETE FROM appliance_drying WHERE started_at < NOW() - INTERVAL " . APPLIANCE_CYCLE_KEEP_DAYS . " DAY");

@@ -92,7 +92,7 @@ function activityViewHtml() {
         <div class="activity-wrap">
             <div class="history-controls">
                 <div class="at-range" id="activity-range" role="group" aria-label="Time range">
-                    ${[[ACTIVITY_HOUR, '60 min'], [1, '24 hours'], [7, '7 days'], [30, '30 days'], [90, '90 days']].map(([days, label]) => `
+                    ${[[ACTIVITY_HOUR, '60 min'], [1, '24 hours'], [7, '7 days'], [30, '30 days'], [90, '90 days'], ...(activityTarget?.loads || activityTarget?.runs ? [[365, '1 year']] : [])].map(([days, label]) => `
                         <button type="button" data-days="${days}" data-onclick="loadActivity(${days})">${label}</button>`).join('')}
                 </div>
                 ${graph ? '' : filter}
@@ -177,8 +177,8 @@ function reserveActivityLayout(days) {
     if (!state) return;
     if (activityPlugKind()) state.querySelector('.activity-hours-title').textContent = activityBuckets(days).title;
     // A sump pump's 24 hours, 7, 30 or 90 days: its runs per day (drawn by loadActivityLoads), all but the first with rain above
-    const pumpDays = target.runs === 'pump' && days >= 1;
-    const pumpRain = pumpDays && days >= 7 && !pumpWaterFailed;
+    const pumpDays = (target.runs === 'pump' && days >= 1) || days === 365;  // (a year: a bar a month, js/year-history.js)
+    const pumpRain = pumpDays && days >= 7 && days < 365 && !pumpWaterFailed;
     if (state.classList.contains('pump-days') === pumpDays && state.classList.contains('pump-water') === pumpRain) return;
     activityStateChart?.destroy();  // not stretched to the new height meanwhile
     activityStateChart = null;
@@ -210,7 +210,7 @@ async function loadActivity(days, quiet = false) {
         activityEntries = response.entries;
         list.dataset.limited = response.limited ? '1' : '';
         renderActivity();
-        const pumpDays = activityTarget?.runs === 'pump' && days >= 1;  // drawn by loadActivityLoads
+        const pumpDays = (activityTarget?.runs === 'pump' && days >= 1) || days === 365;  // drawn by loadActivityLoads
         if (['device', 'group'].includes(activityTarget?.type) && !pumpDays) loadActivityState(days);
         if (activityTarget?.loads || activityTarget?.runs) loadActivityLoads(days, quiet);
     } catch (error) {
@@ -226,6 +226,20 @@ async function loadActivityLoads(days, quiet) {
     if (!box) return;
     try {
         const target = activityTarget, asked = activityRangeQuery(days), span = periodSpan('activity', days * 24);
+        if (days === 365) {
+            const year = await apiFetch(`year-history?device=${encodeURIComponent(target.id)}${periodQuery('activity', 8760)}`);
+            if (activityTarget !== target || days !== activityDays || asked !== activityRangeQuery(days)) return;
+            if (!year.success) throw new Error(year.error || 'Failed to load the year');
+            box.innerHTML = applianceYearStatsHtml(year, target.runs);
+            box.classList.remove('stats-loading');
+            const state = document.getElementById('activity-state'), key = JSON.stringify(['year', asked, year.months]);
+            if (!state || (key === activityStateKey && activityStateChart)) return;
+            activityStateKey = key;
+            state.querySelector('.activity-state-note').textContent = '';
+            activityStateChart?.destroy();
+            activityStateChart = applianceYearChart(state.querySelector('canvas'), year, target.runs);
+            return;
+        }
         const [response, rain] = await Promise.all([
             apiFetch(`power-history?device=${encodeURIComponent(target.id)}&hours=${Math.round(days * 24)}${periodQuery('activity', days * 24)}`),
             target.runs === 'pump' && days >= 7 ? pumpWater() : null]);

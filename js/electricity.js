@@ -25,7 +25,7 @@ function showElectricitySettings(tab) {
                 </div>
                 <div id="electricity-house-panel" class="house-line" hidden>
                     <div class="at-range house-line-range" role="group" aria-label="Time range">
-                        ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days'], [2160, '90 days']].map(([hours, label]) => `
+                        ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days'], [2160, '90 days'], [8760, '1 year']].map(([hours, label]) => `
                             <button type="button" data-hours="${hours}" data-onclick="loadHouseLine(${hours})">${label}</button>`).join('')}
                     </div>
                     ${periodNavHtml('house')}
@@ -305,7 +305,7 @@ function renderHouseLine(box, data, hours) {
                     type: 'time',
                     min: span.start,
                     max: span.end,
-                    time: { unit: hours === 1 ? 'minute' : hours === 24 ? 'hour' : 'day', stepSize: hours === 1 ? 10 : undefined },
+                    time: { unit: hours === 1 ? 'minute' : hours === 24 ? 'hour' : hours === 8760 ? 'month' : 'day', stepSize: hours === 1 ? 10 : undefined, ...(hours === 8760 ? { displayFormats: { month: 'MMM' }, tooltipFormat: 'EEE MMM d, yyyy' } : {}) },
                     ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 12 }
                 },
                 v: { position: 'left', grace: 1, title: { display: true, text: 'Volts', font: { size: 11 } }, ticks: { font: { size: 10 } } }

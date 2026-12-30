@@ -2443,9 +2443,10 @@ $app->get('/demo-visitors', function (Request $request, Response $response) use 
 });
 
 // The time slot a reading falls in for a sensor's longer ranges (js/temperature.js calculateHourlyAverages has the same): an hour
-// for 7 days, 4 hours for 30, 12 for 90, by the clock
+// for 7 days, 4 hours for 30, 12 for 90, a day for a year, by the clock
 function sensorHistoryBucket($hours, $column) {
     if ($hours < 720) return "DATE_FORMAT($column, '%Y-%m-%d %H:00')";
+    if ($hours >= 8760) return "DATE_FORMAT($column, '%Y-%m-%d 00:00')";
     $size = $hours >= 2160 ? 12 : 4;
     return "CONCAT(DATE($column), ' ', LPAD(FLOOR(HOUR($column) / $size) * $size, 2, '0'), ':00')";
 }
@@ -2551,7 +2552,7 @@ $app->get('/thermometer-history', function (Request $request, Response $response
                 }
             }
             return sendSuccessResponse($response, ['history' => $history, 'stats' => (object)$stats,
-                'averaged_minutes' => $hours >= 2160 ? 720 : ($hours >= 720 ? 240 : 60), 'device_name' => $name]);
+                'averaged_minutes' => $hours >= 8760 ? 1440 : ($hours >= 2160 ? 720 : ($hours >= 720 ? 240 : 60)), 'device_name' => $name]);
         }
 
         // Get the history based on hours parameter
@@ -2602,13 +2603,14 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
         // Range: "today" (since midnight) or a number of hours; each maps to an averaging bucket so the
         // response stays small (~100-200 points per sensor)
         $range = $request->getQueryParams()['hours'] ?? '24';
-        $bucketMinutes = ['today' => 15, '24' => 15, '48' => 30, '168' => 60, '720' => 240, '2160' => 720];
+        $bucketMinutes = ['today' => 15, '24' => 15, '48' => 30, '168' => 60, '720' => 240, '2160' => 720, '8760' => 1440];
         if (!isset($bucketMinutes[$range])) {
             throw new Exception('Invalid hours parameter');
         }
         $bucketSeconds = $bucketMinutes[$range] * 60;
         $period = historyPeriod($request->getQueryParams(), $range === 'today' ? time() - strtotime('today') : (int)$range * 3600);
         ['start' => $start, 'end' => $end] = $period;
+        $shift = $range === '8760' ? (int)date('Z', $start) : 0;  // a year's days start at midnight here, not in UTC
 
         $pdo = getDatabaseConnection($config);
         // From the 15-minute summary (shared/sensor_history.php), its newest buckets brought up to date first: every
@@ -2630,14 +2632,14 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
             SELECT
                 b.mac,
                 COALESCE(NULLIF(t.display_name, ''), t.name, d.device_name, b.mac) as device_name,
-                DATE_FORMAT(FROM_UNIXTIME(b.bucket * ?), '%Y-%m-%d %H:%i') as timestamp,
+                DATE_FORMAT(FROM_UNIXTIME(b.bucket * ? - $shift), '%Y-%m-%d %H:%i') as timestamp,
                 b.temperature,
                 b.humidity,
                 b.temp_min, b.temp_max, b.humidity_min, b.humidity_max, b.temp_sum, b.humidity_sum, b.readings, b.temp_n, b.humidity_n
             FROM (
                 SELECT
                     mac,
-                    FLOOR(UNIX_TIMESTAMP(timestamp) / ?) as bucket,
+                    FLOOR((UNIX_TIMESTAMP(timestamp) + $shift) / ?) as bucket,
                     ROUND(SUM(temp_sum) / NULLIF(SUM(temp_n), 0), 1) as temperature,
                     ROUND(SUM(humidity_sum) / NULLIF(SUM(humidity_n), 0), 1) as humidity,
                     MIN(temp_min) as temp_min, MAX(temp_max) as temp_max,
@@ -3182,7 +3184,7 @@ function activityRangeSeconds($params) {
         return 3600;
     }
     $days = (int)($params['days'] ?? 1);
-    if (!in_array($days, [1, 7, 30, 90], true)) throw new Exception('days must be 1, 7, 30 or 90');
+    if (!in_array($days, [1, 7, 30, 90, 365], true)) throw new Exception('days must be 1, 7, 30, 90 or 365');
     return $days * 86400;
 }
 
@@ -3380,6 +3382,19 @@ $app->get('/power-now', function (Request $request, Response $response) use ($co
     }
 });
 
+// A plug's year by the month: energy, and an appliance's loads, runs or drying (shared/year_history.php). start and end: a calendar year
+$app->get('/year-history', function (Request $request, Response $response) use ($config) {
+    try {
+        $params = $request->getQueryParams();
+        validateRequiredParams($params, ['device']);
+        require_once __DIR__ . '/../shared/year_history.php';
+        $pdo = getDatabaseConnection($config);
+        return sendSuccessResponse($response, powerYear($pdo, (string)$params['device'], historyPeriod($params, YEAR_HOURS * 3600)) + ['rate' => electricityRate($pdo)]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
 $app->get('/power-history', function (Request $request, Response $response) use ($config) {
     try {
         $params = $request->getQueryParams();
@@ -3484,13 +3499,13 @@ $app->get('/power-history', function (Request $request, Response $response) use 
         $brand->execute([$params['device']]);
         if (in_array($brand->fetchColumn(), ['kasa', 'zigbee'], true)) {
             $stmt = $pdo->prepare("
-                (SELECT recorded_at, energy_today FROM device_power_log
+                (SELECT id, recorded_at, energy_today FROM device_power_log
                  WHERE device = ? AND energy_today IS NOT NULL AND recorded_at < ?
-                 ORDER BY recorded_at DESC LIMIT 1)
+                 ORDER BY recorded_at DESC, id DESC LIMIT 1)
                 UNION ALL
-                (SELECT recorded_at, energy_today FROM device_power_log
+                (SELECT id, recorded_at, energy_today FROM device_power_log
                  WHERE device = ? AND energy_today IS NOT NULL AND recorded_at >= ? AND recorded_at < ?)
-                ORDER BY recorded_at
+                ORDER BY recorded_at, id  -- (several in the same second: a pump running)
             ");
             $stmt->execute([$params['device'], $period['from'], $params['device'], $period['from'], $period['to']]);
             $counted = 0.0;
@@ -3499,11 +3514,12 @@ $app->get('/power-history', function (Request $request, Response $response) use 
                 $count = (float)$row['energy_today'];
                 $day = substr($row['recorded_at'], 0, 10);
                 if ($last) {
-                    // a new day (or the plug restarting its count) starts again from 0
-                    $counted += $day === $last[0] && $count >= $last[1] ? $count - $last[1] : $count;
+                    // a new day (or the plug restarting its count) starts again from 0. Some plugs do that a minute after midnight:
+                    // until then the count just carries on
+                    $counted += $count >= $last[1] && ($day === $last[0] || strtotime($row['recorded_at']) - $last[2] < 3600) ? $count - $last[1] : $count;
                     $measured = true;
                 }
-                $last = [$day, $count];
+                $last = [$day, $count, strtotime($row['recorded_at'])];
             }
             if ($measured) $energy = $counted;
         }

@@ -429,7 +429,7 @@ function thermostatHistoryHtml(id) {
         <div class="tstat-history tsv-compact">
             <div class="history-controls">
                 <div class="at-range" role="group" aria-label="Time range">
-                    ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days'], [2160, '90 days']].map(([hours, label]) => `
+                    ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days'], [2160, '90 days'], [8760, '1 year']].map(([hours, label]) => `
                         <button type="button" class="login-range-btn" data-hours="${hours}" data-onclick="loadThermostatHistory('${escapeHtml(id)}', ${hours})">${label}</button>
                     `).join('')}
                 </div>
@@ -499,7 +499,6 @@ async function loadThermostatHistory(id, hours) {
         const response = await apiFetch(`thermostat-history?id=${encodeURIComponent(id)}&hours=${hours}${asked}`);
         if (!response.success) throw new Error(response.error || 'Failed to load history');
         if (thermostatView !== view || view.hours !== hours || asked !== periodQuery('thermostat', hours)) return;  // closed or changed meanwhile
-        thermostatChartData = { points: response.points, bucket: response.bucket };
         const s = response.summary;
         summary.classList.remove('stats-loading');
         summary.innerHTML = thermostatSummaryHtml(s);
@@ -508,6 +507,13 @@ async function loadThermostatHistory(id, hours) {
         note.textContent = s.since && span.chosen && parseLocalTimestamp(s.since) - span.start < 3600000 ? '' : s.since
             ? `Recorded since ${parseLocalTimestamp(s.since).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.`
             : span.chosen ? 'No readings in this period.' : 'No readings yet.';
+        view.root.querySelector('.tstat-history-legend').style.display = hours === 8760 ? 'none' : '';  // (its bars have their own)
+        if (hours === 8760) {
+            thermostatChart?.destroy();
+            thermostatChart = thermostatYearChart(view.root.querySelector('.tsv-canvas'), response.months);  // js/year-history.js
+            return;
+        }
+        thermostatChartData = { points: response.points, bucket: response.bucket };
         drawThermostatChart(hours);
     } catch (error) {
         console.error('Thermostat history error:', error);
