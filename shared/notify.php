@@ -49,7 +49,7 @@ const NOTIFY_DEFAULT_SERVER = 'https://ntfy.sh';
 // ---- Log: every alert, with who it went to, who had a blackout and who it failed for, kept NOTIFY_LOG_DAYS days
 // (table notification_log; Configuration > Notifications, js/notifications.js).
 const NOTIFY_URGENT = 5;
-const NOTIFY_LOG_DAYS = 30;
+const NOTIFY_LOG_DAYS = 90;
 require_once __DIR__ . '/schema_cache.php';
 
 function notifyBlackout(array $r, $now = null) {

@@ -69,7 +69,7 @@ function linePowerNow(PDO $pdo) {
 
 // History: per step, the average across plugs and the lowest and highest any plug read
 function linePowerHistory(PDO $pdo, int $hours) {
-    $steps = [1 => 60, 24 => 300, 168 => 1800, 720 => 7200];
+    $steps = [1 => 60, 24 => 300, 168 => 1800, 720 => 7200, 2160 => 21600];
     $hours = isset($steps[$hours]) ? $hours : 24;
     $step = $steps[$hours];
     $stmt = $pdo->prepare("

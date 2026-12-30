@@ -57,8 +57,8 @@ function fetchWeather($pdo, $config) {
 }
 
 // The water reaching the ground each of the last 31 days, today so far, in inches: days [{day, rain, melt, snow}] (snow: how deep it
-// fell), and blocks, the same for each 6 hours of the last 8 days ({at: '2026-12-28 06', ...}). For the sump pump's 30 and 7-day graphs. Open-Meteo has no snowmelt, so it's estimated, by the hour, as the usual
-// degree-day method does: the snow lying (as water; from 92 days back, so what's on the ground by day 31 is known) melts
+// fell), and blocks, the same for each 6 hours of the last 8 days ({at: '2026-12-28 06', ...}). For the sump pump's 90, 30 and 7-day graphs. Open-Meteo has no snowmelt, so it's estimated, by the hour, as the usual
+// degree-day method does: the snow lying (as water; from 92 days back, so what's on the ground is known for all but the oldest few of the 90) melts
 // MELT_INCHES_PER_DEGREE_DAY for each °F above freezing. Cached an hour; an old copy is better than none,
 // and after a failed try the next is RAIN_HISTORY_RETRY later, so a graph never waits on a weather service that's down.
 const MELT_INCHES_PER_DEGREE_DAY = 0.06;
@@ -69,7 +69,7 @@ function fetchRainAndMelt($pdo, $config) {
     if (!$location || (!$location['lat'] && !$location['lon'])) return null;
     $cached = json_decode(getSetting($pdo, 'rain_history') ?? 'null', true);
     $old = !empty($cached['days']) ? ['days' => $cached['days'], 'blocks' => $cached['blocks'] ?? []] : null;
-    if ($cached && ((isset($cached['blocks']) && time() - $cached['fetched'] < RAIN_HISTORY_AGE) || time() - ($cached['failed'] ?? 0) < RAIN_HISTORY_RETRY)) return $old;
+    if ($cached && ((isset($cached['blocks']) && count($cached['days'] ?? []) > 31 && time() - $cached['fetched'] < RAIN_HISTORY_AGE) || time() - ($cached['failed'] ?? 0) < RAIN_HISTORY_RETRY)) return $old;
     $ch = curl_init('https://api.open-meteo.com/v1/forecast?' . http_build_query([
         'latitude' => $location['lat'], 'longitude' => $location['lon'],
         'hourly' => 'temperature_2m,precipitation,rain,showers,snowfall', 'temperature_unit' => 'fahrenheit', 'precipitation_unit' => 'inch',
@@ -103,7 +103,7 @@ function fetchRainAndMelt($pdo, $config) {
     }
     $rounded = fn($rows, $last) => array_map(fn($r) => ['rain' => round($r['rain'], 2), 'melt' => round($r['melt'], 2), 'snow' => round($r['snow'], 1)] + $r,
         array_slice(array_values($rows), -$last));
-    $history = ['days' => $rounded($days, 31), 'blocks' => $rounded($blocks, 32)];
+    $history = ['days' => $rounded($days, 90), 'blocks' => $rounded($blocks, 32)];
     setSetting($pdo, 'rain_history', json_encode(['fetched' => time()] + $history));
     return $history;
 }

@@ -24,7 +24,7 @@ function showElectricitySettings(tab) {
                 </div>
                 <div id="electricity-house-panel" class="house-line" hidden>
                     <div class="at-range house-line-range" role="group" aria-label="Time range">
-                        ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days']].map(([hours, label]) => `
+                        ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days'], [2160, '90 days']].map(([hours, label]) => `
                             <button type="button" data-hours="${hours}" data-onclick="loadHouseLine(${hours})">${label}</button>`).join('')}
                     </div>
                     <div class="house-line-source">${powerSourceLine(houseLineSource)}</div>
@@ -248,7 +248,7 @@ async function loadHouseLine(hours) {
 }
 
 function houseLineStatsHtml(volts, points, hours) {
-    const period = hours === 1 ? '60 min' : hours === 24 ? '24 h' : hours === 168 ? '7 days' : '30 days';
+    const period = hours === 1 ? '60 min' : hours === 24 ? '24 h' : `${hours / 24} days`;
     const lows = points.map(p => p.volts_min).filter(v => v !== null), highs = points.map(p => p.volts_max).filter(v => v !== null);
     return `
         <div class="history-stat">

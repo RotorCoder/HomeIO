@@ -14,7 +14,7 @@ function powerViewHtml() {
         <div class="tstat-history power-view">
             <div class="history-controls">
                 <div class="at-range pv-range" role="group" aria-label="Time range">
-                    ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days']].map(([hours, label]) => `
+                    ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days'], [2160, '90 days']].map(([hours, label]) => `
                         <button type="button" data-hours="${hours}" data-onclick="loadPowerHistory(${hours})">${label}</button>`).join('')}
                 </div>
             </div>
@@ -176,7 +176,7 @@ function renderPowerStats(data, hours) {
         <div class="history-stat">
             <span class="history-stat-label">Energy</span>
             <span>${data.energy_measured ? '' : '≈ '}${data.energy_kwh.toFixed(data.energy_kwh < 10 ? 2 : 1)} kWh · ${formatEnergyCost(data.energy_kwh, data.rate)}</span>
-            <span><small>${hours === 1 ? '60 min' : hours === 24 ? '24 h' : hours === 168 ? '7 days' : '30 days'}</small></span>
+            <span><small>${hours === 1 ? '60 min' : hours === 24 ? '24 h' : `${hours / 24} days`}</small></span>
         </div>`;
 }
 
@@ -218,7 +218,7 @@ function runsPerDayByGap(runs, before) {
     return 86400000 / Math.max(gap, 1000);
 }
 
-function runStatsHtml(runs, hours, perDay = null, before = null) {  // perDay: 7 or 30 days, each day's (the average is then of whole days; else the pace of the period; the last hour's from the time between runs, before: the run ahead of it)
+function runStatsHtml(runs, hours, perDay = null, before = null) {  // perDay: 7, 30 or 90 days, each day's (the average is then of whole days; else the pace of the period; the last hour's from the time between runs, before: the run ahead of it)
     const whole = perDay?.length > 1 ? perDay.slice(0, -1) : null;
     const daily = whole ? whole.reduce((sum, d) => sum + d.runs, 0) / whole.length : null;
     const span = statsHours(runs, hours);
@@ -292,7 +292,7 @@ function applianceLoadStatsHtml(cycles, rate) {
         </div>`;
 }
 
-// Rain and estimated snowmelt (api rain-history, api/weather.php) for the pump's 30 and 7 days: each day ('2026-12-28') and each
+// Rain and estimated snowmelt (api rain-history, api/weather.php) for the pump's 90, 30 and 7 days: each day ('2026-12-28') and each
 // 6 hours ('2026-12-28 06') -> {rain, melt, snow} in inches, or null when there's none to be had (the graph is drawn without)
 let pumpWaterCache = null;
 let pumpWaterFailed = false;  // the last try: no room is kept for the strip (js/activity.js reserveActivityLayout)
@@ -311,10 +311,10 @@ async function pumpWater() {
     }
 }
 
-// How often the pump ran, as runs per day. 30 days: a bar a day. 7 days
+// How often the pump ran, as runs per day. 90 or 30 days: a bar a day. 7 days
 // (blocks: its runs in each 6 hours): four bars a day, each the pace of its 6 hours (its runs, times four), over the day's name
 // and total. 24 hours (blocks of an hour, no days): its runs each hour, as they are (one run more would be 24 a day more). The last bar is lighter: its time isn't up.
-// water (30 or 7 days: pumpWater): rain and snowmelt in a strip of their own above, over the same days or 6 hours. Drawn by js/activity.js.
+// water (90, 30 or 7 days: pumpWater): rain and snowmelt in a strip of their own above, over the same days or 6 hours. Drawn by js/activity.js.
 function pumpDaysChart(canvas, days, blocks = null, water = null) {
     const hourly = !days;
     const size = hourly ? 1 : 6;  // hours in a block
@@ -412,7 +412,7 @@ function renderPowerLine(data, hours) {
         if (!lows.length) return '–';
         return `${Math.min(...lows).toFixed(digits)}–${Math.max(...highs).toFixed(digits)} ${unit}`;
     };
-    const period = hours === 1 ? '60 min' : hours === 24 ? '24 h' : hours === 168 ? '7 days' : '30 days';
+    const period = hours === 1 ? '60 min' : hours === 24 ? '24 h' : `${hours / 24} days`;
     pv('.pv-line-stats').classList.remove('stats-loading');
     pv('.pv-line-stats').innerHTML = powerLineStatsHtml(data.current?.voltage, `${range('volts_min', 'volts_max', 'V', 1)} · ${period}`);
     const canvas = pv('.pv-line-canvas');

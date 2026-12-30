@@ -1,10 +1,10 @@
 // js/threats.js - Configuration > Network (administrators), Threats tab: what the UniFi gateway's threat detection
-// (IDS/IPS) caught over the last 24 hours, 7 days or 30 days: totals, the most common threats, where they came from,
+// (IDS/IPS) caught over the last 24 hours, 7, 30 or 90 days: totals, the most common threats, where they came from,
 // which home devices were involved, and the alerts themselves, newest first. From the controller's own records,
 // summed up every minute (shared/threats.php, /usr/local/sbin/homeio-unifi-clients). New high-severity alerts also
 // go to phones (Notifications: Security).
 
-const THREAT_PERIODS = { '24h': ['24 hours', 24], '7d': ['7 days', 168], '30d': ['30 days', 720] };
+const THREAT_PERIODS = { '24h': ['24 hours', 24], '7d': ['7 days', 168], '30d': ['30 days', 720], '90d': ['90 days', 2160] };
 const THREAT_SEVERITY = { 1: ['High', 'bad'], 2: ['Medium', 'warn'], 3: ['Low', 'ok'] };
 let threatReportData = null;
 let threatWebData = null;   // web requests the server refused (homeio-web-probes)

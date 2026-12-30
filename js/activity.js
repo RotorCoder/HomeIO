@@ -20,7 +20,7 @@ let activityStateKey = null;    // what that chart shows now, so live updates on
 const ACTIVITY_CHECK_MS = 1000;
 const ACTIVITY_HOUR = 1 / 24;  // the 60-minute range, in days
 
-// The range for the API: days=1/7/30, or hours=1 for the last 60 minutes
+// The range for the API: days=1/7/30/90, or hours=1 for the last 60 minutes
 function activityRangeQuery(days) {
     return days < 1 ? 'hours=1' : `days=${days}`;
 }
@@ -91,7 +91,7 @@ function activityViewHtml() {
         <div class="activity-wrap">
             <div class="history-controls">
                 <div class="at-range" id="activity-range" role="group" aria-label="Time range">
-                    ${[[ACTIVITY_HOUR, '60 min'], [1, '24 hours'], [7, '7 days'], [30, '30 days']].map(([days, label]) => `
+                    ${[[ACTIVITY_HOUR, '60 min'], [1, '24 hours'], [7, '7 days'], [30, '30 days'], [90, '90 days']].map(([days, label]) => `
                         <button type="button" data-days="${days}" data-onclick="loadActivity(${days})">${label}</button>`).join('')}
                 </div>
                 ${graph ? '' : filter}
@@ -173,7 +173,7 @@ function reserveActivityLayout(days) {
     const state = document.getElementById('activity-state');
     if (!state) return;
     if (activityPlugKind()) state.querySelector('.activity-hours-title').textContent = activityBuckets(days).title;
-    // A sump pump's 24 hours, 7 or 30 days: its runs per day (drawn by loadActivityLoads), the last two with rain above
+    // A sump pump's 24 hours, 7, 30 or 90 days: its runs per day (drawn by loadActivityLoads), all but the first with rain above
     const pumpDays = target.runs === 'pump' && days >= 1;
     const pumpRain = pumpDays && days >= 7 && !pumpWaterFailed;
     if (state.classList.contains('pump-days') === pumpDays && state.classList.contains('pump-water') === pumpRain) return;

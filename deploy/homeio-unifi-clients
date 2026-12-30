@@ -5,10 +5,10 @@ empty on this self-hosted install (its newer stats API isn't there: /v2/api/stat
 
 Read-only queries, made with the controller's own database login as it stands in its system.properties (read each
 run, never copied anywhere). Writes /var/lib/homeio-unifi/clients.json: every known client (name, hostname, vendor,
-wired or Wi-Fi, last seen) with its download/upload over the last 24 hours, 7 days and 30 days, and its usage over
-time (hourly for 7 days, daily for 30). Download is what the client received (the AP's or switch's tx), upload what
+wired or Wi-Fi, last seen) with its download/upload over the last 24 hours, 7, 30 and 90 days, and its usage over
+time (hourly for 7 days, daily for 90). Download is what the client received (the AP's or switch's tx), upload what
 it sent. Also writes /var/lib/homeio-unifi/threats.json for the Internet Threats page (js/threats.js): the gateway's
-threat detection (IDS/IPS) alerts of the last 30 days (newest 3000), each with its signature, category, severity,
+threat detection (IDS/IPS) alerts of the last 90 days (newest 3000), each with its signature, category, severity,
 whether it was blocked, both ends (address, port, country) and the home device involved, named. Runs every minute
 from /etc/cron.d/homeio-unifi-clients, as root (docker). Added 2026-12-13.
 """
@@ -25,12 +25,12 @@ const num = v => v == null ? 0 : Number(v);
 const lastHour = s.stat_hourly.find({o: "user"}, {time: 1}).sort({time: -1}).limit(1).toArray()[0];
 const lastDay = s.stat_daily.find({o: "user"}, {time: 1}).sort({time: -1}).limit(1).toArray()[0];
 const hourEnd = lastHour ? num(lastHour.time) + H : now - 7 * D;
-const dayEnd = lastDay ? num(lastDay.time) + D : now - 30 * D;
+const dayEnd = lastDay ? num(lastDay.time) + D : now - 90 * D;
 const rows = (coll, from, to) => s.getCollection(coll).find({o: "user", time: {$gte: from, $lt: to}},
     {user: 1, time: 1, tx_bytes: 1, rx_bytes: 1, _id: 0}).toArray()
     .map(r => [r.user, num(r.time), num(r.tx_bytes), num(r.rx_bytes)]);
 const out = {
-  // 24 h: every 5 minutes (kept a day); 7 days: hourly, then 5-minute rows since; 30 days: daily, then hourly since
+  // 24 h: every 5 minutes (kept a day); 7 days: hourly, then 5-minute rows since; 30 and 90 days: daily, then hourly since
   m5: rows("stat_5minutes", now - D, now + H),
   // Each Wi-Fi client's latest signal (dBm, as its AP hears it) and Wi-Fi experience (0-100), from its newest
   // 5-minute row in the last 15 minutes
@@ -40,7 +40,7 @@ const out = {
     {$group: {_id: "$user", signal: {$first: "$signal"}, satisfaction: {$first: "$satisfaction"}}}
   ]).toArray().map(r => [r._id, Math.round(num(r.signal)), r.satisfaction == null ? null : Math.round(num(r.satisfaction))]),
   hourly: rows("stat_hourly", now - 7 * D, now + H),
-  daily: rows("stat_daily", now - 31 * D, now + D),
+  daily: rows("stat_daily", now - 91 * D, now + D),
   hourEnd: hourEnd, dayEnd: dayEnd,
   users: db.user.find({}, {mac: 1, name: 1, hostname: 1, oui: 1, is_wired: 1, last_seen: 1, last_ip: 1, fixed_ip: 1,
                            last_uplink_name: 1, last_uplink_remote_port: 1, last_radio: 1, _id: 0}).toArray()
@@ -61,10 +61,10 @@ const out = {
             src_country: a.srcipCountry || null, src_asn: a.srcipASN || null, src_mac: a.src_mac || null,
             dst_ip: a.dest_ip || a.dst_ip || null, dst_port: a.dest_port == null ? (a.dst_port == null ? null : num(a.dst_port)) : num(a.dest_port),
             dst_country: a.dstipCountry || null, dst_asn: a.dstipASN || null, dst_mac: a.dst_mac || a.dest_mac || null};
-  }).filter(a => a.time > now - 30 * D),
+  }).filter(a => a.time > now - 90 * D),
   // This controller (10.6) files threat detections in its general alert list instead (key THREAT_DETECTED_...,
   // parameters SRC_IP / DST_IP / SRC_CLIENT / DST_CLIENT / DEVICE); it keeps no signature, category or port for them
-  threat_alerts: db.alert.find({key: /^(THREAT|IPS|IDS|HONEYPOT)/, time: {$gt: now - 30 * D}}).sort({time: -1}).limit(3000).toArray().map(a => {
+  threat_alerts: db.alert.find({key: /^(THREAT|IPS|IDS|HONEYPOT)/, time: {$gt: now - 90 * D}}).sort({time: -1}).limit(3000).toArray().map(a => {
     const p = a.parameters || {};
     const id = x => x ? (x.target_id || x.name || null) : null;
     return {id: String(a._id), time: num(a.time), key: a.key, severity_text: a.severity || null,
@@ -123,9 +123,12 @@ def main():
             h[1] += rx
         if t >= data['dayEnd']:
             add(mac, '30d', tx, rx)
+            add(mac, '90d', tx, rx)
     for mac, t, tx, rx in data['daily']:
         if t >= now - 30 * D:
             add(mac, '30d', tx, rx)
+        if t >= now - 90 * D:
+            add(mac, '90d', tx, rx)
             d = series.setdefault(mac, {}).setdefault('daily', {}).setdefault(t, [0, 0])
             d[0] += tx
             d[1] += rx

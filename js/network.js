@@ -1,10 +1,10 @@
 // js/network.js - Configuration > Network (administrators), Clients tab: every device the UniFi controller knows and how
-// much it downloaded and uploaded over the last 24 hours, 7 days or 30 days, busiest first; tap one for its usage
+// much it downloaded and uploaded over the last 24 hours, 7, 30 or 90 days, busiest first; tap one for its usage
 // over time. The data is the controller's own (its statistics database), summed every 5 minutes by
 // /usr/local/sbin/homeio-unifi-clients (api/index.php network-clients): the controller's own client charts stay empty
 // on this self-hosted install.
 
-const NETWORK_PERIODS = { '24h': '24 hours', '7d': '7 days', '30d': '30 days' };
+const NETWORK_PERIODS = { '24h': '24 hours', '7d': '7 days', '30d': '30 days', '90d': '90 days' };
 let networkReport = null;
 let networkPeriod = '24h';
 let networkOpen = null;   // the client whose chart is showing (mac)
@@ -247,13 +247,14 @@ function toggleNetworkClient(mac) {
     renderNetworkClients();
 }
 
-// One client's usage over the period: hourly bars for 24 hours and 7 days, daily for 30 days
+// One client's usage over the period: hourly bars for 24 hours and 7 days, daily for 30 and 90 days
 function drawNetworkChart(client) {
     const canvas = document.querySelector(`#network-popup .network-client[data-mac="${CSS.escape(client.mac)}"] canvas`);
     if (!canvas) return;
-    const hours = { '24h': 24, '7d': 168, '30d': 720 }[networkPeriod];
+    const hours = { '24h': 24, '7d': 168, '30d': 720, '90d': 2160 }[networkPeriod];
+    const daily = hours > 168;
     const since = Date.now() - hours * 3600000;
-    const points = (networkPeriod === '30d' ? client.daily : client.hourly).filter(p => p[0] >= since - 86400000);
+    const points = (daily ? client.daily : client.hourly).filter(p => p[0] >= since - 86400000);
     const toMB = bytes => Math.round(bytes / 1e5) / 10;
     networkChart = new Chart(canvas.getContext('2d'), {
         type: 'bar',
@@ -274,7 +275,7 @@ function drawNetworkChart(client) {
             plugins: {
                 tooltip: {
                     callbacks: {
-                        title: items => new Date(items[0].parsed.x).toLocaleString([], networkPeriod === '30d'
+                        title: items => new Date(items[0].parsed.x).toLocaleString([], daily
                             ? { weekday: 'short', month: 'short', day: 'numeric' } : { weekday: 'short', hour: 'numeric' }),
                         label: item => `${item.dataset.label.split(' ')[0]}: ${networkBytes(item.parsed.y * 1e6)}`
                     }

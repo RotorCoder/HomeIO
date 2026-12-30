@@ -3172,16 +3172,16 @@ $app->post('/rename-remote', function (Request $request, Response $response) use
 });
 
 // Activity: device actions by people (activity_log), remotes (remote_buttons presses that ran a command)
-// and automations, newest first. days: 1, 7 or 30. Optional type (device, group or thermostat) and id: only actions
+// and automations, newest first. days: 1, 7, 30 or 90. Optional type (device, group or thermostat) and id: only actions
 // on that one; for a device that includes actions on the groups it's in.
-// The range asked for: days=1, 7 or 30, or hours=1 (the last 60 minutes), in seconds
+// The range asked for: days=1, 7, 30 or 90, or hours=1 (the last 60 minutes), in seconds
 function activityRangeSeconds($params) {
     if (isset($params['hours'])) {
         if ((int)$params['hours'] !== 1) throw new Exception('hours must be 1');
         return 3600;
     }
     $days = (int)($params['days'] ?? 1);
-    if (!in_array($days, [1, 7, 30], true)) throw new Exception('days must be 1, 7 or 30');
+    if (!in_array($days, [1, 7, 30, 90], true)) throw new Exception('days must be 1, 7, 30 or 90');
     return $days * 86400;
 }
 
@@ -3288,7 +3288,7 @@ function electricityRate($pdo) {
 }
 
 // Electricity > House power (shared/line_power.php): the house's voltage and frequency now (averaged across the plugs
-// reporting them) and over ?hours= (1, 24, 168, 720), and the alert settings
+// reporting them) and over ?hours= (1, 24, 168, 720, 2160), and the alert settings
 $app->get('/line-power', function (Request $request, Response $response) use ($config) {
     try {
         $pdo = getDatabaseConnection($config);
@@ -3359,7 +3359,7 @@ $app->post('/electricity-rate', function (Request $request, Response $response) 
     }
 });
 
-// A plug's power draw over the last 1, 24, 168 or 720 hours, averaged into steps (1 min, 2 min, 15 min or 1 hour) with
+// A plug's power draw over the last 1, 24, 168, 720 or 2160 hours, averaged into steps (1 min, 2 min, 15 min, 1 hour or 3 hours) with
 // each step's peak, plus its latest reading. energy_kwh estimates use over the period (readings ~1 a minute).
 // What each plug that measures power draws now, for the cards' corner badges: {watts: {device: watts}}. Plugs
 // offline or without a reading in the last 2 minutes are left out.
@@ -3384,10 +3384,10 @@ $app->get('/power-history', function (Request $request, Response $response) use 
     try {
         $params = $request->getQueryParams();
         validateRequiredParams($params, ['device']);
-        $steps = [1 => 60, 24 => 120, 168 => 900, 720 => 3600];  // 60 min: each reading (about one a minute)
+        $steps = [1 => 60, 24 => 120, 168 => 900, 720 => 3600, 2160 => 10800];  // 60 min: each reading (about one a minute)
         $hours = (int)($params['hours'] ?? 24);
         if (!isset($steps[$hours])) {
-            throw new Exception('hours must be 1, 24, 168 or 720');
+            throw new Exception('hours must be 1, 24, 168, 720 or 2160');
         }
         $step = $steps[$hours];
         $pdo = getDatabaseConnection($config);
@@ -3408,7 +3408,7 @@ $app->get('/power-history', function (Request $request, Response $response) use 
         if ($appliance) {
             $appliance['watts'] = applianceSettings($now)['watts'];
             // A sump pump can run hundreds of times a month, each for seconds: all of them, with seconds
-            $limit = $appliance['type'] === 'pump' ? 5000 : 100;
+            $limit = $appliance['type'] === 'pump' ? 15000 : 1000;
             $stmt = $pdo->prepare("
                 SELECT started_at, ended_at, TIMESTAMPDIFF(MINUTE, started_at, COALESCE(ended_at, NOW())) AS minutes,
                        TIMESTAMPDIFF(SECOND, started_at, COALESCE(ended_at, NOW())) AS seconds,
@@ -3435,7 +3435,7 @@ $app->get('/power-history', function (Request $request, Response $response) use 
                        ROUND(energy_kwh, 4) AS energy_kwh
                 FROM appliance_drying
                 WHERE device = ? AND COALESCE(ended_at, NOW()) > NOW() - INTERVAL ? HOUR
-                ORDER BY started_at DESC LIMIT 2000
+                ORDER BY started_at DESC LIMIT 15000
             ");
             $stmt->execute([$params['device'], $hours]);
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $run) {
@@ -3492,19 +3492,19 @@ $app->get('/power-history', function (Request $request, Response $response) use 
                 ORDER BY recorded_at
             ");
             $stmt->execute([$params['device'], $hours, $params['device'], $hours]);
-            $counts = $stmt->fetchAll(PDO::FETCH_ASSOC);
-            if (count($counts) > 1) {
-                $counted = 0.0;
-                for ($i = 1; $i < count($counts); $i++) {
-                    $before = (float)$counts[$i - 1]['energy_today'];
-                    $count = (float)$counts[$i]['energy_today'];
-                    $sameDay = substr($counts[$i]['recorded_at'], 0, 10) === substr($counts[$i - 1]['recorded_at'], 0, 10);
+            $counted = 0.0;
+            $last = null;  // one row at a time: 90 days is over 100,000 of them
+            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                $count = (float)$row['energy_today'];
+                $day = substr($row['recorded_at'], 0, 10);
+                if ($last) {
                     // a new day (or the plug restarting its count) starts again from 0
-                    $counted += $sameDay && $count >= $before ? $count - $before : $count;
+                    $counted += $day === $last[0] && $count >= $last[1] ? $count - $last[1] : $count;
+                    $measured = true;
                 }
-                $energy = $counted;
-                $measured = true;
+                $last = [$day, $count];
             }
+            if ($measured) $energy = $counted;
         }
 
         return sendSuccessResponse($response, [
@@ -3536,7 +3536,7 @@ $app->get('/power-history', function (Request $request, Response $response) use 
     }
 });
 
-// A device's (or group's) on/off, brightness and online state over the last 1, 7 or 30 days, for the Activity tab's
+// A device's (or group's) on/off, brightness and online state over the last 1, 7, 30 or 90 days, for the Activity tab's
 // graph: the state when the period began, then each change ({t: unix time, on, brightness, online}). dimmable: show
 // brightness. A group combines its members: on while any is on, at the brightest one's level, offline only when all are.
 // A plug watching a washer, dryer or other appliance shows when that was running instead (mode 'running'), from its loads.

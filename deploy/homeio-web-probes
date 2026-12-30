@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """homeio-web-probes - Who on the internet tries URLs on this server, for the Internet Threats page (js/threats.js).
 
-Reads Apache's access logs (the 30 days kept, rotated ones too) and leaves out home addresses and anyone who made a
+Reads Apache's access logs (the 90 days kept, rotated ones too: /etc/logrotate.d/apache2) and leaves out home addresses and anyone who made a
 logged-in request (the HomeIO app's api-proxy.php / WebSocket answered 200 or 101: that's a user, e.g. a phone on
-mobile data), and Let's Encrypt's certificate checks. For the last 24 hours, 7 days and 30 days it writes
+mobile data), and Let's Encrypt's certificate checks. For the last 24 hours, 7, 30 and 90 days it writes
 /var/lib/homeio-web/probes.json: how many requests and addresses, how many were refused (403/401), not found (404) or
 otherwise failed, the URLs tried most, the busiest addresses and their countries, requests by country, and the latest
 attempts. Countries from DB-IP's free database (/var/lib/homeio-geoip, homeio-geoip-update). Every 5 minutes from
@@ -17,7 +17,7 @@ CACHE = '/var/cache/homeio-web-probes.json'  # rotated logs (they don't change),
 GEOIP = '/var/lib/homeio-geoip/country.mmdb'
 LINE = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "([^"]*)" (\d{3}) \S+ "[^"]*" "([^"]*)"')
 USER_PATHS = ('/homeio/api-proxy.php', '/homeio/live-ws', '/homeio/events-ws')
-PERIODS = {'24h': 86400, '7d': 7 * 86400, '30d': 30 * 86400}
+PERIODS = {'24h': 86400, '7d': 7 * 86400, '30d': 30 * 86400, '90d': 90 * 86400}
 # URLs that only make sense to someone probing for weaknesses or secrets
 PROBE = re.compile(r'(^/\.|/\.(env|git|svn|aws|ssh|htpasswd|DS_Store)|wp-|xmlrpc|phpmyadmin|pma|phpinfo|/admin|/cgi-bin|'
                    r'\.(sql|bak|zip|tar|gz|old|swp)$|/vendor/|/actuator|/console|/boaform|/HNAP1|/shell|eval-stdin)', re.I)
@@ -56,7 +56,7 @@ def main():
     fresh_cache = {}
     for f in sorted(glob.glob('/var/log/apache2/access.log*')):
         st = os.stat(f)
-        key = f'{f}:{st.st_mtime_ns}:{st.st_size}'
+        key = f'{st.st_mtime_ns}:{st.st_size}'  # not its name: that changes every night
         if f != '/var/log/apache2/access.log' and key in cache:
             fresh_cache[key] = cache[key]
             lines.extend(tuple(l) for l in cache[key]['lines'])
@@ -78,7 +78,7 @@ def main():
                     t = datetime.strptime(when, '%d/%b/%Y:%H:%M:%S %z').timestamp()
                 except ValueError:
                     continue
-                if t < now - PERIODS['30d']:
+                if t < now - max(PERIODS.values()):
                     continue
                 parts = req.split()
                 method = parts[0] if len(parts) > 1 else '-'

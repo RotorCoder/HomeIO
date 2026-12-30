@@ -312,7 +312,7 @@ async function saveCameraAlerts(control) {
 
 
 // ---- The Notifications page, and its Recent tab: the alerts sent lately, with who each went to, who had a blackout
-// and who it failed for (shared/notify.php notificationLog, kept 30 days).
+// and who it failed for (shared/notify.php notificationLog, kept 90 days).
 const NOTIFY_ICONS = { washer: 'fa-shirt', dryer: 'fa-wind', pump: 'fa-droplet', climate: 'fa-fire-flame-curved', cameras: 'fa-video',
                        system: 'fa-server', power: 'fa-bolt', security: 'fa-shield-halved' };
 let notifyLog = { days: 7, category: '' };
@@ -336,7 +336,7 @@ function showNotifications(tab = 'recent') {
                 <div id="notify-recent-panel" class="activity-wrap" hidden>
                     <div class="history-controls">
                         <div class="at-range" id="notify-log-range" role="group" aria-label="Time range">
-                            ${[[1, '24 hours'], [7, '7 days'], [30, '30 days']].map(([days, label]) =>
+                            ${[[1, '24 hours'], [7, '7 days'], [30, '30 days'], [90, '90 days']].map(([days, label]) =>
                                 `<button type="button" data-days="${days}" data-onclick="setNotifyLog('days', ${days})">${label}</button>`).join('')}
                         </div>
                         <select id="notify-log-category" class="room-input" aria-label="Kind" data-onchange="setNotifyLog('category', this.value)"><option value="">All kinds</option></select>
