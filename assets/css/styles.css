@@ -6167,7 +6167,7 @@ html[data-theme="dark"] .button-bridge-note {
 	flex-direction: column;
 	align-items: center;
 	gap: .2rem;
-	min-width: 0;
+	min-width: min-content;  /* equal widths, but never narrower than the label */
 	padding: .4rem .2rem;
 	border: 1px solid #d1d5db;
 	border-radius: 10px;
