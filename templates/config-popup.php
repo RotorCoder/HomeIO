@@ -17,7 +17,6 @@
                 <button type="button" role="tab" data-tab="fuel" data-onclick="setConfigTab('fuel')"><i class="fas fa-gas-pump"></i> Fuel</button>
                 <button type="button" role="tab" data-tab="schedules" data-onclick="setConfigTab('schedules')"><i class="fas fa-clock"></i> Automations</button>
                 <button type="button" role="tab" data-tab="alerts" data-onclick="setConfigTab('alerts')"><i class="fas fa-bell"></i> Alerts</button>
-                <button type="button" role="tab" data-tab="rooms" data-onclick="setConfigTab('rooms')"><i class="fas fa-door-open"></i> Rooms</button>
                 <button type="button" role="tab" data-tab="general" data-onclick="setConfigTab('general')"><i class="fas fa-sliders"></i> General</button>
             </div>
             <form id="device-config-form">
@@ -51,6 +50,9 @@
                             <input type="checkbox" id="config-spin"> Spin icon when on
                         </label>
                     </div>
+
+                    <!-- Which rooms show it, and the groups it's in: each a button that opens a list (js/choice-popup.js) -->
+                    <div class="form-group" id="config-choices"></div>
 
                     <!-- Plugs that measure power: show what it draws in the card's corner (js/devices.js energyBadge; off by default) -->
                     <div class="form-group show-power-setting">
@@ -196,22 +198,6 @@
                         </label>
                         <small class="schedule-hint">Sent to your phone (ntfy) at any hour. 0 turns an alert off.
                             <span class="room-saved" id="pump-alert-status" aria-live="polite"></span></small>
-                    </div>
-                </div>
-
-                <div class="config-tab-panel" data-tab="rooms">
-                    <div class="form-group">
-                        <label>Rooms</label>
-                        <div id="config-rooms" class="checkbox-list">
-                            <!-- Room checkboxes will be populated by JavaScript -->
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <label>Groups</label>
-                        <div id="config-groups" class="checkbox-list">
-                            <!-- Group checkboxes will be populated by JavaScript -->
-                        </div>
                     </div>
                 </div>
 

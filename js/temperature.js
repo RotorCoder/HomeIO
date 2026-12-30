@@ -87,7 +87,7 @@ function setHistoryTab(tab) {
     // Settings: the sensor's settings instead of the chart and table
     const settings = tab === 'settings';
     const popup = document.getElementById('history-popup');
-    popup.querySelectorAll('#history-graphs, #history-range').forEach(el => el.classList.toggle('history-off', settings));
+    popup.querySelectorAll('#history-graphs, #history-range, .period-nav').forEach(el => el.classList.toggle('history-off', settings));
     const panel = document.getElementById('history-settings');
     if (panel) panel.hidden = !settings;
     if (settings) return;
@@ -949,8 +949,6 @@ function thermostatSensorCardHtml(t, rooms = []) {
         </div>`;
 }
 
-// A sensor card's Rooms: a dropdown (closed, one line naming them) with a checkbox per room; its reading shows in
-// every room ticked
 // A sensor's settings: name, rooms, window indicator, menu warning, its details, Hide. In its card (Cards view) and on
 // the Settings tab of its history popup (the one menu a sensor opens; js/temperature.js setHistoryTab).
 function sensorSettingsHtml(therm, rooms) {
@@ -1001,45 +999,26 @@ function sensorSettingsHtml(therm, rooms) {
     `;
 }
 
+// The button that opens its rooms (js/choice-popup.js): its reading shows in every room ticked
 function sensorRoomsPickerHtml(rooms, selected) {
-    const ids = (selected || []).map(Number);
-    const names = rooms.filter(room => ids.includes(Number(room.id))).map(room => room.room_name);
-    return `
-        <details class="room-sensors sensor-rooms-picker">
-            <summary><span class="room-sensors-label">Rooms</span>
-                <span class="room-sensors-summary">${escapeHtml(names.length ? names.join(', ') : 'None')}</span>
-                <span class="room-saved" aria-live="polite"></span></summary>
-            <div class="room-sensor-list">
-                ${rooms.map(room => `
-                <label class="room-sensor-item">
-                    <input type="checkbox" class="sensor-room-check" value="${room.id}" ${ids.includes(Number(room.id)) ? 'checked' : ''}>
-                    <span>${escapeHtml(room.room_name)}</span>
-                </label>`).join('')}
-            </div>
-        </details>`;
+    return choiceButtonHtml({ label: 'Rooms', title: 'Rooms that show its reading', items: roomChoices(rooms), selected, inputClass: 'sensor-room-check' });
 }
 
-// The rooms ticked on a sensor card, and its dropdown's line updated to match
+// The rooms ticked for a sensor
 function sensorCardRooms(card) {
-    const checks = [...card.querySelectorAll('.sensor-room-check')];
-    const names = checks.filter(c => c.checked).map(c => c.parentElement.textContent.trim());
-    const summary = card.querySelector('.sensor-rooms-picker .room-sensors-summary');
-    if (summary) summary.textContent = names.length ? names.join(', ') : 'None';
-    return checks.filter(c => c.checked).map(c => Number(c.value));
+    return [...card.querySelectorAll('.sensor-room-check:checked')].map(c => Number(c.value));
 }
 
 // The thermostat card's rooms (its name is set in the thermostat's own settings)
 async function saveThermostatSensorRooms(card) {
     const id = card.dataset.mac.slice('thermostat:'.length);
     const rooms = sensorCardRooms(card);
-    const saved = card.querySelector('.sensor-rooms-picker .room-saved');
     try {
         const response = await apiFetch('thermostat-settings', { method: 'POST', body: JSON.stringify({ id, sensor_rooms: rooms }) });
         if (!response.success) throw new Error(response.error || 'Failed to save');
         const thermostat = (window.thermostats || []).find(t => String(t.id) === String(id));
         if (thermostat) thermostat.sensor_rooms = rooms;
-        saved.textContent = 'Saved';
-        setTimeout(() => { saved.textContent = ''; }, 1500);
+        choiceSaved();
         if (typeof autoUpdate === 'function') autoUpdate();  // the room headers pick it up now
     } catch (error) {
         showError('Failed to save the thermostat\'s rooms: ' + error.message);
@@ -1071,8 +1050,7 @@ function toggleThermometerCard(mac) {
 }
 
 // Name and room save as soon as they change, keeping the card open
-// nameChangedOnly: the name was what changed, so "Saved" shows by the name (else by the rooms)
-async function saveThermometer(mac, nameChangedOnly = false, card = null) {
+async function saveThermometer(mac, card = null) {
     card = card || document.querySelector(`div[data-mac="${mac}"]`);
     if (!card) return;
 
@@ -1105,8 +1083,8 @@ async function saveThermometer(mac, nameChangedOnly = false, card = null) {
             document.getElementById('history-device-title').textContent = displayName;
             if (document.getElementById('thermometer-list')?.offsetParent) loadThermometerList();
         }
-        const saved = card.querySelector(nameChangedOnly ? '.room-input-group .room-saved' : '.sensor-rooms-picker .room-saved')
-            || card.querySelector('.room-saved');
+        choiceSaved();
+        const saved = card.querySelector('.room-input-group .room-saved');
         saved.textContent = 'Saved';
         clearTimeout(saved.hideTimer);
         saved.hideTimer = setTimeout(() => { saved.textContent = ''; }, 1500);
@@ -1130,7 +1108,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const nameChanged = e.target.matches('.thermometer-name') && e.target.value.trim() !== e.target.dataset.saved;
         if (nameChanged || e.target.matches('.sensor-room-check')) {
-            saveThermometer(card.dataset.mac, nameChanged, card);
+            saveThermometer(card.dataset.mac, card);
         }
     });
     // ...and the same on the history popup's Settings tab
@@ -1138,7 +1116,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const panel = e.target.closest('[data-mac]');
         if (!panel) return;
         const nameChanged = e.target.matches('.thermometer-name') && e.target.value.trim() !== e.target.dataset.saved;
-        if (nameChanged || e.target.matches('.sensor-room-check')) saveThermometer(panel.dataset.mac, nameChanged, panel);
+        if (nameChanged || e.target.matches('.sensor-room-check')) saveThermometer(panel.dataset.mac, panel);
     });
 });
 

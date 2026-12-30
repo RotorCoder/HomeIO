@@ -205,6 +205,7 @@ async function saveGroup(groupId) {
         card.querySelector('.room-card-header .group-name').textContent = groupName;
         card.querySelectorAll('[data-name]').forEach(button => { button.dataset.name = groupName; });
         showGroupSaved(card);
+        choiceSaved();
         await loadInitialData();
 
     } catch (error) {
@@ -494,16 +495,7 @@ async function loadGroups() {
             icon: d.icon || ({ 'Lights': 'fa-lightbulb', 'Fans': 'fa-fan' }[devicePickerCategory(d)] || 'fa-plug')
         }]));
 
-        // Room 1 is the hidden default room, so it isn't offered
-        const roomChoices = response.rooms.filter(room => Number(room.id) !== 1);
-        const roomCheckboxes = group => {
-            const rooms = groupRooms(group);
-            return roomChoices.map(room => `
-                <label class="checkbox-item">
-                    <input type="checkbox" value="${room.id}" ${rooms.includes(Number(room.id)) ? 'checked' : ''}>
-                    ${escapeHtml(room.room_name)}
-                </label>`).join('');
-        };
+        const roomItems = roomChoices(response.rooms);
 
         // Build the group cards HTML
         const groupCardsHtml = sortedGroups.map((group, index) => `
@@ -528,10 +520,7 @@ async function loadGroups() {
                                placeholder="Group Name" data-onkeydown="if (event.key === 'Enter') this.blur()">
                         <span class="room-saved" aria-live="polite"></span>
                     </div>
-                    <div class="group-rooms-field">
-                        <label>Rooms</label>
-                        <div class="checkbox-list group-rooms">${roomCheckboxes(group)}</div>
-                    </div>
+                    ${choiceButtonHtml({ label: 'Rooms', items: roomItems, selected: groupRooms(group), listClass: 'group-rooms' })}
                     <div class="room-buttons">
                         <button data-name="${escapeHtml(group.name)}" data-onclick="showGroupDevicePicker(${group.id}, this.dataset.name)" class="devices-btn">
                             <i class="fas fa-lightbulb"></i> Devices

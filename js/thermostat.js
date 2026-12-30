@@ -244,19 +244,13 @@ function showThermostatModePicker(id) {
 
 // Settings (from the ⚙ button, or tap and hold on phones): which rooms show the thermostat.
 // Ticking a room saves straight away.
-// Settings, in tabs like a device's: General / Rooms / Activity / History; it opens on History
+// Settings, in tabs like a device's: General (its rooms too) / Activity / History; it opens on History
 function showThermostatSettings(id) {
     const t = thermostatById(id);
     if (!t) return;
     document.getElementById('thermostat-settings')?.remove();
-    const roomList = (typeof rooms !== 'undefined' ? rooms : []).filter(r => Number(r.id) !== 1);
+    const roomList = roomChoices(typeof rooms !== 'undefined' ? rooms : []);
     const tid = escapeHtml(t.id);
-    const roomChecks = (name, selected) => roomList.map(r => `
-        <div class="checkbox-item">
-            <input type="checkbox" id="tstat-${name}-${r.id}" data-list="${name}" value="${r.id}"
-                   ${(selected || []).map(Number).includes(Number(r.id)) ? 'checked' : ''}>
-            <label for="tstat-${name}-${r.id}">${escapeHtml(r.room_name)}</label>
-        </div>`).join('');
     const popup = document.createElement('div');
     popup.className = 'popup-overlay';
     popup.id = 'thermostat-settings';
@@ -271,11 +265,14 @@ function showThermostatSettings(id) {
                 <div class="config-tabs" role="tablist" aria-label="Settings">
                     <button type="button" role="tab" data-tab="history" data-onclick="setThermostatTab('history')"><i class="fas fa-chart-line"></i> History</button>
                     <button type="button" role="tab" data-tab="activity" data-onclick="setThermostatTab('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
-                    <button type="button" role="tab" data-tab="rooms" data-onclick="setThermostatTab('rooms')"><i class="fas fa-door-open"></i> Rooms</button>
                     <button type="button" role="tab" data-tab="general" data-onclick="setThermostatTab('general')"><i class="fas fa-sliders"></i> General</button>
                 </div>
                 <div id="thermostat-config-form" data-onchange="saveThermostatSettings('${tid}')">
                     <div class="config-tab-panel" data-tab="general">
+                        <div class="form-group">
+                            ${choiceButtonHtml({ label: 'Controls in', title: 'Rooms that show its controls', items: roomList, selected: t.rooms, list: 'rooms' })}
+                            ${choiceButtonHtml({ label: 'Reading in', icon: 'fa-temperature-half', title: 'Rooms that show its reading', items: roomList, selected: t.sensor_rooms, list: 'reading' })}
+                        </div>
                         <div class="form-group">
                             <label for="tstat-fan-timer">Fan On runs for <span class="room-saved" id="tstat-fan-saved" aria-live="polite"></span></label>
                             <select id="tstat-fan-timer" data-fan-timer>
@@ -290,16 +287,6 @@ function showThermostatSettings(id) {
                             <div class="tstat-brand">Sensi${t.model ? ' · ' + escapeHtml(t.model) : ''}</div>
                         </div>
                         <p class="tstat-note">${t.connected ? `Last update from Sensi ${escapeHtml(formatLastSeen(parseLocalTimestamp(t.updated)))}` : 'The sensi-monitor service is not connected.'}</p>
-                    </div>
-                    <div class="config-tab-panel" data-tab="rooms">
-                        <div class="form-group">
-                            <label>Show its controls in <span class="room-saved" aria-live="polite"></span></label>
-                            <div class="checkbox-list full-list">${roomChecks('rooms', t.rooms)}</div>
-                        </div>
-                        <div class="form-group">
-                            <label>Show its reading in (the room's header)</label>
-                            <div class="checkbox-list full-list">${roomChecks('reading', t.sensor_rooms)}</div>
-                        </div>
                     </div>
                     <div class="config-tab-panel" data-tab="activity"><div class="tstat-activity-view"></div></div>
                     <div class="config-tab-panel" data-tab="history"><div class="tstat-history-view"></div></div>
@@ -345,7 +332,7 @@ function setThermostatTab(tab) {
 
 async function saveThermostatSettings(id) {
     const popup = document.getElementById('thermostat-settings');
-    const ticked = list => Array.from(popup.querySelectorAll(`.checkbox-list input[data-list="${list}"]:checked`)).map(cb => Number(cb.value));
+    const ticked = list => Array.from(popup.querySelectorAll(`.choice-list input[data-list="${list}"]:checked`)).map(cb => Number(cb.value));
     const rooms = ticked('rooms');
     const sensorRooms = ticked('reading');
     const fanTimer = Number(popup.querySelector('[data-fan-timer]')?.value ?? 30);
@@ -360,6 +347,7 @@ async function saveThermostatSettings(id) {
             t.sensor_rooms = sensorRooms;
             t.fan_timer_minutes = fanTimer;
         }
+        choiceSaved();
         // "Saved" beside whichever setting is showing
         const saved = popup.querySelector('.config-tab-panel:not([hidden]) .room-saved') || popup.querySelector('.room-saved');
         saved.textContent = 'Saved';

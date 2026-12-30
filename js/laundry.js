@@ -111,11 +111,6 @@ function showLaundryEditor(tab = null) {
             Show its power reading on cards
         </label>`;
     };
-    const roomChoices = (rooms || []).filter(room => room.id !== 1).map(room => `
-        <label class="config-checkbox">
-            <input type="checkbox" value="${room.id}" ${(laundryCardData.rooms || []).map(Number).includes(Number(room.id)) ? 'checked' : ''}>
-            ${escapeHtml(room.room_name)}
-        </label>`).join('');
 
     const popup = document.createElement('div');
     popup.className = 'popup-overlay';
@@ -162,8 +157,7 @@ function showLaundryEditor(tab = null) {
                     <small class="schedule-hint">The chosen plugs watch the machines: Running while they draw power, Done once they stop.
                         A chosen plug's own settings (its Power tab's gear) fine-tune when it counts as running.</small>
                     <div class="form-group laundry-rooms">
-                        <label>Show the card in</label>
-                        <div class="checkbox-list" id="laundry-rooms">${roomChoices}</div>
+                        ${choiceButtonHtml({ label: 'Rooms', title: 'Rooms that show the card', items: roomChoices(rooms), selected: laundryCardData.rooms, id: 'laundry-rooms' })}
                     </div>
                 </div>
             </div>
@@ -287,6 +281,7 @@ async function saveLaundrySetup() {
         box.checked = !!plug && Number(plug.show_power) === 1;
     });
     if (saved.success) {
+        choiceSaved();
         const note = document.getElementById('laundry-setup-saved');
         if (note) {
             note.textContent = 'Saved';

@@ -176,28 +176,9 @@ async function showConfigMenu(deviceId) {
         colorTemp.value = String(configData.preferredColorTem ?? '');
         if (colorTemp.selectedIndex === -1) colorTemp.value = '';
 
-        const roomsList = document.getElementById('config-rooms');
-        if (roomsList) {
-            roomsList.innerHTML = rooms.map(room => 
-                `<div class="checkbox-item">
-                    <input type="checkbox" id="room-${room.id}" value="${room.id}" 
-                        ${configData.rooms && configData.rooms.includes(parseInt(room.id)) ? 'checked' : ''}>
-                    <label for="room-${room.id}">${room.room_name}</label>
-                </div>`
-            ).join('');
-        }
-        
-        const groupsList = document.getElementById('config-groups');
-        if (groupsList && window.apiResponse && window.apiResponse.groups) {
-            groupsList.innerHTML = window.apiResponse.groups
-                .map(group => 
-                    `<div class="checkbox-item">
-                        <input type="checkbox" id="group-${group.id}" value="${group.id}" 
-                            ${configData.groups && configData.groups.includes(parseInt(group.id)) ? 'checked' : ''}>
-                        <label for="group-${group.id}">${group.name}</label>
-                    </div>`
-                ).join('');
-        }
+        const groups = (window.apiResponse?.groups || []).map(group => ({ id: group.id, name: group.name }));
+        document.getElementById('config-choices').innerHTML = choiceButtonHtml({ label: 'Rooms', items: roomChoices(rooms), selected: configData.rooms, id: 'config-rooms' })
+            + (groups.length ? choiceButtonHtml({ label: 'Groups', icon: 'fa-layer-group', items: groups, selected: configData.groups, id: 'config-groups' }) : '');
         
                 // Finally show the popup, on the tab last used if this one has it
                 prepareConfigTabs(isGroup, supportedCmds);
@@ -1024,7 +1005,7 @@ async function deleteConfigSchedule(scheduleId) {
     await afterScheduleChange();
 }
 
-// Tabs: General (with every control setting) / Rooms / Schedules / Activity / Power. Power is hidden for a plug
+// Tabs: General (with every control setting, and its rooms) / Schedules / Activity / Power. Power is hidden for a plug
 // that doesn't measure it, or a group. Settings open on Power (its history) where there is one, else Activity.
 
 function prepareConfigTabs(isGroup, supportedCmds) {
@@ -1036,7 +1017,7 @@ function prepareConfigTabs(isGroup, supportedCmds) {
     const alwaysOn = !isGroup && Boolean(document.getElementById('config-power-lock').value);
     const pump = popup.dataset.applianceType === 'pump';
     const fuel = popup.dataset.fuel === '1';  // tracking its fuel: the Fuel tab, opened first
-    const show = { general: true, rooms: true, schedules: !alwaysOn, activity: true, power: hasPower, alerts: pump, fuel };
+    const show = { general: true, schedules: !alwaysOn, activity: true, power: hasPower, alerts: pump, fuel };
     if (pump) setupPumpAlerts(scheduleState.id);
     document.querySelectorAll('#config-tabs button').forEach(button => {
         button.hidden = !show[button.dataset.tab];
@@ -1224,6 +1205,7 @@ async function saveDeviceConfig() {
         
         // A device just set to stay on has its schedules switched off: show that
         if (!groupId) loadConfigSchedules();
+        choiceSaved();
         const saved = document.getElementById('config-saved');
         saved.textContent = 'Saved';
         clearTimeout(saved.hideTimer);
