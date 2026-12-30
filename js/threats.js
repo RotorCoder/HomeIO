@@ -22,6 +22,7 @@ function threatsPanelHtml() {
                                 data-onclick="setThreatPeriod('${key}')">${label}</button>`).join('')}
                     </div>
                 </div>
+                ${periodNavHtml('threats')}
                 <div id="threats-body"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>`;
 }
 
@@ -39,9 +40,13 @@ function hideInternetThreats() {
 }
 
 async function loadInternetThreats() {
+    const hours = () => THREAT_PERIODS[threatPeriod][1];
+    showPeriodNav('threats', hours(), loadInternetThreats);
+    const asked = periodQuery('threats', hours());
     try {
-        const response = await apiFetch('internet-threats');
+        const response = await apiFetch(`internet-threats${asked.replace('&', '?')}`);
         if (!response.success) throw new Error(response.error || 'Failed to load');
+        if (asked !== periodQuery('threats', hours())) return;  // another period since
         threatReportData = response.report;
         threatWebData = response.web;
         try {
@@ -58,7 +63,8 @@ async function loadInternetThreats() {
 function setThreatPeriod(period) {
     threatPeriod = period;
     document.querySelectorAll('#network-threats-panel [data-period]').forEach(b => b.classList.toggle('active', b.dataset.period === period));
-    renderInternetThreats();
+    if (threatWebData?.periods?.[period]) renderInternetThreats();
+    loadInternetThreats();
 }
 
 // "🇩🇪 Germany" from "DE" (the browser's own country names)
@@ -78,7 +84,7 @@ function threatEnd(ip, port, country) {
 // Web requests from the internet to this server that were refused or not found (scanners trying secret files and
 // admin pages), for the same period: totals, countries, the URLs tried, the busiest addresses, the latest attempts
 function threatWebHtml() {
-    const p = threatWebData?.periods?.[threatPeriod];
+    const p = threatWebData?.periods?.chosen || threatWebData?.periods?.[threatPeriod];
     if (!p) return '<h3 class="threat-section">Web requests to this server</h3><p class="tstat-note">No summary yet (it is made every 5 minutes).</p>';
     const list = (title, rows, render) => rows.length ? `<div class="threat-top"><h4>${title}</h4><ul>${rows.map(render).join('')}</ul></div>` : '';
     const status = s => ({ 403: 'refused', 401: 'refused', 404: 'not found', 400: 'bad request', 405: 'not allowed', 408: 'timed out' }[s] || s);
@@ -171,8 +177,8 @@ function renderInternetThreats() {
     }
     const mode = report.ips?.mode || 'disabled';
     const modeText = { ids: 'Detect only (IDS): threats are recorded, not blocked', ips: 'Detect and block (IPS)', disabled: 'Off' }[mode] || mode;
-    const since = Date.now() - THREAT_PERIODS[threatPeriod][1] * 3600000;
-    const alerts = (report.alerts || []).filter(a => a.time >= since).sort((a, b) => b.time - a.time);
+    const span = periodSpan('threats', THREAT_PERIODS[threatPeriod][1]);
+    const alerts = (report.alerts || []).filter(a => a.time >= span.start && a.time < span.end + 60000 * !span.chosen).sort((a, b) => b.time - a.time);
     const count = (key, list = alerts) => Object.entries(list.reduce((m, a) => { const k = key(a); if (k) m[k] = (m[k] || 0) + 1; return m; }, {}))
         .sort((a, b) => b[1] - a[1]);
     const high = alerts.filter(a => Number(a.severity) === 1).length;
@@ -208,6 +214,6 @@ function renderInternetThreats() {
                         ${a.proto ? `· ${escapeHtml(a.proto)}` : ''} · ${a.action === 'blocked' ? 'blocked' : 'not blocked'}</small>
                 </li>`;
             }).join('')}</ul>`
-        : `<p class="tstat-note">Nothing detected in the last ${THREAT_PERIODS[threatPeriod][0]}.${mode === 'disabled' ? ' Threat detection is off in the UniFi controller.' : ''}</p>`}
+        : `<p class="tstat-note">Nothing detected in ${span.chosen ? 'this period' : `the last ${THREAT_PERIODS[threatPeriod][0]}`}.${mode === 'disabled' ? ' Threat detection is off in the UniFi controller.' : ''}</p>`}
         ${threatWebHtml()}`;
 }

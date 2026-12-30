@@ -5,6 +5,7 @@ async function showTempHistory(mac, deviceName) {
     document.getElementById('history-device-title').textContent = deviceName;  // the sensor's one menu: history, battery & signal, settings
     document.getElementById('history-now').innerHTML = '';  // filled in by loadTempHistory
     popup.dataset.mac = mac;
+    resetPeriod('sensor');
     setTempHistoryRange(24, false);
     popup.style.display = 'block';
     await loadTempHistory();
@@ -242,12 +243,13 @@ async function refreshTempHistory() {
     if (document.hidden || historyRefresh.busy || !popup?.getClientRects().length || historyTab === 'settings') return;
     const mac = popup.dataset.mac;
     const hours = popup.dataset.hours || '24';
-    const key = `${mac} ${hours}`;
+    const key = `${mac} ${hours}${periodQuery('sensor', hours)}`;
+    if (!periodSpan('sensor', hours).current) return;  // over: nothing new
     if (historyRefresh.key !== key || Date.now() - historyRefresh.at < (HISTORY_REFRESH_MS[hours] || 60000)) return;  // still loading, or not due
     historyRefresh.busy = true;
     try {
-        const data = await apiFetch(`thermometer-history?mac=${encodeURIComponent(mac)}&hours=${hours}`);
-        if (historyRefresh.key !== key || `${popup.dataset.mac} ${popup.dataset.hours || '24'}` !== key || !data.success) return;  // moved on meanwhile
+        const data = await apiFetch(`thermometer-history?mac=${encodeURIComponent(mac)}&hours=${hours}${periodQuery('sensor', hours)}`);
+        if (historyRefresh.key !== key || `${popup.dataset.mac} ${popup.dataset.hours || '24'}${periodQuery('sensor', popup.dataset.hours || '24')}` !== key || !data.success) return;  // moved on meanwhile
         historyRefresh.at = Date.now();
         if (!historyCharts.length || !data.history.length) return;
         const looking = historyCharts[0].getActiveElements()[0];
@@ -285,9 +287,11 @@ async function loadTempHistory() {
     const popup = document.getElementById('history-popup');
     const mac = popup.dataset.mac;
     const hours = popup.dataset.hours || '24';
+    showPeriodNav('sensor', hours, () => loadTempHistory());
+    const asked = periodQuery('sensor', hours);
     
     try {
-        const response = await apiFetch(`thermometer-history?mac=${encodeURIComponent(mac)}&hours=${hours}`);
+        const response = await apiFetch(`thermometer-history?mac=${encodeURIComponent(mac)}&hours=${hours}${asked}`);
         const data = await response;
         
         if (!data.success) {
@@ -297,7 +301,7 @@ async function loadTempHistory() {
         // The battery level in the header, just before the reading now
         const thermResponse = await apiFetch('thermometer-list');
         // Another sensor or range was picked meanwhile: that one's on its way, and this answer mustn't replace it
-        if (popup.dataset.mac !== mac || (popup.dataset.hours || '24') !== hours) return;
+        if (popup.dataset.mac !== mac || (popup.dataset.hours || '24') !== hours || asked !== periodQuery('sensor', hours)) return;
         const therm = thermResponse.success ? thermResponse.thermometers.find(t => t.mac === mac) : null;
         let nowEl = document.getElementById('history-battery');
         if (!nowEl) {
@@ -346,7 +350,7 @@ async function loadTempHistory() {
 
         historyView = { readings: hourlyData, hours, noBattery: acSensor };
         historyTableData = hourlyData;
-        historyRefresh = { key: `${mac} ${hours}`, at: Date.now(), newest: historyNewest(data.history) };
+        historyRefresh = { key: `${mac} ${hours}${asked}`, at: Date.now(), newest: historyNewest(data.history) };
         setHistoryTab(historyTab);  // draws the tab's graphs, and its table
 
     } catch (error) {
@@ -360,10 +364,11 @@ function historyPoints(field) {  // temperatures in the person's unit (js/units.
     return historyView.readings.map(r => ({ x: r.timestamp, y: field === 'temperature' ? tempValue(r[field]) : r[field] }));
 }
 
-// The whole range, ending now: readings sit where they happened (a sensor that only just started reporting is at the
+// The whole range, ending now (or the period chosen: js/date-range.js): readings sit where they happened (a sensor that only just started reporting is at the
 // right, not stretched across the graph)
 function historyRange(hours) {
-    return { min: Date.now() - Number(hours) * 3600000, max: Date.now() };
+    const span = periodSpan('sensor', hours);
+    return { min: span.start, max: span.end };
 }
 
 // A graph's scale. Temperature and humidity: at least 5 below to 5 above the readings, each out to the next 5 (the owner's choice,

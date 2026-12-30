@@ -21,8 +21,9 @@ const ACTIVITY_CHECK_MS = 1000;
 const ACTIVITY_HOUR = 1 / 24;  // the 60-minute range, in days
 
 // The range for the API: days=1/7/30/90, or hours=1 for the last 60 minutes
+// and the period chosen (js/date-range.js)
 function activityRangeQuery(days) {
-    return days < 1 ? 'hours=1' : `days=${days}`;
+    return (days < 1 ? 'hours=1' : `days=${days}`) + periodQuery('activity', days * 24);
 }
 
 function activityKey(entry) {
@@ -96,6 +97,7 @@ function activityViewHtml() {
                 </div>
                 ${graph ? '' : filter}
             </div>
+            ${periodNavHtml('activity')}
             ${activityTarget?.loads || activityTarget?.runs || activityPlugKind() ? '<div id="activity-loads"></div>' : ''}
             ${graph ? `
                 <div class="activity-state${activityPlugKind() ? ' plug-activity' : ''}" id="activity-state">
@@ -115,6 +117,7 @@ let activityBox = null;
 
 function mountActivityView(container, target = null, days = 7) {  // days: the range it opens on
     unmountActivityView();
+    resetPeriod('activity');
     activityBox = container;
     activityTarget = target;
     container.innerHTML = activityViewHtml();
@@ -190,6 +193,8 @@ async function loadActivity(days, quiet = false) {
     activityDays = days;
     document.querySelectorAll('#activity-range button').forEach(button =>
         button.classList.toggle('active', Number(button.dataset.days) === days));
+    showPeriodNav('activity', Math.round(days * 24), hours => loadActivity(hours <= 1 ? ACTIVITY_HOUR : hours / 24));
+    const asked = activityRangeQuery(days);
     const list = document.getElementById('activity-list');
     if (!list) return;
     if (!quiet) {
@@ -199,7 +204,8 @@ async function loadActivity(days, quiet = false) {
     try {
         const filter = activityTarget
             ? `&type=${encodeURIComponent(activityTarget.type)}&id=${encodeURIComponent(activityTarget.id)}` : '';
-        const response = await apiFetch(`activity?${activityRangeQuery(days)}${filter}`);
+        const response = await apiFetch(`activity?${asked}${filter}`);
+        if (days !== activityDays || asked !== activityRangeQuery(days)) return;  // moved on meanwhile
         if (!response.success) throw new Error(response.error || 'Failed to load activity');
         activityEntries = response.entries;
         list.dataset.limited = response.limited ? '1' : '';
@@ -219,12 +225,14 @@ async function loadActivityLoads(days, quiet) {
     const box = document.getElementById('activity-loads');
     if (!box) return;
     try {
-        const target = activityTarget;
-        const [response, water] = await Promise.all([
-            apiFetch(`power-history?device=${encodeURIComponent(target.id)}&hours=${Math.round(days * 24)}`),
+        const target = activityTarget, asked = activityRangeQuery(days), span = periodSpan('activity', days * 24);
+        const [response, rain] = await Promise.all([
+            apiFetch(`power-history?device=${encodeURIComponent(target.id)}&hours=${Math.round(days * 24)}${periodQuery('activity', days * 24)}`),
             target.runs === 'pump' && days >= 7 ? pumpWater() : null]);
-        if (activityTarget !== target || days !== activityDays) return;  // moved on meanwhile
+        if (activityTarget !== target || days !== activityDays || asked !== activityRangeQuery(days)) return;  // moved on meanwhile
         if (!response.success) throw new Error(response.error || 'Failed to load the loads');
+        // The weather goes back 90 days: before that, the graph is drawn without
+        const water = rain && [...(response.runs_per_day || []).map(d => d.day), ...(response.runs_per_block || []).map(b => b.at.slice(0, 13))].some(at => rain[at]) ? rain : null;
         box.innerHTML = target.runs === 'fridge' ? fridgeStatsHtml(response.modes || [], days * 24, response.rate)
             : target.runs === 'dehumidifier' ? dryingStatsHtml(response.drying || [], days * 24)
             : target.runs ? runStatsHtml(response.cycles || [], days * 24, response.runs_per_day, response.run_before)
@@ -233,11 +241,11 @@ async function loadActivityLoads(days, quiet) {
         const state = document.getElementById('activity-state');
         if ((response.runs_per_day || response.runs_per_block) && state) {
             state.classList.toggle('pump-water', !!water);
-            const key = JSON.stringify(['pump-days', response.runs_per_day, response.runs_per_block, water]);
+            const key = JSON.stringify(['pump-days', response.runs_per_day, response.runs_per_block, water, span.current]);
             if (key === activityStateKey && activityStateChart) return;  // nothing new: whoever is reading a bar isn't disturbed
             activityStateKey = key;
             activityStateChart?.destroy();
-            activityStateChart = pumpDaysChart(state.querySelector('canvas'), response.runs_per_day, response.runs_per_block, water);
+            activityStateChart = pumpDaysChart(state.querySelector('canvas'), response.runs_per_day, response.runs_per_block, water, span.current);
         }
     } catch (error) {
         console.error('Activity loads error:', error);
@@ -318,20 +326,21 @@ async function loadActivityState(days) {
     const box = document.getElementById('activity-state');
     if (!box || !activityTarget) return;
     try {
-        const target = activityTarget;
+        const target = activityTarget, asked = activityRangeQuery(days);
         const plug = activityPlugKind();
-        const response = await apiFetch(`device-state-history?${target.type}=${encodeURIComponent(target.id)}&${activityRangeQuery(days)}${plug ? '&plug=1' : ''}`);
-        if (activityTarget !== target || days !== activityDays || !box.isConnected) return;  // moved on meanwhile
+        const response = await apiFetch(`device-state-history?${target.type}=${encodeURIComponent(target.id)}&${asked}${plug ? '&plug=1' : ''}`);
+        if (activityTarget !== target || days !== activityDays || asked !== activityRangeQuery(days) || !box.isConnected) return;  // moved on meanwhile
         if (!response.success) throw new Error(response.error || 'Failed to load state history');
         if (plug && response.kind) {
             drawPlugActivity(box, response, days);
             return;
         }
-        const key = JSON.stringify([days, response.points]);
+        const key = JSON.stringify([asked, response.points]);
         if (key === activityStateKey && activityStateChart) {
             // nothing changed but the time: slide the window along
-            activityStateChart.options.scales.x.min = Date.now() - days * 86400000;
-            activityStateChart.options.scales.x.max = Date.now();
+            const span = periodSpan('activity', days * 24);
+            activityStateChart.options.scales.x.min = span.start;
+            activityStateChart.options.scales.x.max = span.end;
             activityStateChart.update('none');
             return;
         }
@@ -352,6 +361,16 @@ function secondsWithin(stretches, from, to) {
 function activityBuckets(days) {
     const [title, unit, size] = days < 1 ? ['Minutes in every 5', 'min', 60] : days === 1 ? ['Minutes each hour', 'min', 60] : ['Hours each day', 'h', 3600];
     const starts = [], count = days < 1 ? 12 : days === 1 ? 24 : days;
+    const { start, end, chosen } = periodSpan('activity', days * 24);
+    if (chosen) {  // from its start: every 5 minutes, hour or day in it
+        for (let at = new Date(start); at < end;) {
+            starts.push(new Date(at));
+            if (days < 1) at = new Date(at.getTime() + 300000);
+            else if (days === 1) at = new Date(at.getTime() + 3600000);
+            else at.setDate(at.getDate() + 1);
+        }
+        return { title, unit, size, starts: starts.map(d => d.getTime() / 1000), most: days < 1 ? 5 : days === 1 ? 60 : 24 };
+    }
     const now = new Date();
     for (let i = count - 1; i >= 0; i--) {
         starts.push(days < 1 ? new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), Math.floor(now.getMinutes() / 5) * 5 - i * 5)
@@ -407,7 +426,7 @@ function drawPlugActivity(box, data, days) {
                 x: {
                     type: 'time',
                     min: data.since * 1000,
-                    max: data.until * 1000,
+                    max: Math.max(data.until * 1000, periodSpan('activity', days * 24).end),
                     time: { unit: days < 1 ? 'minute' : days === 1 ? 'hour' : 'day', stepSize: days < 1 && innerWidth < 700 ? 20 : undefined },
                     ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 12 }
                 },
@@ -422,7 +441,7 @@ function drawPlugActivity(box, data, days) {
                         label: ({ raw: { x: [from, to] } }) => {
                             const twoDays = new Date(from).toDateString() !== new Date(to).toDateString();
                             const start = from <= data.since * 1000 ? 'Before ' + clock(from, true) : clock(from, true);
-                            return [`${start} to ${to >= data.until * 1000 ? 'now' : clock(to, twoDays)}`, formatLongSeconds(Math.round((to - from) / 1000))];
+                            return [`${start} to ${to >= data.until * 1000 ? (periodSpan('activity', days * 24).current ? 'now' : 'after ' + clock(to, twoDays)) : clock(to, twoDays)}`, formatLongSeconds(Math.round((to - from) / 1000))];
                         }
                     }
                 }
@@ -510,8 +529,7 @@ function drawActivityState(box, data, days) {
     const fridgeWord = value => value >= 100 ? 'Cooling' : value >= 50 ? 'Idle' : 'Heating';
     const level = point => fridge ? point.brightness : point.on ? ((dimmable || dehumidifier) && point.brightness !== null ? Math.max(1, point.brightness) : 100) : 0;
     const dehumidifierWord = value => value >= 100 ? 'Drying' : value >= 50 ? 'Fan' : 'Off';
-    const start = Date.now() - days * 86400000;
-    const end = Date.now();
+    const { start, to: end, end: graphEnd } = periodSpan('activity', days * 24);
     const line = [];
     const offline = [];  // a shaded band while the device wasn't answering
     // Each state is held until the next change (the last one until now), drawn as its own flat stretch
@@ -570,7 +588,7 @@ function drawActivityState(box, data, days) {
                 x: {
                     type: 'time',
                     min: start,
-                    max: end,
+                    max: graphEnd,
                     time: { unit: days < 1 ? 'minute' : days === 1 ? 'hour' : 'day' },
                     ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 12 }
                 },

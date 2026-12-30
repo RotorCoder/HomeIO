@@ -71,6 +71,8 @@ function showNetwork(tab) {
     try { saved = localStorage.getItem('networkTab'); } catch (e) { /* storage blocked */ }
     tab = NETWORK_TABS[tab] ? tab : (NETWORK_TABS[saved] ? saved : 'clients');
     hideNetwork();
+    resetPeriod('network');
+    resetPeriod('threats');
     const popup = document.createElement('div');
     popup.className = 'popup-overlay';
     popup.id = 'network-popup';
@@ -134,6 +136,7 @@ function networkClientsHtml() {
                                 data-onclick="setNetworkPeriod('${key}')">${label}</button>`).join('')}
                     </div>
                 </div>
+                ${periodNavHtml('network')}
                 <div id="network-summary" class="network-summary"></div>
                 <div id="network-list"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>`;
 }
@@ -172,16 +175,40 @@ function setNetworkPeriod(period) {
     renderNetworkClients();
 }
 
+const NETWORK_HOURS = { '24h': 24, '7d': 168, '30d': 720, '90d': 2160 };
+
+// What a client used in the period: [down, up]. The latest is the summary's; a chosen one is added up from its days (the
+// controller's), and those it hasn't summed up yet (today) from their hours
+function networkUsage(client) {
+    const span = periodSpan('network', NETWORK_HOURS[networkPeriod]);
+    if (!span.chosen) return client.usage?.[networkPeriod] || [0, 0];
+    return networkDays(client).filter(p => p[0] >= span.start && p[0] < span.end).reduce((sum, p) => [sum[0] + p[1], sum[1] + p[2]], [0, 0]);
+}
+
+function networkDays(client) {
+    const day = at => new Date(at).setHours(0, 0, 0, 0);
+    const days = new Map((client.daily || []).map(p => [day(p[0]), [...p]]));
+    const summed = Math.max(0, ...days.keys());
+    (client.hourly || []).filter(p => day(p[0]) > summed).forEach(([at, down, up]) => {
+        const sum = days.get(day(at)) || [day(at), 0, 0];
+        days.set(day(at), [sum[0], sum[1] + down, sum[2] + up]);
+    });
+    return [...days.values()].sort((a, b) => a[0] - b[0]);
+}
+
 function renderNetworkClients() {
     const list = document.getElementById('network-list');
     if (!list) return;
+    showPeriodNav('network', NETWORK_HOURS[networkPeriod], renderNetworkClients);
     if (!networkReport) {
         list.innerHTML = '<p class="tstat-note">No traffic summary yet (it is made every 5 minutes).</p>';
         return;
     }
-    const usage = c => c.usage?.[networkPeriod] || [0, 0];
+    const totals = new Map(networkReport.clients.map(c => [c.mac, networkUsage(c)]));
+    const usage = c => totals.get(c.mac);
+    const chosen = periodSpan('network', NETWORK_HOURS[networkPeriod]).chosen;
     const clients = networkReport.clients
-        .filter(c => c.online || usage(c)[0] + usage(c)[1] > 0)
+        .filter(c => (c.online && !chosen) || usage(c)[0] + usage(c)[1] > 0)
         .sort((a, b) => (usage(b)[0] + usage(b)[1]) - (usage(a)[0] + usage(a)[1]));
     const totalDown = clients.reduce((sum, c) => sum + usage(c)[0], 0);
     const totalUp = clients.reduce((sum, c) => sum + usage(c)[1], 0);
@@ -192,11 +219,15 @@ function renderNetworkClients() {
     document.getElementById('network-summary').innerHTML = `
         <span><i class="fas fa-arrow-down"></i> ${networkBytes(totalDown)} down</span>
         <span><i class="fas fa-arrow-up"></i> ${networkBytes(totalUp)} up</span>
-        <span><span class="network-dot online"></span> ${online} online · ${clients.length - online > 0 ? `${clients.length - online} offline with traffic · ` : ''}${idle ? `${idle} not seen · ` : ''}updated
+        <span ${chosen ? 'hidden' : ''}><span class="network-dot online"></span> ${online} online · ${clients.length - online > 0 ? `${clients.length - online} offline with traffic · ` : ''}${idle ? `${idle} not seen · ` : ''}updated
             ${new Date(networkReport.generated * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>`;
 
     networkChart?.destroy();
     networkChart = null;
+    if (!clients.length) {
+        list.innerHTML = '<p class="tstat-note">No traffic recorded in this period.</p>';
+        return;
+    }
     list.innerHTML = `<ul class="network-list">${clients.map(c => {
         const [down, up] = usage(c);
         const share = Math.max(1, Math.round((down + up) / top * 100));
@@ -219,7 +250,12 @@ function renderNetworkClients() {
     <small class="tstat-note">From the UniFi controller's statistics. Download is what each device received, upload what it sent;
         traffic between devices at home counts for each of them. A single huge bar right after the controller or a switch restarts
         is usually a counter reset, not real traffic.</small>`;
-    if (networkOpen) drawNetworkChart(networkReport.clients.find(c => c.mac === networkOpen));
+    if (networkOpen && clients.some(c => c.mac === networkOpen)) drawNetworkChart(networkReport.clients.find(c => c.mac === networkOpen));
+}
+
+function networkPeriodText() {
+    const hours = NETWORK_HOURS[networkPeriod];
+    return periodSpan('network', hours).chosen ? periodText('network', hours) : NETWORK_PERIODS[networkPeriod];
 }
 
 // Opened: everything about it, one fact a line, then its chart
@@ -230,8 +266,8 @@ function networkDetailsHtml(c, down, up) {
         ${row('Network name', c.homeio ? escapeHtml(networkOwnName(c)) : '')}
         ${row('Status', escapeHtml(networkStatus(c)))}
         ${row(c.wired ? 'Connected to' : 'Access point', escapeHtml(networkUplink(c)))}
-        ${row(`Download (${NETWORK_PERIODS[networkPeriod]})`, networkBytes(down))}
-        ${row(`Upload (${NETWORK_PERIODS[networkPeriod]})`, networkBytes(up))}
+        ${row(`Download (${networkPeriodText()})`, networkBytes(down))}
+        ${row(`Upload (${networkPeriodText()})`, networkBytes(up))}
         ${row('Name', c.name && !c.homeio ? escapeHtml(c.name) : '')}
         ${row('Hostname', c.hostname ? escapeHtml(c.hostname) : '')}
         ${row('Maker', c.vendor ? escapeHtml(c.vendor) : '')}
@@ -247,14 +283,17 @@ function toggleNetworkClient(mac) {
     renderNetworkClients();
 }
 
-// One client's usage over the period: hourly bars for 24 hours and 7 days, daily for 30 and 90 days
+// One client's usage over the period: hourly bars for 24 hours and 7 days, daily for 30 and 90 days, and for days whose hours
+// aren't kept any more (the controller has them for 7 days)
 function drawNetworkChart(client) {
     const canvas = document.querySelector(`#network-popup .network-client[data-mac="${CSS.escape(client.mac)}"] canvas`);
     if (!canvas) return;
-    const hours = { '24h': 24, '7d': 168, '30d': 720, '90d': 2160 }[networkPeriod];
-    const daily = hours > 168;
-    const since = Date.now() - hours * 3600000;
-    const points = (daily ? client.daily : client.hourly).filter(p => p[0] >= since - 86400000);
+    const hours = NETWORK_HOURS[networkPeriod];
+    const { start: since, end: until, chosen } = periodSpan('network', hours);
+    const oldestHour = Math.min(...networkReport.clients.flatMap(c => (c.hourly || []).slice(0, 1).map(p => p[0])));
+    const daily = hours > 168 || (chosen && since < oldestHour);
+    const points = (!daily ? client.hourly : chosen ? networkDays(client) : client.daily)
+        .filter(p => p[0] >= since - (chosen ? 0 : 86400000) && p[0] < until);
     const toMB = bytes => Math.round(bytes / 1e5) / 10;
     networkChart = new Chart(canvas.getContext('2d'), {
         type: 'bar',
@@ -269,7 +308,7 @@ function drawNetworkChart(client) {
             maintainAspectRatio: false,
             animation: false,
             scales: {
-                x: { type: 'time', stacked: true, min: since, max: Date.now(), time: { unit: networkPeriod === '24h' ? 'hour' : 'day' } },
+                x: { type: 'time', stacked: true, min: since, max: daily && chosen ? new Date(until - 1).setHours(0, 0, 0, 0) : until, offset: daily && chosen, time: { unit: networkPeriod === '24h' && !daily ? 'hour' : 'day' } },
                 y: { stacked: true, beginAtZero: true }
             },
             plugins: {

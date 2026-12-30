@@ -13,6 +13,7 @@ import collections, glob, gzip, ipaddress, json, os, re, subprocess, time
 from datetime import datetime
 
 OUT = '/var/lib/homeio-web/probes.json'
+DAYS = '/var/lib/homeio-web/days'  # each day's requests, for a chosen day or month (shared/threats.php webProbePeriod)
 CACHE = '/var/cache/homeio-web-probes.json'  # rotated logs (they don't change), parsed once
 GEOIP = '/var/lib/homeio-geoip/country.mmdb'
 LINE = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "([^"]*)" (\d{3}) \S+ "[^"]*" "([^"]*)"')
@@ -139,6 +140,22 @@ def main():
             'recent': [[int(l[0]), l[1], country(l[1]), l[2], l[3], l[4]] for l in sorted(failed, key=lambda l: -l[0])[:100]],
         }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    os.makedirs(DAYS, exist_ok=True)
+    days = collections.defaultdict(list)
+    for t, ip, method, path, status, agent in sorted(outside):
+        days[datetime.fromtimestamp(t).strftime('%Y-%m-%d')].append([int(t), ip, country(ip), method, path, status, bool(PROBE.search(path))])
+    for day, rows in days.items():
+        text = json.dumps(rows, separators=(',', ':'))
+        file = f'{DAYS}/{day}.json'
+        if os.path.exists(file) and open(file).read() == text:
+            continue
+        with open(file + '.tmp', 'w') as f:
+            f.write(text)
+        os.chmod(file + '.tmp', 0o644)
+        os.replace(file + '.tmp', file)
+    for file in glob.glob(DAYS + '/*.json'):
+        if os.path.basename(file)[:10] not in days and os.path.getmtime(file) < now - max(PERIODS.values()):
+            os.remove(file)
     tmp = OUT + '.tmp'
     with open(tmp, 'w') as f:
         json.dump(report, f, separators=(',', ':'))

@@ -32,7 +32,10 @@ function setUserTab(tab) {
     if (panel.dataset.loaded) return;
     panel.dataset.loaded = '1';
     if (tab === 'users') loadUserList();
-    else if (tab === 'logins') loadLoginHistory(7);
+    else if (tab === 'logins') {
+        resetPeriod('logins');
+        loadLoginHistory(7);
+    }
     else loadDemoVisitors();
 }
 
@@ -740,10 +743,14 @@ async function loadLoginHistory(days) {
     if (!body) return;
     document.querySelectorAll('#user-logins-panel .login-range-btn').forEach(btn =>
         btn.classList.toggle('active', Number(btn.dataset.days) === days));
+    showPeriodNav('logins', days * 24, hours => loadLoginHistory(hours / 24));
+    const asked = `days=${days}${periodQuery('logins', days * 24)}`;
+    body.dataset.asked = asked;
     body.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading login history...</div>';
 
     try {
-        const response = await apiFetch(`login-history?days=${days}`);
+        const response = await apiFetch(`login-history?${asked}`);
+        if (body.dataset.asked !== asked) return;  // another period since
         if (!response.success) {
             throw new Error(response.error || 'Failed to load login history');
         }

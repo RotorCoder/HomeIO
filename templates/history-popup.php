@@ -21,6 +21,7 @@
                         <button type="button" class="login-range-btn" data-hours="2160" data-onclick="setTempHistoryRange(2160)">90 days</button>
                     </div>
                 </div>
+                <div class="period-nav" data-period-nav="sensor" role="group" aria-label="Date"></div>
                 <!-- Temp & Humidity / Battery & Signal / Settings (js/temperature.js setHistoryTab) -->
                 <div class="config-tabs history-tabs" id="history-tabs" role="tablist" aria-label="History" hidden>
                     <button type="button" role="tab" data-tab="climate" data-onclick="setHistoryTab('climate')"><i class="fas fa-temperature-half"></i> Temp &amp; Humidity</button>

@@ -11785,3 +11785,81 @@ html[data-theme="dark"] .battery-charger.on {
 		padding-right: 2px;
 	}
 }
+
+/* The date bar under a history's time buttons (js/date-range.js): earlier, the date (tap: pick any), later, latest */
+.period-nav {
+	display: flex;
+	align-items: center;
+	gap: .3rem;
+	min-height: 2.25rem;  /* its place, before it's filled in */
+	margin: 0 0 .6rem;
+}
+.period-nav button,
+.period-date {
+	height: 2.25rem;
+	border: 1px solid #d1d5db;
+	border-radius: 8px;
+	background: white;
+	color: #374151;
+	font-size: .875rem;
+	font-weight: 500;
+	cursor: pointer;
+}
+.period-step {
+	flex: none;
+	width: 2.6rem;
+}
+.period-latest {
+	flex: none;
+	padding: 0 .75rem;
+}
+.period-nav button:disabled {
+	opacity: .35;
+	cursor: default;
+}
+.period-date {
+	position: relative;
+	display: flex;
+	flex: 0 1 16rem;
+	align-items: center;
+	justify-content: center;
+	gap: .5rem;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+.period-date.chosen {
+	border-color: #3b82f6;
+	color: #2563eb;
+}
+.period-date:focus-within {
+	outline: 2px solid #3b82f6;
+	outline-offset: 1px;
+}
+/* The picker's own field lies over it, unseen, so a tap anywhere opens the picker */
+.period-date input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+@media (max-width: 700px) {
+	.period-date {
+		flex: 1 1 0;
+	}
+}
+html[data-theme="dark"] .period-nav button,
+html[data-theme="dark"] .period-date {
+	border-color: #3a3a3a;
+	background: #242424;
+	color: #d4d4d4;
+}
+html[data-theme="dark"] .period-date.chosen {
+	border-color: #3b82f6;
+	color: #93c5fd;
+}

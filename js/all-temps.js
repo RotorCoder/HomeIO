@@ -70,11 +70,21 @@ function showAllTempHistory() { showSensors('data'); }
 function showThermometerManagement() { showSensors('list'); }
 
 async function startAllTempHistory() {
+    resetPeriod('sensors');
+    showAllTempsRange();
+    await loadAllTempHistory();
+}
+
+function showAllTempsRange() {
     document.querySelectorAll('#all-temps-history-range button').forEach(b => {
         b.classList.toggle('active', b.dataset.hours === allTempsView.range);
         b.setAttribute('aria-pressed', b.dataset.hours === allTempsView.range);
     });
-    await loadAllTempHistory();
+}
+
+// How long the charts cover, in hours (js/date-range.js)
+function allTempsHours() {
+    return allTempsView.range === 'today' ? 24 : Number(allTempsView.range);
 }
 
 function hideAllTempsPopup() {
@@ -87,11 +97,9 @@ document.addEventListener('DOMContentLoaded', () => {
     range.addEventListener('click', event => {
         const button = event.target.closest('button[data-hours]');
         if (!button || button.classList.contains('active')) return;
-        range.querySelectorAll('button').forEach(b => {
-            b.classList.toggle('active', b === button);
-            b.setAttribute('aria-pressed', b === button);
-        });
         allTempsView.range = button.dataset.hours;
+        if (allTempsView.range === 'today') resetPeriod('sensors');
+        showAllTempsRange();
         saveAllTempsView();
         loadAllTempHistory();
     });
@@ -130,6 +138,7 @@ function setAllTempsStatus(message) {
 let allTempsLoadedAt = 0;
 function refreshAllTemps() {
     if (document.hidden || !allTempsLoadedAt || !document.getElementById('sensors-data-panel')?.getClientRects().length) return;
+    if (!periodSpan('sensors', allTempsHours()).current) return;  // a period that's over: nothing new
     const every = ['168', '720', '2160'].includes(allTempsView.range) ? 300000 : 60000;
     const age = Date.now() - allTempsLoadedAt;
     if (age < every || (age < every * 2 && allTempsCharts().some(chart => chart.getActiveElements().length))) return;
@@ -141,19 +150,25 @@ document.addEventListener('visibilitychange', refreshAllTemps);
 
 // quiet: a refresh while it's open - no "Loading", no fading, no animation, and a failure waits for the next one
 async function loadAllTempHistory(quiet = false) {
+    if (allTempsView.range === 'today' && periodSpan('sensors', 24).chosen) {  // another day than today
+        allTempsView.range = '24';
+        showAllTempsRange();
+    }
     const range = allTempsView.range;
+    showPeriodNav('sensors', allTempsHours(), () => loadAllTempHistory(), range === 'today' ? 'Today' : null);
+    const span = periodSpan('sensors', allTempsHours());
     const wrap = document.querySelector('#all-temps-popup .at-wrap');
     const request = ++allTempsRequest;
     // Short periods also show the outside forecast: to midnight for Today, half the period ahead otherwise
     const forecastHours = { today: null, '24': 12, '48': 24 }[range];
-    const showForecast = range in { today: 1, '24': 1, '48': 1 };
+    const showForecast = !span.chosen && range in { today: 1, '24': 1, '48': 1 };
 
     if (!quiet) wrap.classList.add('loading');
     if (!quiet) setAllTempsStatus(Number(range) >= 720 ? `Loading ${range / 24} days of readings…` : 'Loading…');
 
     try {
         const [data, advice] = await Promise.all([
-            apiFetch(`all-thermometer-history?hours=${range}`),
+            apiFetch(`all-thermometer-history?hours=${range}${periodQuery('sensors', allTempsHours())}`),
             showForecast ? apiFetch('window-advice').catch(() => null) : null
         ]);
         if (request !== allTempsRequest) return;  // a newer range was picked while this one loaded
@@ -216,7 +231,7 @@ async function loadAllTempHistory(quiet = false) {
         // Outside forecast from the window advice timeline (already shifted toward the Outside sensor)
         const now = Date.now();
         const xMin = parseLocalTimestamp(data.start).getTime();
-        let xMax = parseLocalTimestamp(data.end).getTime();
+        let xMax = span.chosen ? span.end : parseLocalTimestamp(data.end).getTime();
         let forecast = [];
         if (showForecast && advice && advice.success) {
             xMax = range === 'today'

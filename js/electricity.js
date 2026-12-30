@@ -8,6 +8,7 @@ let electricityTimer = null;
 
 function showElectricitySettings(tab) {
     document.getElementById('electricity-popup')?.remove();
+    resetPeriod('house');
     const popup = document.createElement('div');
     popup.className = 'popup-overlay';
     popup.id = 'electricity-popup';
@@ -27,6 +28,7 @@ function showElectricitySettings(tab) {
                         ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days'], [2160, '90 days']].map(([hours, label]) => `
                             <button type="button" data-hours="${hours}" data-onclick="loadHouseLine(${hours})">${label}</button>`).join('')}
                     </div>
+                    ${periodNavHtml('house')}
                     <div class="house-line-source">${powerSourceLine(houseLineSource)}</div>
                     <div class="history-stats house-line-stats stats-loading">${houseLineStatsHtml(null, [], houseLineHours)}</div>
                     <div class="tstat-history-chart house-line-chart"><canvas id="house-line-canvas"></canvas></div>
@@ -236,10 +238,12 @@ async function loadHouseLine(hours) {
     const box = document.getElementById('electricity-house-panel');
     if (!box) return;
     box.querySelectorAll('.house-line-range button').forEach(b => b.classList.toggle('active', Number(b.dataset.hours) === hours));
+    showPeriodNav('house', hours, loadHouseLine);
+    const asked = periodQuery('house', hours);
     try {
-        const response = await apiFetch(`line-power?hours=${hours}`);
+        const response = await apiFetch(`line-power?hours=${hours}${asked}`);
         if (!response.success) throw new Error(response.error || 'Failed to load');
-        if (!box.isConnected || hours !== houseLineHours) return;
+        if (!box.isConnected || hours !== houseLineHours || asked !== periodQuery('house', hours)) return;
         renderHouseLine(box, response, hours);
     } catch (error) {
         box.querySelector('.house-line-stats').classList.remove('stats-loading');
@@ -248,12 +252,12 @@ async function loadHouseLine(hours) {
 }
 
 function houseLineStatsHtml(volts, points, hours) {
-    const period = hours === 1 ? '60 min' : hours === 24 ? '24 h' : `${hours / 24} days`;
+    const period = powerPeriodText(hours, 'house');  // js/power.js
     const lows = points.map(p => p.volts_min).filter(v => v !== null), highs = points.map(p => p.volts_max).filter(v => v !== null);
     return `
         <div class="history-stat">
             <span class="history-stat-label">Voltage</span>
-            <span>${volts ? `${volts.avg.toFixed(1)} V <small>${volts.plugs} plug${volts.plugs === 1 ? '' : 's'}</small>` : '–'}</span>
+            <span>${volts ? `${volts.avg.toFixed(1)} V <small>${volts.plugs ? `${volts.plugs} plug${volts.plugs === 1 ? '' : 's'}` : 'average'}</small>` : '–'}</span>
             <span><small>${lows.length ? `${Math.min(...lows).toFixed(1)}–${Math.max(...highs).toFixed(1)} V` : '–'} · ${period}</small></span>
         </div>`;
 }
@@ -261,10 +265,13 @@ function houseLineStatsHtml(volts, points, hours) {
 function renderHouseLine(box, data, hours) {
     const now = data.now;
     const points = data.history.points;
+    // A chosen period: its average, not the voltage now
+    const span = periodSpan('house', hours), measured = points.filter(p => p.volts !== null);
+    const volts = !span.chosen ? now.voltage : measured.length ? { avg: measured.reduce((sum, p) => sum + p.volts, 0) / measured.length } : null;
     houseLineSource = data.source;
     box.querySelector('.house-line-source').innerHTML = powerSourceLine(data.source);
     box.querySelector('.house-line-stats').classList.remove('stats-loading');
-    box.querySelector('.house-line-stats').innerHTML = houseLineStatsHtml(now.voltage, points, hours);
+    box.querySelector('.house-line-stats').innerHTML = houseLineStatsHtml(volts, points, hours);
 
     houseLineChart?.destroy();
     houseLineChart = null;
@@ -296,8 +303,8 @@ function renderHouseLine(box, data, hours) {
             scales: {
                 x: {
                     type: 'time',
-                    min: Date.now() - hours * 3600000,
-                    max: Date.now(),
+                    min: span.start,
+                    max: span.end,
                     time: { unit: hours === 1 ? 'minute' : hours === 24 ? 'hour' : 'day', stepSize: hours === 1 ? 10 : undefined },
                     ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 12 }
                 },

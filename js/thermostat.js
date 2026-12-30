@@ -434,6 +434,7 @@ function thermostatHistoryHtml(id) {
                     `).join('')}
                 </div>
             </div>
+            ${periodNavHtml('thermostat')}
             <div class="login-summary tsv-summary stats-loading">${thermostatSummaryHtml({ heat_seconds: 0, cool_seconds: 0, fan_seconds: 0, avg_temp: null })}</div>
             <div class="tstat-history-chart"><canvas class="tsv-canvas"></canvas></div>
             <div class="tstat-history-legend">
@@ -449,6 +450,7 @@ function thermostatHistoryHtml(id) {
 
 function mountThermostatHistory(container, id, hours = 24) {
     unmountThermostatHistory();
+    resetPeriod('thermostat');
     container.innerHTML = thermostatHistoryHtml(id);
     thermostatView = { root: container, id, hours };
     loadThermostatHistory(id, hours);
@@ -489,19 +491,23 @@ async function loadThermostatHistory(id, hours) {
     view.hours = hours;
     view.root.querySelectorAll('.login-range-btn').forEach(button =>
         button.classList.toggle('active', Number(button.dataset.hours) === hours));
+    showPeriodNav('thermostat', hours, h => loadThermostatHistory(id, h));
+    const asked = periodQuery('thermostat', hours);
     const summary = view.root.querySelector('.tsv-summary');
     const note = view.root.querySelector('.tsv-note');
     try {
-        const response = await apiFetch(`thermostat-history?id=${encodeURIComponent(id)}&hours=${hours}`);
+        const response = await apiFetch(`thermostat-history?id=${encodeURIComponent(id)}&hours=${hours}${asked}`);
         if (!response.success) throw new Error(response.error || 'Failed to load history');
-        if (thermostatView !== view || view.hours !== hours) return;  // closed or changed meanwhile
+        if (thermostatView !== view || view.hours !== hours || asked !== periodQuery('thermostat', hours)) return;  // closed or changed meanwhile
         thermostatChartData = { points: response.points, bucket: response.bucket };
         const s = response.summary;
         summary.classList.remove('stats-loading');
         summary.innerHTML = thermostatSummaryHtml(s);
-        note.textContent = s.since
+        const span = periodSpan('thermostat', hours);
+        // (a chosen period: only when the recording began during it)
+        note.textContent = s.since && span.chosen && parseLocalTimestamp(s.since) - span.start < 3600000 ? '' : s.since
             ? `Recorded since ${parseLocalTimestamp(s.since).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.`
-            : 'No readings yet.';
+            : span.chosen ? 'No readings in this period.' : 'No readings yet.';
         drawThermostatChart(hours);
     } catch (error) {
         console.error('Thermostat history error:', error);
@@ -515,7 +521,7 @@ function drawThermostatChart(hours) {
     if (thermostatChart) thermostatChart.destroy();
     const points = thermostatChartData.points;
     const ink = '#9e9e9e';
-    const now = Date.now();
+    const span = periodSpan('thermostat', hours);
     const series = field => points.map(p => ({ x: p.t * 1000, y: p[field] }));
 
     thermostatChart = new Chart(canvas.getContext('2d'), {
@@ -555,8 +561,8 @@ function drawThermostatChart(hours) {
             scales: {
                 x: {
                     type: 'time',
-                    min: now - hours * 3600000,
-                    max: now,
+                    min: span.start,
+                    max: span.end,
                     time: { tooltipFormat: hours > 24 ? 'EEE MMM d h:mm a' : 'h:mm a' },
                     grid: { display: false },
                     ticks: {

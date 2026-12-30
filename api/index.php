@@ -26,6 +26,7 @@ require __DIR__ . '/../shared/climate.php';
 require __DIR__ . '/../shared/hue_sync.php';
 require __DIR__ . '/../shared/hue_sensors.php';
 require __DIR__ . '/../shared/remote_actions.php';
+require_once __DIR__ . '/../shared/history_period.php';  // the time a history request covers
 require __DIR__ . '/../shared/power.php';
 require __DIR__ . '/../shared/sensor_history.php';
 require __DIR__ . '/../shared/ups.php';
@@ -1253,7 +1254,7 @@ $app->get('/notification-log', function (Request $request, Response $response) u
     try {
         $params = $request->getQueryParams();
         $category = isset(NOTIFY_CATEGORIES[$params['category'] ?? '']) ? $params['category'] : null;
-        return sendSuccessResponse($response, ['entries' => notificationLog(getDatabaseConnection($config), (int)($params['days'] ?? 7), $category),
+        return sendSuccessResponse($response, ['entries' => notificationLog(getDatabaseConnection($config), historyPeriod($params, max(1, min(NOTIFY_LOG_DAYS, (int)($params['days'] ?? 7))) * 86400), $category),
                                                'categories' => NOTIFY_CATEGORIES, 'limit' => 500]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
@@ -1334,7 +1335,7 @@ $app->get('/camera-views', function (Request $request, Response $response) use (
         // automated: the screenshot login (config.php screenshot_user) or a headless browser, hidden unless asked for
         $bot = $config['screenshot_user']['username'] ?? null;
         $views = array_map(fn($v) => $v + ['automated' => ($bot !== null && ($v['viewer'] === $bot || str_starts_with($v['viewer'], "$bot ")))
-            || str_contains((string)$v['user_agent'], 'HeadlessChrome')], cameraViewList(getDatabaseConnection($config), $days));
+            || str_contains((string)$v['user_agent'], 'HeadlessChrome')], cameraViewList(getDatabaseConnection($config), historyPeriod($request->getQueryParams(), $days * 86400)));
         return sendSuccessResponse($response, ['views' => $views, 'now' => time()]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
@@ -2454,6 +2455,7 @@ $app->get('/thermometer-history', function (Request $request, Response $response
         validateRequiredParams($request->getQueryParams(), ['mac']);
         $mac = $request->getQueryParams()['mac'];
         $hours = isset($request->getQueryParams()['hours']) ? (int)$request->getQueryParams()['hours'] : 24;
+        $period = historyPeriod($request->getQueryParams(), max(1, $hours) * 3600);
 
         $pdo = getDatabaseConnection($config);
 
@@ -2466,19 +2468,18 @@ $app->get('/thermometer-history', function (Request $request, Response $response
             $stmt->execute([$id]);
             $name = $stmt->fetchColumn();
             if ($hours >= 168) {  // averaged, with the exact highs and lows, as a sensor's (below)
-                $since = "NOW() - INTERVAL ? HOUR";
                 $stmt = $pdo->prepare("SELECT " . sensorHistoryBucket($hours, 'recorded_at') . " AS timestamp, ROUND(AVG(temp), 2) AS temperature,
                                               ROUND(AVG(humidity), 2) AS humidity, NULL AS battery, NULL AS rssi
-                                       FROM sensi_history WHERE thermostat_id = ? AND recorded_at >= $since AND temp IS NOT NULL
+                                       FROM sensi_history WHERE thermostat_id = ? AND recorded_at >= ? AND recorded_at < ? AND temp IS NOT NULL
                                        GROUP BY 1 ORDER BY 1 DESC");
-                $stmt->execute([$id, $hours]);
+                $stmt->execute([$id, $period['from'], $period['to']]);
                 $history = $stmt->fetchAll(PDO::FETCH_ASSOC);
                 $stats = [];
                 foreach (['temperature' => 'temp', 'humidity' => 'humidity'] as $field => $column) {
                     foreach (['high' => 'DESC', 'low' => 'ASC'] as $which => $order) {
                         $find = $pdo->prepare("SELECT $column AS value, DATE_FORMAT(recorded_at, '%Y-%m-%d %H:%i') AS timestamp FROM sensi_history
-                                               WHERE thermostat_id = ? AND recorded_at >= $since AND $column IS NOT NULL ORDER BY $column $order, recorded_at LIMIT 1");
-                        $find->execute([$id, $hours]);
+                                               WHERE thermostat_id = ? AND recorded_at >= ? AND recorded_at < ? AND $column IS NOT NULL ORDER BY $column $order, recorded_at LIMIT 1");
+                        $find->execute([$id, $period['from'], $period['to']]);
                         if ($row = $find->fetch(PDO::FETCH_ASSOC)) $stats[$field][$which] = ['value' => (float)$row['value'], 'timestamp' => $row['timestamp']];
                     }
                 }
@@ -2489,10 +2490,10 @@ $app->get('/thermometer-history', function (Request $request, Response $response
                 SELECT temp AS temperature, humidity, NULL AS battery, NULL AS rssi,
                        DATE_FORMAT(recorded_at, '$format') AS timestamp
                 FROM sensi_history
-                WHERE thermostat_id = ? AND recorded_at >= DATE_SUB(NOW(), INTERVAL ? HOUR) AND temp IS NOT NULL
+                WHERE thermostat_id = ? AND recorded_at >= ? AND recorded_at < ? AND temp IS NOT NULL
                 ORDER BY recorded_at DESC
             ");
-            $stmt->execute([$id, max(1, $hours)]);
+            $stmt->execute([$id, $period['from'], $period['to']]);
             return sendSuccessResponse($response, [
                 'history' => $stmt->fetchAll(PDO::FETCH_ASSOC),
                 'device_name' => $name ?: 'Thermostat'
@@ -2517,7 +2518,7 @@ $app->get('/thermometer-history', function (Request $request, Response $response
         if ($hours >= 168) {
             freshSensorSummary($pdo, $mac);
             $bucket = sensorHistoryBucket($hours, 'timestamp');
-            $since = "FROM_UNIXTIME(FLOOR(UNIX_TIMESTAMP(NOW() - INTERVAL ? HOUR) / 900) * 900)";
+            $since = date('Y-m-d H:i:s', intdiv($period['start'], 900) * 900);
             $stmt = $pdo->prepare("
                 SELECT $bucket AS bucket,
                        ROUND(SUM(temp_sum) / NULLIF(SUM(temp_n), 0), 2) AS temperature,
@@ -2526,11 +2527,11 @@ $app->get('/thermometer-history', function (Request $request, Response $response
                        ROUND(SUM(battery_sum) / NULLIF(SUM(battery_n), 0), 1) AS battery,
                        ROUND(SUM(lqi_sum) / NULLIF(SUM(lqi_n), 0)) AS lqi
                 FROM thermometer_history_15min
-                WHERE mac = ? AND timestamp >= $since
+                WHERE mac = ? AND timestamp >= ? AND timestamp < ?
                 GROUP BY 1
                 ORDER BY 1 DESC
             ");
-            $stmt->execute([$mac, $hours]);
+            $stmt->execute([$mac, $since, $period['to']]);
             $history = array_map(fn($row) => ['temperature' => $row['temperature'], 'humidity' => $row['humidity'],
                 'battery' => $row['battery'], 'rssi' => $row['rssi'], 'lqi' => $row['lqi'], 'timestamp' => $row['bucket']], $stmt->fetchAll(PDO::FETCH_ASSOC));
 
@@ -2538,8 +2539,8 @@ $app->get('/thermometer-history', function (Request $request, Response $response
             foreach (['temperature' => ['temp_max', 'temp_min'], 'humidity' => ['humidity_max', 'humidity_min']] as $field => [$maxCol, $minCol]) {
                 foreach (['high' => [$maxCol, 'DESC'], 'low' => [$minCol, 'ASC']] as $which => [$col, $order]) {
                     $find = $pdo->prepare("SELECT timestamp FROM thermometer_history_15min
-                                           WHERE mac = ? AND timestamp >= $since AND $col IS NOT NULL ORDER BY $col $order, timestamp LIMIT 1");
-                    $find->execute([$mac, $hours]);
+                                           WHERE mac = ? AND timestamp >= ? AND timestamp < ? AND $col IS NOT NULL ORDER BY $col $order, timestamp LIMIT 1");
+                    $find->execute([$mac, $since, $period['to']]);
                     $start = $find->fetchColumn();
                     if (!$start) continue;
                     $exact = $pdo->prepare("SELECT $field AS value, DATE_FORMAT(timestamp, '%Y-%m-%d %H:%i') AS timestamp
@@ -2566,7 +2567,7 @@ $app->get('/thermometer-history', function (Request $request, Response $response
                     DATE_FORMAT(timestamp, '%Y-%m-%d %H:%i:%s') as timestamp
                 FROM thermometer_history 
                 WHERE mac = ? 
-                AND timestamp >= DATE_SUB(NOW(), INTERVAL 60 MINUTE)
+                AND timestamp >= ? AND timestamp < ?
                 ORDER BY timestamp DESC
             ");
         } else {
@@ -2580,12 +2581,12 @@ $app->get('/thermometer-history', function (Request $request, Response $response
                     DATE_FORMAT(timestamp, '%Y-%m-%d %H:%i') as timestamp
                 FROM thermometer_history 
                 WHERE mac = ? 
-                AND timestamp >= DATE_SUB(NOW(), INTERVAL ? HOUR)
+                AND timestamp >= ? AND timestamp < ?
                 ORDER BY timestamp DESC
             ");
         }
         
-        $stmt->execute($hours == 1 ? [$mac] : [$mac, $hours]);
+        $stmt->execute([$mac, $period['from'], $period['to']]);
         
         return sendSuccessResponse($response, [
             'history' => $stmt->fetchAll(PDO::FETCH_ASSOC),
@@ -2606,8 +2607,8 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
             throw new Exception('Invalid hours parameter');
         }
         $bucketSeconds = $bucketMinutes[$range] * 60;
-        $end = time();
-        $start = $range === 'today' ? strtotime('today') : $end - (int)$range * 3600;
+        $period = historyPeriod($request->getQueryParams(), $range === 'today' ? time() - strtotime('today') : (int)$range * 3600);
+        ['start' => $start, 'end' => $end] = $period;
 
         $pdo = getDatabaseConnection($config);
         // From the 15-minute summary (shared/sensor_history.php), its newest buckets brought up to date first: every
@@ -2645,14 +2646,14 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
                     SUM(temp_n) as temp_n, SUM(humidity_n) as humidity_n
                 FROM thermometer_history_15min
                 WHERE mac IN ($placeholders)
-                  AND timestamp >= FROM_UNIXTIME(FLOOR(? / 900) * 900)
+                  AND timestamp >= FROM_UNIXTIME(FLOOR(? / 900) * 900) AND timestamp < ?
                 GROUP BY mac, bucket
             ) b
             LEFT JOIN thermometers t ON b.mac = t.mac
             LEFT JOIN devices d ON b.mac = d.device
             ORDER BY b.bucket ASC
         ");
-        $stmt->execute(array_merge([$bucketSeconds, $bucketSeconds], $macs, [$start]));
+        $stmt->execute(array_merge([$bucketSeconds, $bucketSeconds], $macs, [$start, $period['to']]));
 
         // Min/avg/max per sensor come from the raw readings in each bucket (the bucket averages smooth out peaks);
         // the time of an extreme is the start of its bucket
@@ -3188,7 +3189,7 @@ function activityRangeSeconds($params) {
 $app->get('/activity', function (Request $request, Response $response) use ($config) {
     try {
         $params = $request->getQueryParams();
-        $seconds = activityRangeSeconds($params);
+        $period = historyPeriod($params, activityRangeSeconds($params));
         $pdo = getDatabaseConnection($config);
         ensureActivityTable($pdo);
         ensureRemoteActionSchema($pdo);
@@ -3196,8 +3197,7 @@ $app->get('/activity', function (Request $request, Response $response) use ($con
         // The targets to show, as "type:id" keys; null for everything
         $targets = null;
         $logWhere = $remoteWhere = '';
-        $args = [$seconds];
-        $remoteArgs = [$seconds];
+        $args = $remoteArgs = [$period['from'], $period['to']];
         if (isset($params['type'], $params['id'])) {
             $type = $params['type'];
             $id = (string)$params['id'];
@@ -3227,13 +3227,13 @@ $app->get('/activity', function (Request $request, Response $response) use ($con
             SELECT created_at AS at, source_type, source_name, NULL AS button, target_type, target_id, target_name, command,
                    NULL AS extra_actions, id
             FROM activity_log
-            WHERE created_at > NOW() - INTERVAL ? SECOND$logWhere
+            WHERE created_at >= ? AND created_at < ?$logWhere
             UNION ALL
             SELECT rb.timestamp, 'remote', COALESCE(rn.display_name, rb.remote_name), rb.button_number,
                    rb.target_type, rb.target_id, NULL, rb.command, rb.extra_actions, rb.id
             FROM remote_buttons rb
             LEFT JOIN remote_names rn ON rn.remote_name = rb.remote_name
-            WHERE rb.timestamp > NOW() - INTERVAL ? SECOND AND rb.status = 'executed' AND rb.target_type IN ('device', 'group')$remoteWhere
+            WHERE rb.timestamp >= ? AND rb.timestamp < ? AND rb.status = 'executed' AND rb.target_type IN ('device', 'group')$remoteWhere
             ORDER BY at DESC, id DESC
             LIMIT 1000
         ");
@@ -3294,7 +3294,7 @@ $app->get('/line-power', function (Request $request, Response $response) use ($c
         $pdo = getDatabaseConnection($config);
         ensurePowerTables($pdo);
         return sendSuccessResponse($response, ['now' => linePowerNow($pdo),
-            'history' => linePowerHistory($pdo, (int)($request->getQueryParams()['hours'] ?? 24)),
+            'history' => linePowerHistory($pdo, (int)($request->getQueryParams()['hours'] ?? 24), $request->getQueryParams()),
             'source' => powerSource($pdo),
             'alerts' => linePowerSettings($pdo)]);
     } catch (Exception $e) {
@@ -3390,6 +3390,7 @@ $app->get('/power-history', function (Request $request, Response $response) use 
             throw new Exception('hours must be 1, 24, 168, 720 or 2160');
         }
         $step = $steps[$hours];
+        $period = historyPeriod($params, $hours * 3600);
         $pdo = getDatabaseConnection($config);
 
         ensurePowerTables($pdo);
@@ -3414,10 +3415,10 @@ $app->get('/power-history', function (Request $request, Response $response) use 
                        TIMESTAMPDIFF(SECOND, started_at, COALESCE(ended_at, NOW())) AS seconds,
                        ROUND(energy_kwh, 4) AS energy_kwh, ROUND(peak_power) AS peak_power
                 FROM appliance_cycles
-                WHERE device = ? AND COALESCE(ended_at, NOW()) > NOW() - INTERVAL ? HOUR
+                WHERE device = ? AND COALESCE(ended_at, NOW()) > ? AND started_at < ?
                 ORDER BY started_at DESC LIMIT $limit
             ");
-            $stmt->execute([$params['device'], $hours]);
+            $stmt->execute([$params['device'], $period['from'], $period['to']]);
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $cycle) {
                 $cycles[] = ['started_at' => $cycle['started_at'], 'ended_at' => $cycle['ended_at'], 'minutes' => (int)$cycle['minutes'],
                              'seconds' => (int)$cycle['seconds'],
@@ -3425,7 +3426,7 @@ $app->get('/power-history', function (Request $request, Response $response) use 
             }
         }
         // A refrigerator: its cooling, heating and idle stretches (shared/power.php updateFridgeState)
-        $modes = $appliance && $appliance['type'] === 'fridge' ? fridgeModes($pdo, $params['device'], $hours * 3600) : [];
+        $modes = $appliance && $appliance['type'] === 'fridge' ? fridgeModes($pdo, $params['device'], $period) : [];
         // A dehumidifier: its drying (compressor) stretches in the period too, newest first
         $drying = [];
         if ($appliance && $appliance['type'] === 'dehumidifier') {
@@ -3434,10 +3435,10 @@ $app->get('/power-history', function (Request $request, Response $response) use 
                 SELECT started_at, ended_at, TIMESTAMPDIFF(SECOND, started_at, COALESCE(ended_at, NOW())) AS seconds,
                        ROUND(energy_kwh, 4) AS energy_kwh
                 FROM appliance_drying
-                WHERE device = ? AND COALESCE(ended_at, NOW()) > NOW() - INTERVAL ? HOUR
+                WHERE device = ? AND COALESCE(ended_at, NOW()) > ? AND started_at < ?
                 ORDER BY started_at DESC LIMIT 15000
             ");
-            $stmt->execute([$params['device'], $hours]);
+            $stmt->execute([$params['device'], $period['from'], $period['to']]);
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $run) {
                 $drying[] = ['started_at' => $run['started_at'], 'ended_at' => $run['ended_at'], 'seconds' => (int)$run['seconds'],
                              'energy_kwh' => (float)$run['energy_kwh']];
@@ -3454,10 +3455,10 @@ $app->get('/power-history', function (Request $request, Response $response) use 
                        ROUND(AVG(voltage), 1) AS volts, ROUND(MIN(voltage), 1) AS volts_min, ROUND(MAX(voltage), 1) AS volts_max,
                        ROUND(AVG(frequency), 2) AS hz, ROUND(MIN(frequency), 2) AS hz_min, ROUND(MAX(frequency), 2) AS hz_max
                 FROM device_power_log
-                WHERE device = ? AND recorded_at > NOW() - INTERVAL ? HOUR
+                WHERE device = ? AND recorded_at >= ? AND recorded_at < ?
                 GROUP BY at ORDER BY at
             ");
-            $stmt->execute([$params['device'], $hours]);
+            $stmt->execute([$params['device'], $period['from'], $period['to']]);
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $points[] = ['at' => $row['at'], 'avg' => (float)$row['avg'], 'max' => (float)$row['max']];
                 // The line itself (voltage, frequency), for plugs that measure them
@@ -3484,14 +3485,14 @@ $app->get('/power-history', function (Request $request, Response $response) use 
         if (in_array($brand->fetchColumn(), ['kasa', 'zigbee'], true)) {
             $stmt = $pdo->prepare("
                 (SELECT recorded_at, energy_today FROM device_power_log
-                 WHERE device = ? AND energy_today IS NOT NULL AND recorded_at <= NOW() - INTERVAL ? HOUR
+                 WHERE device = ? AND energy_today IS NOT NULL AND recorded_at < ?
                  ORDER BY recorded_at DESC LIMIT 1)
                 UNION ALL
                 (SELECT recorded_at, energy_today FROM device_power_log
-                 WHERE device = ? AND energy_today IS NOT NULL AND recorded_at > NOW() - INTERVAL ? HOUR)
+                 WHERE device = ? AND energy_today IS NOT NULL AND recorded_at >= ? AND recorded_at < ?)
                 ORDER BY recorded_at
             ");
-            $stmt->execute([$params['device'], $hours, $params['device'], $hours]);
+            $stmt->execute([$params['device'], $period['from'], $params['device'], $period['from'], $period['to']]);
             $counted = 0.0;
             $last = null;  // one row at a time: 90 days is over 100,000 of them
             while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
@@ -3518,9 +3519,9 @@ $app->get('/power-history', function (Request $request, Response $response) use 
             'cycles' => $cycles,
             'drying' => $drying,
             'modes' => $modes,
-            'runs_per_day' => $appliance && $appliance['type'] === 'pump' && $hours >= 168 ? pumpRunsPerDay($pdo, $params['device'], intdiv($hours, 24)) : null,
-            'run_before' => $appliance && $appliance['type'] === 'pump' && $hours === 1 ? pumpRunBefore($pdo, $params['device'], $hours) : null,
-            'runs_per_block' => $appliance && $appliance['type'] === 'pump' && in_array($hours, [24, 168], true) ? pumpRunsPerBlock($pdo, $params['device'], $hours === 24 ? 1 : 6) : null,
+            'runs_per_day' => $appliance && $appliance['type'] === 'pump' && $hours >= 168 ? pumpRunsPerDay($pdo, $params['device'], intdiv($hours, 24), $period) : null,
+            'run_before' => $appliance && $appliance['type'] === 'pump' && $hours === 1 ? pumpRunBefore($pdo, $params['device'], $period['from']) : null,
+            'runs_per_block' => $appliance && $appliance['type'] === 'pump' && in_array($hours, [24, 168], true) ? pumpRunsPerBlock($pdo, $params['device'], $hours === 24 ? 1 : 6, $period) : null,
             'current' => [
                 'power' => $now['power'] !== null ? (float)$now['power'] : null,
                 'voltage' => $now['voltage'] !== null ? (float)$now['voltage'] : null,
@@ -3543,7 +3544,9 @@ $app->get('/power-history', function (Request $request, Response $response) use 
 $app->get('/device-state-history', function (Request $request, Response $response) use ($config) {
     try {
         $params = $request->getQueryParams();
-        $seconds = activityRangeSeconds($params);
+        $period = historyPeriod($params, activityRangeSeconds($params));
+        // What came after a period that's over isn't part of it
+        $within = fn($points) => array_values(array_filter($points, fn($p) => $p['t'] < $period['end']));
         $pdo = getDatabaseConnection($config);
         ensureStateLog($pdo);
         if (isset($params['group'])) {
@@ -3569,10 +3572,10 @@ $app->get('/device-state-history', function (Request $request, Response $respons
         }
         // A plug that measures power or has thermostat mode: when it was on, working and in Auto (js/activity.js drawPlugActivity)
         if (!empty($params['plug']) && !isset($params['group'])) {
-            $timeline = plugTimeline($pdo, $devices[0], $seconds);
+            $timeline = plugTimeline($pdo, $devices[0], $period);
             if ($timeline) return sendSuccessResponse($response, $timeline);
         }
-        $since = date('Y-m-d H:i:s', time() - $seconds);
+        $since = $period['from'];
         if (!isset($params['group'])) {
             $stmt = $pdo->prepare("SELECT appliance_type FROM devices WHERE device = ?");
             $stmt->execute([$devices[0]]);
@@ -3582,16 +3585,16 @@ $app->get('/device-state-history', function (Request $request, Response $respons
                 $points = [];
                 $start = strtotime($since);
                 $last = $start;
-                foreach (array_reverse(fridgeModes($pdo, $devices[0], $seconds)) as $run) {
+                foreach (array_reverse(fridgeModes($pdo, $devices[0], $period)) as $run) {
                     $from = max($start, strtotime($run['started_at']));
                     if ($points && $from > $last) $points[] = ['t' => $last, 'on' => false, 'brightness' => null, 'online' => false];
                     $points[] = ['t' => $from, 'on' => true, 'brightness' => ['heating' => 0, 'idle' => 50, 'cooling' => 100][$run['mode']], 'online' => true];
-                    $last = $run['ended_at'] !== null ? strtotime($run['ended_at']) : time();
+                    $last = $run['ended_at'] !== null ? strtotime($run['ended_at']) : $period['end'];
                 }
-                if ($points && $last < time() - 60) $points[] = ['t' => $last, 'on' => false, 'brightness' => null, 'online' => false];
+                if ($points && $last < $period['end'] - 60) $points[] = ['t' => $last, 'on' => false, 'brightness' => null, 'online' => false];
                 $first = $pdo->prepare("SELECT UNIX_TIMESTAMP(MIN(started_at)) FROM appliance_modes WHERE device = ?");
                 $first->execute([$devices[0]]);
-                return sendSuccessResponse($response, ['points' => $points, 'dimmable' => false, 'mode' => 'fridge',
+                return sendSuccessResponse($response, ['points' => $within($points), 'dimmable' => false, 'mode' => 'fridge',
                     'since' => $start, 'recorded_since' => $first->fetchColumn() ?: null]);
             }
             if ($applianceType === 'dehumidifier') {
@@ -3618,7 +3621,7 @@ $app->get('/device-state-history', function (Request $request, Response $respons
                     if (end($points) && end($points)['brightness'] === $point['brightness']) continue;
                     $points[] = $point;
                 }
-                return sendSuccessResponse($response, ['points' => $points, 'dimmable' => false, 'mode' => 'dehumidifier',
+                return sendSuccessResponse($response, ['points' => $within($points), 'dimmable' => false, 'mode' => 'dehumidifier',
                     'since' => strtotime($since), 'recorded_since' => null]);
             }
             if (in_array($applianceType, ['washer', 'dryer', 'other', 'pump'], true)) {
@@ -3635,18 +3638,18 @@ $app->get('/device-state-history', function (Request $request, Response $respons
                     }
                 }
                 usort($points, fn($x, $y) => $x['t'] <=> $y['t']);
-                return sendSuccessResponse($response, ['points' => $points, 'dimmable' => false, 'mode' => 'running',
+                return sendSuccessResponse($response, ['points' => $within($points), 'dimmable' => false, 'mode' => 'running',
                     'since' => strtotime($since), 'recorded_since' => null]);
             }
         }
         $before = $pdo->prepare("SELECT changed_at, power_state, brightness, online FROM device_state_log
                                  WHERE device = ? AND changed_at < ? ORDER BY changed_at DESC, id DESC LIMIT 1");
         $during = $pdo->prepare("SELECT changed_at, power_state, brightness, online FROM device_state_log
-                                 WHERE device = ? AND changed_at >= ? ORDER BY changed_at, id");
+                                 WHERE device = ? AND changed_at >= ? AND changed_at < ? ORDER BY changed_at, id");
         $events = [];  // [time, member index, order, state]
         foreach ($devices as $i => $device) {
             $before->execute([$device, $since]);
-            $during->execute([$device, $since]);
+            $during->execute([$device, $since, $period['to']]);
             foreach (array_merge($before->fetchAll(PDO::FETCH_ASSOC), $during->fetchAll(PDO::FETCH_ASSOC)) as $n => $r) {
                 $events[] = [strtotime($r['changed_at']), $i, $n, [
                     'on' => $r['power_state'] === 'on',
@@ -4006,8 +4009,14 @@ $app->get('/network-clients', function (Request $request, Response $response) us
 });
 
 // Internet Threats (js/threats.js): the gateway's threat detection alerts (shared/threats.php). Admins only (api-proxy.php).
+// ?start= and end=: the web requests of that period (the alerts are all sent; the page picks)
 $app->get('/internet-threats', function (Request $request, Response $response) {
-    return sendSuccessResponse($response, ['report' => threatReport(), 'web' => webProbeReport()]);
+    try {
+        $period = historyPeriod($request->getQueryParams(), 86400);
+        return sendSuccessResponse($response, ['report' => threatReport(), 'web' => webProbeReport($period['chosen'] ? $period : null)]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
 });
 
 // Server page > Certificates (js/server.js): each HTTPS certificate as served now (shared/certs.php)
@@ -4472,12 +4481,13 @@ $app->get('/login-history', function (Request $request, Response $response) use 
         $pdo = getDatabaseConnection($config);
         // The screenshot login's successful logins (one per screenshot) are left out; its failures still show
         $skip = " AND NOT (username = ? AND result = 'success')";
-        $args = [$days, $config['screenshot_user']['username'] ?? ''];
+        $period = historyPeriod($request->getQueryParams(), $days * 86400);
+        $args = [$period['from'], $period['to'], $config['screenshot_user']['username'] ?? ''];
 
         $stmt = $pdo->prepare("
             SELECT result, COUNT(*) AS count
             FROM login_history
-            WHERE attempted_at > NOW() - INTERVAL ? DAY$skip
+            WHERE attempted_at >= ? AND attempted_at < ?$skip
             GROUP BY result
         ");
         $stmt->execute($args);
@@ -4489,7 +4499,7 @@ $app->get('/login-history', function (Request $request, Response $response) use 
         $stmt = $pdo->prepare("
             SELECT COUNT(DISTINCT ip_address)
             FROM login_history
-            WHERE attempted_at > NOW() - INTERVAL ? DAY$skip
+            WHERE attempted_at >= ? AND attempted_at < ?$skip
         ");
         $stmt->execute($args);
         $summary['unique_ips'] = (int)$stmt->fetchColumn();
@@ -4502,7 +4512,7 @@ $app->get('/login-history', function (Request $request, Response $response) use 
                    MAX(attempted_at) AS last_seen,
                    SUBSTRING(GROUP_CONCAT(DISTINCT username ORDER BY username SEPARATOR ', '), 1, 200) AS usernames
             FROM login_history
-            WHERE attempted_at > NOW() - INTERVAL ? DAY$skip
+            WHERE attempted_at >= ? AND attempted_at < ?$skip
             GROUP BY ip_address
             HAVING failures > 0
             ORDER BY failures DESC, last_seen DESC
@@ -4514,7 +4524,7 @@ $app->get('/login-history', function (Request $request, Response $response) use 
         $stmt = $pdo->prepare("
             SELECT attempted_at, username, ip_address, result, user_agent
             FROM login_history
-            WHERE attempted_at > NOW() - INTERVAL ? DAY$skip
+            WHERE attempted_at >= ? AND attempted_at < ?$skip
             ORDER BY attempted_at DESC, id DESC
             LIMIT 500
         ");

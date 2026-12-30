@@ -33,6 +33,7 @@
                         <?php endforeach; ?>
                     </div>
                 </div>
+                <div class="period-nav" data-period-nav="logins" role="group" aria-label="Date"></div>
                 <div id="login-history-body"></div>
             </div>
             <!-- Who used the public demo (js/demo-visitors.js) -->

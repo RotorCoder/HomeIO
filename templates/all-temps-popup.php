@@ -42,6 +42,7 @@
                         <button type="button" data-hours="2160" aria-pressed="false">90 days</button>
                     </div>
                 </div>
+                <div class="period-nav" data-period-nav="sensors" role="group" aria-label="Date"></div>
 
                 <!-- The charts' key: a chip per sensor, tapped to hide or show it; the Table button shows the readings -->
                 <div class="at-sensor-row">

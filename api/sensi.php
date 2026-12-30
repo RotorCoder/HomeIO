@@ -168,6 +168,7 @@ class SensiRoutes {
                 if (!$bucket) {
                     throw new Exception('hours must be 1, 24, 168, 720 or 2160');
                 }
+                $period = historyPeriod($params, $hours * 3600);
                 $pdo = getDatabaseConnection($config);
                 ensureSensiTable($pdo);
 
@@ -180,10 +181,10 @@ class SensiRoutes {
                            MAX(cool_demand > 0) AS cool,
                            MAX(fan_demand > 0) AS fan
                     FROM sensi_history
-                    WHERE thermostat_id = :id AND recorded_at > NOW() - INTERVAL :hours HOUR
+                    WHERE thermostat_id = :id AND recorded_at >= :from AND recorded_at < :to
                     GROUP BY t ORDER BY t
                 ");
-                $stmt->execute(['bucket' => $bucket, 'bucket2' => $bucket, 'id' => $params['id'], 'hours' => $hours]);
+                $stmt->execute(['bucket' => $bucket, 'bucket2' => $bucket, 'id' => $params['id'], 'from' => $period['from'], 'to' => $period['to']]);
                 $points = array_map(fn($r) => [
                     't' => (int)$r['t'],
                     'temp' => $r['temp'] !== null ? (float)$r['temp'] : null,
@@ -206,10 +207,10 @@ class SensiRoutes {
                                LEAST(COALESCE(TIMESTAMPDIFF(SECOND, recorded_at,
                                    LEAD(recorded_at) OVER (ORDER BY recorded_at)), 30), 120) AS gap
                         FROM sensi_history
-                        WHERE thermostat_id = ? AND recorded_at > NOW() - INTERVAL ? HOUR
+                        WHERE thermostat_id = ? AND recorded_at >= ? AND recorded_at < ?
                     ) readings
                 ");
-                $stmt->execute([$params['id'], $hours]);
+                $stmt->execute([$params['id'], $period['from'], $period['to']]);
                 $summary = $stmt->fetch(PDO::FETCH_ASSOC);
 
                 return sendSuccessResponse($response, [

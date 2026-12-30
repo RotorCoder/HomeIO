@@ -341,6 +341,7 @@ function showNotifications(tab = 'recent') {
                         </div>
                         <select id="notify-log-category" class="room-input" aria-label="Kind" data-onchange="setNotifyLog('category', this.value)"><option value="">All kinds</option></select>
                     </div>
+                    ${periodNavHtml('notify')}
                     <div id="notify-log-list"></div>
                 </div>
                 <div id="notify-settings-panel" class="notify-panel" hidden></div>
@@ -349,6 +350,7 @@ function showNotifications(tab = 'recent') {
     document.body.appendChild(popup);
     popup.style.display = 'block';
     notifyLog = { days: 7, category: '' };
+    resetPeriod('notify');
     setNotifyTab(tab);
 }
 
@@ -376,10 +378,12 @@ async function loadNotificationLog() {
     const list = document.getElementById('notify-log-list');
     if (!list) return;
     document.querySelectorAll('#notify-log-range button').forEach(b => b.classList.toggle('active', Number(b.dataset.days) === notifyLog.days));
-    const asked = JSON.stringify(notifyLog);
+    showPeriodNav('notify', notifyLog.days * 24, loadNotificationLog);
+    const wanted = () => JSON.stringify(notifyLog) + periodQuery('notify', notifyLog.days * 24);
+    const asked = wanted();
     try {
-        const response = await apiFetch(`notification-log?days=${notifyLog.days}${notifyLog.category ? `&category=${encodeURIComponent(notifyLog.category)}` : ''}`);
-        if (asked !== JSON.stringify(notifyLog)) return;  // another choice since
+        const response = await apiFetch(`notification-log?days=${notifyLog.days}${periodQuery('notify', notifyLog.days * 24)}${notifyLog.category ? `&category=${encodeURIComponent(notifyLog.category)}` : ''}`);
+        if (asked !== wanted()) return;  // another choice since
         if (!response.success) throw new Error(response.error || 'Failed to load notifications');
         const select = document.getElementById('notify-log-category');
         if (select.options.length === 1) {

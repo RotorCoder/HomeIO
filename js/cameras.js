@@ -1081,6 +1081,7 @@ function showCameraSettings(tab) {
                             <button type="button" class="at-toggle camera-activity-auto" data-onclick="toggleCameraActivityAutomated()"
                                 title="Views by the screenshot login and other automated checks"><i class="fas fa-robot"></i> <span>Automated</span></button>
                         </div>
+                        ${periodNavHtml('cameras')}
                         <p class="camera-settings-note">Every live view, in the app or on a paired dashboard: room cards and the Cameras page
                             play live too, so opening HomeIO counts. Updates as it happens. Footage (recordings) isn't listed.</p>
                         <div id="camera-activity"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
@@ -1113,7 +1114,10 @@ function setCameraSettingsTab(tab) {
     if (tab === 'alerts') loadCameraAlerts();  // the same settings as Notifications > Settings (js/notifications.js)
     if (tab === 'dashboards') loadCameraViewers();
     if (tab === 'recordings') loadCameraFootage();
-    if (tab === 'activity') loadCameraActivity();
+    if (tab === 'activity') {
+        resetPeriod('cameras');
+        loadCameraActivity();
+    }
 }
 
 // Camera Settings > Activity: live views (api camera-views), redrawn when one starts or ends (homeio/live/camera-views)
@@ -1163,8 +1167,12 @@ async function loadCameraActivity() {
     const box = document.getElementById('camera-activity');
     if (!box) return;
     document.querySelectorAll('.camera-activity-range button').forEach(b => b.classList.toggle('active', Number(b.dataset.days) === cameraActivityDays));
+    showPeriodNav('cameras', cameraActivityDays * 24, loadCameraActivity);
+    const asked = () => `camera-views?days=${cameraActivityDays}${periodQuery('cameras', cameraActivityDays * 24)}`;
+    const path = asked();
     try {
-        const response = await apiFetch(`camera-views?days=${cameraActivityDays}`);
+        const response = await apiFetch(path);
+        if (path !== asked()) return;  // another period since
         if (!response.success) throw new Error(response.error || 'Failed to load');
         const offset = Date.now() / 1000 - response.now;  // the server's clock against this one
         const now = Date.now() / 1000 - offset;
@@ -1195,7 +1203,7 @@ async function loadCameraActivity() {
                 </div>`;
         }).join('');
         box.innerHTML = `
-            <div class="camera-activity-summary">${watching.length
+            <div class="camera-activity-summary" ${periodSpan('cameras', cameraActivityDays * 24).current ? '' : 'hidden'}>${watching.length
                 ? `<strong>${watching.length}</strong> live view${watching.length === 1 ? '' : 's'} open now`
                 : 'Nobody is watching right now'}</div>
             ${views.length ? `<div class="camera-activity-list">${rows}</div>` : '<p class="camera-settings-note">No live views in this time.</p>'}`;

@@ -95,15 +95,17 @@ function cameraViewEndAllRelayed(PDO $pdo) {
     homeioPublish('homeio/live/camera-views', json_encode(['ended' => true]));
 }
 
-// For the Activity tab: the newest views (watching now first), within $days
-function cameraViewList(PDO $pdo, int $days = 7, int $limit = 500) {
+// For the Activity tab: the newest views (watching now first) in a period (shared/history_period.php; one that's over: only its own)
+function cameraViewList(PDO $pdo, array $period, int $limit = 500) {
     cameraViewLogTable($pdo);
     $stmt = $pdo->prepare("SELECT id, viewer, camera, quality, via, ip, user_agent,
                                   UNIX_TIMESTAMP(started_at) AS started, UNIX_TIMESTAMP(ended_at) AS ended
-                           FROM camera_view_log WHERE started_at >= NOW() - INTERVAL ? DAY OR ended_at IS NULL
+                           FROM camera_view_log WHERE (started_at >= ? AND started_at < ?) OR (ended_at IS NULL AND ?)
                            ORDER BY ended_at IS NULL DESC, started_at DESC LIMIT ?");
-    $stmt->bindValue(1, $days, PDO::PARAM_INT);
-    $stmt->bindValue(2, $limit, PDO::PARAM_INT);
+    $stmt->bindValue(1, $period['from']);
+    $stmt->bindValue(2, $period['to']);
+    $stmt->bindValue(3, $period['complete'] ? 0 : 1, PDO::PARAM_INT);
+    $stmt->bindValue(4, $limit, PDO::PARAM_INT);
     $stmt->execute();
     return array_map(fn($r) => ['id' => (int)$r['id'], 'viewer' => $r['viewer'], 'camera' => $r['camera'],
         'quality' => $r['quality'], 'via' => $r['via'], 'ip' => $r['ip'], 'user_agent' => $r['user_agent'],

@@ -7,6 +7,7 @@
 // And utilityWatch(): after an outage, when the house has gone from the generator back to utility power.
 
 require_once __DIR__ . '/notify.php';
+require_once __DIR__ . '/history_period.php';
 
 const LINE_FRESH_SECONDS = 180;  // a plug's reading older than this doesn't count as "now"
 const LINE_ALERT_DEFAULTS = [
@@ -68,18 +69,20 @@ function linePowerNow(PDO $pdo) {
 }
 
 // History: per step, the average across plugs and the lowest and highest any plug read
-function linePowerHistory(PDO $pdo, int $hours) {
+// (params: a chosen start and end, else the last $hours)
+function linePowerHistory(PDO $pdo, int $hours, array $params = []) {
     $steps = [1 => 60, 24 => 300, 168 => 1800, 720 => 7200, 2160 => 21600];
     $hours = isset($steps[$hours]) ? $hours : 24;
     $step = $steps[$hours];
+    $period = historyPeriod($params, $hours * 3600);
     $stmt = $pdo->prepare("
         SELECT FROM_UNIXTIME(FLOOR(UNIX_TIMESTAMP(recorded_at) / $step) * $step) AS at,
                ROUND(AVG(NULLIF(voltage, 0)), 1) AS volts, MIN(NULLIF(voltage, 0)) AS volts_min, MAX(voltage) AS volts_max,
                ROUND(AVG(NULLIF(frequency, 0)), 2) AS hz, MIN(NULLIF(frequency, 0)) AS hz_min, MAX(frequency) AS hz_max
         FROM device_power_log
-        WHERE recorded_at > NOW() - INTERVAL ? HOUR AND (voltage IS NOT NULL OR frequency IS NOT NULL)
+        WHERE recorded_at >= ? AND recorded_at < ? AND (voltage IS NOT NULL OR frequency IS NOT NULL)
         GROUP BY at ORDER BY at");
-    $stmt->execute([$hours]);
+    $stmt->execute([$period['from'], $period['to']]);
     $num = fn($v) => $v === null ? null : round((float)$v, 2);
     return ['hours' => $hours, 'step' => $step, 'points' => array_map(fn($r) => ['at' => $r['at'],
         'volts' => $num($r['volts']), 'volts_min' => $num($r['volts_min']), 'volts_max' => $num($r['volts_max']),

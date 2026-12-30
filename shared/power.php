@@ -466,51 +466,53 @@ function updateFridgeState($pdo, $device, $settings, $power, $now, $previousAt, 
     }
 }
 
-// The refrigerator's stretches (cooling, heating, idle) in the last $seconds, newest first
-function fridgeModes($pdo, $deviceId, $seconds) {
+// The refrigerator's stretches (cooling, heating, idle) in a period (shared/history_period.php), newest first
+function fridgeModes($pdo, $deviceId, $period) {
     $stmt = $pdo->prepare("SELECT mode, started_at, ended_at, TIMESTAMPDIFF(SECOND, started_at, COALESCE(ended_at, NOW())) AS seconds,
                                   ROUND(energy_kwh, 5) AS energy_kwh
-                           FROM appliance_modes WHERE device = ? AND COALESCE(ended_at, NOW()) > NOW() - INTERVAL ? SECOND
+                           FROM appliance_modes WHERE device = ? AND COALESCE(ended_at, NOW()) > ? AND started_at < ?
                            ORDER BY started_at DESC, id DESC LIMIT 10000");
-    $stmt->execute([$deviceId, $seconds]);
+    $stmt->execute([$deviceId, $period['from'], $period['to']]);
     return array_map(fn($r) => ['seconds' => (int)$r['seconds'], 'energy_kwh' => (float)$r['energy_kwh']] + $r, $stmt->fetchAll(PDO::FETCH_ASSOC));
 }
 
-// When the last run before the past $hours hours began (null: none kept), to measure the time between runs from
-function pumpRunBefore($pdo, $deviceId, $hours) {
-    $stmt = $pdo->prepare("SELECT MAX(started_at) FROM appliance_cycles WHERE device = ? AND started_at < NOW() - INTERVAL ? HOUR");
-    $stmt->execute([$deviceId, (int)$hours]);
+// When the last run before $from began (null: none kept), to measure the time between runs from
+function pumpRunBefore($pdo, $deviceId, $from) {
+    $stmt = $pdo->prepare("SELECT MAX(started_at) FROM appliance_cycles WHERE device = ? AND started_at < ?");
+    $stmt->execute([$deviceId, $from]);
     return $stmt->fetchColumn() ?: null;
 }
 
-// A sump pump's runs each day for the last $days days, today (so far) last: [{day, runs, seconds}], from the first day it was
+// A sump pump's runs each day for the last $days days, today (so far) last, or of the days chosen (period: shared/history_period.php): [{day, runs, seconds}], from the first day it was
 // watched. A day without a run is 0; that first day only counts if it's all there is, as it was watched for just part of it.
-function pumpRunsPerDay($pdo, $deviceId, $days) {
+function pumpRunsPerDay($pdo, $deviceId, $days, $period) {
+    $lastDay = date('Y-m-d', $period['end'] - 1);
+    $firstDay = $period['chosen'] ? date('Y-m-d', $period['start']) : date('Y-m-d', strtotime('-' . ($days - 1) . ' days'));
     $stmt = $pdo->prepare("SELECT MIN(started_at) FROM appliance_cycles WHERE device = ?");
     $stmt->execute([$deviceId]);
     $first = $stmt->fetchColumn();
     if (!$first) return [];
     $stmt = $pdo->prepare("SELECT DATE(started_at) AS day, COUNT(*) AS runs, SUM(TIMESTAMPDIFF(SECOND, started_at, COALESCE(ended_at, NOW()))) AS seconds
-                           FROM appliance_cycles WHERE device = ? AND started_at >= CURDATE() - INTERVAL ? DAY GROUP BY day");
-    $stmt->execute([$deviceId, $days - 1]);
+                           FROM appliance_cycles WHERE device = ? AND started_at >= ? AND started_at < ? + INTERVAL 1 DAY GROUP BY day");
+    $stmt->execute([$deviceId, $firstDay, $lastDay]);
     $found = array_column($stmt->fetchAll(PDO::FETCH_ASSOC), null, 'day');
-    $from = max(date('Y-m-d', strtotime('-' . ($days - 1) . ' days')), min(date('Y-m-d'), date('Y-m-d', strtotime(substr($first, 0, 10) . ' +1 day'))));
+    $from = max($firstDay, min(date('Y-m-d'), date('Y-m-d', strtotime(substr($first, 0, 10) . ' +1 day'))));
     $out = [];
-    for ($day = $from; $day <= date('Y-m-d'); $day = date('Y-m-d', strtotime("$day +1 day"))) {
+    for ($day = $from; $day <= $lastDay; $day = date('Y-m-d', strtotime("$day +1 day"))) {
         $out[] = ['day' => $day, 'runs' => (int)($found[$day]['runs'] ?? 0), 'seconds' => (int)($found[$day]['seconds'] ?? 0)];
     }
     return $out;
 }
 
 // Its runs in blocks of $hours hours, up to now: [{at, runs, seconds}]. 6: from midnight, 6 AM, noon and 6 PM, for the last 7
-// days; 1: each of the last 24 hours. Before it was watched, runs is null: not 0, unknown.
-function pumpRunsPerBlock($pdo, $deviceId, $hours) {
-    $now = time();
-    $from = $hours === 1 ? strtotime(date('Y-m-d H:00:00', $now)) - 23 * 3600 : strtotime(date('Y-m-d', $now) . ' -6 days');
+// days; 1: each of the last 24 hours. Or of the period chosen. Before it was watched, runs is null: not 0, unknown.
+function pumpRunsPerBlock($pdo, $deviceId, $hours, $period) {
+    $now = $period['end'] - 1;
+    $from = $period['chosen'] ? $period['start'] : ($hours === 1 ? strtotime(date('Y-m-d H:00:00', $now)) - 23 * 3600 : strtotime(date('Y-m-d', $now) . ' -6 days'));
     $block = fn($t) => date('Y-m-d ', $t) . sprintf('%02d:00:00', intdiv((int)date('G', $t), $hours) * $hours);
     $stmt = $pdo->prepare("SELECT started_at, TIMESTAMPDIFF(SECOND, started_at, COALESCE(ended_at, NOW())) AS seconds FROM appliance_cycles
-                           WHERE device = ? AND started_at >= ?");
-    $stmt->execute([$deviceId, date('Y-m-d H:i:s', $from)]);
+                           WHERE device = ? AND started_at >= ? AND started_at < ?");
+    $stmt->execute([$deviceId, date('Y-m-d H:i:s', $from), $period['to']]);
     $found = [];
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $run) {
         $at = $block(strtotime($run['started_at']));

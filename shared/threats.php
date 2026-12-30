@@ -8,10 +8,46 @@ const THREATS_FILE = '/var/lib/homeio-unifi/threats.json';
 const THREAT_ALERT_GAP_SECONDS = 600;  // new high-severity alerts within this of the last phone alert wait for the next
 
 // Web requests from the internet that this server refused or couldn't find (probes for secrets, admin pages...),
-// from /usr/local/sbin/homeio-web-probes (every 5 minutes; deploy/homeio-web-probes)
-function webProbeReport() {
+// from /usr/local/sbin/homeio-web-probes (every 5 minutes; deploy/homeio-web-probes). For a chosen period
+// (shared/history_period.php) it's summed up here from the requests of its days, as periods.chosen.
+function webProbeReport($period = null) {
     $report = json_decode(@file_get_contents('/var/lib/homeio-web/probes.json') ?: 'null', true);
-    return is_array($report) ? $report : null;
+    if (!is_array($report)) return null;
+    if ($period) $report['periods'] = ['chosen' => webProbePeriod($period)];
+    return $report;
+}
+
+// The same figures homeio-web-probes makes for its periods. Its days: [[time, address, country, method, path, status, probe], ...]
+function webProbePeriod(array $period) {
+    $sum = ['requests' => 0, 'refused' => 0, 'not_found' => 0, 'other_failed' => 0, 'served' => 0, 'probes' => 0];
+    $byIp = $ipPaths = $ipCountry = $paths = $pathStatus = $pathProbe = $countries = $countryIps = $recent = [];
+    for ($day = date('Y-m-d', $period['start']); $day <= date('Y-m-d', $period['end'] - 1); $day = date('Y-m-d', strtotime("$day +1 day"))) {
+        foreach (json_decode(@file_get_contents("/var/lib/homeio-web/days/$day.json") ?: '[]', true) ?: [] as [$t, $ip, $country, $method, $path, $status, $probe]) {
+            if ($t < $period['start'] || $t >= $period['end']) continue;
+            $sum['requests']++;
+            $sum[in_array($status, [401, 403], true) ? 'refused' : ($status === 404 ? 'not_found' : ($status >= 400 ? 'other_failed' : 'served'))]++;
+            if ($probe) $sum['probes']++;
+            $byIp[$ip] = ($byIp[$ip] ?? 0) + 1;
+            $ipCountry[$ip] = $country;
+            $countries[$country ?? '??'] = ($countries[$country ?? '??'] ?? 0) + 1;
+            $countryIps[$country ?? '??'][$ip] = true;
+            if ($status < 400) continue;
+            $plain = explode('?', $path)[0];
+            $paths[$plain] = ($paths[$plain] ?? 0) + 1;
+            $pathStatus[$plain][$status] = ($pathStatus[$plain][$status] ?? 0) + 1;
+            $pathProbe[$plain] = ($pathProbe[$plain] ?? false) || $probe;
+            $ipPaths[$ip][$plain] = ($ipPaths[$ip][$plain] ?? 0) + 1;
+            $recent[] = [$t, $ip, $country, $method, $path, $status];
+        }
+        $recent = array_slice($recent, -100);  // (each day's are in order)
+    }
+    $top = function (array $counts, int $n) { arsort($counts); return array_slice($counts, 0, $n, true); };
+    $rows = fn(array $counts, callable $row) => array_map($row, array_map('strval', array_keys($counts)), $counts);
+    return $sum + ['addresses' => count($byIp),
+        'paths' => $rows($top($paths, 25), fn($p, $n) => [$p, $n, (object)$pathStatus[$p], $pathProbe[$p]]),
+        'addresses_top' => $rows($top($byIp, 15), fn($ip, $n) => [$ip, $ipCountry[$ip], $n, array_map('strval', array_keys($top($ipPaths[$ip] ?? [], 3)))]),
+        'countries' => $rows($top($countries, 20), fn($c, $n) => [$c, $n, count($countryIps[$c])]),
+        'recent' => array_reverse($recent)];
 }
 
 function threatReport() {

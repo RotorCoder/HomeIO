@@ -102,7 +102,7 @@ function noteAutoChanges($pdo) {
 // thermostat mode nor power readings.
 const IN_USE_WATTS = 3;  // unless the plug has its own (Power tab, the gear): more than most things draw in standby
 const CLIMATE_READING_GAP = 300;  // a power reading holds until the next, at most this long (they come about once a minute)
-function plugTimeline($pdo, $device, $seconds) {
+function plugTimeline($pdo, $device, $period) {  // period: shared/history_period.php
     ensureClimateTable($pdo);
     ensurePowerTables($pdo);
     $stmt = $pdo->prepare("SELECT mode FROM plug_climate WHERE device = ? AND enabled = 1");
@@ -111,9 +111,7 @@ function plugTimeline($pdo, $device, $seconds) {
     $stmt = $pdo->prepare("SELECT in_use_watts FROM devices WHERE device = ?");
     $stmt->execute([$device]);
     $least = $mode === 'heat' ? HEATING_WATTS_MIN : (float)($stmt->fetchColumn() ?: IN_USE_WATTS);
-    $end = time();
-    $start = $end - $seconds;
-    $since = date('Y-m-d H:i:s', $start);
+    ['start' => $start, 'end' => $end, 'from' => $since, 'to' => $until] = $period;
     // The stretches during which $is(row) held, each row lasting until the next one; the first may be from before the start
     $stretches = function ($rows, $time, $is, $longest = null) use ($start, $end) {
         $out = [];
@@ -129,10 +127,10 @@ function plugTimeline($pdo, $device, $seconds) {
         }
         return $out;
     };
-    $rows = function ($table, $time, $columns) use ($pdo, $device, $since) {
+    $rows = function ($table, $time, $columns) use ($pdo, $device, $since, $until) {
         $stmt = $pdo->prepare("(SELECT id, $time, $columns FROM $table WHERE device = ? AND $time < ? ORDER BY $time DESC, id DESC LIMIT 1)
-                               UNION ALL (SELECT id, $time, $columns FROM $table WHERE device = ? AND $time >= ?) ORDER BY $time, id");
-        $stmt->execute([$device, $since, $device, $since]);
+                               UNION ALL (SELECT id, $time, $columns FROM $table WHERE device = ? AND $time >= ? AND $time < ?) ORDER BY $time, id");
+        $stmt->execute([$device, $since, $device, $since, $until]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     };
     $states = $rows('device_state_log', 'changed_at', 'power_state, online');

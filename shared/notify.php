@@ -81,12 +81,13 @@ function logNotification($title, $message, $priority, $category, $picture, array
     }
 }
 
-function notificationLog($pdo, $days, $category = null, $limit = 500) {
+// period: shared/history_period.php
+function notificationLog($pdo, $period, $category = null, $limit = 500) {
     ensureNotificationLog($pdo);
     $stmt = $pdo->prepare("SELECT id, sent_at AS at, title, message, priority, category, picture, recipients FROM notification_log
-                           WHERE sent_at > NOW() - INTERVAL " . max(1, min(NOTIFY_LOG_DAYS, (int)$days)) . " DAY"
+                           WHERE sent_at >= ? AND sent_at < ?"
         . ($category !== null ? ' AND category = ?' : '') . " ORDER BY id DESC LIMIT " . (int)$limit);
-    $stmt->execute($category !== null ? [$category] : []);
+    $stmt->execute(array_merge([$period['from'], $period['to']], $category !== null ? [$category] : []));
     return array_map(fn($r) => ['priority' => (int)$r['priority'], 'picture' => (bool)$r['picture'],
                                 'recipients' => json_decode($r['recipients'], true) ?: []] + $r, $stmt->fetchAll(PDO::FETCH_ASSOC));
 }

@@ -18,6 +18,7 @@ function powerViewHtml() {
                         <button type="button" data-hours="${hours}" data-onclick="loadPowerHistory(${hours})">${label}</button>`).join('')}
                 </div>
             </div>
+            ${periodNavHtml('power')}
             <div class="history-stats pv-stats"></div>
             <div class="tstat-history-chart">
                 <canvas class="pv-canvas"></canvas>
@@ -66,6 +67,7 @@ function pv(selector) {
 // Show a device's power history in a box (the settings' Power tab), replacing any view showing
 function mountPowerView(container, deviceId, hours = POWER_DEFAULT_HOURS) {
     unmountPowerView();
+    resetPeriod('power');
     container.innerHTML = powerViewHtml();
     powerView = { root: container, device: deviceId, hours };
     // The figures' places, blank until they're in, so the graph doesn't move
@@ -132,12 +134,14 @@ async function loadPowerHistory(hours) {
     view.hours = hours;
     view.root.querySelectorAll('.pv-range button').forEach(button =>
         button.classList.toggle('active', Number(button.dataset.hours) === hours));
+    showPeriodNav('power', hours, loadPowerHistory);
+    const asked = periodQuery('power', hours);
     const stats = pv('.pv-stats');
     if (!stats) return;
     try {
-        const response = await apiFetch(`power-history?device=${encodeURIComponent(view.device)}&hours=${hours}`);
+        const response = await apiFetch(`power-history?device=${encodeURIComponent(view.device)}&hours=${hours}${asked}`);
         if (!response.success) throw new Error(response.error || 'Failed to load power history');
-        if (powerView !== view || hours !== view.hours || !view.root.isConnected) return;  // closed or changed meanwhile
+        if (powerView !== view || hours !== view.hours || asked !== periodQuery('power', hours) || !view.root.isConnected) return;  // closed or changed meanwhile
         stats.classList.remove('stats-loading');
         renderPowerStats(response, hours);
         renderPowerChart(response, hours);
@@ -147,6 +151,11 @@ async function loadPowerHistory(hours) {
         stats.classList.remove('stats-loading');
         stats.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
     }
+}
+
+// "24 h", or the day chosen
+function powerPeriodText(hours, key = 'power') {
+    return periodSpan(key, hours).chosen ? periodText(key, hours) : hours === 1 ? '60 min' : hours === 24 ? '24 h' : `${hours / 24} days`;
 }
 
 function renderPowerStats(data, hours) {
@@ -162,8 +171,9 @@ function renderPowerStats(data, hours) {
     const peak = points.length ? points.reduce((a, b) => b.max > a.max ? b : a) : null;
     const average = points.length ? points.reduce((sum, p) => sum + p.avg, 0) / points.length : null;
 
+    // What it draws now isn't about a chosen day
     pv('.pv-stats').innerHTML = `
-        <div class="history-stat">
+        <div class="history-stat" ${periodSpan('power', hours).chosen ? 'hidden' : ''}>
             <span class="history-stat-label">Now</span>
             <span><i class="fas fa-bolt"></i> ${escapeHtml(now)}${current.at ? ` <small>${when(current.at)}</small>` : ''}</span>
             ${current.online && current.voltage ? `<span><small>${current.voltage.toFixed(1)} V</small></span>` : ''}
@@ -176,7 +186,7 @@ function renderPowerStats(data, hours) {
         <div class="history-stat">
             <span class="history-stat-label">Energy</span>
             <span>${data.energy_measured ? '' : '≈ '}${data.energy_kwh.toFixed(data.energy_kwh < 10 ? 2 : 1)} kWh · ${formatEnergyCost(data.energy_kwh, data.rate)}</span>
-            <span><small>${hours === 1 ? '60 min' : hours === 24 ? '24 h' : `${hours / 24} days`}</small></span>
+            <span><small>${powerPeriodText(hours)}</small></span>
         </div>`;
 }
 
@@ -184,19 +194,20 @@ function renderPowerStats(data, hours) {
 // How many hours of the period (hours long) the stats cover: from its start, or from the first run if that was later
 // (a device added during the period: the hours before it was watched don't count)
 function statsHours(runs, hours) {
-    if (hours <= 1) return hours;  // the last hour: it was watched throughout
+    const { start, to, chosen, current } = periodSpan('activity', hours);
+    if (hours <= 1 || (chosen && hours <= 48)) return current ? Math.max((to - start) / 3600000, 1 / 60) : (to - start) / 3600000;  // the last hour, or a day chosen: it was watched throughout
     const starts = runs.map(run => parseLocalTimestamp(run.started_at).getTime()).filter(t => !isNaN(t));
-    if (!starts.length) return hours;
-    const covered = (Date.now() - Math.max(Math.min(...starts), Date.now() - hours * 3600000)) / 3600000;
+    if (!starts.length) return (to - start) / 3600000;
+    const covered = (to - Math.max(Math.min(...starts), start)) / 3600000;
     return Math.max(covered, 1 / 60);
 }
 
-// Seconds of a run inside the period (the last `hours`): one that began before it counts from the period's start
+// Seconds of a run inside the period (Activity's: js/date-range.js): one that began before it counts from the period's start
 function secondsInPeriod(run, hours) {
-    const from = Date.now() - hours * 3600000;
+    const { start: from, to } = periodSpan('activity', hours);
     const start = parseLocalTimestamp(run.started_at).getTime();
     const end = start + run.seconds * 1000;
-    return isNaN(start) ? run.seconds : Math.max(0, (end - Math.max(start, from)) / 1000);
+    return isNaN(start) ? run.seconds : Math.max(0, (Math.min(end, to) - Math.max(start, from)) / 1000);
 }
 
 // A long time as "15 h 5 min", a short one as "45 s" / "3 min 16 s"
@@ -208,24 +219,25 @@ function formatLongSeconds(seconds) {
 // runs) and the total time. Shared with Activity.
 // Runs a day at the average time between runs, start to start: the runs given (newest first) and the one before them. The
 // wait since the last run counts too once it's longer than that average, so the number drops as the pump slows down
-function runsPerDayByGap(runs, before) {
+function runsPerDayByGap(runs, before, now = Date.now()) {
     const starts = [...new Set([...runs.map(run => run.started_at), before])].filter(Boolean)  // (one under way as the hour began is both)
        .map(at => parseLocalTimestamp(at).getTime()).sort((a, b) => a - b);
     if (!starts.length) return 0;
     const between = starts[starts.length - 1] - starts[0], gaps = starts.length - 1;
-    const waited = Date.now() - starts[starts.length - 1];
+    const waited = now - starts[starts.length - 1];
     const gap = !gaps ? waited : waited > between / gaps ? (between + waited) / (gaps + 1) : between / gaps;
     return 86400000 / Math.max(gap, 1000);
 }
 
 function runStatsHtml(runs, hours, perDay = null, before = null) {  // perDay: 7, 30 or 90 days, each day's (the average is then of whole days; else the pace of the period; the last hour's from the time between runs, before: the run ahead of it)
-    const whole = perDay?.length > 1 ? perDay.slice(0, -1) : null;
+    const { current, to } = periodSpan('activity', hours);
+    const whole = !current && perDay?.length ? perDay : perDay?.length > 1 ? perDay.slice(0, -1) : null;  // (today isn't)
     const daily = whole ? whole.reduce((sum, d) => sum + d.runs, 0) / whole.length : null;
     const span = statsHours(runs, hours);
     const done = runs.filter(run => run.ended_at);
     const average = done.length ? done.reduce((sum, run) => sum + run.seconds, 0) / done.length : null;
     const total = runs.reduce((sum, run) => sum + secondsInPeriod(run, hours), 0);
-    const pace = hours <= 1 ? runsPerDayByGap(runs, before) : runs.length / span * 24;
+    const pace = hours <= 1 ? runsPerDayByGap(runs, before, to) : runs.length / span * 24;
     return `
         <div class="history-stats pump-stats">
             <div class="history-stat"><span class="history-stat-label">Runs</span><span>${runs.length}</span></div>
@@ -315,7 +327,8 @@ async function pumpWater() {
 // (blocks: its runs in each 6 hours): four bars a day, each the pace of its 6 hours (its runs, times four), over the day's name
 // and total. 24 hours (blocks of an hour, no days): its runs each hour, as they are (one run more would be 24 a day more). The last bar is lighter: its time isn't up.
 // water (90, 30 or 7 days: pumpWater): rain and snowmelt in a strip of their own above, over the same days or 6 hours. Drawn by js/activity.js.
-function pumpDaysChart(canvas, days, blocks = null, water = null) {
+// current: the last bar is still going (not in a period that's over).
+function pumpDaysChart(canvas, days, blocks = null, water = null, current = true) {
     const hourly = !days;
     const size = hourly ? 1 : 6;  // hours in a block
     const date = d => parseLocalTimestamp(`${d.day} 12:00:00`);
@@ -332,11 +345,11 @@ function pumpDaysChart(canvas, days, blocks = null, water = null) {
     const wettest = water ? Math.max(0.25, ...bars.map(b => (b.water ? b.water.rain + b.water.melt : 0))) : 0;
     const strip = { yAxisID: 'water', stack: 'water', grouped: false, categoryPercentage: .92, barPercentage: .88 };
     // The rest of today still has its place, so its name is under the middle of it
-    while (blocks && !hourly && bars.length % 4) {
+    while (blocks && !hourly && current && bars.length % 4) {
         const hour = bars.length % 4 * 6, today = new Date();
         bars.push({ runs: null, value: null, hour, title: '', label: hour === 12 ? [today.toLocaleDateString([], { weekday: 'short' }), String(days[days.length - 1].runs)] : '' });
     }
-    const now = blocks ? blocks.length - 1 : days.length - 1;
+    const now = !current ? -1 : blocks ? blocks.length - 1 : days.length - 1;
     const dark = document.documentElement.dataset.theme === 'dark';
     return new Chart(canvas.getContext('2d'), {
         type: 'bar',
@@ -412,9 +425,12 @@ function renderPowerLine(data, hours) {
         if (!lows.length) return '–';
         return `${Math.min(...lows).toFixed(digits)}–${Math.max(...highs).toFixed(digits)} ${unit}`;
     };
-    const period = hours === 1 ? '60 min' : hours === 24 ? '24 h' : `${hours / 24} days`;
+    const span = periodSpan('power', hours);
+    const period = powerPeriodText(hours);
+    const measured = line.filter(p => p.volts !== null);  // a chosen period: its average
+    const volts = span.chosen ? measured.reduce((sum, p) => sum + p.volts, 0) / measured.length || null : data.current?.voltage;
     pv('.pv-line-stats').classList.remove('stats-loading');
-    pv('.pv-line-stats').innerHTML = powerLineStatsHtml(data.current?.voltage, `${range('volts_min', 'volts_max', 'V', 1)} · ${period}`);
+    pv('.pv-line-stats').innerHTML = powerLineStatsHtml(volts, `${range('volts_min', 'volts_max', 'V', 1)} · ${period}`);
     const canvas = pv('.pv-line-canvas');
     pv('.pv-line-chart').style.display = line.length ? '' : 'none';
     if (!line.length) return;
@@ -443,8 +459,8 @@ function renderPowerLine(data, hours) {
             scales: {
                 x: {
                     type: 'time',
-                    min: Date.now() - hours * 3600000,
-                    max: Date.now(),
+                    min: periodSpan('power', hours).start,
+                    max: periodSpan('power', hours).end,
                     time: { unit: hours === 1 ? 'minute' : hours === 24 ? 'hour' : 'day', stepSize: hours === 1 ? (innerWidth < 700 ? 20 : 10) : undefined },
                     ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 12 }
                 },
@@ -520,8 +536,8 @@ function renderPowerChart(data, hours) {
             scales: {
                 x: {
                     type: 'time',
-                    min: Date.now() - hours * 3600000,
-                    max: Date.now(),
+                    min: periodSpan('power', hours).start,
+                    max: periodSpan('power', hours).end,
                     time: { unit: hours === 1 ? 'minute' : hours === 24 ? 'hour' : 'day', stepSize: hours === 1 ? (innerWidth < 700 ? 20 : 10) : undefined },
                     ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 12 }
                 },
