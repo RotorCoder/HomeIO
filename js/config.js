@@ -35,10 +35,16 @@ async function loadConfigConnection(deviceId) {
         if (c.ip) lines.push(`${escapeHtml(c.ip)}${c.experience !== null && c.experience !== undefined ? ` · Wi-Fi experience ${c.experience}%` : ''}${c.online === false ? ' · offline' : ''}`);
         if (c.note) lines.push(escapeHtml(c.note));
         box.innerHTML = `<div><i class="fas ${icon}"></i> <strong>${escapeHtml(c.type)}</strong>${c.via ? ` · ${escapeHtml(c.via)}` : ''}${signal ? ` · ${signal}` : ''}</div>
-            ${lines.map(l => `<small>${l}</small>`).join('')}`;
+            ${lines.map(l => `<small>${l}</small>`).join('')}
+            ${c.signal_kind ? `<button type="button" class="data-table-btn" data-onclick="showConfigSignal()"><i class="fas fa-signal"></i> Signal graph</button>` : ''}`;
     } catch (error) {
         box.innerHTML = `<small>Couldn't check: ${escapeHtml(error.message)}</small>`;
     }
+}
+
+// Its signal over time (js/signal-history.js)
+function showConfigSignal() {
+    showSignalHistory(document.getElementById('config-device-id').value, document.getElementById('config-device-title').textContent.trim());
 }
 
 async function showConfigMenu(deviceId) {

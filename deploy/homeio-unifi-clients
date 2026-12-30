@@ -39,6 +39,9 @@ const out = {
     {$sort: {time: -1}},
     {$group: {_id: "$user", signal: {$first: "$signal"}, satisfaction: {$first: "$satisfaction"}}}
   ]).toArray().map(r => [r._id, Math.round(num(r.signal)), r.satisfaction == null ? null : Math.round(num(r.satisfaction))]),
+  // ...and every 5-minute signal of the last 2 hours, for the devices' signal history (shared/device_signal.php)
+  signals: s.stat_5minutes.find({o: "user", time: {$gte: now - 2 * H}, signal: {$exists: true}}, {user: 1, time: 1, signal: 1, _id: 0})
+    .sort({time: 1}).toArray().map(r => [r.user, Math.round(num(r.time) / 1000), Math.round(num(r.signal))]),
   hourly: rows("stat_hourly", now - 7 * D, now + H),
   daily: rows("stat_daily", now - 91 * D, now + D),
   hourEnd: hourEnd, dayEnd: dayEnd,
@@ -176,7 +179,10 @@ def main():
         clients.append({**u, 'usage': {p: [round(v[0]), round(v[1])] for p, v in usage.get(mac, {}).items()},
                         'hourly': sorted([t, round(v[0]), round(v[1])] for t, v in s.get('hourly', {}).items()),
                         'daily': sorted([t, round(v[0]), round(v[1])] for t, v in s.get('daily', {}).items())})
-    report = {'generated': int(time.time()), 'clients': clients}
+    recent = {}  # mac -> [[time (s), dBm], ...]
+    for mac, t, dbm in data.get('signals', []):
+        recent.setdefault(mac, []).append([t, dbm])
+    report = {'generated': int(time.time()), 'clients': clients, 'signals': recent}
     write_threats(data)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     tmp = OUT + '.tmp'

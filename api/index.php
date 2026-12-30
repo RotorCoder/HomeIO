@@ -36,7 +36,7 @@ require __DIR__ . '/../shared/ip_guard.php';
 require __DIR__ . '/../shared/certs.php';
 require __DIR__ . '/../shared/device_network.php';
 require __DIR__ . '/../shared/zigbee_map.php';
-require __DIR__ . '/../shared/comfort_zones.php';
+require_once __DIR__ . '/../shared/comfort_zones.php';
 require __DIR__ . '/../shared/camera_privacy.php';
 require __DIR__ . '/../shared/camera_viewers.php';
 require __DIR__ . '/../shared/lg.php';
@@ -44,6 +44,7 @@ require __DIR__ . '/../shared/room_access.php';
 require __DIR__ . '/../shared/camera_view_log.php';
 require __DIR__ . '/../shared/line_power.php';
 require __DIR__ . '/../shared/fuel.php';
+require_once __DIR__ . '/../shared/device_signal.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 require __DIR__ . '/sensi.php';
@@ -4067,6 +4068,23 @@ $app->get('/device-connection', function (Request $request, Response $response) 
         validateRequiredParams($request->getQueryParams(), ['device']);
         return sendSuccessResponse($response, ['connection' => deviceConnection(getDatabaseConnection($config), $config,
             $request->getQueryParams()['device'])]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+// A device's signal over time (js/signal-history.js, shared/device_signal.php): Wi-Fi in dBm, or Zigbee link quality
+$app->get('/device-signal-history', function (Request $request, Response $response) use ($config) {
+    try {
+        $params = $request->getQueryParams();
+        validateRequiredParams($params, ['device']);
+        $steps = [1 => 60, 24 => 300, 168 => 1800, 720 => 7200, 2160 => 21600, 8760 => 86400];
+        $hours = (int)($params['hours'] ?? 24);
+        if (!isset($steps[$hours])) throw new Exception('hours must be 1, 24, 168, 720, 2160 or 8760');
+        $pdo = getDatabaseConnection($config);
+        $kind = deviceConnection($pdo, $config, $params['device'])['signal_kind'] ?? null;
+        if (!$kind) throw new Exception('This device has no signal to show');
+        return sendSuccessResponse($response, deviceSignalHistory($pdo, $params['device'], $kind, historyPeriod($params, $hours * 3600), $steps[$hours]));
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }

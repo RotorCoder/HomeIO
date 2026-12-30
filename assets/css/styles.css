@@ -11725,6 +11725,7 @@ html[data-theme="dark"] .battery-charger.on {
 	#electricity-popup .popup-content,
 	#laundry-popup .popup-content,
 	#power-popup .popup-content,
+	#signal-popup .popup-content,
 	#activity-popup .popup-content {
 		padding-left: 4px;
 		padding-right: 4px;
@@ -11747,6 +11748,7 @@ html[data-theme="dark"] .battery-charger.on {
 		padding-right: 0;
 	}
 	#power-popup .tstat-history-chart,
+	#signal-popup .tstat-history-chart,
 	#thermostat-history-popup .tstat-history-chart {
 		padding-left: 0;
 		padding-right: 0;
@@ -11755,6 +11757,7 @@ html[data-theme="dark"] .battery-charger.on {
 	}
 	#thermostat-history-popup .tstat-history,
 	#power-popup .power-view,
+	#signal-popup .power-view,
 	#history-popup .tstat-history {
 		padding-left: 0;
 		padding-right: 0;
@@ -11979,4 +11982,18 @@ html[data-theme="dark"] .choice-summary {
 html[data-theme="dark"] .choice-list .choice-item {
 	border-color: #3a3a3a;
 	color: #e6e6e6;
+}
+
+/* A device's signal over time (js/signal-history.js), from the Connection row of its settings */
+.config-connection .data-table-btn {
+	margin-top: .5rem;
+}
+#signal-popup .data-table-btn {
+	margin-top: 0;
+}
+#signal-popup .tstat-history-chart {
+	height: clamp(200px, calc(100dvh - 385px), 460px);
+}
+body > #signal-popup ~ .data-table-popup {
+	z-index: 10020;  /* its Table opens over it */
 }

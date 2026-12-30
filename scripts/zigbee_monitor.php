@@ -20,6 +20,7 @@ require_once __DIR__ . '/../config/config.php';
 require $config['sharedpath'].'/logger.php';
 require_once __DIR__ . '/../shared/power.php';
 require_once __DIR__ . '/../shared/mqtt.php';
+require_once __DIR__ . '/../shared/device_signal.php';
 require_once __DIR__ . '/../shared/zigbee_sensors.php';  // temperature/humidity sensors become thermometers
 
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
@@ -211,6 +212,7 @@ function handleState($dev, $data, $name = null) {
     $update->execute($args);
     if (isset($data['linkquality']) && is_numeric($data['linkquality'])) {
         $pdo->prepare("UPDATE zigbee_devices SET linkquality = ?, lq_at = NOW() WHERE device = ?")->execute([(int)$data['linkquality'], $id]);
+        recordZigbeeSignal($pdo, $id, (int)$data['linkquality']);  // its Signal graph (shared/device_signal.php)
     }
     if ($update->rowCount()) homeioNudge('zigbee');  // pages show it now (scripts/event_hub.php)
 

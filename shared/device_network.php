@@ -8,6 +8,7 @@
 //   ("Sensi-..."); this server: its own addresses
 // Zigbee, Hue bulbs and Bluetooth sensors aren't on the network, so they have no client.
 require_once __DIR__ . '/schema_cache.php';
+require_once __DIR__ . '/comfort_zones.php';
 
 function ensureDeviceNetworkTable($pdo) {
     static $done = false;
@@ -98,6 +99,14 @@ function linkNetworkClients($pdo, $config, array $clients) {
     return $clients;
 }
 
+// The network client (from the report, clients.json) a homeioNetworkDevices() device is, or null
+function deviceNetworkClient(array $device, array $report) {
+    foreach ($report['clients'] ?? [] as $c) {
+        if (($device['mac'] && normalizeMac($c['mac']) === $device['mac']) || ($device['ip'] && $c['ip'] === $device['ip'])) return $c;
+    }
+    return null;
+}
+
 // A device's connection for its settings (Connection row, js/config.js): how it's connected, through what, and how
 // strong the signal is, with a plain verdict. Wi-Fi: the UniFi controller's latest reading of it (dBm, from the
 // Network Clients summary); Zigbee: the link quality the dongle last heard it with, plus the last Zigbee Map scan
@@ -114,8 +123,9 @@ function deviceConnection($pdo, $config, $deviceId) {
         $stmt->execute([$deviceId]);
         $z = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$z) return ['type' => 'Zigbee'];
-        $level = fn($lqi) => $lqi === null ? null : ($lqi >= 100 ? 'good' : ($lqi >= 50 ? 'fair' : 'weak'));
-        $out = ['type' => 'Zigbee', 'via' => 'Zigbee2MQTT', 'signal' => $z['linkquality'] === null ? null : (int)$z['linkquality'],
+        [$fair, $good] = comfortZones($pdo)['link'];  // as its Signal graph's zones (Sensors > Config)
+        $level = fn($lqi) => $lqi === null ? null : ($lqi >= $good ? 'good' : ($lqi >= $fair ? 'fair' : 'weak'));
+        $out = ['type' => 'Zigbee', 'signal_kind' => 'zigbee', 'via' => 'Zigbee2MQTT', 'signal' => $z['linkquality'] === null ? null : (int)$z['linkquality'],
                 'unit' => 'link quality (0-255)', 'level' => $level($z['linkquality'] === null ? null : (int)$z['linkquality']),
                 'signal_at' => $z['lq_at']];
         $map = function_exists('lastZigbeeMap') ? lastZigbeeMap($pdo) : null;
@@ -150,21 +160,19 @@ function deviceConnection($pdo, $config, $deviceId) {
     // Wi-Fi (or wired) devices: the network client it is (as Network Clients matches them)
     $mine = array_values(array_filter(homeioNetworkDevices($pdo, $config), fn($d) => ($d['device'] ?? null) === $deviceId))[0] ?? null;
     $report = json_decode(@file_get_contents('/var/lib/homeio-unifi/clients.json') ?: 'null', true);
-    $client = null;
-    foreach ($mine && $report ? $report['clients'] : [] as $c) {
-        if (($mine['mac'] && normalizeMac($c['mac']) === $mine['mac']) || ($mine['ip'] && $c['ip'] === $mine['ip'])) { $client = $c; break; }
-    }
+    $client = $mine && $report ? deviceNetworkClient($mine, $report) : null;
     if (!$client) {
         return ['type' => in_array($brand, ['kasa', 'vesync', 'govee', 'lg', 'midea'], true) ? 'Wi-Fi' : 'Unknown',
                 'note' => 'Not found among the network clients' . ($brand === 'govee' ? ' (some Govee lights hide their network address)' : '')];
     }
     $band = ['ng' => '2.4 GHz', 'na' => '5 GHz', '6e' => '6 GHz'][$client['radio'] ?? ''] ?? null;
     $dbm = $client['signal'] ?? null;
-    return ['type' => $client['wired'] ? 'Wired' : 'Wi-Fi',
+    [$fair, $good] = comfortZones($pdo)['wifi'];
+    return ['type' => $client['wired'] ? 'Wired' : 'Wi-Fi', 'signal_kind' => $client['wired'] ? null : 'wifi',
             'via' => $client['wired'] ? trim(($client['uplink'] ?? '') . (!empty($client['port']) ? " port {$client['port']}" : ''))
                                       : trim(($client['uplink'] ?? '') . ($band ? " $band" : '')),
             'signal' => $client['wired'] ? null : $dbm, 'unit' => 'dBm',
-            'level' => $client['wired'] || $dbm === null ? null : ($dbm >= -60 ? 'good' : ($dbm >= -70 ? 'fair' : 'weak')),
+            'level' => $client['wired'] || $dbm === null ? null : ($dbm >= $good ? 'good' : ($dbm >= $fair ? 'fair' : 'weak')),
             'experience' => $client['satisfaction'] ?? null, 'online' => $client['online'] ?? null,
             'ip' => $client['ip'] ?? null, 'mac' => $client['mac'] ?? null, 'since' => $client['since'] ?? null];
 }
