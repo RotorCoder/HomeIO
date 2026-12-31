@@ -252,7 +252,7 @@ function showThermostatModePicker(id) {
 
 // Settings (from the ⚙ button, or tap and hold on phones): which rooms show the thermostat.
 // Ticking a room saves straight away.
-// Settings, in tabs like a device's: History / Efficiency / Activity / General (its rooms too); it opens on History
+// Settings, in tabs like a device's: Activity / History / Efficiency / General (its rooms too); it opens on Activity
 function showThermostatSettings(id) {
     const t = thermostatById(id);
     if (!t) return;
@@ -271,9 +271,9 @@ function showThermostatSettings(id) {
             </div>
             <div class="popup-content">
                 <div class="config-tabs" role="tablist" aria-label="Settings">
+                    <button type="button" role="tab" data-tab="activity" data-onclick="setThermostatTab('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
                     <button type="button" role="tab" data-tab="history" data-onclick="setThermostatTab('history')"><i class="fas fa-chart-line"></i> History</button>
                     <button type="button" role="tab" data-tab="efficiency" data-onclick="setThermostatTab('efficiency')"><i class="fas fa-gauge-high"></i> Efficiency</button>
-                    <button type="button" role="tab" data-tab="activity" data-onclick="setThermostatTab('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
                     <button type="button" role="tab" data-tab="general" data-onclick="setThermostatTab('general')"><i class="fas fa-sliders"></i> General</button>
                 </div>
                 <div id="thermostat-config-form">
@@ -305,7 +305,7 @@ function showThermostatSettings(id) {
         </div>`;
     document.body.appendChild(popup);
     popup.style.display = 'block';
-    setThermostatTab('history');
+    setThermostatTab('activity');
 }
 
 function hideThermostatSettings() {

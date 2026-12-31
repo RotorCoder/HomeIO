@@ -13,6 +13,7 @@ require_once __DIR__ . '/../shared/command_wake.php';
 require_once __DIR__ . '/../shared/activity.php';
 require_once __DIR__ . '/../shared/sensi.php';
 require_once __DIR__ . '/../shared/mqtt.php';
+require_once __DIR__ . '/../shared/thermostat_changes.php';
 
 const SENSI_OAUTH_URL = 'https://oauth.sensiapi.io/token';
 const SENSI_CLIENT_ID = 'fleet';
@@ -205,6 +206,7 @@ function storeSensiState($pdo, $devices, $log) {
         // Changes waiting for it while it's offline stay on its card (sendSensiCommands holds them)
         $pdo->prepare("SET @waiting = EXISTS(SELECT 1 FROM command_queue WHERE brand = 'sensi' AND status = 'pending' AND device = ?)")
             ->execute([$device['icd_id']]);
+        $before = thermostatLastReading($pdo, $device['icd_id']);
         $stmt->execute([
             'id' => $device['icd_id'],
             'name' => $device['registration']['name'] ?? 'Thermostat',
@@ -239,6 +241,9 @@ function storeSensiState($pdo, $devices, $log) {
             (int)($demand['heat'] ?? 0), (int)($demand['aux'] ?? 0), (int)($demand['cool'] ?? 0), (int)($demand['fan'] ?? 0),
             $s['hold_mode'] ?? null, ($s['status'] ?? '') === 'online' ? 1 : 0
         ]);
+
+        // What was changed on its buttons or in the Sensi app goes in the Activity log (shared/thermostat_changes.php)
+        logThermostatOutsideChanges($pdo, $device['icd_id'], $device['registration']['name'] ?? 'Thermostat', $before, $s);
 
         // Fan turned On (here, in the Sensi app or at the thermostat) starts its timer (the thermostat's settings;
         // none when set to stay on); Auto clears it

@@ -27,7 +27,7 @@ function ensureActivityTable($pdo) {
     schemaMarkReady(__FUNCTION__, __FILE__);
 }
 
-// source_type: 'user' (source_name = username) or 'auto' (source_name = what did it, e.g. "Fan timer").
+// source_type: 'user' (source_name = username, or "Thermostat or Sensi app": shared/thermostat_changes.php) or 'auto' (source_name = what did it, e.g. "Fan timer").
 // command uses the command_queue shape, e.g. ['name' => 'turn', 'value' => 'off']. Never lets a logging
 // failure stop the action itself. at: when it happened, if not now (e.g. a load found later to have ended earlier).
 function logActivity($pdo, $sourceType, $sourceName, $targetType, $targetId, $targetName, array $command, $at = null) {
