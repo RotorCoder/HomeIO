@@ -21,7 +21,7 @@ function mountEfficiency(container, id) {
                 <button type="button" class="login-range-btn" data-mode="heat" data-onclick="setEfficiencyMode('heat')"><i class="fas fa-fire"></i> Heating</button>
                 <button type="button" class="login-range-btn" data-mode="cool" data-onclick="setEfficiencyMode('cool')"><i class="fas fa-snowflake"></i> Cooling</button>
             </div>
-            <div class="login-summary efficiency-summary stats-loading">${efficiencyTiles([['–', 'Ran'], ['–', 'For the weather'], ['–', 'Avg outside'], ['–', 'Gas']])}</div>
+            <div class="login-summary efficiency-summary stats-loading">${efficiencyTiles([['–', 'Ran'], ['–', 'For the weather'], ['–', 'Avg outside'], ['–', 'Gas + blower']])}</div>
             <div class="tstat-history-chart"><canvas class="efficiency-canvas"></canvas><div class="power-empty efficiency-empty" style="display: none;"></div></div>
             <div class="tstat-history-legend efficiency-legend"></div>
             <div class="efficiency-more"></div>
@@ -83,6 +83,15 @@ function efficiencyGasCost(hours, settings) {
     return hours * settings.furnace_btu / settings.btu_per_ccf * settings.gas_price;
 }
 
+// The furnace's electricity, kWh: its blower while heating, and the fan by itself
+function efficiencyBlowerKwh(hours, fan, settings) {
+    return (hours * settings.blower_watts + fan * settings.fan_watts) / 1000;
+}
+
+function efficiencyBlowerCost(hours, fan, settings) {
+    return efficiencyBlowerKwh(hours, fan, settings) * settings.electric_price;
+}
+
 const efficiencyRunText = hours => formatRunTime(hours * 3600);
 const efficiencyDollars = cost => `$${cost.toFixed(cost >= 20 ? 0 : 2)}`;
 const efficiencyDay = (day, options = { weekday: 'short', month: 'short', day: 'numeric' }) => parseLocalTimestamp(`${day} 12:00:00`).toLocaleDateString([], options);
@@ -95,7 +104,7 @@ function renderEfficiency(view) {
         [total.days ? efficiencyRunText(total.hours) : '–', heat ? 'Heat ran' : 'Cooling ran'],
         [score.text, 'For the weather', score.cls],
         [tempText(total.out), 'Avg outside'],
-        heat ? [total.days ? `≈ ${efficiencyDollars(efficiencyGasCost(total.hours, settings))}` : '–', 'Gas'] : [tempText(total.in), 'Avg inside']]);
+        heat ? [total.days ? `≈ ${efficiencyDollars(efficiencyGasCost(total.hours, settings) + efficiencyBlowerCost(total.hours, total.fan, settings))}` : '–', 'Gas + blower'] : [tempText(total.in), 'Avg inside']]);
     drawEfficiencyChart(view);
 
     const ran = months.filter(m => m.hours > 0);
@@ -106,19 +115,23 @@ function renderEfficiency(view) {
     }
     if (degree) {
         const step = tempUnitC() ? 1.8 : 1;  // a degree in the person's unit
-        const cost = heat ? `, about ${efficiencyDollars(efficiencyGasCost(degree.hours * step * 30, settings))} a month` : '';
+        const cost = heat ? `, about ${efficiencyDollars(efficiencyGasCost(degree.hours * step * 30, settings) + efficiencyBlowerCost(degree.hours * step * 30, 0, settings))} a month` : '';
         lines.push(`<strong>1° ${heat ? 'lower' : 'higher'}, all day:</strong> about ${efficiencyRunText(degree.hours * step)} less ${word} a day (${Math.round(degree.share * step * 100)}%)${cost}.`);
         lines.push(`<strong>3° ${heat ? 'lower' : 'higher'} for 8 hours a night:</strong> at most about the same, as the house takes a while to ${heat ? 'cool' : 'warm'}.`);
+    }
+    if (heat && total.days) {
+        const cost = (hours, fan) => efficiencyDollars(efficiencyBlowerCost(hours, fan, settings));
+        lines.splice(latest?.expected ? 1 : 0, 0, `<strong>Blower, this period:</strong> about ${Math.round(efficiencyBlowerKwh(total.hours, total.fan, settings))} kWh, ${cost(total.hours, total.fan)}: ${cost(total.hours, 0)} while heating (${efficiencyRunText(total.hours)}) and ${cost(0, total.fan)} for the fan by itself (${efficiencyRunText(total.fan)}).`);
     }
     root.querySelector('.efficiency-more').innerHTML = `
         ${lines.map(line => `<p>${line}</p>`).join('')}
         ${ran.length ? `<h4>By month</h4>
         <div class="history-table-container"><table class="history-table">
-            <thead><tr><th>Month</th><th>Ran a day</th><th>Outside</th><th>For the weather</th>${heat ? '<th>Gas</th>' : ''}</tr></thead>
+            <thead><tr><th>Month</th><th>Ran a day</th><th>Outside</th><th>For the weather</th>${heat ? '<th>Gas</th><th>Blower</th>' : ''}</tr></thead>
             <tbody>${ran.map(m => {
                 const s = efficiencyScore(m.ratio);
                 return `<tr><td>${efficiencyDay(`${m.month}-15`, { month: 'short', year: 'numeric' })}</td><td>${efficiencyRunText(m.hours / m.days)}</td><td>${tempText(m.out)}</td>
-                    <td class="${s.cls}">${s.text}</td>${heat ? `<td>≈ ${efficiencyDollars(efficiencyGasCost(m.hours, settings))}</td>` : ''}</tr>`;
+                    <td class="${s.cls}">${s.text}</td>${heat ? `<td>$${Math.round(efficiencyGasCost(m.hours, settings))}</td><td>$${Math.round(efficiencyBlowerCost(m.hours, m.fan, settings))}</td>` : ''}</tr>`;
             }).join('')}</tbody>
         </table></div>` : ''}
         ${fit ? `<small class="schedule-hint">Expected is this house's own usual for the weather, from ${fit.n} days in the last year; the weather explains ${Math.round(fit.r2 * 100)}% of the differences. Space heaters, cooking and sun can make a day look better than it was. Whole days only.</small>` : ''}`;
@@ -134,8 +147,11 @@ function renderEfficiencyCost(view) {
         <div class="efficiency-cost-fields">
             <label>Furnace size, BTU an hour<input type="number" class="room-input" data-efficiency="furnace_btu" min="10000" max="300000" step="1000" inputmode="numeric" value="${settings.furnace_btu}" data-onchange="saveEfficiencyCost()"></label>
             <label>Gas, $ per Ccf<input type="number" class="room-input" data-efficiency="gas_price" min="0" max="20" step="0.01" inputmode="decimal" value="${settings.gas_price}" data-onchange="saveEfficiencyCost()"></label>
+            <label>Blower while heating, watts<input type="number" class="room-input" data-efficiency="blower_watts" min="0" max="2000" step="10" inputmode="numeric" value="${settings.blower_watts}" data-onchange="saveEfficiencyCost()"></label>
+            <label>Fan by itself, watts<input type="number" class="room-input" data-efficiency="fan_watts" min="0" max="2000" step="10" inputmode="numeric" value="${settings.fan_watts}" data-onchange="saveEfficiencyCost()"></label>
+            <label>Electricity, $ per kWh<input type="number" class="room-input" data-efficiency="electric_price" min="0" max="5" step="0.01" inputmode="decimal" value="${settings.electric_price}" data-onchange="saveEfficiencyCost()"></label>
         </div>
-        <small class="schedule-hint">Gas used is estimated from the run time. Furnace size is the input on its label. For the price, take the fixed customer charge (and its tax) off your gas bill's total, then divide by the Ccf used: heating less doesn't lower that charge. <span class="room-saved efficiency-saved" aria-live="polite"></span></small>`;
+        <small class="schedule-hint">Gas used is estimated from the run time. Furnace size is the input on its label. For the price, take the fixed customer charge (and its tax) off your gas bill's total, then divide by the Ccf used: heating less doesn't lower that charge. The watts are estimates for this furnace; a reading with a power meter would be better. <span class="room-saved efficiency-saved" aria-live="polite"></span></small>`;
 }
 
 async function saveEfficiencyCost() {

@@ -8,8 +8,12 @@
 require_once __DIR__ . '/year_history.php';
 require_once __DIR__ . '/sensor_history.php';
 
-const EFFICIENCY_DEFAULTS = ['furnace_btu' => 60000,  // BTU an hour in: the Carrier 59SC6A060's nominal size
-                             'gas_price' => 1.00];    // $ per Ccf: about Michigan's average home price, delivery included (EIA, January 2026)
+const EFFICIENCY_DEFAULTS = ['furnace_btu' => 60000,  // BTU an hour in: the Carrier 59SC6A060M17 (its data sheet)
+                             'gas_price' => 1.00,     // $ per Ccf: about Michigan's average home price, delivery included (EIA, January 2026)
+                             // The furnace's electricity. Its data sheet has no watts, so these are estimates: heating moves about 900 CFM
+                             // (870-995 by duct pressure) at the 0.33-0.5 W per CFM measured for this kind of motor, plus the small exhaust
+                             // fan: 300-500 W. The fan alone runs at its lowest speed
+                             'blower_watts' => 400, 'fan_watts' => 100, 'electric_price' => 0.21];  // $ per kWh
 const BTU_PER_CCF = 103700;
 const EFFICIENCY_FIT_DAYS = 365;
 const EFFICIENCY_MIN_DAYS = 14;         // fewer than this and there's no line yet
@@ -26,7 +30,10 @@ function efficiencySettings($pdo) {
 function saveEfficiencySettings($pdo, array $data) {
     $settings = efficiencySettings($pdo);
     foreach (['furnace_btu' => [10000, 300000, 'The furnace size must be 10,000 to 300,000 BTU an hour'],
-              'gas_price' => [0, 20, 'The gas price must be $0 to $20 per Ccf']] as $key => [$min, $max, $error]) {
+              'gas_price' => [0, 20, 'The gas price must be $0 to $20 per Ccf'],
+              'blower_watts' => [0, 2000, 'The furnace\'s watts must be 0 to 2,000'],
+              'fan_watts' => [0, 2000, 'The fan\'s watts must be 0 to 2,000'],
+              'electric_price' => [0, 5, 'The electricity price must be $0 to $5 per kWh']] as $key => [$min, $max, $error]) {
         if (!array_key_exists($key, $data)) continue;
         if (!is_numeric($data[$key]) || $data[$key] < $min || $data[$key] > $max) throw new Exception($error);
         $settings[$key] = round((float)$data[$key], 4);
@@ -35,7 +42,7 @@ function saveEfficiencySettings($pdo, array $data) {
     return $settings;
 }
 
-// The whole days of the period, oldest first: [{day, in, out, diff, hours}]. mode: heat or cool
+// The whole days of the period, oldest first: [{day, in, out, diff, hours, fan: hours the fan ran by itself}]. mode: heat or cool
 function efficiencyDays($pdo, string $thermostat, string $mode, array $period) {
     $mac = $pdo->query("SELECT mac FROM thermometers WHERE COALESCE(NULLIF(display_name, ''), name) = 'Outside' LIMIT 1")->fetchColumn();
     if (!$mac) return [];
@@ -54,7 +61,8 @@ function efficiencyDays($pdo, string $thermostat, string $mode, array $period) {
         $in = $row['temp_sum'] / $row['temp_n'];
         $diff = $mode === 'cool' ? $out['temp'] - $in : $in - $out['temp'];
         $days[] = ['day' => $row['day'], 'in' => round($in, 1), 'out' => round((float)$out['temp'], 1), 'diff' => round($diff, 2),
-                   'hours' => round($row["{$mode}_seconds"] / 3600, 3)];
+                   'hours' => round($row["{$mode}_seconds"] / 3600, 3),
+                   'fan' => round(max(0, $row['fan_seconds'] - $row['heat_seconds'] - $row['cool_seconds']) / 3600, 3)];
     }
     return $days;
 }
@@ -93,7 +101,8 @@ function efficiencyTotals(array $days) {
     $scored = array_filter($days, fn($d) => $d['expected'] !== null);
     $avg = fn($key) => $days ? round(array_sum(array_column($days, $key)) / count($days), 1) : null;
     $expected = array_sum(array_column($scored, 'expected'));
-    return ['days' => count($days), 'hours' => round(array_sum(array_column($days, 'hours')), 2), 'in' => $avg('in'), 'out' => $avg('out'),
+    return ['days' => count($days), 'hours' => round(array_sum(array_column($days, 'hours')), 2),
+            'fan' => round(array_sum(array_column($days, 'fan')), 2), 'in' => $avg('in'), 'out' => $avg('out'),
             'scored' => count($scored), 'ratio' => $expected > 0 ? round(array_sum(array_column($scored, 'hours')) / $expected, 3) : null];
 }
 

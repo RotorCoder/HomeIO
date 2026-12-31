@@ -12023,8 +12023,8 @@ body > #signal-popup ~ .data-table-popup {
 }
 .efficiency-more .history-table th,
 .efficiency-more .history-table td {
-	padding: .4rem .35rem;
-	font-size: .82rem;
+	padding: .4rem .25rem;
+	font-size: .8rem;
 }
 .efficiency-more .history-table td {
 	white-space: nowrap;
@@ -12033,6 +12033,7 @@ body > #signal-popup ~ .data-table-popup {
 .efficiency .efficiency-under { color: #22c55e; }
 .efficiency-cost-fields {
 	display: grid;
+	align-items: end;
 	grid-template-columns: 1fr 1fr;
 	gap: .6rem;
 	margin-bottom: .4rem;
