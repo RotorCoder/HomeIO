@@ -140,3 +140,28 @@ function freshSensorSummary($pdo, $mac = null) {
         if ($since) refreshSensorSummary($pdo, $since, null, $one);
     }
 }
+
+// The sensor named Outside (its MAC), or false
+function outsideSensorMac($pdo) {
+    return $pdo->query("SELECT mac FROM thermometers WHERE COALESCE(NULLIF(display_name, ''), name) = 'Outside' LIMIT 1")->fetchColumn();
+}
+
+// The average temperature outside for each bar of a usage graph (js/activity.js): [[from: Unix time, degrees F], ...].
+// $each: 300 seconds (from the readings), 3600 or 86400, a local day (from the 15-minute summary)
+function outsideTemperatures($pdo, array $period, int $each) {
+    $mac = outsideSensorMac($pdo);
+    if (!$mac) return [];
+    $from = date('Y-m-d H:i:s', $each === 86400 ? strtotime('today', $period['start']) : intdiv($period['start'], $each) * $each);
+    $bucket = $each === 86400 ? 'UNIX_TIMESTAMP(DATE(timestamp))' : "FLOOR(UNIX_TIMESTAMP(timestamp) / $each) * $each";
+    if ($each < SENSOR_SUMMARY_BUCKET_SECONDS) {
+        $sql = "SELECT $bucket AS t, AVG(temperature) AS temp FROM thermometer_history
+                WHERE mac = ? AND timestamp >= ? AND timestamp < ? AND temperature IS NOT NULL GROUP BY t ORDER BY t";
+    } else {
+        freshSensorSummary($pdo, $mac);
+        $sql = "SELECT $bucket AS t, SUM(temp_sum) / SUM(temp_n) AS temp FROM thermometer_history_15min
+                WHERE mac = ? AND timestamp >= ? AND timestamp < ? AND temp_n > 0 GROUP BY t ORDER BY t";
+    }
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([$mac, $from, $period['to']]);
+    return array_map(fn($r) => [(int)$r['t'], round((float)$r['temp'], 1)], $stmt->fetchAll(PDO::FETCH_ASSOC));
+}

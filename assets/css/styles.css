@@ -11682,10 +11682,35 @@ html[data-theme="dark"] .battery-charger.on {
 }
 
 /* A plug's Activity: when it was in use (or heating), on and in Auto; under it, how long (js/activity.js drawPlugActivity) */
+.activity-hours-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin: .5rem 0 .25rem;
+}
+
 .activity-hours-title {
-	margin: .75rem 0 .25rem;
+	margin: 0;
 	font-size: .85rem;
 	font-weight: 600;
+}
+
+/* The temperature outside over the bars, on or off */
+.activity-outside {
+	padding: .3rem .65rem;
+	border: 1px solid rgba(128, 128, 128, .4);
+	border-radius: 999px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-size: .78rem;
+	cursor: pointer;
+}
+
+.activity-outside[aria-pressed="true"] {
+	border-color: #2563eb;
+	background: #2563eb;
+	color: #fff;
 }
 
 .activity-state .activity-hours-chart {

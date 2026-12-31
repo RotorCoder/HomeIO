@@ -104,7 +104,11 @@ function activityViewHtml() {
                 <div class="activity-state${activityPlugKind() ? ' plug-activity' : ''}" id="activity-state">
                     <div class="tstat-history-chart activity-state-chart"><canvas></canvas></div>
                     ${activityPlugKind() ? `
-                        <h4 class="activity-hours-title"></h4>
+                        <div class="activity-hours-head">
+                            <h4 class="activity-hours-title"></h4>
+                            <button type="button" class="activity-outside" data-onclick="toggleActivityOutside()" aria-pressed="${activityOutside}"
+                                title="Show the temperature outside over the bars"><i class="fas fa-temperature-half"></i> Outside</button>
+                        </div>
                         <div class="tstat-history-chart activity-hours-chart"><canvas></canvas></div>` : ''}
                     <p class="tstat-note activity-state-note"></p>
                 </div>` : ''}
@@ -343,11 +347,16 @@ async function loadActivityState(days) {
     try {
         const target = activityTarget, asked = activityRangeQuery(days);
         const plug = activityPlugKind();
-        const response = await apiFetch(target.type === 'thermostat' ? `thermostat-timeline?id=${encodeURIComponent(target.id)}&${asked}`
-            : `device-state-history?${target.type}=${encodeURIComponent(target.id)}&${asked}${plug ? '&plug=1' : ''}`);
+        const outside = plug && activityOutside;
+        const [response, temps] = await Promise.all([apiFetch(target.type === 'thermostat' ? `thermostat-timeline?id=${encodeURIComponent(target.id)}&${asked}`
+            : `device-state-history?${target.type}=${encodeURIComponent(target.id)}&${asked}${plug ? '&plug=1' : ''}`),
+            outside ? apiFetch(`outside-temperature?${asked}`).catch(() => null) : null]);
         if (activityTarget !== target || days !== activityDays || asked !== activityRangeQuery(days) || !box.isConnected) return;  // moved on meanwhile
         if (!response.success) throw new Error(response.error || 'Failed to load state history');
         if (plug && response.kind) {
+            if (outside !== activityOutside) return;  // switched meanwhile: that load draws it
+            response.outside = outside ? temps?.temps || [] : null;
+            box.querySelector('.activity-state-note').textContent = outside && !response.outside.length ? 'No outside temperatures in this period.' : '';
             drawPlugActivity(box, response, days);
             return;
         }
@@ -366,6 +375,17 @@ async function loadActivityState(days) {
         console.error('State history error:', error);
         box.querySelector('.activity-state-note').textContent = error.message;
     }
+}
+
+// The temperature outside as a line over the bars (the Outside button; remembered on this device). api outside-temperature
+let activityOutside = false;
+try { activityOutside = localStorage.getItem('activityOutside') === '1'; } catch (e) { /* storage blocked */ }
+
+function toggleActivityOutside() {
+    activityOutside = !activityOutside;
+    try { localStorage.setItem('activityOutside', activityOutside ? '1' : '0'); } catch (e) { /* not remembered */ }
+    document.querySelector('.activity-outside')?.setAttribute('aria-pressed', activityOutside);
+    loadActivityState(activityDays);
 }
 
 // Seconds of the stretches [[from, to], ...] between two moments (Unix time)
@@ -524,16 +544,21 @@ function drawPlugActivity(box, data, days) {
     const longest = Math.max(...(bars ? buckets.starts.map((from, i) => bars.reduce((sum, b) => sum + b.data[i], 0)) : on));
     const label = at => new Date(at * 1000).toLocaleString([], days < 1 ? { hour: 'numeric', minute: '2-digit' } : days === 1 ? { hour: 'numeric' }
         : { month: 'short', day: 'numeric' });
+    // Each bar's average outside, in the person's unit, on its own scale at the right
+    const outsideAt = new Map(data.outside || []), ink = dark ? '#f3f4f6' : '#1f2937';
+    const outside = data.outside?.length ? [{ type: 'line', label: 'Outside', yAxisID: 'outside', order: -1,
+        data: buckets.starts.map(at => tempValue(outsideAt.get(at) ?? null)), borderColor: ink, backgroundColor: ink, borderWidth: 2,
+        pointRadius: days <= 7 ? 2.5 : 0, pointHoverRadius: 4, tension: .3, spanGaps: false }] : [];
     const bar = { stack: 'on', categoryPercentage: .92, barPercentage: .88 };
     activityHoursChart?.destroy();
     activityHoursChart = new Chart(box.querySelector('.activity-hours-chart canvas').getContext('2d'), {
         type: 'bar',
         data: {
             labels: buckets.starts.map(label),
-            datasets: bars ? bars.map(b => ({ ...b, ...bar })) : working
+            datasets: [...outside, ...(bars ? bars.map(b => ({ ...b, ...bar })) : working
                 ? [{ label: data.kind === 'plug' ? `In use (${data.watts} W or more)` : word, data: working, backgroundColor: workingColor, ...bar },
                    { label: `Plug on, not ${word.toLowerCase()}`, data: on.map((v, i) => Math.max(0, v - working[i])), backgroundColor: '#10b981', ...bar }]
-                : [{ label: 'Plug on', data: on, backgroundColor: '#10b981', ...bar }]
+                : [{ label: 'Plug on', data: on, backgroundColor: '#10b981', ...bar }])]
         },
         options: {
             responsive: true,
@@ -543,16 +568,18 @@ function drawPlugActivity(box, data, days) {
             scales: {
                 x: { stacked: true, grid: { display: false }, ticks: { font: { size: 10 }, maxRotation: 0, autoSkip: days !== 7, autoSkipPadding: 12 } },
                 y: { stacked: true, beginAtZero: true, suggestedMax: buckets.unit === 'h' ? 1 : buckets.most, max: longest > buckets.most * .8 ? buckets.most : undefined,
-                     title: { display: true, text: buckets.unit === 'h' ? 'Hours' : 'Minutes', font: { size: 11 } }, ticks: { maxTicksLimit: 6, font: { size: 10 } } }
+                     title: { display: true, text: buckets.unit === 'h' ? 'Hours' : 'Minutes', font: { size: 11 } }, ticks: { maxTicksLimit: 6, font: { size: 10 } } },
+                ...(outside.length ? { outside: { position: 'right', grace: '8%', grid: { drawOnChartArea: false },
+                    ticks: { maxTicksLimit: 6, precision: 0, font: { size: 10 }, callback: value => `${value}°` } } } : {})
             },
             plugins: {
                 legend: { position: 'bottom', labels: { boxWidth: 10, padding: 10, font: { size: 11 } }, onClick: () => {} },
                 tooltip: {
-                    filter: item => item.raw > 0,
+                    filter: item => item.dataset.yAxisID === 'outside' ? item.raw !== null : item.raw > 0,
                     callbacks: {
                         title: items => (items.length ? new Date(buckets.starts[items[0].dataIndex] * 1000).toLocaleString([], days <= 1
                             ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'long', month: 'short', day: 'numeric' }) : ''),
-                        label: item => `${item.dataset.label}: ${formatLongSeconds(Math.round(item.raw * buckets.size))}`
+                        label: item => item.dataset.yAxisID === 'outside' ? `Outside: ${Math.round(item.raw)}°` : `${item.dataset.label}: ${formatLongSeconds(Math.round(item.raw * buckets.size))}`
                     }
                 }
             }

@@ -55,7 +55,7 @@ function saveEfficiencySettings($pdo, array $data) {
 
 // The whole days of the period, oldest first: [{day, in, out, diff, hours, fan: hours the fan ran by itself}]. mode: heat or cool
 function efficiencyDays($pdo, string $thermostat, string $mode, array $period) {
-    $mac = $pdo->query("SELECT mac FROM thermometers WHERE COALESCE(NULLIF(display_name, ''), name) = 'Outside' LIMIT 1")->fetchColumn();
+    $mac = outsideSensorMac($pdo);
     if (!$mac) return [];
     freshSensorSummary($pdo);
     $stmt = $pdo->prepare("SELECT DATE(timestamp) AS day, SUM(temp_sum) / SUM(temp_n) AS temp, COUNT(*) AS n FROM thermometer_history_15min

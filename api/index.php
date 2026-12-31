@@ -3695,6 +3695,19 @@ $app->get('/device-state-history', function (Request $request, Response $respons
     }
 });
 
+// The temperature outside for each bar of a usage graph (shared/sensor_history.php outsideTemperatures): hours=1 (every 5
+// minutes), days=1 (every hour), 7, 30 or 90 (every day), or a chosen period
+$app->get('/outside-temperature', function (Request $request, Response $response) use ($config) {
+    try {
+        $params = $request->getQueryParams();
+        $seconds = activityRangeSeconds($params);
+        $each = $seconds <= 3600 ? 300 : ($seconds <= 86400 ? 3600 : 86400);
+        return sendSuccessResponse($response, ['temps' => outsideTemperatures(getDatabaseConnection($config), historyPeriod($params, $seconds), $each)]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
 // Changes whenever a new action is logged (by a person, an automation or a remote press), so the open
 // Activity page knows when to reload without fetching the whole list every few seconds
 $app->get('/activity-version', function (Request $request, Response $response) use ($config) {

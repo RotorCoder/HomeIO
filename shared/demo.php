@@ -22,7 +22,7 @@ const DEMO_API_READS = [
     'house-map-layout', 'laundry-card', 'login-history', 'page-start', 'plug-climate', 'power-history', 'power-now',
     'remote-history', 'remote-mapping', 'remote-mappings', 'room-tab', 'room-temperature', 'rooms',
     'thermometer-history', 'thermometer-list', 'thermostat-history', 'thermostat-timeline', 'thermostat-efficiency', 'thermostat-settings', 'thermostats', 'timer',
-    'users', 'weather', 'window-advice', 'window-settings',
+    'users', 'weather', 'outside-temperature', 'window-advice', 'window-settings',
 ];
 // ...and the changes it accepts: switching devices and groups (applied at once, demoApplyCommands)
 const DEMO_API_WRITES = ['queue-command'];
