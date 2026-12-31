@@ -1,6 +1,6 @@
 // js/efficiency.js - The thermostat's Efficiency tab: hours of heating (or cooling) a day against how cold (hot) it was outside. A dot
 // a day over the house's own usual line, so a day, a month or a change (a filter, insulation) can be judged with the weather taken out.
-// api thermostat-efficiency, shared/efficiency.php. Gas is estimated from the furnace's size (Cost, under the graph).
+// api thermostat-efficiency, shared/efficiency.php. Gas is estimated from the furnace's size (the Config button).
 
 let efficiencyView = null;  // { root, id, hours, mode, chart, data }
 const EFFICIENCY_COLORS = { heat: '#f97316', cool: '#3b82f6', line: '#9e9e9e' };
@@ -17,9 +17,22 @@ function mountEfficiency(container, id) {
                 </div>
             </div>
             ${periodNavHtml('efficiency')}
+            <div class="efficiency-head">
             <div class="at-range efficiency-modes" role="group" aria-label="Heating or cooling">
                 <button type="button" class="login-range-btn" data-mode="heat" data-onclick="setEfficiencyMode('heat')"><i class="fas fa-fire"></i> Heating</button>
                 <button type="button" class="login-range-btn" data-mode="cool" data-onclick="setEfficiencyMode('cool')"><i class="fas fa-snowflake"></i> Cooling</button>
+            </div>
+            <button type="button" class="efficiency-config-btn" data-onclick="openChoice(this)" aria-haspopup="dialog"><i class="fas fa-cog"></i> Config</button>
+            <div class="popup-overlay choice-popup efficiency-config" role="dialog" aria-label="Efficiency config" style="display: none;">
+                <div class="popup-container">
+                    <div class="popup-header">
+                        <h3><i class="fas fa-cog"></i> Efficiency config</h3>
+                        <span class="choice-saved" aria-live="polite"></span>
+                        <button type="button" data-onclick="closeChoice(this)" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
+                    </div>
+                    <div class="popup-content"><div class="efficiency-cost"></div></div>
+                </div>
+            </div>
             </div>
             <div class="login-summary efficiency-summary stats-loading">${efficiencyTiles([['–', 'Ran'], ['–', 'For the weather'], ['–', 'Avg outside'], ['–', 'Gas + blower']])}</div>
             <div class="tstat-history-chart"><canvas class="efficiency-canvas"></canvas><div class="power-empty efficiency-empty" style="display: none;"></div></div>
@@ -29,7 +42,6 @@ function mountEfficiency(container, id) {
                 <div class="tstat-history-chart"><canvas class="efficiency-daily-canvas"></canvas></div>
             </div>
             <div class="efficiency-more"></div>
-            <div class="efficiency-cost"></div>
         </div>`;
     efficiencyView = { root: container, id, hours: 2160, mode: 'heat', chart: null, costChart: null, data: null };
     loadEfficiency(2160);
@@ -157,17 +169,15 @@ function renderEfficiencyCost(view) {
     if (box.contains(document.activeElement)) return;  // being typed in
     if (view.mode === 'cool') {
         box.innerHTML = `
-        <h4>Cost</h4>
         <div class="efficiency-cost-fields">
             <label>Air conditioner, watts<input type="number" class="room-input" data-efficiency="ac_watts" min="0" max="10000" step="50" inputmode="numeric" value="${settings.ac_watts}" data-onchange="saveEfficiencyCost()"></label>
             <label>Blower while cooling, watts<input type="number" class="room-input" data-efficiency="blower_watts" min="0" max="2000" step="10" inputmode="numeric" value="${settings.blower_watts}" data-onchange="saveEfficiencyCost()"></label>
             <label class="efficiency-wide">Electricity, $ per kWh<input type="number" class="room-input" data-efficiency="electric_price" min="0" max="5" step="0.001" inputmode="decimal" value="${settings.electric_price}" data-onchange="saveEfficiencyCost()"></label>
         </div>
-        <small class="schedule-hint">The air conditioner's watts are the unit outside, without the blower: 2,500 is a guess until you enter yours. From its label, multiply the volts by the compressor's RLA plus the fan's FLA (it usually draws a little less). The blower's watts are the ones used for heating too. <span class="room-saved efficiency-saved" aria-live="polite"></span></small>`;
+        <small class="schedule-hint">The air conditioner's watts are the unit outside, without the blower: 2,500 is a guess until you enter yours. From its label, multiply the volts by the compressor's RLA plus the fan's FLA (it usually draws a little less). The blower's watts are the ones used for heating too.</small>`;
         return;
     }
     box.innerHTML = `
-        <h4>Cost</h4>
         <div class="efficiency-cost-fields">
             <label class="efficiency-wide">Furnace size, BTU an hour<input type="number" class="room-input" data-efficiency="furnace_btu" min="10000" max="300000" step="1000" inputmode="numeric" value="${settings.furnace_btu}" data-onchange="saveEfficiencyCost()"></label>
             <label>Gas, $ per Ccf<input type="number" class="room-input" data-efficiency="gas_price" min="0" max="20" step="0.01" inputmode="decimal" value="${settings.gas_price}" data-onchange="saveEfficiencyCost()"></label>
@@ -177,7 +187,7 @@ function renderEfficiencyCost(view) {
             <label>Blower while heating, watts<input type="number" class="room-input" data-efficiency="blower_watts" min="0" max="2000" step="10" inputmode="numeric" value="${settings.blower_watts}" data-onchange="saveEfficiencyCost()"></label>
             <label>Fan by itself, watts<input type="number" class="room-input" data-efficiency="fan_watts" min="0" max="2000" step="10" inputmode="numeric" value="${settings.fan_watts}" data-onchange="saveEfficiencyCost()"></label>
         </div>
-        <small class="schedule-hint">Gas used is estimated from the run time. Furnace size is the input on its label. For each price, divide the bill's whole total by the Ccf or kWh used. Its fixed charges (the monthly customer or system charge, divided the same way) count in every cost here, but not in savings, as using less doesn't lower them. The electricity price is the one in Electricity settings, used for every plug. The watts are estimates for this furnace; a reading with a power meter would be better. <span class="room-saved efficiency-saved" aria-live="polite"></span></small>`;
+        <small class="schedule-hint">Gas used is estimated from the run time. Furnace size is the input on its label. For each price, divide the bill's whole total by the Ccf or kWh used. Its fixed charges (the monthly customer or system charge, divided the same way) count in every cost here, but not in savings, as using less doesn't lower them. The electricity price is the one in Electricity settings, used for every plug. The watts are estimates for this furnace; a reading with a power meter would be better.</small>`;
 }
 
 async function saveEfficiencyCost() {
@@ -192,7 +202,7 @@ async function saveEfficiencyCost() {
         Object.assign(view.data.settings, response.settings);
         document.activeElement?.blur();
         renderEfficiency(view);
-        view.root.querySelector('.efficiency-saved').textContent = 'Saved';
+        choiceSaved();  // (js/choice-popup.js: "Saved" in the open popup)
     } catch (error) {
         showError(error.message);
     }

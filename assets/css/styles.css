@@ -12026,8 +12026,23 @@ body > #signal-popup ~ .data-table-popup {
 }
 
 /* The thermostat's Efficiency tab (js/efficiency.js) */
-.efficiency-modes {
+.efficiency-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: .5rem;
 	margin: .4rem 0 .5rem;
+}
+.efficiency-config-btn {
+	padding: .45rem .7rem;
+	border: 1px solid rgba(128, 128, 128, .4);
+	border-radius: 8px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-size: .85rem;
+	white-space: nowrap;
+	cursor: pointer;
 }
 .efficiency .login-tile-value {
 	white-space: nowrap;
@@ -12041,8 +12056,7 @@ body > #signal-popup ~ .data-table-popup {
 	line-height: 1.4;
 }
 .efficiency-daily h4,
-.efficiency-more h4,
-.efficiency-cost h4 {
+.efficiency-more h4 {
 	margin: 1rem 0 .4rem;
 }
 .efficiency-more .history-table-container {
@@ -12059,6 +12073,10 @@ body > #signal-popup ~ .data-table-popup {
 }
 .efficiency .efficiency-over { color: #ef4444; }
 .efficiency .efficiency-under { color: #22c55e; }
+.efficiency-cost {
+	max-width: 720px;
+	margin: 0 auto;
+}
 .efficiency-cost-fields {
 	display: grid;
 	align-items: end;
