@@ -135,7 +135,7 @@ function renderEfficiencyCost(view) {
             <label>Furnace size, BTU an hour<input type="number" class="room-input" data-efficiency="furnace_btu" min="10000" max="300000" step="1000" inputmode="numeric" value="${settings.furnace_btu}" data-onchange="saveEfficiencyCost()"></label>
             <label>Gas, $ per Ccf<input type="number" class="room-input" data-efficiency="gas_price" min="0" max="20" step="0.01" inputmode="decimal" value="${settings.gas_price}" data-onchange="saveEfficiencyCost()"></label>
         </div>
-        <small class="schedule-hint">Gas used is estimated from the run time. Furnace size is the input on its label. For the price, divide your gas bill's total by the Ccf it charges for. <span class="room-saved efficiency-saved" aria-live="polite"></span></small>`;
+        <small class="schedule-hint">Gas used is estimated from the run time. Furnace size is the input on its label. For the price, take the fixed customer charge (and its tax) off your gas bill's total, then divide by the Ccf used: heating less doesn't lower that charge. <span class="room-saved efficiency-saved" aria-live="polite"></span></small>`;
 }
 
 async function saveEfficiencyCost() {
