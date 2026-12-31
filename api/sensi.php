@@ -4,6 +4,7 @@ use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
 require_once __DIR__ . '/../shared/sensi.php';
+require_once __DIR__ . '/../shared/thermostat_timeline.php';
 
 const SENSI_MODES = ['off', 'heat', 'cool', 'auto', 'aux'];
 const SENSI_FAN_MODES = ['auto', 'on'];
@@ -152,6 +153,21 @@ class SensiRoutes {
                     ['name' => $data['action'], 'value' => $value]);
 
                 return sendSuccessResponse($response, ['message' => 'Thermostat command queued']);
+            } catch (Exception $e) {
+                return sendErrorResponse($response, $e);
+            }
+        });
+
+        // The Activity tab's graphs: when it was heating, cooling, running the fan and on hold (shared/thermostat_timeline.php).
+        // days: 1, 7, 30 or 90, or hours=1; or a chosen period.
+        $this->app->get('/thermostat-timeline', function (Request $request, Response $response) use ($config) {
+            try {
+                $params = $request->getQueryParams();
+                validateRequiredParams($params, ['id']);
+                $period = historyPeriod($params, activityRangeSeconds($params));
+                $pdo = getDatabaseConnection($config);
+                ensureSensiTable($pdo);
+                return sendSuccessResponse($response, thermostatTimeline($pdo, (string)$params['id'], $period));
             } catch (Exception $e) {
                 return sendErrorResponse($response, $e);
             }

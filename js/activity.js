@@ -67,6 +67,7 @@ function startActivityUpdates() {
 // A plug with thermostat mode set up (js/plug-thermostat.js plugClimates), such as a heater, or any other that measures power
 // (target.power): what it does ("heat", or "plug") if its Activity has the two graphs of drawPlugActivity, else null
 function activityPlugKind() {
+    if (activityTarget?.type === 'thermostat') return 'thermostat';  // (its heating, cooling and fan: drawn the same way)
     if (activityTarget?.type !== 'device' || activityTarget.runs || activityTarget.loads) return null;
     return (typeof plugClimates !== 'undefined' && plugClimates[activityTarget.id]?.mode) || (activityTarget.power ? 'plug' : null);
 }
@@ -83,8 +84,8 @@ function activityViewHtml() {
                         <button type="button" data-filter="${key}" data-onclick="setActivityFilter('${key}')">${label}</button>`).join('')}
                 </div>`;
     // A device or group: its graph says it all, so every action is behind a button, in a popup (js/data-table.js), with the
-    // choice of whose. Without a graph (everything, or a thermostat) the list is the page.
-    const graph = ['device', 'group'].includes(activityTarget?.type);
+    // choice of whose. Without a graph (everything) the list is the page.
+    const graph = ['device', 'group', 'thermostat'].includes(activityTarget?.type);
     const list = graph ? `
             ${dataTableButton(`${activityTarget.name} events`, 'activity-events', 'Events', 'fa-list')}
             <div class="data-table-source" id="activity-events">${filter}<div id="activity-list"></div></div>` : '<div id="activity-list"></div>';
@@ -211,7 +212,7 @@ async function loadActivity(days, quiet = false) {
         list.dataset.limited = response.limited ? '1' : '';
         renderActivity();
         const pumpDays = (activityTarget?.runs === 'pump' && days >= 1) || days === 365;  // drawn by loadActivityLoads
-        if (['device', 'group'].includes(activityTarget?.type) && !pumpDays) loadActivityState(days);
+        if (['device', 'group', 'thermostat'].includes(activityTarget?.type) && !pumpDays) loadActivityState(days);
         if (activityTarget?.loads || activityTarget?.runs) loadActivityLoads(days, quiet);
     } catch (error) {
         console.error('Activity error:', error);
@@ -342,7 +343,8 @@ async function loadActivityState(days) {
     try {
         const target = activityTarget, asked = activityRangeQuery(days);
         const plug = activityPlugKind();
-        const response = await apiFetch(`device-state-history?${target.type}=${encodeURIComponent(target.id)}&${asked}${plug ? '&plug=1' : ''}`);
+        const response = await apiFetch(target.type === 'thermostat' ? `thermostat-timeline?id=${encodeURIComponent(target.id)}&${asked}`
+            : `device-state-history?${target.type}=${encodeURIComponent(target.id)}&${asked}${plug ? '&plug=1' : ''}`);
         if (activityTarget !== target || days !== activityDays || asked !== activityRangeQuery(days) || !box.isConnected) return;  // moved on meanwhile
         if (!response.success) throw new Error(response.error || 'Failed to load state history');
         if (plug && response.kind) {
@@ -394,13 +396,32 @@ function activityBuckets(days) {
     return { title, unit, size, starts: starts.map(d => d.getTime() / 1000), most: days < 1 ? 5 : days === 1 ? 60 : 24 };
 }
 
+// The thermostat's rows: heating, cooling (each only if it did, heating when neither), the fan and holds of its schedule
+function thermostatRows(data) {
+    const rows = [['Heating', data.heating || [], '#f97316'], ['Cooling', data.cooling || [], '#3b82f6'], ['Fan', data.fan || [], '#10b981'],
+        ['On hold', data.hold || [], '#818cf8']];
+    return rows.filter(([label, stretches]) => label === 'Heating' ? stretches.length || !data.cooling?.length : label !== 'Cooling' || stretches.length);
+}
+
 // Above the graphs: how long it worked, how long the plug was on, and with thermostat mode how long it was in Auto
 function plugStatsHtml(data) {
     const total = stretches => secondsWithin(stretches, 0, Infinity);
-    const on = total(data.on), working = data.working ? total(data.working) : null;
     const stat = (label, seconds, note) => `
         <div class="history-stat"><span class="history-stat-label">${label}</span>
             <span>${seconds ? formatLongSeconds(seconds) : 'None'} <small>${note || '&nbsp;'}</small></span></div>`;
+    if (data.kind === 'thermostat') {
+        const time = data.since ? data.until - data.since - total(data.offline) : 0;
+        const share = seconds => (seconds && time > 0 ? `${Math.max(1, Math.round(seconds / time * 100))}% of the time` : '');
+        const alone = total(data.fan_only || []);
+        return `
+        <div class="history-stats pump-stats">
+            ${thermostatRows(data).map(([label, stretches]) => {
+                const seconds = total(stretches);
+                return stat(label, seconds, label === 'Fan' && alone >= 60 && alone < seconds ? `${formatLongSeconds(alone)} by itself` : share(seconds));
+            }).join('')}
+        </div>`;
+    }
+    const on = total(data.on), working = data.working ? total(data.working) : null;
     return `
         <div class="history-stats pump-stats">
             ${working === null ? '' : stat(plugWorkingWord(data.kind), working, on ? `${Math.round(working / on * 100)}% of plug on` : '')}
@@ -409,7 +430,7 @@ function plugStatsHtml(data) {
         </div>`;
 }
 
-// A plug: a timeline with a row each for when it was really heating (or in use), when the plug was on and, with thermostat mode,
+// A plug (or the thermostat, api thermostat-timeline): a timeline with a row each for when it was really heating (or in use), when the plug was on and, with thermostat mode,
 // when it was in Auto (api plugTimeline), and under it how long it was heating and how long just on, bar by bar
 function drawPlugActivity(box, data, days) {
     const stats = document.getElementById('activity-loads');
@@ -418,7 +439,8 @@ function drawPlugActivity(box, data, days) {
     const dark = document.documentElement.dataset.theme === 'dark';
     const word = plugWorkingWord(data.kind);
     const workingColor = data.kind === 'plug' ? '#f59e0b' : '#f97316';
-    const rows = [...(data.working ? [[word, data.working, workingColor]] : []), ['Plug on', data.on, '#10b981'], ...(data.auto ? [['Auto', data.auto, '#818cf8']] : [])];
+    const thermostat = data.kind === 'thermostat';
+    const rows = thermostat ? thermostatRows(data) : [...(data.working ? [[word, data.working, workingColor]] : []), ['Plug on', data.on, '#10b981'], ...(data.auto ? [['Auto', data.auto, '#818cf8']] : [])];
     const spans = rows.flatMap(([label, stretches, color]) => stretches.map(([a, b]) => ({ x: [a * 1000, b * 1000], y: label, color })));
     const clock = (at, day) => new Date(at).toLocaleString([], { ...(day ? { month: 'short', day: 'numeric' } : {}), hour: 'numeric', minute: '2-digit' });
     const phone = chartOnPhone(), thick = phone ? .5 : .62;  // on a phone each row's name is over it, not beside it
@@ -486,7 +508,7 @@ function drawPlugActivity(box, data, days) {
                     ctx.font = '11px system-ui, sans-serif';
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'middle';
-                    ctx.fillText('Offline', (from + to) / 2, area.top + area.height / 2);
+                    ctx.fillText(thermostat ? 'No readings' : 'Offline', (from + to) / 2, area.top + area.height / 2);
                 });
                 ctx.restore();
             }
@@ -496,7 +518,10 @@ function drawPlugActivity(box, data, days) {
     const buckets = activityBuckets(days);
     box.querySelector('.activity-hours-title').textContent = buckets.title;
     const amounts = stretches => buckets.starts.map((from, i) => secondsWithin(stretches, from, buckets.starts[i + 1] ?? data.until) / buckets.size);
-    const on = amounts(data.on), working = data.working ? amounts(data.working) : null;
+    const on = thermostat ? null : amounts(data.on), working = data.working ? amounts(data.working) : null;
+    const bars = thermostat ? [...rows.filter(([name]) => ['Heating', 'Cooling'].includes(name)), ['Fan by itself', data.fan_only, '#10b981']]
+        .map(([name, stretches, color]) => ({ label: name, data: amounts(stretches), backgroundColor: color })) : null;
+    const longest = Math.max(...(bars ? buckets.starts.map((from, i) => bars.reduce((sum, b) => sum + b.data[i], 0)) : on));
     const label = at => new Date(at * 1000).toLocaleString([], days < 1 ? { hour: 'numeric', minute: '2-digit' } : days === 1 ? { hour: 'numeric' }
         : { month: 'short', day: 'numeric' });
     const bar = { stack: 'on', categoryPercentage: .92, barPercentage: .88 };
@@ -505,7 +530,7 @@ function drawPlugActivity(box, data, days) {
         type: 'bar',
         data: {
             labels: buckets.starts.map(label),
-            datasets: working
+            datasets: bars ? bars.map(b => ({ ...b, ...bar })) : working
                 ? [{ label: data.kind === 'plug' ? `In use (${data.watts} W or more)` : word, data: working, backgroundColor: workingColor, ...bar },
                    { label: `Plug on, not ${word.toLowerCase()}`, data: on.map((v, i) => Math.max(0, v - working[i])), backgroundColor: '#10b981', ...bar }]
                 : [{ label: 'Plug on', data: on, backgroundColor: '#10b981', ...bar }]
@@ -517,7 +542,7 @@ function drawPlugActivity(box, data, days) {
             interaction: { mode: 'index', intersect: false },
             scales: {
                 x: { stacked: true, grid: { display: false }, ticks: { font: { size: 10 }, maxRotation: 0, autoSkip: days !== 7, autoSkipPadding: 12 } },
-                y: { stacked: true, beginAtZero: true, suggestedMax: buckets.unit === 'h' ? 1 : buckets.most, max: Math.max(...on) > buckets.most * .8 ? buckets.most : undefined,
+                y: { stacked: true, beginAtZero: true, suggestedMax: buckets.unit === 'h' ? 1 : buckets.most, max: longest > buckets.most * .8 ? buckets.most : undefined,
                      title: { display: true, text: buckets.unit === 'h' ? 'Hours' : 'Minutes', font: { size: 11 } }, ticks: { maxTicksLimit: 6, font: { size: 10 } } }
             },
             plugins: {

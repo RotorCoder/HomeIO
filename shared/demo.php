@@ -21,7 +21,7 @@ const DEMO_API_READS = [
     'device-config', 'device-schedules', 'fuel', 'device-state-history', 'electricity-rate', 'group-devices',
     'house-map-layout', 'laundry-card', 'login-history', 'page-start', 'plug-climate', 'power-history', 'power-now',
     'remote-history', 'remote-mapping', 'remote-mappings', 'room-tab', 'room-temperature', 'rooms',
-    'thermometer-history', 'thermometer-list', 'thermostat-history', 'thermostat-efficiency', 'thermostat-settings', 'thermostats', 'timer',
+    'thermometer-history', 'thermometer-list', 'thermostat-history', 'thermostat-timeline', 'thermostat-efficiency', 'thermostat-settings', 'thermostats', 'timer',
     'users', 'weather', 'window-advice', 'window-settings',
 ];
 // ...and the changes it accepts: switching devices and groups (applied at once, demoApplyCommands)

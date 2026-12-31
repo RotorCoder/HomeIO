@@ -10,7 +10,15 @@ function thermostatById(id) {
 }
 
 function setThermostats(list) {
-    if (Array.isArray(list)) window.thermostats = list;
+    if (!Array.isArray(list)) return;
+    // Its Activity tab is open: heating, the fan or a hold starting or ending shows there too (js/activity.js)
+    const doing = () => {
+        const t = typeof activityBox !== 'undefined' && activityBox && activityTarget?.type === 'thermostat' ? thermostatById(activityTarget.id) : null;
+        return t ? [t.running, t.fan, t.hold, t.online].join() : null;
+    };
+    const before = doing();
+    window.thermostats = list;
+    if (before !== null && doing() !== before) setTimeout(() => { if (doing() !== null) loadActivityState(activityDays); }, 1000);
 }
 
 // The setpoint for the current mode, or null when there's no single one (off/auto)
