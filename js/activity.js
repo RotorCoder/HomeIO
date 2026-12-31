@@ -106,6 +106,8 @@ function activityViewHtml() {
                     ${activityPlugKind() ? `
                         <div class="activity-hours-head">
                             <h4 class="activity-hours-title"></h4>
+                            <button type="button" class="activity-outside activity-cost" data-onclick="toggleActivityCost()" aria-pressed="${activityCost}"
+                                title="Show what it cost instead of how long it ran"><i class="fas fa-dollar-sign"></i> Cost</button>
                             <button type="button" class="activity-outside" data-onclick="toggleActivityOutside()" aria-pressed="${activityOutside}"
                                 title="Show the temperature outside over the bars"><i class="fas fa-temperature-half"></i> Outside</button>
                         </div>
@@ -180,7 +182,7 @@ function reserveActivityLayout(days) {
     }
     const state = document.getElementById('activity-state');
     if (!state) return;
-    if (activityPlugKind()) state.querySelector('.activity-hours-title').textContent = activityBuckets(days).title;
+    if (activityPlugKind()) state.querySelector('.activity-hours-title').textContent = activityHoursTitle(activityBuckets(days), activityCost);
     // A sump pump's 24 hours, 7, 30 or 90 days: its runs per day (drawn by loadActivityLoads), all but the first with rain above
     const pumpDays = (target.runs === 'pump' && days >= 1) || days === 365;  // (a year: a bar a month, js/year-history.js)
     const pumpRain = pumpDays && days >= 7 && days < 365 && !pumpWaterFailed;
@@ -384,8 +386,31 @@ try { activityOutside = localStorage.getItem('activityOutside') === '1'; } catch
 function toggleActivityOutside() {
     activityOutside = !activityOutside;
     try { localStorage.setItem('activityOutside', activityOutside ? '1' : '0'); } catch (e) { /* not remembered */ }
-    document.querySelector('.activity-outside')?.setAttribute('aria-pressed', activityOutside);
+    document.querySelector('.activity-outside:not(.activity-cost)')?.setAttribute('aria-pressed', activityOutside);
     loadActivityState(activityDays);
+}
+
+// The bars as what it cost instead of how long it ran (the Cost button; remembered on this device)
+let activityCost = false;
+try { activityCost = localStorage.getItem('activityCost') === '1'; } catch (e) { /* storage blocked */ }
+
+function toggleActivityCost() {
+    activityCost = !activityCost;
+    try { localStorage.setItem('activityCost', activityCost ? '1' : '0'); } catch (e) { /* not remembered */ }
+    document.querySelector('.activity-cost')?.setAttribute('aria-pressed', activityCost);
+    loadActivityState(activityDays);
+}
+
+// Over the bars: "Hours each day", or "Cost each day: $15.20"
+function activityHoursTitle(buckets, cost, total = null) {
+    if (!cost) return buckets.title;
+    return (buckets.most === 5 ? 'Cost every 5 min' : buckets.most === 60 ? 'Cost each hour' : 'Cost each day') + (total === null ? '' : `: ${formatEnergyCost(total, 1)}`);
+}
+
+// What an hour of the thermostat's heating, cooling or fan by itself costs, as in its Efficiency tab (js/efficiency.js)
+function thermostatHourCost(name, costs) {
+    if (name === 'Fan by itself') return efficiencyBlowerCost(0, 1, costs);
+    return efficiencyDayCost({ hours: 1, fan: 0 }, name === 'Cooling' ? 'cool' : 'heat', costs).reduce((a, b) => a + b);
 }
 
 // Seconds of the stretches [[from, to], ...] between two moments (Unix time)
@@ -536,11 +561,13 @@ function drawPlugActivity(box, data, days) {
     });
 
     const buckets = activityBuckets(days);
-    box.querySelector('.activity-hours-title').textContent = buckets.title;
     const amounts = stretches => buckets.starts.map((from, i) => secondsWithin(stretches, from, buckets.starts[i + 1] ?? data.until) / buckets.size);
     const on = thermostat ? null : amounts(data.on), working = data.working ? amounts(data.working) : null;
     const bars = thermostat ? [...rows.filter(([name]) => ['Heating', 'Cooling'].includes(name)), ['Fan by itself', data.fan_only, '#10b981']]
         .map(([name, stretches, color]) => ({ label: name, data: amounts(stretches), backgroundColor: color })) : null;
+    const costs = thermostat ? data.costs : data.energy;  // (a plug that doesn't measure its power has none)
+    box.querySelector('.activity-cost').hidden = !costs;
+    const cost = activityCost && Boolean(costs);
     const longest = Math.max(...(bars ? buckets.starts.map((from, i) => bars.reduce((sum, b) => sum + b.data[i], 0)) : on));
     const label = at => new Date(at * 1000).toLocaleString([], days < 1 ? { hour: 'numeric', minute: '2-digit' } : days === 1 ? { hour: 'numeric' }
         : { month: 'short', day: 'numeric' });
@@ -549,16 +576,24 @@ function drawPlugActivity(box, data, days) {
     const outside = data.outside?.length ? [{ type: 'line', label: 'Outside', yAxisID: 'outside', order: -1,
         data: buckets.starts.map(at => tempValue(outsideAt.get(at) ?? null)), borderColor: ink, backgroundColor: ink, borderWidth: 2,
         pointRadius: days <= 7 ? 2.5 : 0, pointHoverRadius: 4, tension: .3, spanGaps: false }] : [];
+    let sets = bars || (working
+        ? [{ label: data.kind === 'plug' ? `In use (${data.watts} W or more)` : word, data: working, backgroundColor: workingColor },
+           { label: `Plug on, not ${word.toLowerCase()}`, data: on.map((v, i) => Math.max(0, v - working[i])), backgroundColor: '#10b981' }]
+        : [{ label: 'Plug on', data: on, backgroundColor: '#10b981' }]);
+    if (cost) {
+        const energy = new Map(thermostat ? [] : data.energy.map(([at, ...kwh]) => [at, kwh]));
+        sets = sets.map((set, n) => ({ ...set, data: thermostat ? set.data.map(v => v * buckets.size / 3600 * thermostatHourCost(set.label, costs))
+            : buckets.starts.map(at => (energy.get(at)?.[n] ?? 0) * data.rate) }));
+    }
+    const costAt = i => sets.reduce((sum, set) => sum + set.data[i], 0);
+    box.querySelector('.activity-hours-title').textContent = activityHoursTitle(buckets, cost, cost ? buckets.starts.reduce((sum, at, i) => sum + costAt(i), 0) : null);
     const bar = { stack: 'on', categoryPercentage: .92, barPercentage: .88 };
     activityHoursChart?.destroy();
     activityHoursChart = new Chart(box.querySelector('.activity-hours-chart canvas').getContext('2d'), {
         type: 'bar',
         data: {
             labels: buckets.starts.map(label),
-            datasets: [...outside, ...(bars ? bars.map(b => ({ ...b, ...bar })) : working
-                ? [{ label: data.kind === 'plug' ? `In use (${data.watts} W or more)` : word, data: working, backgroundColor: workingColor, ...bar },
-                   { label: `Plug on, not ${word.toLowerCase()}`, data: on.map((v, i) => Math.max(0, v - working[i])), backgroundColor: '#10b981', ...bar }]
-                : [{ label: 'Plug on', data: on, backgroundColor: '#10b981', ...bar }])]
+            datasets: [...outside, ...sets.map(set => ({ ...set, ...bar }))]
         },
         options: {
             responsive: true,
@@ -567,7 +602,8 @@ function drawPlugActivity(box, data, days) {
             interaction: { mode: 'index', intersect: false },
             scales: {
                 x: { stacked: true, grid: { display: false }, ticks: { font: { size: 10 }, maxRotation: 0, autoSkip: days !== 7, autoSkipPadding: 12 } },
-                y: { stacked: true, beginAtZero: true, suggestedMax: buckets.unit === 'h' ? 1 : buckets.most, max: longest > buckets.most * .8 ? buckets.most : undefined,
+                y: cost ? { stacked: true, beginAtZero: true, ticks: { maxTicksLimit: 6, font: { size: 10 }, callback: value => `$${value >= 1 || !value ? Number(value.toFixed(2)) : value.toFixed(value < .1 ? 3 : 2)}` } }
+                    : { stacked: true, beginAtZero: true, suggestedMax: buckets.unit === 'h' ? 1 : buckets.most, max: longest > buckets.most * .8 ? buckets.most : undefined,
                      title: { display: true, text: buckets.unit === 'h' ? 'Hours' : 'Minutes', font: { size: 11 } }, ticks: { maxTicksLimit: 6, font: { size: 10 } } },
                 ...(outside.length ? { outside: { position: 'right', grace: '8%', grid: { drawOnChartArea: false },
                     ticks: { maxTicksLimit: 6, precision: 0, font: { size: 10 }, callback: value => `${value}°` } } } : {})
@@ -579,7 +615,9 @@ function drawPlugActivity(box, data, days) {
                     callbacks: {
                         title: items => (items.length ? new Date(buckets.starts[items[0].dataIndex] * 1000).toLocaleString([], days <= 1
                             ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'long', month: 'short', day: 'numeric' }) : ''),
-                        label: item => item.dataset.yAxisID === 'outside' ? `Outside: ${Math.round(item.raw)}°` : `${item.dataset.label}: ${formatLongSeconds(Math.round(item.raw * buckets.size))}`
+                        label: item => item.dataset.yAxisID === 'outside' ? `Outside: ${Math.round(item.raw)}°`
+                            : `${item.dataset.label}: ${cost ? formatEnergyCost(item.raw, 1) : formatLongSeconds(Math.round(item.raw * buckets.size))}`,
+                        footer: items => (cost && items.filter(item => item.dataset.yAxisID !== 'outside').length > 1 ? `Total: ${formatEnergyCost(costAt(items[0].dataIndex), 1)}` : '')
                     }
                 }
             }

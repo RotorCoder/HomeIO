@@ -11685,11 +11685,12 @@ html[data-theme="dark"] .battery-charger.on {
 .activity-hours-head {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
+	gap: .4rem;
 	margin: .5rem 0 .25rem;
 }
 
 .activity-hours-title {
+	flex: 1;
 	margin: 0;
 	font-size: .85rem;
 	font-weight: 600;
@@ -11704,6 +11705,7 @@ html[data-theme="dark"] .battery-charger.on {
 	color: inherit;
 	font: inherit;
 	font-size: .78rem;
+	white-space: nowrap;
 	cursor: pointer;
 }
 

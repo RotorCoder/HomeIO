@@ -139,9 +139,10 @@ function plugTimeline($pdo, $device, $period) {  // period: shared/history_perio
     $auto = $stretches($rows('plug_auto_log', 'changed_at', 'auto'), 'changed_at', fn($r) => (bool)$r['auto']);
     $readings = $rows('device_power_log', 'recorded_at', 'power');
     if (!$mode && !$readings) return null;
-    $working = null;
+    $working = $energy = null;
     if ($readings) {
         $working = [];
+        $energy = plugEnergyBars($readings, $least, $period);
         $drawing = $stretches($readings, 'recorded_at', fn($r) => $r['power'] >= $least, CLIMATE_READING_GAP);
         foreach ($on as [$from, $to]) {
             foreach ($drawing as [$a, $b]) {
@@ -151,7 +152,33 @@ function plugTimeline($pdo, $device, $period) {  // period: shared/history_perio
         }
     }
     return ['kind' => $mode ?: 'plug', 'watts' => $least, 'since' => $start, 'until' => $end, 'on' => $on, 'working' => $working,
-            'auto' => $mode ? $auto : null, 'offline' => $offline];
+            'auto' => $mode ? $auto : null, 'offline' => $offline, 'energy' => $energy, 'rate' => electricityRate($pdo)];
+}
+
+// The energy in each bar of its graph (js/activity.js activityBuckets: every 5 minutes, hour or local day, by the period's length):
+// [[from: Unix time, kWh while working, kWh the rest of the time], ...]. Each reading holds until the next, as above.
+function plugEnergyBars($readings, $least, $period) {
+    $seconds = $period['end'] - $period['start'];
+    $each = $seconds <= 3700 ? 300 : ($seconds <= 90100 ? 3600 : 86400);  // (a day the clocks go back has 25 hours)
+    $bars = [];
+    $bar = $next = 0;
+    foreach ($readings as $i => $row) {
+        $from = strtotime($row['recorded_at']);
+        $to = min(isset($readings[$i + 1]) ? strtotime($readings[$i + 1]['recorded_at']) : $period['end'], $from + CLIMATE_READING_GAP, $period['end']);
+        $from = max($from, $period['start']);
+        while ($from < $to && $row['power'] > 0) {
+            if ($from >= $next || $from < $bar) {
+                $bar = $each === 86400 ? strtotime('today', $from) : intdiv($from, $each) * $each;
+                $next = $each === 86400 ? strtotime('tomorrow', $from) : $bar + $each;
+            }
+            $until = min($to, $next);
+            $bars[$bar] ??= [0, 0];
+            $bars[$bar][$row['power'] >= $least ? 0 : 1] += $row['power'] * ($until - $from) / 3600000;
+            $from = $until;
+        }
+    }
+    ksort($bars);
+    return array_map(fn($at, $kwh) => [$at, round($kwh[0], 5), round($kwh[1], 5)], array_keys($bars), $bars);
 }
 
 // The sensors to choose from: thermometers (by MAC) and the thermostat ("thermostat:<id>"), with their latest readings

@@ -167,7 +167,8 @@ class SensiRoutes {
                 $period = historyPeriod($params, activityRangeSeconds($params));
                 $pdo = getDatabaseConnection($config);
                 ensureSensiTable($pdo);
-                return sendSuccessResponse($response, thermostatTimeline($pdo, (string)$params['id'], $period));
+                return sendSuccessResponse($response, thermostatTimeline($pdo, (string)$params['id'], $period)
+                    + ['costs' => efficiencySettings($pdo) + ['btu_per_ccf' => BTU_PER_CCF]]);  // what an hour of each costs (shared/efficiency.php)
             } catch (Exception $e) {
                 return sendErrorResponse($response, $e);
             }
