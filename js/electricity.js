@@ -48,7 +48,7 @@ function showElectricitySettings(tab) {
                                    data-onkeydown="if (event.key === 'Enter') saveElectricityRate()" data-oninput="electricityRateChanged()">
                             <span class="room-saved" id="electricity-saved" aria-live="polite"></span>
                         </div>
-                        <small class="schedule-hint">Used for the costs in each plug's Power view and on washer and dryer loads.
+                        <small class="schedule-hint">Used for the costs in each plug's Power view, on washer and dryer loads and for the furnace's blower.
                             For closer numbers, use your bill's total cost divided by the kWh it charges for.</small>
                     </div>
                 </div>

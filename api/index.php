@@ -3283,14 +3283,6 @@ $app->get('/activity', function (Request $request, Response $response) use ($con
     }
 });
 
-// What electricity costs, in dollars per kWh (settings electricity_rate; set in Configuration > Electricity)
-const ELECTRICITY_RATE_DEFAULT = 0.25;
-
-function electricityRate($pdo) {
-    $rate = getSetting($pdo, 'electricity_rate');
-    return $rate !== null && is_numeric($rate) ? (float)$rate : ELECTRICITY_RATE_DEFAULT;
-}
-
 // Electricity > House power (shared/line_power.php): the house's voltage and frequency now (averaged across the plugs
 // reporting them) and over ?hours= (1, 24, 168, 720, 2160), and the alert settings
 $app->get('/line-power', function (Request $request, Response $response) use ($config) {
@@ -3352,12 +3344,7 @@ $app->get('/electricity-rate', function (Request $request, Response $response) u
 $app->post('/electricity-rate', function (Request $request, Response $response) use ($config, $log) {
     try {
         $data = json_decode($request->getBody()->getContents(), true) ?: [];
-        $rate = $data['rate'] ?? null;
-        if (!is_numeric($rate) || $rate < 0 || $rate > 5) {
-            throw new Exception('The rate must be between $0 and $5 per kWh');
-        }
-        setSetting(getDatabaseConnection($config), 'electricity_rate', (string)round((float)$rate, 4));
-        return sendSuccessResponse($response, ['rate' => round((float)$rate, 4)]);
+        return sendSuccessResponse($response, ['rate' => saveElectricityRate(getDatabaseConnection($config), $data['rate'] ?? null)]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }

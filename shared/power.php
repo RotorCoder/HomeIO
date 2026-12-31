@@ -735,3 +735,19 @@ function applianceStatus($pdo, $device) {
         ] : null
     ];
 }
+
+// What electricity costs, in dollars per kWh (settings electricity_rate): one price for every cost shown, set in Configuration >
+// Electricity or under Cost in the thermostat's Efficiency tab
+const ELECTRICITY_RATE_DEFAULT = 0.25;
+
+function electricityRate($pdo) {
+    $rate = $pdo->query("SELECT value FROM settings WHERE name = 'electricity_rate'")->fetchColumn();
+    return is_numeric($rate) ? (float)$rate : ELECTRICITY_RATE_DEFAULT;
+}
+
+function saveElectricityRate($pdo, $rate) {
+    if (!is_numeric($rate) || $rate < 0 || $rate > 5) throw new Exception('The rate must be between $0 and $5 per kWh');
+    $pdo->prepare("INSERT INTO settings (name, value) VALUES ('electricity_rate', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)")
+        ->execute([(string)round((float)$rate, 4)]);
+    return electricityRate($pdo);
+}

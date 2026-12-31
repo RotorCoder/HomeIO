@@ -13,7 +13,7 @@ const EFFICIENCY_DEFAULTS = ['furnace_btu' => 60000,  // BTU an hour in: the Car
                              // The furnace's electricity. Its data sheet has no watts, so these are estimates: heating moves about 900 CFM
                              // (870-995 by duct pressure) at the 0.33-0.5 W per CFM measured for this kind of motor, plus the small exhaust
                              // fan: 300-500 W. The fan alone runs at its lowest speed
-                             'blower_watts' => 400, 'fan_watts' => 100, 'electric_price' => 0.225,  // $ per kWh
+                             'blower_watts' => 400, 'fan_watts' => 100,  // (electric_price: electricityRate(), shared/power.php)
                              // The prices are the whole bill's, its fixed monthly charges included (the owner's choice, 2026-12-31): what it
                              // really costs. How much of each is those charges, which heating less doesn't lower: left out of savings
                              'gas_fixed' => 0, 'electric_fixed' => 0];
@@ -27,7 +27,8 @@ const EFFICIENCY_MIN_QUARTERS = 80;     // ...and 96 quarter-hours outside: else
 function efficiencySettings($pdo) {
     $stmt = $pdo->prepare("SELECT value FROM settings WHERE name = 'efficiency'");
     $stmt->execute();
-    return array_map('floatval', array_intersect_key(json_decode((string)$stmt->fetchColumn(), true) ?: [], EFFICIENCY_DEFAULTS) + EFFICIENCY_DEFAULTS);
+    return array_map('floatval', array_intersect_key(json_decode((string)$stmt->fetchColumn(), true) ?: [], EFFICIENCY_DEFAULTS) + EFFICIENCY_DEFAULTS)
+        + ['electric_price' => electricityRate($pdo)];
 }
 
 function saveEfficiencySettings($pdo, array $data) {
@@ -46,8 +47,10 @@ function saveEfficiencySettings($pdo, array $data) {
     if ($settings['gas_fixed'] > $settings['gas_price'] || $settings['electric_fixed'] > $settings['electric_price']) {
         throw new Exception('The fixed part can\'t be more than the price it is part of');
     }
+    if (array_key_exists('electric_price', $data)) saveElectricityRate($pdo, $settings['electric_price']);
+    unset($settings['electric_price']);
     $pdo->prepare("INSERT INTO settings (name, value) VALUES ('efficiency', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)")->execute([json_encode($settings)]);
-    return $settings;
+    return efficiencySettings($pdo);
 }
 
 // The whole days of the period, oldest first: [{day, in, out, diff, hours, fan: hours the fan ran by itself}]. mode: heat or cool

@@ -116,7 +116,7 @@ function renderEfficiency(view) {
     if (degree) {
         const step = tempUnitC() ? 1.8 : 1;  // a degree in the person's unit
         // What would come off the bills: not their fixed charges
-        const changing = { ...settings, gas_price: settings.gas_price - settings.gas_fixed, electric_price: settings.electric_price - settings.electric_fixed };
+        const changing = { ...settings, gas_price: settings.gas_price - settings.gas_fixed, electric_price: Math.max(0, settings.electric_price - settings.electric_fixed) };
         const cost = heat ? `, about ${efficiencyDollars(efficiencyGasCost(degree.hours * step * 30, changing) + efficiencyBlowerCost(degree.hours * step * 30, 0, changing))} a month off your bills` : '';
         lines.push(`<strong>1° ${heat ? 'lower' : 'higher'}, all day:</strong> about ${efficiencyRunText(degree.hours * step)} less ${word} a day (${Math.round(degree.share * step * 100)}%)${cost}.`);
         lines.push(`<strong>3° ${heat ? 'lower' : 'higher'} for 8 hours a night:</strong> at most about the same, as the house takes a while to ${heat ? 'cool' : 'warm'}.`);
@@ -155,7 +155,7 @@ function renderEfficiencyCost(view) {
             <label>Blower while heating, watts<input type="number" class="room-input" data-efficiency="blower_watts" min="0" max="2000" step="10" inputmode="numeric" value="${settings.blower_watts}" data-onchange="saveEfficiencyCost()"></label>
             <label>Fan by itself, watts<input type="number" class="room-input" data-efficiency="fan_watts" min="0" max="2000" step="10" inputmode="numeric" value="${settings.fan_watts}" data-onchange="saveEfficiencyCost()"></label>
         </div>
-        <small class="schedule-hint">Gas used is estimated from the run time. Furnace size is the input on its label. For each price, divide the bill's whole total by the Ccf or kWh used. Its fixed charges (the monthly customer or system charge, divided the same way) count in every cost here, but not in savings, as using less doesn't lower them. The watts are estimates for this furnace; a reading with a power meter would be better. <span class="room-saved efficiency-saved" aria-live="polite"></span></small>`;
+        <small class="schedule-hint">Gas used is estimated from the run time. Furnace size is the input on its label. For each price, divide the bill's whole total by the Ccf or kWh used. Its fixed charges (the monthly customer or system charge, divided the same way) count in every cost here, but not in savings, as using less doesn't lower them. The electricity price is the one in Electricity settings, used for every plug. The watts are estimates for this furnace; a reading with a power meter would be better. <span class="room-saved efficiency-saved" aria-live="polite"></span></small>`;
 }
 
 async function saveEfficiencyCost() {

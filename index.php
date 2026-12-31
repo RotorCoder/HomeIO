@@ -129,7 +129,7 @@ curl_close($curl);
         <script src="js/weather.js?v=20261217u"></script>
         <script src="js/windows.js?v=202612202100"></script>
         <script src="js/thermostat.js?v=202612310245"></script>
-        <script src="js/efficiency.js?v=202612310400"></script>
+        <script src="js/efficiency.js?v=202612310500"></script>
         <script src="js/plug-thermostat.js?v=202612260045"></script>
         <script src="js/main.js?v=202612232230"></script>
         <script src="js/rooms.js?v=202612202100"></script>
@@ -144,7 +144,7 @@ curl_close($curl);
         <script src="js/fuel.js?v=202612202100"></script>
         <script src="js/activity.js?v=202612301530"></script>
         <script src="js/power.js?v=202612301530"></script>
-        <script src="js/electricity.js?v=202612310430"></script>
+        <script src="js/electricity.js?v=202612310500"></script>
         <script src="js/network.js?v=202612301530"></script>
         <script src="js/threats.js?v=202612301530"></script>
         <script src="js/zigbee-map.js?v=202612240800"></script>
