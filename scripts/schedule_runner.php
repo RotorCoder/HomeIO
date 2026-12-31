@@ -19,6 +19,7 @@ require_once __DIR__ . '/../shared/ip_guard.php';
 require_once __DIR__ . '/../shared/certs.php';
 require_once __DIR__ . '/../shared/sensor_history.php';
 require_once __DIR__ . '/../shared/device_signal.php';
+require_once __DIR__ . '/../shared/efficiency.php';
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 const FAST_CHECK_SECONDS = 5;  // thermostat mode, reading automations and Keep on, between the once-a-minute runs...
 const EVENT_CHECK_SECONDS = 0.25;  // ...and as soon as the dashboard changes (homeio/changed), at most this often
@@ -57,6 +58,13 @@ try {
         recordWifiSignals($pdo, $config);  // the Wi-Fi devices' signal, for their graphs (shared/device_signal.php)
     } catch (Throwable $e) {
         $log->logErrorMsg('Device signals: ' . $e->getMessage());
+    }
+    if (date('H:i') === '08:15') {
+        try {
+            runEfficiencyAlerts($pdo, $log);  // days of heating or cooling well over what the weather explains (shared/efficiency.php)
+        } catch (Throwable $e) {
+            $log->logErrorMsg('Efficiency: ' . $e->getMessage());
+        }
     }
     if (date('H:i') === '04:35') pruneGoveeCallLog($pdo, $log);  // the Govee call log kept to 2 days (shared/notify.php)
     runDeviceResume($pdo, $log);   // changes made while a device was offline, now it's back (shared/device_resume.php)

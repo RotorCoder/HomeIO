@@ -244,7 +244,7 @@ function showThermostatModePicker(id) {
 
 // Settings (from the ⚙ button, or tap and hold on phones): which rooms show the thermostat.
 // Ticking a room saves straight away.
-// Settings, in tabs like a device's: General (its rooms too) / Activity / History; it opens on History
+// Settings, in tabs like a device's: History / Efficiency / Activity / General (its rooms too); it opens on History
 function showThermostatSettings(id) {
     const t = thermostatById(id);
     if (!t) return;
@@ -264,11 +264,12 @@ function showThermostatSettings(id) {
             <div class="popup-content">
                 <div class="config-tabs" role="tablist" aria-label="Settings">
                     <button type="button" role="tab" data-tab="history" data-onclick="setThermostatTab('history')"><i class="fas fa-chart-line"></i> History</button>
+                    <button type="button" role="tab" data-tab="efficiency" data-onclick="setThermostatTab('efficiency')"><i class="fas fa-gauge-high"></i> Efficiency</button>
                     <button type="button" role="tab" data-tab="activity" data-onclick="setThermostatTab('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
                     <button type="button" role="tab" data-tab="general" data-onclick="setThermostatTab('general')"><i class="fas fa-sliders"></i> General</button>
                 </div>
-                <div id="thermostat-config-form" data-onchange="saveThermostatSettings('${tid}')">
-                    <div class="config-tab-panel" data-tab="general">
+                <div id="thermostat-config-form">
+                    <div class="config-tab-panel" data-tab="general" data-onchange="saveThermostatSettings('${tid}')">
                         <div class="form-group">
                             ${choiceButtonHtml({ label: 'Controls in', title: 'Rooms that show its controls', items: roomList, selected: t.rooms, list: 'rooms' })}
                             ${choiceButtonHtml({ label: 'Reading in', icon: 'fa-temperature-half', title: 'Rooms that show its reading', items: roomList, selected: t.sensor_rooms, list: 'reading' })}
@@ -289,6 +290,7 @@ function showThermostatSettings(id) {
                         <p class="tstat-note">${t.connected ? `Last update from Sensi ${escapeHtml(formatLastSeen(parseLocalTimestamp(t.updated)))}` : 'The sensi-monitor service is not connected.'}</p>
                     </div>
                     <div class="config-tab-panel" data-tab="activity"><div class="tstat-activity-view"></div></div>
+                    <div class="config-tab-panel" data-tab="efficiency"><div class="tstat-efficiency-view"></div></div>
                     <div class="config-tab-panel" data-tab="history"><div class="tstat-history-view"></div></div>
                 </div>
             </div>
@@ -302,6 +304,7 @@ function hideThermostatSettings() {
     const popup = document.getElementById('thermostat-settings');
     if (popup && typeof activityBox !== 'undefined' && activityBox && popup.contains(activityBox)) unmountActivityView();
     if (thermostatView && popup?.contains(thermostatView.root)) unmountThermostatHistory();
+    unmountEfficiency();
     popup?.remove();
 }
 
@@ -322,6 +325,8 @@ function setThermostatTab(tab) {
     } else if (activityBox === activityBoxHere) {
         unmountActivityView();
     }
+    if (tab === 'efficiency') mountEfficiency(popup.querySelector('.tstat-efficiency-view'), popup.dataset.id);  // js/efficiency.js
+    else unmountEfficiency();
     const historyBox = popup.querySelector('.tstat-history-view');
     if (tab === 'history') {
         mountThermostatHistory(historyBox, popup.dataset.id);

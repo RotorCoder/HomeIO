@@ -8,7 +8,7 @@
 // schedules and settings view behind a card's gear (read only: update-device-config could add devices to a group)
 const ROOM_ACCESS_ROUTES = ['page-start', 'rooms', 'dashboard-update', 'dashboard-version', 'all-devices', 'cameras',
     'room-temperature', 'queue-command', 'refresh-device', 'update-device-state', 'timer', 'device-config',
-    'device-schedules', 'device-state-history', 'power-history', 'thermometer-history', 'thermostat-history',
+    'device-schedules', 'device-state-history', 'power-history', 'thermometer-history', 'thermostat-history', 'thermostat-efficiency',
     'thermostat-command', 'plug-climate', 'weather', 'rain-history', 'window-advice', 'thermometer-list', 'house-map-layout'];
 // Of those, the ones that only read (plug-climate and timer also save on POST: only for their own devices, below)
 const ROOM_ACCESS_FILTERED = ['page-start', 'rooms', 'dashboard-update', 'all-devices', 'cameras', 'thermometer-list'];

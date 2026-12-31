@@ -45,6 +45,7 @@ require __DIR__ . '/../shared/camera_view_log.php';
 require __DIR__ . '/../shared/line_power.php';
 require __DIR__ . '/../shared/fuel.php';
 require_once __DIR__ . '/../shared/device_signal.php';
+require_once __DIR__ . '/../shared/efficiency.php';
 require __DIR__ . '/weather.php';
 require __DIR__ . '/windows.php';
 require __DIR__ . '/sensi.php';
@@ -4087,6 +4088,30 @@ $app->get('/device-signal-history', function (Request $request, Response $respon
         return sendSuccessResponse($response, deviceSignalHistory($pdo, $params['device'], $kind, historyPeriod($params, $hours * 3600), $steps[$hours]));
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
+    }
+});
+
+// The thermostat's Efficiency tab (js/efficiency.js, shared/efficiency.php): each day's heating or cooling against the weather
+$app->get('/thermostat-efficiency', function (Request $request, Response $response) use ($config) {
+    try {
+        $params = $request->getQueryParams();
+        validateRequiredParams($params, ['id']);
+        $hours = (int)($params['hours'] ?? 2160);
+        if (!in_array($hours, [168, 720, 2160, 8760], true)) throw new Exception('hours must be 168, 720, 2160 or 8760');
+        $mode = ($params['mode'] ?? 'heat') === 'cool' ? 'cool' : 'heat';
+        return sendSuccessResponse($response, efficiencyReport(getDatabaseConnection($config), (string)$params['id'], $mode, historyPeriod($params, $hours * 3600)));
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+// Its cost settings: {furnace_btu: input an hour, gas_price: $ per Ccf}
+$app->post('/efficiency-settings', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        return sendSuccessResponse($response, ['settings' => saveEfficiencySettings(getDatabaseConnection($config), $data)]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
     }
 });
 

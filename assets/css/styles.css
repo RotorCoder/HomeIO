@@ -11997,3 +11997,52 @@ html[data-theme="dark"] .choice-list .choice-item {
 body > #signal-popup ~ .data-table-popup {
 	z-index: 10020;  /* its Table opens over it */
 }
+
+/* The thermostat's Efficiency tab (js/efficiency.js) */
+.efficiency-modes {
+	margin: .4rem 0 .5rem;
+}
+.efficiency .login-tile-value {
+	white-space: nowrap;
+}
+.efficiency-empty {
+	text-align: center;
+}
+.efficiency-more p {
+	margin: .55rem 0;
+	font-size: .88rem;
+	line-height: 1.4;
+}
+.efficiency-more h4,
+.efficiency-cost h4 {
+	margin: 1rem 0 .4rem;
+}
+.efficiency-more .history-table-container {
+	max-height: none;
+	overflow: visible;
+}
+.efficiency-more .history-table th,
+.efficiency-more .history-table td {
+	padding: .4rem .35rem;
+	font-size: .82rem;
+}
+.efficiency-more .history-table td {
+	white-space: nowrap;
+}
+.efficiency .efficiency-over { color: #ef4444; }
+.efficiency .efficiency-under { color: #22c55e; }
+.efficiency-cost-fields {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: .6rem;
+	margin-bottom: .4rem;
+}
+.efficiency-cost-fields label {
+	font-size: .82rem;
+}
+.efficiency-cost-fields input {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	margin-top: .25rem;
+}
