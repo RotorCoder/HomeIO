@@ -4105,7 +4105,7 @@ $app->get('/thermostat-efficiency', function (Request $request, Response $respon
     }
 });
 
-// Its cost settings: {furnace_btu: input an hour, gas_price: $ per Ccf}
+// Its cost settings: {furnace_btu: input an hour, gas_price: $ per Ccf, ... (shared/efficiency.php EFFICIENCY_DEFAULTS)}
 $app->post('/efficiency-settings', function (Request $request, Response $response) use ($config, $log) {
     try {
         $data = json_decode($request->getBody()->getContents(), true) ?: [];

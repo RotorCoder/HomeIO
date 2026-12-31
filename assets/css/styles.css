@@ -12038,6 +12038,7 @@ body > #signal-popup ~ .data-table-popup {
 	font-size: .88rem;
 	line-height: 1.4;
 }
+.efficiency-daily h4,
 .efficiency-more h4,
 .efficiency-cost h4 {
 	margin: 1rem 0 .4rem;

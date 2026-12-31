@@ -24,16 +24,21 @@ function mountEfficiency(container, id) {
             <div class="login-summary efficiency-summary stats-loading">${efficiencyTiles([['–', 'Ran'], ['–', 'For the weather'], ['–', 'Avg outside'], ['–', 'Gas + blower']])}</div>
             <div class="tstat-history-chart"><canvas class="efficiency-canvas"></canvas><div class="power-empty efficiency-empty" style="display: none;"></div></div>
             <div class="tstat-history-legend efficiency-legend"></div>
+            <div class="efficiency-daily">
+                <h4 class="efficiency-daily-title"></h4>
+                <div class="tstat-history-chart"><canvas class="efficiency-daily-canvas"></canvas></div>
+            </div>
             <div class="efficiency-more"></div>
             <div class="efficiency-cost"></div>
         </div>`;
-    efficiencyView = { root: container, id, hours: 2160, mode: 'heat', chart: null, data: null };
+    efficiencyView = { root: container, id, hours: 2160, mode: 'heat', chart: null, costChart: null, data: null };
     loadEfficiency(2160);
 }
 
 function unmountEfficiency() {
     if (!efficiencyView) return;
     efficiencyView.chart?.destroy();
+    efficiencyView.costChart?.destroy();
     efficiencyView.root.innerHTML = '';
     efficiencyView = null;
 }
@@ -92,6 +97,12 @@ function efficiencyBlowerCost(hours, fan, settings) {
     return efficiencyBlowerKwh(hours, fan, settings) * settings.electric_price;
 }
 
+// A day's cost, by what it's for: heating's gas or cooling's air conditioner, and the blower (with the fan by itself)
+function efficiencyDayCost(day, mode, settings) {
+    return [mode === 'heat' ? efficiencyGasCost(day.hours, settings) : day.hours * settings.ac_watts / 1000 * settings.electric_price,
+        efficiencyBlowerCost(day.hours, day.fan, settings)];
+}
+
 const efficiencyRunText = hours => formatRunTime(hours * 3600);
 const efficiencyDollars = cost => `$${cost.toFixed(cost >= 20 ? 0 : 2)}`;
 const efficiencyDay = (day, options = { weekday: 'short', month: 'short', day: 'numeric' }) => parseLocalTimestamp(`${day} 12:00:00`).toLocaleDateString([], options);
@@ -106,6 +117,7 @@ function renderEfficiency(view) {
         [tempText(total.out), 'Avg outside'],
         heat ? [total.days ? `≈ ${efficiencyDollars(efficiencyGasCost(total.hours, settings) + efficiencyBlowerCost(total.hours, total.fan, settings))}` : '–', 'Gas + blower'] : [tempText(total.in), 'Avg inside']]);
     drawEfficiencyChart(view);
+    drawEfficiencyCosts(view);
 
     const ran = months.filter(m => m.hours > 0);
     const lines = [];
@@ -142,8 +154,18 @@ function renderEfficiency(view) {
 
 function renderEfficiencyCost(view) {
     const box = view.root.querySelector('.efficiency-cost'), { settings } = view.data;
-    box.style.display = view.mode === 'heat' ? '' : 'none';
     if (box.contains(document.activeElement)) return;  // being typed in
+    if (view.mode === 'cool') {
+        box.innerHTML = `
+        <h4>Cost</h4>
+        <div class="efficiency-cost-fields">
+            <label>Air conditioner, watts<input type="number" class="room-input" data-efficiency="ac_watts" min="0" max="10000" step="50" inputmode="numeric" value="${settings.ac_watts}" data-onchange="saveEfficiencyCost()"></label>
+            <label>Blower while cooling, watts<input type="number" class="room-input" data-efficiency="blower_watts" min="0" max="2000" step="10" inputmode="numeric" value="${settings.blower_watts}" data-onchange="saveEfficiencyCost()"></label>
+            <label class="efficiency-wide">Electricity, $ per kWh<input type="number" class="room-input" data-efficiency="electric_price" min="0" max="5" step="0.001" inputmode="decimal" value="${settings.electric_price}" data-onchange="saveEfficiencyCost()"></label>
+        </div>
+        <small class="schedule-hint">The air conditioner's watts are the unit outside, without the blower: 2,500 is a guess until you enter yours. From its label, multiply the volts by the compressor's RLA plus the fan's FLA (it usually draws a little less). The blower's watts are the ones used for heating too. <span class="room-saved efficiency-saved" aria-live="polite"></span></small>`;
+        return;
+    }
     box.innerHTML = `
         <h4>Cost</h4>
         <div class="efficiency-cost-fields">
@@ -174,6 +196,66 @@ async function saveEfficiencyCost() {
     } catch (error) {
         showError(error.message);
     }
+}
+
+// What each day cost, with the temperature outside as a line. Over 100 days: a bar a week, its average day
+function drawEfficiencyCosts(view) {
+    const { days, settings } = view.data, heat = view.mode === 'heat', box = view.root.querySelector('.efficiency-daily');
+    view.costChart?.destroy();
+    view.costChart = null;
+    box.style.display = days.some(d => d.hours > 0) ? '' : 'none';
+    if (box.style.display) return;
+    const noon = day => parseLocalTimestamp(`${day} 12:00:00`), byDay = new Map(days.map(d => [noon(d.day).toDateString(), d]));
+    const first = noon(days[0].day), last = noon(days[days.length - 1].day);
+    const size = (last - first) / 86400000 > 100 ? 7 : 1, bars = [];
+    for (let at = new Date(first); at <= last;) {  // a day that wasn't recorded whole keeps its place, empty
+        const from = new Date(at), here = [];
+        for (let i = 0; i < size && at <= last; i++, at.setDate(at.getDate() + 1)) if (byDay.has(at.toDateString())) here.push(byDay.get(at.toDateString()));
+        const average = value => (here.length ? here.reduce((sum, d) => sum + value(d), 0) / here.length : null);
+        bars.push({ from, fuel: average(d => efficiencyDayCost(d, view.mode, settings)[0]), blower: average(d => efficiencyDayCost(d, view.mode, settings)[1]),
+            out: average(d => d.out), hours: average(d => d.hours) });
+    }
+    const mean = days.reduce((sum, d) => sum + efficiencyDayCost(d, view.mode, settings).reduce((a, b) => a + b), 0) / days.length;
+    box.querySelector('.efficiency-daily-title').textContent = `Cost a day${size > 1 ? ', by week' : ''}: about $${mean.toFixed(2)} on average`;
+    const ink = document.documentElement.dataset.theme === 'dark' ? '#f3f4f6' : '#1f2937';
+    const bar = { stack: 'cost', categoryPercentage: .92, barPercentage: .88 };
+    view.costChart = new Chart(box.querySelector('canvas').getContext('2d'), {
+        type: 'bar',
+        data: {
+            labels: bars.map(b => b.from.toLocaleDateString([], { month: 'short', day: 'numeric' })),
+            datasets: [
+                { type: 'line', label: 'Outside', yAxisID: 'outside', order: -1, data: bars.map(b => tempValue(b.out)), borderColor: ink, backgroundColor: ink,
+                  borderWidth: 2, pointRadius: bars.length <= 10 ? 2.5 : 0, pointHoverRadius: 4, tension: .3 },
+                { label: heat ? 'Gas' : 'Air conditioner', data: bars.map(b => b.fuel), backgroundColor: EFFICIENCY_COLORS[view.mode], ...bar },
+                { label: 'Blower', data: bars.map(b => b.blower), backgroundColor: '#10b981', ...bar }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            interaction: { mode: 'index', intersect: false },
+            scales: {
+                x: { stacked: true, grid: { display: false }, ticks: { font: { size: 10 }, maxRotation: 0, autoSkip: bars.length > 7, autoSkipPadding: 12 } },
+                y: { stacked: true, beginAtZero: true, ticks: { maxTicksLimit: 6, font: { size: 10 }, callback: value => `$${Number(value.toFixed(2))}` } },
+                outside: { position: 'right', grace: '8%', grid: { drawOnChartArea: false }, ticks: { maxTicksLimit: 6, precision: 0, font: { size: 10 }, callback: value => `${value}°` } }
+            },
+            plugins: {
+                legend: { position: 'bottom', labels: { boxWidth: 10, padding: 10, font: { size: 11 } }, onClick: () => {} },
+                tooltip: {
+                    filter: item => item.raw !== null,
+                    callbacks: {
+                        title: items => (items.length ? (size > 1 ? 'Week of ' : '') + bars[items[0].dataIndex].from.toLocaleDateString([], { weekday: size > 1 ? undefined : 'long', month: 'short', day: 'numeric' }) : ''),
+                        label: item => (item.dataset.yAxisID === 'outside' ? `Outside: ${Math.round(item.raw)}°` : `${item.dataset.label}: $${item.raw.toFixed(2)}`),
+                        footer: items => {
+                            const b = items.length ? bars[items[0].dataIndex] : null;
+                            return b && b.fuel !== null ? `Total: $${(b.fuel + b.blower).toFixed(2)}${size > 1 ? ' a day' : ''}, ran ${efficiencyRunText(b.hours)}` : '';
+                        }
+                    }
+                }
+            }
+        }
+    });
 }
 
 function drawEfficiencyChart(view) {

@@ -14,6 +14,7 @@ const EFFICIENCY_DEFAULTS = ['furnace_btu' => 60000,  // BTU an hour in: the Car
                              // (870-995 by duct pressure) at the 0.33-0.5 W per CFM measured for this kind of motor, plus the small exhaust
                              // fan: 300-500 W. The fan alone runs at its lowest speed
                              'blower_watts' => 400, 'fan_watts' => 100,  // (electric_price: electricityRate(), shared/power.php)
+                             'ac_watts' => 2500,     // the air conditioner outside while cooling: a guess for a house this size (about 2.5 tons)
                              // The prices are the whole bill's, its fixed monthly charges included (the owner's choice, 2026-12-31): what it
                              // really costs. How much of each is those charges, which heating less doesn't lower: left out of savings
                              'gas_fixed' => 0, 'electric_fixed' => 0];
@@ -37,6 +38,7 @@ function saveEfficiencySettings($pdo, array $data) {
               'gas_price' => [0, 20, 'The gas price must be $0 to $20 per Ccf'],
               'blower_watts' => [0, 2000, 'The furnace\'s watts must be 0 to 2,000'],
               'fan_watts' => [0, 2000, 'The fan\'s watts must be 0 to 2,000'],
+              'ac_watts' => [0, 10000, 'The air conditioner\'s watts must be 0 to 10,000'],
               'electric_price' => [0, 5, 'The electricity price must be $0 to $5 per kWh'],
               'gas_fixed' => [0, 20, 'The fixed part of the gas price must be $0 to $20 per Ccf'],
               'electric_fixed' => [0, 5, 'The fixed part of the electricity price must be $0 to $5 per kWh']] as $key => [$min, $max, $error]) {
