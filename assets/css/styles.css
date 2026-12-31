@@ -11814,6 +11814,14 @@ html[data-theme="dark"] .battery-charger.on {
 }
 
 /* The date bar under a history's time buttons (js/date-range.js): earlier, the date (tap: pick any), later, latest */
+/* The time buttons: as far from the date bar as that is from what's under it, and no extra room above them in a settings tab */
+.tsv-compact .history-controls,
+.activity-wrap .history-controls {
+	margin-bottom: .6rem;
+}
+#thermostat-config-form .config-tab-panel .tsv-compact {
+	padding-top: 0;
+}
 .period-nav {
 	display: flex;
 	align-items: center;
@@ -12030,11 +12038,12 @@ body > #signal-popup ~ .data-table-popup {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: .5rem;
-	margin: .4rem 0 .5rem;
+	gap: .3rem;
+	margin: 0 0 .6rem;
 }
 .efficiency-config-btn {
-	padding: .45rem .7rem;
+	align-self: stretch;
+	padding: 0 .7rem;
 	border: 1px solid rgba(128, 128, 128, .4);
 	border-radius: 8px;
 	background: none;
