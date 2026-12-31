@@ -3825,7 +3825,9 @@ button.icon-preview:hover {
 	cursor: pointer;
 }
 
-.config-checkbox {
+/* .form-group too: its "label { display: block }" otherwise wins, and the text sits below the box's middle */
+.config-checkbox,
+.form-group .config-checkbox {
 	display: flex;
 	align-items: center;
 	gap: .5rem;
@@ -3836,6 +3838,8 @@ button.icon-preview:hover {
 .config-checkbox input {
 	width: 20px;
 	height: 20px;
+	flex: none;
+	margin: 0;
 }
 
 /* Device schedules in the settings popup */
@@ -8689,6 +8693,10 @@ html[data-theme="dark"] .notify-card {
 	flex-direction: column;
 	gap: .4rem;
 	margin: .35rem 0 .5rem;
+}
+
+.config-checkbox + .laundry-remind {
+	margin-top: .6rem;
 }
 
 .laundry-remind-choices {
