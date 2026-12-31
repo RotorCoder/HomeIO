@@ -15,8 +15,8 @@ let serverScanAskedAt = 0;
 // servicesPanelHtml). Each loads when first shown; the last tab used opens next time. The server stats refresh every
 // 2 s while the page is open (they also give each service's usage on the Services tab).
 // Server: the machine (stats, certificates) / Services / Updates (the OS, its updates and vulnerabilities, and the
-// automatic updaters: deploy/server-security, deploy/docker)
-const SERVER_TABS = ['server', 'services', 'updates'];
+// automatic updaters: deploy/server-security, deploy/docker) / Backups (shared/backups.php, deploy/backup)
+const SERVER_TABS = ['server', 'services', 'updates', 'backups'];
 
 function showServerPage(tab) {
     const admin = Boolean(window.homeioUser?.is_admin);
@@ -44,11 +44,14 @@ function showServerPage(tab) {
                     <button type="button" role="tab" data-tab="server" data-onclick="setServerTab('server')"><i class="fas fa-microchip"></i> Server</button>
                     <button type="button" role="tab" data-tab="services" data-onclick="setServerTab('services')"><i class="fas fa-gears"></i> Services</button>
                     <button type="button" role="tab" data-tab="updates" data-onclick="setServerTab('updates')"><i class="fas fa-shield-halved"></i> Updates</button>
+                    <button type="button" role="tab" data-tab="backups" data-onclick="setServerTab('backups')"><i class="fas fa-box-archive"></i> Backups</button>
                 </div>
                 <div id="server-services-panel" hidden>${servicesPanelHtml()}</div>
                 <div id="server-server-panel" hidden>${admin ? serverPanelHtml() : ''}</div>
                 <div id="server-updates-panel" hidden>${admin ? `<div id="server-security">
                     <div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading the security report...</div></div>` : ''}</div>
+                <div id="server-backups-panel" hidden>${admin ? `<div id="server-backups">
+                    <div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading the backups...</div></div>` : ''}</div>
             </div>
         </div>`;
     popup.addEventListener('click', event => {
@@ -67,6 +70,8 @@ function showServerPage(tab) {
         loadSystemStats();  // every 2 s
         // the report every 2 s while a scan or an update runs, else every 30 s (once the Updates tab has loaded)
         tick++;
+        // the backups every 10 s while their tab shows (the nightly ones appear as they finish)
+        if (tick % 5 === 0 && document.getElementById('server-backups-panel')?.hidden === false) loadServerBackups();
         if (!document.getElementById('server-updates-panel')?.dataset.loaded) return;
         if (serverSecurity?.scanning || serverSecurity?.upgrading || Date.now() - serverUpgradeAskedAt < 10000 || tick % 15 === 0) loadServerSecurity();
     }, 2000);
@@ -91,6 +96,8 @@ function setServerTab(tab) {
         startServicesManagement();
     } else if (tab === 'updates') {
         loadServerSecurity();
+    } else if (tab === 'backups') {
+        loadServerBackups();
     } else {
         renderServerStats?.();
         loadCertificates();
@@ -144,6 +151,102 @@ async function loadCertificates() {
     }
 }
 
+// Backups tab: how each nightly backup went, its copies on this server and on Backblaze B2, and what the off-site
+// package holds
+async function loadServerBackups() {
+    const box = document.getElementById('server-backups');
+    if (!box) return;
+    try {
+        const response = await apiFetch('server-backups');
+        if (!response.success) throw new Error(response.error || 'Failed to load the backups');
+        const html = serverBackupsHtml(response);
+        if (box.dataset.html === html) return;  // nothing new: leave the page (and any scrolling) alone
+        box.dataset.html = html;
+        box.innerHTML = html;
+    } catch (error) {
+        if (!box.dataset.html) box.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
+    }
+}
+
+// Small backups in KB (formatBytes starts at MB)
+function backupSize(bytes) {
+    return bytes < 1e6 ? `${bytes ? Math.max(1, Math.round(bytes / 1e3)) : 0} KB` : formatBytes(bytes);
+}
+
+function backupWhen(seconds) {
+    const when = new Date(seconds * 1000);
+    const time = when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(when).setHours(0, 0, 0, 0)) / 86400000);
+    const day = { 0: 'Today', 1: 'Yesterday', '-1': 'Tomorrow' }[days] || when.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    return `${day} ${time}`;
+}
+
+function backupCopiesHtml(title, copies, note) {
+    if (!copies) return `<h5>${title}</h5><p class="tstat-note">Could not be listed yet.</p>`;
+    const total = copies.reduce((sum, c) => sum + c.size, 0);
+    return `<h5>${title} <small>${copies.length} · ${backupSize(total)}</small></h5>
+        <div class="footage-list"><ul>${copies.map(c => `
+            <li><span>${escapeHtml(backupWhen(c.at))}</span><span>${backupSize(c.size)}</span></li>`).join('')}</ul></div>
+        <small class="tstat-note">${note}</small>`;
+}
+
+function serverBackupsHtml(data) {
+    if (!data.report_at) return '<div class="server-section"><p class="tstat-note">No backup report yet: it is made after each nightly backup.</p></div>';
+    const about = {
+        database: ['fa-database', 'Everything HomeIO has recorded: devices, history, users and settings.'],
+        offsite: ['fa-cloud-arrow-up', 'The newest database copy plus the server\'s settings, encrypted here, then sent to Backblaze B2.'],
+        suite: ['fa-briefcase', 'Heron Suite and Heron Watch: databases, settings and uploaded files, encrypted, then sent to Backblaze B2.'],
+    };
+    const states = { ok: ['good', 'OK'], late: ['bad', 'Late'], failed: ['bad', 'Failed'] };
+    const expiry = 'Each is kept about 31 days, then stays recoverable for 30 more. This server\'s key can\'t delete them.';
+    const missing = (data.contents?.groups || []).filter(g => !g.files);
+    const bad = data.backups.filter(b => b.state !== 'ok');
+    const away = data.backups.flatMap(b => b.away || []);
+    const latest = Math.max(...data.backups.map(b => b.last || 0));
+
+    const rows = data.backups.map(b => {
+        const [icon, text] = about[b.id];
+        const [level, word] = states[b.state];
+        return `<div class="backup-row">
+            <i class="fas ${icon}"></i>
+            <div><strong>${escapeHtml(b.label)}</strong> <span class="server-badge ${level}">${word}</span>
+                <small>${b.last ? `${escapeHtml(backupWhen(b.last))} · ${backupSize(b.size)}` : 'No copy yet'}</small>
+                <small>Next: ${b.next ? escapeHtml(backupWhen(b.next)) : 'not scheduled'}</small>
+                ${b.error ? `<small class="cert-days bad">${escapeHtml(b.error)}</small>` : ''}
+                <small>${text}</small></div>
+        </div>`;
+    }).join('');
+
+    return `
+        <div class="server-section">
+            <div class="server-section-head">
+                <h4><i class="fas fa-box-archive"></i> Nightly backups</h4>
+                <span class="server-badge ${bad.length ? 'bad' : 'good'}">${bad.length ? `${bad.length} need${bad.length === 1 ? 's' : ''} attention` : 'All OK'}</span>
+            </div>
+            <div class="server-tiles">
+                ${serverTile(latest ? serverAgo(latest) : 'never', 'newest backup', bad.length ? 'bad' : 'good')}
+                ${serverTile(away.length, 'off-site copies', away.length ? '' : 'bad')}
+                ${serverTile(backupSize(away.reduce((sum, c) => sum + c.size, 0)), 'stored off-site', '')}
+            </div>
+            ${data.remote_error ? `<div class="server-notice warn"><i class="fas fa-triangle-exclamation"></i> ${escapeHtml(data.remote_error)}.
+                The off-site list is from ${data.remote_at ? escapeHtml(backupWhen(data.remote_at)) : 'an earlier check'}.</div>` : ''}
+            ${rows}
+            <small class="tstat-note">A failed backup sends a System alert.</small>
+        </div>
+        ${data.contents ? serverSectionHtml('backup-contents', 'fa-list-check', 'In the off-site backup',
+            missing.length ? `${missing.length} missing` : 'Complete', `
+            <div class="footage-list backup-contents"><ul>${data.contents.groups.map(g => `
+                <li><span><i class="fas ${g.files ? 'fa-circle-check' : 'fa-circle-xmark'}"></i> ${escapeHtml(g.label)}</span>
+                    <span>${g.files ? backupSize(g.size) : 'missing'}</span></li>`).join('')}
+                <li><span><i class="fas fa-circle-minus"></i> Camera recordings</span><span>not backed up</span></li></ul></div>
+            <small class="tstat-note">Read from the newest package, ${escapeHtml(data.contents.package)}. Sizes are before compression.
+                Camera recordings are kept only on this server.</small>`, missing.length ? 'warn' : 'good') : ''}
+        ${data.backups.map(b => serverSectionHtml(`backup-${b.id}`, about[b.id][0], `${escapeHtml(b.label)} copies`,
+            `${(b.offsite ? b.away : b.here)?.length ?? '–'}`,
+            (b.offsite ? backupCopiesHtml('On Backblaze B2', b.away, expiry) : '')
+            + backupCopiesHtml('On this server', b.here, `The newest ${b.id === 'offsite' ? 2 : 14} are kept here.`))).join('')}`;
+}
+
 function hideServerPage() {
     clearInterval(serverPageTimer);
     document.getElementById('server-popup')?.remove();
@@ -167,7 +270,7 @@ function serverAgo(seconds) {
 }
 
 // Opened sections stay open as the report refreshes
-const serverOpenSections = new Set(['automatic', 'updates']);
+const serverOpenSections = new Set(['automatic', 'updates', 'backup-contents']);
 
 function toggleServerSection(name) {
     if (serverOpenSections.has(name)) serverOpenSections.delete(name); else serverOpenSections.add(name);

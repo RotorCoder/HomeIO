@@ -8832,6 +8832,56 @@ html[data-theme="dark"] .server-section {
 .server-badge.bad,
 .server-tag.bad { background: rgba(220, 38, 38, .16); color: #dc2626; }
 
+/* Server page > Backups (js/server.js) */
+.backup-row {
+	display: flex;
+	gap: .7rem;
+	padding: .7rem 0;
+	border-bottom: 1px solid rgba(148, 163, 184, .15);
+}
+
+.backup-row > i {
+	flex: none;
+	width: 1.25rem;
+	margin-top: .15rem;
+	text-align: center;
+	opacity: .75;
+}
+
+.backup-row small {
+	display: block;
+	margin-top: .2rem;
+	opacity: .8;
+}
+
+#server-backups .server-section > .tstat-note {
+	display: block;
+	margin-top: .6rem;
+}
+
+#server-backups .server-tiles {
+	grid-template-columns: repeat(3, 1fr);
+}
+
+#server-backups .server-tile strong {
+	font-size: 1.1rem;
+}
+
+#server-backups h5 {
+	display: flex;
+	justify-content: space-between;
+	margin: .75rem 0 0;
+	font-size: .9rem;
+}
+
+#server-backups h5:first-child {
+	margin-top: 0;
+}
+
+.backup-contents .fa-circle-check { color: #16a34a; }
+.backup-contents .fa-circle-xmark { color: #d97706; }
+.backup-contents .fa-circle-minus { opacity: .5; }
+
 .server-overview-row {
 	display: flex;
 	align-items: center;

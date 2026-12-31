@@ -34,6 +34,7 @@ require __DIR__ . '/../shared/generator.php';
 require __DIR__ . '/../shared/threats.php';
 require __DIR__ . '/../shared/ip_guard.php';
 require __DIR__ . '/../shared/certs.php';
+require __DIR__ . '/../shared/backups.php';
 require __DIR__ . '/../shared/device_network.php';
 require __DIR__ . '/../shared/zigbee_map.php';
 require_once __DIR__ . '/../shared/comfort_zones.php';
@@ -4277,6 +4278,15 @@ $app->get('/server-security', function (Request $request, Response $response) us
             'upgrade_log' => $log,
             'automatic' => serverAutomaticUpdates($active),
         ]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+// Server page > Backups (admins): the nightly backups, their copies here and off-site (shared/backups.php)
+$app->get('/server-backups', function (Request $request, Response $response) {
+    try {
+        return sendSuccessResponse($response, backupStatus());
     } catch (Exception $e) {
         return sendErrorResponse($response, $e);
     }

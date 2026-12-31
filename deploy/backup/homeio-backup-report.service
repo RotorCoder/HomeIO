@@ -1,0 +1,8 @@
+[Unit]
+Description=HomeIO backup report (the Server page's Backups tab)
+
+[Service]
+Type=oneshot
+Environment=HOME=/root
+ExecStart=/usr/local/sbin/homeio-backup-report
+Nice=10
