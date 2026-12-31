@@ -46,10 +46,11 @@ function efficiencyDays($pdo, string $thermostat, string $mode, array $period) {
     $outside = $stmt->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC);
     $rows = dailyRows($pdo, 'thermostat_daily', $period, ' AND thermostat_id = ?', [$thermostat],
         fn($from, $until) => array_filter(thermostatDays($pdo, $from, $until), fn($r) => $r['thermostat_id'] === $thermostat));
+    $whole = function_exists('demoMode') && demoMode() ? EFFICIENCY_MIN_READINGS / 10 : EFFICIENCY_MIN_READINGS;  // the demo's are 5 minutes apart
     $days = [];
     foreach ($rows as $row) {
         $out = $outside[$row['day']] ?? null;
-        if ($row['day'] >= date('Y-m-d') || !$out || $out['n'] < EFFICIENCY_MIN_QUARTERS || $row['temp_n'] < EFFICIENCY_MIN_READINGS) continue;
+        if ($row['day'] >= date('Y-m-d') || !$out || $out['n'] < EFFICIENCY_MIN_QUARTERS || $row['temp_n'] < $whole) continue;
         $in = $row['temp_sum'] / $row['temp_n'];
         $diff = $mode === 'cool' ? $out['temp'] - $in : $in - $out['temp'];
         $days[] = ['day' => $row['day'], 'in' => round($in, 1), 'out' => round((float)$out['temp'], 1), 'diff' => round($diff, 2),
