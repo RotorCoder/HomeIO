@@ -44,7 +44,7 @@ function showElectricitySettings(tab) {
                         <label for="electricity-rate">Cost per kWh</label>
                         <div class="room-input-group electricity-rate-group">
                             <span class="electricity-currency">$</span>
-                            <input type="number" id="electricity-rate" class="room-input" min="0" max="5" step="0.01" inputmode="decimal"
+                            <input type="number" id="electricity-rate" class="room-input" min="0" max="5" step="0.001" inputmode="decimal"
                                    data-onkeydown="if (event.key === 'Enter') saveElectricityRate()" data-oninput="electricityRateChanged()">
                             <span class="room-saved" id="electricity-saved" aria-live="polite"></span>
                         </div>
