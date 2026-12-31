@@ -1,7 +1,8 @@
 #!/bin/bash
 # Nightly off-site backup of HomeIO to Backblaze B2, encrypted on this server first (rclone crypt remote "b2crypt",
 # /root/.config/rclone/rclone.conf, 600). Runs after homeio-db-backup (cron.d/homeio-offsite-backup).
-# The package: the newest complete database dump, HomeIO's config.php, Zigbee2MQTT's data (with its coordinator
+# The package: the newest complete database dump, HomeIO's config.php, two-factor key,
+# Frigate sign-in settings and house map drawings, Zigbee2MQTT's data (with its coordinator
 # backup, so devices don't need re-pairing), Frigate / Neolink / go2rtc / Mosquitto / UniFi backups, and this
 # server's own setup (firewall, Apache, certificates, services, sudo rules, cron jobs, scripts). No camera footage.
 # Kept about 31 days on B2, then recoverable 30 more (its lifecycle rule; the key here cannot delete). A failure sends a System alert (HomeIO Notifications). OFFSITE_DRY_RUN=1: build only.
@@ -29,6 +30,8 @@ zcat "$DB" | tail -n 1 | grep -q "^-- Dump completed" || fail "the newest databa
 PATHS=(
     "$DB"
     /var/www/html/homeio/config/config.php
+    /var/www/html/homeio/config/totp.config.php /var/www/html/homeio/config/frigate-sso.config.php
+    /var/www/html/homeio/config/house-map.svg /var/www/html/homeio/config/house-map-basement.svg /var/www/html/homeio/config/house-map.png
     /opt/zigbee2mqtt/data /opt/zigbee2mqtt/docker-compose.yml
     /opt/frigate/docker-compose.yml /opt/frigate/.env /opt/frigate/config
     /opt/neolink /etc/go2rtc /etc/mosquitto
