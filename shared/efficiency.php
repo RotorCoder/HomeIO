@@ -13,7 +13,10 @@ const EFFICIENCY_DEFAULTS = ['furnace_btu' => 60000,  // BTU an hour in: the Car
                              // The furnace's electricity. Its data sheet has no watts, so these are estimates: heating moves about 900 CFM
                              // (870-995 by duct pressure) at the 0.33-0.5 W per CFM measured for this kind of motor, plus the small exhaust
                              // fan: 300-500 W. The fan alone runs at its lowest speed
-                             'blower_watts' => 400, 'fan_watts' => 100, 'electric_price' => 0.21];  // $ per kWh
+                             'blower_watts' => 400, 'fan_watts' => 100, 'electric_price' => 0.225,  // $ per kWh
+                             // The prices are the whole bill's, its fixed monthly charges included (the owner's choice, 2026-12-31): what it
+                             // really costs. How much of each is those charges, which heating less doesn't lower: left out of savings
+                             'gas_fixed' => 0, 'electric_fixed' => 0];
 const BTU_PER_CCF = 103700;
 const EFFICIENCY_FIT_DAYS = 365;
 const EFFICIENCY_MIN_DAYS = 14;         // fewer than this and there's no line yet
@@ -33,10 +36,15 @@ function saveEfficiencySettings($pdo, array $data) {
               'gas_price' => [0, 20, 'The gas price must be $0 to $20 per Ccf'],
               'blower_watts' => [0, 2000, 'The furnace\'s watts must be 0 to 2,000'],
               'fan_watts' => [0, 2000, 'The fan\'s watts must be 0 to 2,000'],
-              'electric_price' => [0, 5, 'The electricity price must be $0 to $5 per kWh']] as $key => [$min, $max, $error]) {
+              'electric_price' => [0, 5, 'The electricity price must be $0 to $5 per kWh'],
+              'gas_fixed' => [0, 20, 'The fixed part of the gas price must be $0 to $20 per Ccf'],
+              'electric_fixed' => [0, 5, 'The fixed part of the electricity price must be $0 to $5 per kWh']] as $key => [$min, $max, $error]) {
         if (!array_key_exists($key, $data)) continue;
         if (!is_numeric($data[$key]) || $data[$key] < $min || $data[$key] > $max) throw new Exception($error);
         $settings[$key] = round((float)$data[$key], 4);
+    }
+    if ($settings['gas_fixed'] > $settings['gas_price'] || $settings['electric_fixed'] > $settings['electric_price']) {
+        throw new Exception('The fixed part can\'t be more than the price it is part of');
     }
     $pdo->prepare("INSERT INTO settings (name, value) VALUES ('efficiency', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)")->execute([json_encode($settings)]);
     return $settings;

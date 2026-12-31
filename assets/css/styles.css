@@ -12038,6 +12038,9 @@ body > #signal-popup ~ .data-table-popup {
 	gap: .6rem;
 	margin-bottom: .4rem;
 }
+.efficiency-cost-fields .efficiency-wide {
+	grid-column: 1 / -1;
+}
 .efficiency-cost-fields label {
 	font-size: .82rem;
 }
