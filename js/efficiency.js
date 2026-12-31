@@ -207,42 +207,42 @@ function drawEfficiencyCosts(view) {
     if (box.style.display) return;
     const step = tempUnitC() ? 3 : 5, band = d => Math.floor(tempValue(d.out) / step) * step, bands = days.map(band);
     const rows = [];
-    for (let from = Math.max(...bands); from >= Math.min(...bands); from -= step) {  // the warmest at the top
+    for (let from = Math.min(...bands); from <= Math.max(...bands); from += step) {  // the coldest at the left
         const here = days.filter(d => band(d) === from);
         const average = i => here.reduce((sum, d) => sum + efficiencyDayCost(d, view.mode, settings)[i], 0) / here.length;
-        rows.push({ label: `${from} to ${from + step - 1}°`, days: here.length, cost: here.length ? average(0) + average(1) : null });
+        rows.push({ label: from < 0 ? `${from} to ${from + step - 1}` : `${from}–${from + step - 1}`, days: here.length, cost: here.length ? average(0) + average(1) : null });
     }
-    box.querySelector('.tstat-history-chart').style.height = `${Math.max(150, rows.length * 26 + 60)}px`;
     const ink = document.documentElement.dataset.theme === 'dark' ? '#e5e7eb' : '#374151';
     view.costChart = new Chart(box.querySelector('canvas').getContext('2d'), {
         type: 'bar',
         data: { labels: rows.map(r => r.label), datasets: [{ data: rows.map(r => r.cost), backgroundColor: EFFICIENCY_COLORS[view.mode], categoryPercentage: .9, barPercentage: .85 }] },
         options: {
-            indexAxis: 'y',
             responsive: true,
             maintainAspectRatio: false,
             animation: false,
-            interaction: { mode: 'index', axis: 'y', intersect: false },
+            interaction: { mode: 'index', intersect: false },
             scales: {
-                x: { beginAtZero: true, grace: '14%', title: { display: true, text: 'Cost a day', font: { size: 11 } }, ticks: { maxTicksLimit: 7, font: { size: 10 }, callback: value => `$${Number(value.toFixed(2))}` } },
-                y: { grid: { display: false }, title: { display: true, text: `Outside, ${tempUnitLabel()}`, font: { size: 11 } }, ticks: { autoSkip: false, font: { size: 11 } } }
+                x: { grid: { display: false }, title: { display: true, text: `Average outside, ${tempUnitLabel()}`, font: { size: 11 } }, ticks: { maxRotation: 0, autoSkipPadding: 2, font: { size: 10 } } },
+                y: { beginAtZero: true, grace: '8%', title: { display: true, text: 'Cost a day', font: { size: 11 } }, ticks: { maxTicksLimit: 7, font: { size: 10 }, callback: value => `$${Number(value.toFixed(2))}` } }
             },
             plugins: {
                 legend: { display: false },
                 tooltip: { displayColors: false, filter: item => item.raw !== null, callbacks: {
-                    title: items => (items.length ? `${items[0].label} outside` : ''),
+                    title: items => (items.length ? `${items[0].label}° outside` : ''),
                     label: item => [`$${item.raw.toFixed(2)} a day`, `Average of ${rows[item.dataIndex].days} day${rows[item.dataIndex].days === 1 ? '' : 's'}`]
                 } }
             }
         },
         plugins: [{
-            id: 'costs',  // each bar's cost at its end
+            id: 'costs',  // each bar's cost over it, where they fit
             afterDatasetsDraw({ ctx, scales: { x, y } }) {
+                if (x.width / rows.length < 31) return;
                 ctx.save();
                 ctx.fillStyle = ink;
                 ctx.font = '11px system-ui, sans-serif';
-                ctx.textBaseline = 'middle';
-                rows.forEach((r, i) => { if (r.cost !== null) ctx.fillText(`$${r.cost.toFixed(2)}`, x.getPixelForValue(r.cost) + 5, y.getPixelForValue(i)); });
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'bottom';
+                rows.forEach((r, i) => { if (r.cost !== null) ctx.fillText(`$${r.cost.toFixed(2)}`, x.getPixelForValue(i), y.getPixelForValue(r.cost) - 3); });
                 ctx.restore();
             }
         }]

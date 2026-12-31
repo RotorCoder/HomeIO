@@ -129,7 +129,7 @@ curl_close($curl);
         <script src="js/weather.js?v=20261217u"></script>
         <script src="js/windows.js?v=202612202100"></script>
         <script src="js/thermostat.js?v=202612310700"></script>
-        <script src="js/efficiency.js?v=202612311000"></script>
+        <script src="js/efficiency.js?v=202612311100"></script>
         <script src="js/plug-thermostat.js?v=202612260045"></script>
         <script src="js/main.js?v=202612232230"></script>
         <script src="js/rooms.js?v=202612202100"></script>
