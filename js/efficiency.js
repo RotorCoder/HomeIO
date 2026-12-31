@@ -25,7 +25,7 @@ function mountEfficiency(container, id) {
             <div class="tstat-history-chart"><canvas class="efficiency-canvas"></canvas><div class="power-empty efficiency-empty" style="display: none;"></div></div>
             <div class="tstat-history-legend efficiency-legend"></div>
             <div class="efficiency-daily">
-                <h4 class="efficiency-daily-title"></h4>
+                <h4>Cost a day by outside temperature</h4>
                 <div class="tstat-history-chart"><canvas class="efficiency-daily-canvas"></canvas></div>
             </div>
             <div class="efficiency-more"></div>
@@ -198,63 +198,54 @@ async function saveEfficiencyCost() {
     }
 }
 
-// What each day cost, with the temperature outside as a line. Over 100 days: a bar a week, its average day
+// What a day costs at each temperature outside: a bar for every 5 degrees (3 in Celsius), the average of the days in it
 function drawEfficiencyCosts(view) {
-    const { days, settings } = view.data, heat = view.mode === 'heat', box = view.root.querySelector('.efficiency-daily');
+    const { days, settings } = view.data, box = view.root.querySelector('.efficiency-daily');
     view.costChart?.destroy();
     view.costChart = null;
     box.style.display = days.some(d => d.hours > 0) ? '' : 'none';
     if (box.style.display) return;
-    const noon = day => parseLocalTimestamp(`${day} 12:00:00`), byDay = new Map(days.map(d => [noon(d.day).toDateString(), d]));
-    const first = noon(days[0].day), last = noon(days[days.length - 1].day);
-    const size = (last - first) / 86400000 > 100 ? 7 : 1, bars = [];
-    for (let at = new Date(first); at <= last;) {  // a day that wasn't recorded whole keeps its place, empty
-        const from = new Date(at), here = [];
-        for (let i = 0; i < size && at <= last; i++, at.setDate(at.getDate() + 1)) if (byDay.has(at.toDateString())) here.push(byDay.get(at.toDateString()));
-        const average = value => (here.length ? here.reduce((sum, d) => sum + value(d), 0) / here.length : null);
-        bars.push({ from, fuel: average(d => efficiencyDayCost(d, view.mode, settings)[0]), blower: average(d => efficiencyDayCost(d, view.mode, settings)[1]),
-            out: average(d => d.out), hours: average(d => d.hours) });
+    const step = tempUnitC() ? 3 : 5, band = d => Math.floor(tempValue(d.out) / step) * step, bands = days.map(band);
+    const rows = [];
+    for (let from = Math.max(...bands); from >= Math.min(...bands); from -= step) {  // the warmest at the top
+        const here = days.filter(d => band(d) === from);
+        const average = i => here.reduce((sum, d) => sum + efficiencyDayCost(d, view.mode, settings)[i], 0) / here.length;
+        rows.push({ label: `${from} to ${from + step - 1}°`, days: here.length, cost: here.length ? average(0) + average(1) : null });
     }
-    const mean = days.reduce((sum, d) => sum + efficiencyDayCost(d, view.mode, settings).reduce((a, b) => a + b), 0) / days.length;
-    box.querySelector('.efficiency-daily-title').textContent = `Cost a day${size > 1 ? ', by week' : ''}: about $${mean.toFixed(2)} on average`;
-    const ink = document.documentElement.dataset.theme === 'dark' ? '#f3f4f6' : '#1f2937';
-    const bar = { stack: 'cost', categoryPercentage: .92, barPercentage: .88 };
+    box.querySelector('.tstat-history-chart').style.height = `${Math.max(150, rows.length * 26 + 60)}px`;
+    const ink = document.documentElement.dataset.theme === 'dark' ? '#e5e7eb' : '#374151';
     view.costChart = new Chart(box.querySelector('canvas').getContext('2d'), {
         type: 'bar',
-        data: {
-            labels: bars.map(b => b.from.toLocaleDateString([], { month: 'short', day: 'numeric' })),
-            datasets: [
-                { type: 'line', label: 'Outside', yAxisID: 'outside', order: -1, data: bars.map(b => tempValue(b.out)), borderColor: ink, backgroundColor: ink,
-                  borderWidth: 2, pointRadius: bars.length <= 10 ? 2.5 : 0, pointHoverRadius: 4, tension: .3 },
-                { label: heat ? 'Gas' : 'Air conditioner', data: bars.map(b => b.fuel), backgroundColor: EFFICIENCY_COLORS[view.mode], ...bar },
-                { label: 'Blower', data: bars.map(b => b.blower), backgroundColor: '#10b981', ...bar }
-            ]
-        },
+        data: { labels: rows.map(r => r.label), datasets: [{ data: rows.map(r => r.cost), backgroundColor: EFFICIENCY_COLORS[view.mode], categoryPercentage: .9, barPercentage: .85 }] },
         options: {
+            indexAxis: 'y',
             responsive: true,
             maintainAspectRatio: false,
             animation: false,
-            interaction: { mode: 'index', intersect: false },
+            interaction: { mode: 'index', axis: 'y', intersect: false },
             scales: {
-                x: { stacked: true, grid: { display: false }, ticks: { font: { size: 10 }, maxRotation: 0, autoSkip: bars.length > 7, autoSkipPadding: 12 } },
-                y: { stacked: true, beginAtZero: true, ticks: { maxTicksLimit: 6, font: { size: 10 }, callback: value => `$${Number(value.toFixed(2))}` } },
-                outside: { position: 'right', grace: '8%', grid: { drawOnChartArea: false }, ticks: { maxTicksLimit: 6, precision: 0, font: { size: 10 }, callback: value => `${value}°` } }
+                x: { beginAtZero: true, grace: '14%', title: { display: true, text: 'Cost a day', font: { size: 11 } }, ticks: { maxTicksLimit: 7, font: { size: 10 }, callback: value => `$${Number(value.toFixed(2))}` } },
+                y: { grid: { display: false }, title: { display: true, text: `Outside, ${tempUnitLabel()}`, font: { size: 11 } }, ticks: { autoSkip: false, font: { size: 11 } } }
             },
             plugins: {
-                legend: { position: 'bottom', labels: { boxWidth: 10, padding: 10, font: { size: 11 } }, onClick: () => {} },
-                tooltip: {
-                    filter: item => item.raw !== null,
-                    callbacks: {
-                        title: items => (items.length ? (size > 1 ? 'Week of ' : '') + bars[items[0].dataIndex].from.toLocaleDateString([], { weekday: size > 1 ? undefined : 'long', month: 'short', day: 'numeric' }) : ''),
-                        label: item => (item.dataset.yAxisID === 'outside' ? `Outside: ${Math.round(item.raw)}°` : `${item.dataset.label}: $${item.raw.toFixed(2)}`),
-                        footer: items => {
-                            const b = items.length ? bars[items[0].dataIndex] : null;
-                            return b && b.fuel !== null ? `Total: $${(b.fuel + b.blower).toFixed(2)}${size > 1 ? ' a day' : ''}, ran ${efficiencyRunText(b.hours)}` : '';
-                        }
-                    }
-                }
+                legend: { display: false },
+                tooltip: { displayColors: false, filter: item => item.raw !== null, callbacks: {
+                    title: items => (items.length ? `${items[0].label} outside` : ''),
+                    label: item => [`$${item.raw.toFixed(2)} a day`, `Average of ${rows[item.dataIndex].days} day${rows[item.dataIndex].days === 1 ? '' : 's'}`]
+                } }
             }
-        }
+        },
+        plugins: [{
+            id: 'costs',  // each bar's cost at its end
+            afterDatasetsDraw({ ctx, scales: { x, y } }) {
+                ctx.save();
+                ctx.fillStyle = ink;
+                ctx.font = '11px system-ui, sans-serif';
+                ctx.textBaseline = 'middle';
+                rows.forEach((r, i) => { if (r.cost !== null) ctx.fillText(`$${r.cost.toFixed(2)}`, x.getPixelForValue(r.cost) + 5, y.getPixelForValue(i)); });
+                ctx.restore();
+            }
+        }]
     });
 }
 
