@@ -100,6 +100,7 @@ function setServerTab(tab) {
         loadServerBackups();
     } else {
         renderServerStats?.();
+        loadServerHardware();
         loadCertificates();
     }
 }
@@ -116,6 +117,12 @@ function serverPanelHtml() {
                         <button data-onclick="rebootHost()" class="service-btn stop-btn"><i class="fas fa-power-off"></i> Restart Server</button>
                     </div>
                 </div>
+                <div class="server-section">
+                    <div class="server-section-head">
+                        <h4><i class="fas fa-computer"></i> PC specs</h4>
+                    </div>
+                    <div id="hardware-list" class="spec-list"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
+                </div>
                 <div class="server-section" id="cert-section">
                     <div class="server-section-head">
                         <h4><i class="fas fa-lock"></i> Certificates</h4>
@@ -123,6 +130,46 @@ function serverPanelHtml() {
                     </div>
                     <div id="cert-list"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Checking...</div></div>
                 </div>`;
+}
+
+// The PC's parts (deploy/server-security/homeio-hardware-report, made at each boot) and its operating system
+async function loadServerHardware() {
+    const list = document.getElementById('hardware-list');
+    try {
+        const response = await apiFetch('server-hardware');
+        if (!response.success) throw new Error(response.error || 'Failed to load the specs');
+        if (!document.getElementById('hardware-list')) return;
+        const { hardware: h, os } = response;
+        const rows = [];
+        const row = (label, value, detail = '') => {
+            if (value) rows.push(`<div class="spec-row"><span>${label}</span><div><strong>${escapeHtml(value)}</strong>${detail ? `<small>${escapeHtml(detail)}</small>` : ''}</div></div>`);
+        };
+        const join = parts => parts.filter(Boolean).join(' · ');
+        if (h) {
+            row('Model', `${h.pc.maker} ${h.pc.model}`.trim(), h.pc.type && `Type ${h.pc.type}`);
+            row('Processor', h.cpu.name, join([`${h.cpu.cores} cores`, h.cpu.threads !== h.cpu.cores && `${h.cpu.threads} threads`,
+                h.cpu.base_ghz && `${h.cpu.base_ghz} GHz`, h.cpu.max_ghz && `up to ${h.cpu.max_ghz} GHz`]));
+            const { sticks, slots, max } = h.memory;
+            const first = sticks[0];
+            if (first) {
+                const same = sticks.every(s => s.gb === first.gb && s.part === first.part);
+                row('Memory', `${sticks.reduce((sum, s) => sum + s.gb, 0)} GB ${first.type}`, join([
+                    same ? `${sticks.length} × ${first.gb} GB ${first.maker || ''}`.trim() : sticks.map(s => `${s.gb} GB`).join(' + '),
+                    first.speed && `${first.speed} MT/s`, `${sticks.length} of ${slots} slots used`, max && `${max} max`]));
+            }
+            h.drives.forEach(d => row(d.use ? `${d.use} drive` : 'Drive',
+                `${d.size >= 9.5e11 ? `${+(d.size / 1e12).toFixed(1)} TB` : `${Math.round(d.size / 1e9)} GB`} ${d.kind}`, d.model));
+            row('Graphics', h.cards.graphics.join(', '));
+            row('Ethernet', h.cards.ethernet.join(', '), h.cards.ethernet_mbps && `Connected at ${h.cards.ethernet_mbps >= 1000 ? `${h.cards.ethernet_mbps / 1000} Gbps` : `${h.cards.ethernet_mbps} Mbps`}`);
+            row('Wi-Fi', h.cards.wifi.join(', '));
+            if (h.usb.length) rows.push(`<div class="spec-row"><span>USB</span><div>${h.usb.map(u => `<small>${escapeHtml(u)}</small>`).join('')}</div></div>`);
+            row('BIOS', h.pc.bios, h.pc.bios_date);
+        }
+        row('System', os.name, `Linux ${os.kernel}`);
+        list.innerHTML = rows.join('');
+    } catch (error) {
+        if (list) list.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
+    }
 }
 
 // Each HTTPS certificate as browsers get it now (shared/certs.php): when it expires, flagged when close or wrong

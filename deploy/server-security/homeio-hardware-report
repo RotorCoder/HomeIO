@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""homeio-hardware-report - The PC's specs, for the HomeIO Server page (js/server.js, "PC specs"; api/index.php
+/server-hardware reads the JSON). Runs at each boot (homeio-hardware-report.service) as root, which the memory details
+need: the parts can only change while the PC is off. Writes /var/lib/homeio-hardware/report.json. No serial numbers
+or network addresses go in it. Added 2026-12-31.
+"""
+import glob, json, os, re, subprocess, time
+
+OUT = '/var/lib/homeio-hardware/report.json'
+# What these are here: the USB list names the chip or a sister model (every CyberPower UPS reads "CP1500 AVR")
+USB_NAMES = {'10c4:ea60': 'Zigbee stick (Sonoff)', '0764:0501': 'CyberPower UPS', '2357:0604': 'TP-Link Bluetooth adapter',
+             '8087:0a2b': 'Intel Bluetooth (built in)'}
+
+
+def run(*command):
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=20, env={**os.environ, 'LC_ALL': 'C'}).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ''
+
+
+def read(path):
+    try:
+        return open(path).read().strip()
+    except OSError:
+        return ''
+
+
+def fields(block):
+    return dict((k.strip(), v.strip()) for k, v in (line.split(':', 1) for line in block.splitlines() if ':' in line))
+
+
+def processor():
+    cpu = fields(run('lscpu'))
+    name = re.sub(r'\((R|TM)\)|\bCPU\b|@.*', '', cpu.get('Model name', ''))
+    base = re.search(r'@ ([\d.]+)GHz', cpu.get('Model name', ''))
+    cores = int(cpu.get('Core(s) per socket', 0)) * int(cpu.get('Socket(s)', 1))
+    return {'name': ' '.join(name.split()), 'cores': cores, 'threads': int(cpu.get('CPU(s)', 0)),
+            'base_ghz': float(base[1]) if base else None,
+            'max_ghz': round(float(cpu['CPU max MHz']) / 1000, 1) if cpu.get('CPU max MHz') else None}
+
+
+def memory():
+    sticks, slots, most = [], 0, None
+    for block in run('dmidecode', '-t', '16,17').split('\n\n'):
+        f = fields(block)
+        if 'Maximum Capacity' in f:
+            most = f['Maximum Capacity']
+        if 'Locator' not in f:
+            continue
+        slots += 1
+        if not re.match(r'\d', f.get('Size', '')):
+            continue  # an empty slot
+        part = f.get('Part Number', '')
+        size = int(f['Size'].split()[0]) * (1 if 'GB' in f['Size'] else 1 / 1024)
+        sticks.append({'gb': size, 'type': f.get('Type', ''), 'form': f.get('Form Factor', ''),
+                       'speed': (f.get('Configured Memory Speed') or '').replace(' MT/s', ''),
+                       'maker': 'Crucial' if re.match(r'CT\d', part) else None, 'part': part.split('.')[0]})
+    return {'sticks': sticks, 'slots': slots, 'max': most}
+
+
+def drives():
+    found = json.loads(run('lsblk', '-J', '-b', '-d', '-o', 'NAME,MODEL,SIZE,ROTA,TRAN,TYPE') or '{}').get('blockdevices', [])
+    mounts = {}
+    for line in open('/proc/mounts'):
+        device, where = line.split()[:2]
+        mounts[where] = os.path.realpath(device)
+    use = lambda where, name: mounts.get(where, '').startswith(f'/dev/{name}')
+    parts = [{'model': (d['model'] or 'Drive').strip(), 'size': d['size'], 'kind': ('NVMe SSD' if d['tran'] == 'nvme' else 'hard drive' if d['rota'] else 'SSD'),
+             'use': 'System' if use('/', d['name']) else 'Recordings' if use('/srv/cameras', d['name']) else None}
+            for d in found if d['type'] == 'disk' and d['size']]
+    return sorted(parts, key=lambda d: d['use'] != 'System')
+
+
+def cards():
+    found = {'graphics': [], 'ethernet': [], 'wifi': []}
+    for block in run('lspci', '-vmm').split('\n\n'):
+        f = fields(block)
+        kind = {'VGA compatible controller': 'graphics', 'Display controller': 'graphics', '3D controller': 'graphics',
+                'Ethernet controller': 'ethernet', 'Network controller': 'wifi'}.get(f.get('Class'))
+        if kind:
+            name = re.search(r'\[(.+)\]', f.get('Device', ''))
+            found[kind].append(f"{f.get('Vendor', '').split()[0]} {name[1] if name else re.sub(r'^Ethernet Connection (\(\d+\) )?', '', f.get('Device', ''))}")
+    speeds = []
+    for path in glob.glob('/sys/class/net/*/device'):
+        folder = os.path.dirname(path)
+        if not os.path.isdir(f'{folder}/wireless') and read(f'{folder}/speed').isdigit():
+            speeds.append(int(read(f'{folder}/speed')))
+    return {**found, 'ethernet_mbps': max(speeds, default=None)}
+
+
+def usb():
+    found = re.findall(r'ID (\S+) *(.*)', run('lsusb'))
+    return [USB_NAMES.get(usb_id, name.strip() or usb_id) for usb_id, name in found if 'root hub' not in name]
+
+
+dmi = lambda name: read(f'/sys/class/dmi/id/{name}')
+report = {
+    'at': int(time.time()),
+    'pc': {'maker': dmi('sys_vendor').title(), 'model': dmi('product_version'), 'type': dmi('product_name'),
+           'bios': dmi('bios_version'), 'bios_date': dmi('bios_date')},
+    'cpu': processor(), 'memory': memory(), 'drives': drives(), 'cards': cards(), 'usb': usb(),
+}
+os.makedirs(os.path.dirname(OUT), mode=0o755, exist_ok=True)
+with open(OUT + '.part', 'w') as f:
+    json.dump(report, f)
+os.chmod(OUT + '.part', 0o644)
+os.replace(OUT + '.part', OUT)

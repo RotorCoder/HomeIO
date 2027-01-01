@@ -8832,6 +8832,33 @@ html[data-theme="dark"] .server-section {
 .server-badge.bad,
 .server-tag.bad { background: rgba(220, 38, 38, .16); color: #dc2626; }
 
+/* Server page > PC specs (js/server.js) */
+.spec-list {
+	margin-top: .5rem;
+}
+
+.spec-row {
+	display: flex;
+	gap: .75rem;
+	padding: .45rem 0;
+	border-top: 1px solid rgba(148, 163, 184, .15);
+}
+
+.spec-row > span {
+	flex: 0 0 6.5rem;
+	opacity: .75;
+}
+
+.spec-row > div {
+	flex: 1;
+	min-width: 0;
+}
+
+.spec-row small {
+	display: block;
+	opacity: .75;
+}
+
 /* Server page > Backups (js/server.js) */
 .backup-row {
 	display: flex;

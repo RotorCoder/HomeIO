@@ -35,3 +35,5 @@ The server is never restarted automatically. Install: copy the timer to `/etc/sy
 
 Install: copy the scripts to `/usr/local/sbin/`, the units to `/etc/systemd/system/`, then
 `systemctl enable --now homeio-apt-upgrade-weekly.timer homeio-composer-update.timer homeio-docker-update.timer`.
+
+- homeio-hardware-report (.service, at each boot): the PC's parts into /var/lib/homeio-hardware/report.json for the Server page's PC specs (no serial numbers).

@@ -1,0 +1,11 @@
+[Unit]
+Description=HomeIO hardware report (the Server page's PC specs)
+After=network-online.target local-fs.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/homeio-hardware-report
+
+[Install]
+WantedBy=multi-user.target

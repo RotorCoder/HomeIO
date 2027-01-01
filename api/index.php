@@ -4283,6 +4283,22 @@ $app->get('/server-security', function (Request $request, Response $response) us
     }
 });
 
+// Server page > PC specs (admins): the parts, as /usr/local/sbin/homeio-hardware-report found them at boot, and the
+// operating system as it is now
+$app->get('/server-hardware', function (Request $request, Response $response) {
+    try {
+        $file = '/var/lib/homeio-hardware/report.json';
+        $debian = trim((string)@file_get_contents('/etc/debian_version'));
+        preg_match('/^VERSION_CODENAME=(\w+)/m', (string)@file_get_contents('/etc/os-release'), $codename);
+        return sendSuccessResponse($response, [
+            'hardware' => is_readable($file) ? json_decode((string)file_get_contents($file), true) : null,
+            'os' => ['name' => "Debian $debian" . ($codename ? " ($codename[1])" : ''), 'kernel' => php_uname('r')],
+        ]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
 // Server page > Backups (admins): the nightly backups, their copies here and off-site (shared/backups.php)
 $app->get('/server-backups', function (Request $request, Response $response) {
     try {
