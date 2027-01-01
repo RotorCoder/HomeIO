@@ -39,7 +39,7 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=202701011300">
+        <link rel="stylesheet" href="assets/css/styles.css?v=202701011400">
         <link rel="stylesheet" href="assets/css/dark.css?v=202612282200">
         <!-- First: binds data-on* handlers (no inline JavaScript is allowed: Content-Security-Policy) -->
         <script src="js/actions.js?v=202612202330"></script>
@@ -125,7 +125,7 @@ curl_close($curl);
         <script src="js/zone-settings.js?v=202612250000"></script>
         <script src="js/house-map.js?v=202701010040"></script>
         <script src="js/live-video.js?v=20261216a"></script>
-        <script src="js/cameras.js?v=202612301530"></script>
+        <script src="js/cameras.js?v=202701011400"></script>
         <script src="js/frigate.js?v=202612202100"></script>
         <script src="js/weather.js?v=20261217u"></script>
         <script src="js/windows.js?v=202612202100"></script>

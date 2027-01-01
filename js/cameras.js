@@ -592,9 +592,15 @@ function cameraRoomCard(camera, roomId) {
                 <div class="device-icon"><i class="fas fa-video"></i></div>
                 <div class="device-details"><h3></h3></div>
                 <span class="camera-status"></span>
-            </div>`;
+            </div>
+            <button type="button" class="camera-rec-btn" title="Video recorded on motion, and what was seen (Frigate)" hidden><i class="fas fa-film"></i><span>Footage</span></button>`;
+        card.querySelector('.camera-rec-btn').addEventListener('click', event => {
+            event.stopPropagation();  // the rest of the card opens the camera full screen
+            showCameraFootage(camera.id);
+        });
         card.addEventListener('click', () => openCameraViewer(camera.id));
         card.addEventListener('keydown', event => {
+            if (event.target !== card) return;  // its Footage button
             if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();
                 openCameraViewer(camera.id);
@@ -620,6 +626,9 @@ function cameraRoomCard(camera, roomId) {
     }
     card.querySelector('h3').textContent = camera.name;
     card.title = `${camera.name}: full screen`;
+    const footageButton = card.querySelector('.camera-rec-btn');
+    footageButton.hidden = !camera.footage;
+    footageButton.setAttribute('aria-label', `${camera.name} footage`);
     return card;
 }
 

@@ -7178,6 +7178,18 @@ html[data-theme="dark"] .timer-active {
 	white-space: nowrap;
 }
 
+/* On a room's (or the House Map's) camera card: bottom right, like on the Cameras page */
+.camera-room-card > .camera-rec-btn {
+	position: absolute;
+	right: 1px;
+	bottom: 1px;
+	z-index: 2;
+}
+
+.camera-room-card > .camera-rec-btn[hidden] {
+	display: none;
+}
+
 .camera-rec-btn:hover,
 .camera-rec-btn:focus-visible {
 	background: #1f2937;
