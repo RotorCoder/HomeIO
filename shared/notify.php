@@ -37,6 +37,7 @@ const NOTIFY_CATEGORIES = [
     'pump' => 'Sump pump (switched off, offline, hasn\'t run, running long)',
     'climate' => 'Heating and cooling (heaters and fans in Auto switched off when their sensor stops, the furnace running more than the weather explains)',
     'cameras' => 'Cameras (a person, car or animal seen, with a picture)',
+    'sensors' => 'Sensors (a reading too high or too low for the time set in the sensor\'s Alerts tab)',
     'system' => 'System (a sensor\'s battery low, Govee requests running low)',
     'power' => 'Power (power cuts: on UPS battery, power back, UPS battery low)',
     'security' => 'Security (high-severity internet threats the gateway detects, security updates installed)'
@@ -205,16 +206,21 @@ function notifyRecipients() {
     }
 }
 
-// Once: Power alerts (added with the UPS, scripts/ups_monitor.php) go to whoever already gets System alerts
+// Once: a kind of alert added later goes to whoever already gets System alerts. Power (with the UPS, scripts/ups_monitor.php)
+// and Sensors (shared/sensor_alerts.php, from the schedule runner)
 function ensurePowerCategory($pdo) {
-    if (notifySetting($pdo, 'power_category_added')) return;
+    ensureNotifyCategory($pdo, 'power');
+}
+
+function ensureNotifyCategory($pdo, $category) {
+    if (notifySetting($pdo, "{$category}_category_added")) return;
     $recipients = notifyRecipients();
     foreach ($recipients as &$r) {
-        if (in_array('system', $r['categories'] ?? [], true) && !in_array('power', $r['categories'], true)) $r['categories'][] = 'power';
+        if (in_array('system', $r['categories'] ?? [], true) && !in_array($category, $r['categories'], true)) $r['categories'][] = $category;
     }
     unset($r);
     notifySaveSetting($pdo, 'ntfy_recipients', $recipients);
-    notifySaveSetting($pdo, 'power_category_added', true);
+    notifySaveSetting($pdo, "{$category}_category_added", true);
 }
 
 // Whether anyone gets alerts (of this kind)

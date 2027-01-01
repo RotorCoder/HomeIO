@@ -10098,6 +10098,74 @@ html[data-theme="dark"] .footage-stretch {
 	gap: .5rem;
 }
 
+/* A sensor's Alerts tab (js/sensor-alerts.js): a card per reading */
+.sensor-alerts {
+	display: flex;
+	flex-direction: column;
+	gap: .6rem;
+}
+
+.sensor-alert {
+	padding: .75rem;
+	border-radius: 8px;
+	background: #222;
+}
+
+.sensor-alert-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	font-weight: 600;
+}
+
+.sensor-alert-head i {
+	width: 1.25rem;
+	text-align: center;
+}
+
+.sensor-alert-now {
+	font-weight: 400;
+}
+
+.sensor-alert-fields {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: .6rem;
+	margin: .6rem 0 .5rem;
+}
+
+.sensor-alert-fields label {
+	font-size: .8rem;
+}
+
+/* Phones: the limits, then the times under them (a reading with one limit: across the top) */
+@media (max-width: 699px) {
+	.sensor-alert-fields {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.sensor-alert-fields label:first-child:nth-last-child(3) {
+		grid-column: 1 / -1;
+	}
+}
+
+.sensor-alert-limit {
+	display: flex;
+	align-items: center;
+	gap: .35rem;
+	white-space: nowrap;
+}
+
+.sensor-alert-fields .room-input {
+	min-width: 0;
+	margin-top: .25rem;
+	font-size: 1rem;
+}
+
+.sensor-alert-past {
+	color: #f59e0b;
+}
+
 /* The time ranges keep their space while hidden (Settings tab), so the tabs below never move */
 #history-popup .period-nav.history-off,
 #history-range.history-off {

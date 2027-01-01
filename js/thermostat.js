@@ -274,6 +274,7 @@ function showThermostatSettings(id) {
                     <button type="button" role="tab" data-tab="activity" data-onclick="setThermostatTab('activity')"><i class="fas fa-clock-rotate-left"></i> Activity</button>
                     <button type="button" role="tab" data-tab="history" data-onclick="setThermostatTab('history')"><i class="fas fa-chart-line"></i> History</button>
                     <button type="button" role="tab" data-tab="efficiency" data-onclick="setThermostatTab('efficiency')"><i class="fas fa-gauge-high"></i> Efficiency</button>
+                    ${canSeeSensorAlerts() ? `<button type="button" role="tab" data-tab="alerts" data-onclick="setThermostatTab('alerts')"><i class="fas fa-bell"></i> Alerts</button>` : ''}
                     <button type="button" role="tab" data-tab="general" data-onclick="setThermostatTab('general')"><i class="fas fa-sliders"></i> General</button>
                 </div>
                 <div id="thermostat-config-form">
@@ -299,6 +300,7 @@ function showThermostatSettings(id) {
                     </div>
                     <div class="config-tab-panel" data-tab="activity"><div class="tstat-activity-view"></div></div>
                     <div class="config-tab-panel" data-tab="efficiency"><div class="tstat-efficiency-view"></div></div>
+                    <div class="config-tab-panel" data-tab="alerts"><div class="sensor-alerts tstat-alerts-view"></div></div>
                     <div class="config-tab-panel" data-tab="history"><div class="tstat-history-view"></div></div>
                 </div>
             </div>
@@ -335,6 +337,7 @@ function setThermostatTab(tab) {
     }
     if (tab === 'efficiency') mountEfficiency(popup.querySelector('.tstat-efficiency-view'), popup.dataset.id);  // js/efficiency.js
     else unmountEfficiency();
+    if (tab === 'alerts') mountSensorAlerts(popup.querySelector('.tstat-alerts-view'), `thermostat:${popup.dataset.id}`);  // js/sensor-alerts.js
     const historyBox = popup.querySelector('.tstat-history-view');
     if (tab === 'history') {
         mountThermostatHistory(historyBox, popup.dataset.id);

@@ -12,6 +12,7 @@ require_once __DIR__ . '/../shared/climate.php';
 require_once __DIR__ . '/../shared/hue_sync.php';
 require_once __DIR__ . '/../shared/hue_sensors.php';
 require_once __DIR__ . '/../shared/notify.php';
+require_once __DIR__ . '/../shared/sensor_alerts.php';
 require_once __DIR__ . '/../shared/laundry_light.php';
 require_once __DIR__ . '/../shared/mqtt.php';
 require_once __DIR__ . '/../shared/threats.php';
@@ -45,6 +46,8 @@ try {
     runLaundryLight($pdo, $log);   // a light red while a load waits to be emptied (shared/laundry_light.php)
     runPumpAlerts($pdo, $log);     // sump pump plug offline / hasn't run (shared/notify.php)
     runSensorBatteryAlerts($pdo, $log);  // a sensor's battery low (shared/notify.php)
+    ensureNotifyCategory($pdo, 'sensors');
+    runSensorReadingAlerts($pdo, $log);  // a reading past its limits for its time (shared/sensor_alerts.php)
     runGoveeLimitAlert($pdo, $log); // Govee cloud requests running low (shared/notify.php)
     runThreatAlerts($pdo, $log);
     runBanAlerts($pdo, $log);       // addresses blocked for failed sign-ins (shared/ip_guard.php, homeio-autoban)    // new high-severity internet threats (shared/threats.php)
@@ -97,6 +100,7 @@ try {
         runReadingAutomations($pdo, $log);
         runKeepOnDevices($pdo, $log);
         runLaundryLight($pdo, $log);
+        runSensorReadingAlerts($pdo, $log);
     };
     while (true) {
         runDueTimers($pdo, $log, 0);  // whatever is due now

@@ -36,6 +36,7 @@ require __DIR__ . '/../shared/ip_guard.php';
 require __DIR__ . '/../shared/certs.php';
 require __DIR__ . '/../shared/backups.php';
 require __DIR__ . '/../shared/fridge_card.php';
+require_once __DIR__ . '/../shared/sensor_alerts.php';
 require __DIR__ . '/../shared/device_network.php';
 require __DIR__ . '/../shared/zigbee_map.php';
 require_once __DIR__ . '/../shared/comfort_zones.php';
@@ -2235,6 +2236,30 @@ $app->post('/pump-alerts', function (Request $request, Response $response) use (
         validateRequiredParams($data, ['device']);
         $pdo = getDatabaseConnection($config);
         return sendSuccessResponse($response, ['alerts' => savePumpAlertSettings($pdo, $data['device'], $data)]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
+
+// A sensor's alerts (shared/sensor_alerts.php, js/sensor-alerts.js): GET ?sensor= -> {readings, stale, configured}; POST
+// {sensor, reading, low, high, minutes, repeat} saves one reading's limits
+$app->get('/sensor-alerts', function (Request $request, Response $response) use ($config) {
+    try {
+        $params = $request->getQueryParams();
+        validateRequiredParams($params, ['sensor']);
+        $pdo = getDatabaseConnection($config);
+        return sendSuccessResponse($response, sensorAlerts($pdo, $params['sensor']) + ['configured' => notifyConfigured('sensors')]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+$app->post('/sensor-alerts', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        validateRequiredParams($data, ['sensor', 'reading']);
+        $pdo = getDatabaseConnection($config);
+        return sendSuccessResponse($response, saveSensorAlert($pdo, $data) + ['configured' => notifyConfigured('sensors')]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }

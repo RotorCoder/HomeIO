@@ -52,7 +52,7 @@ function hideHistoryPopup() {
 // battery level, and the Bluetooth signal strength the server received, in dBm), for sensors that report either.
 // One chart: each tab shows its own lines and axes; the table shows that tab's columns. The tab is remembered.
 let historyTab = 'climate';
-try { historyTab = ['device', 'settings'].includes(localStorage.getItem('historyTab')) ? localStorage.getItem('historyTab') : 'climate'; } catch (e) { /* not remembered */ }
+try { historyTab = ['device', 'alerts', 'settings'].includes(localStorage.getItem('historyTab')) ? localStorage.getItem('historyTab') : 'climate'; } catch (e) { /* not remembered */ }
 let historyTableData = null;
 let historySignalVia = '';  // the Zigbee device the sensor is connected through: whose hearing Link quality is
 let historyWifiSignal = false;  // the sensor's signal is Wi-Fi (an air conditioner's), rated on that scale
@@ -84,12 +84,15 @@ function setHistoryTab(tab) {
     });
     const stats = document.getElementById('history-stats');
     if (stats) stats.hidden = tab !== 'climate';
-    // Settings: the sensor's settings instead of the chart and table
-    const settings = tab === 'settings';
+    // Settings and Alerts: those instead of the chart and table
+    const settings = tab === 'settings' || tab === 'alerts';
     const popup = document.getElementById('history-popup');
     popup.querySelectorAll('#history-graphs, #history-range, .period-nav').forEach(el => el.classList.toggle('history-off', settings));
     const panel = document.getElementById('history-settings');
-    if (panel) panel.hidden = !settings;
+    if (panel) panel.hidden = tab !== 'settings';
+    const alerts = document.getElementById('history-alerts');
+    if (alerts) alerts.hidden = tab !== 'alerts';
+    if (tab === 'alerts') mountSensorAlerts(alerts, popup.dataset.mac);  // js/sensor-alerts.js
     if (settings) return;
     drawHistoryGraphs();
     if (historyTableData) updateHistoryTable(historyTableData);
@@ -231,7 +234,7 @@ function showHistoryHeader(therm) {
 
 // ---- An open history keeps itself current: asked for again every few seconds (60 minutes) to minutes (longer ranges,
 // whose points are averages), and new readings are put into the same graphs, highs and lows and table. The tab and the
-// point being looked at stay as they are; the Settings tab isn't touched.
+// point being looked at stay as they are; the Settings and Alerts tabs aren't touched.
 const HISTORY_REFRESH_MS = { 1: 5000, 24: 60000, 168: 300000, 720: 300000, 2160: 300000, 8760: 300000 };
 let historyRefresh = { key: '', at: 0, newest: '', busy: false };
 
@@ -241,7 +244,7 @@ function historyNewest(history) {
 
 async function refreshTempHistory() {
     const popup = document.getElementById('history-popup');
-    if (document.hidden || historyRefresh.busy || !popup?.getClientRects().length || historyTab === 'settings') return;
+    if (document.hidden || historyRefresh.busy || !popup?.getClientRects().length || historyTab === 'settings' || historyTab === 'alerts') return;
     const mac = popup.dataset.mac;
     const hours = popup.dataset.hours || '24';
     const key = `${mac} ${hours}${periodQuery('sensor', hours)}`;
@@ -341,12 +344,15 @@ async function loadTempHistory() {
         }
         document.querySelector('#history-tabs [data-tab="device"]').hidden = !hasDevice;
         const tabs = document.getElementById('history-tabs');
-        tabs.hidden = !hasDevice && !hasSettings;
-        if (historyTab === 'device' && !hasDevice || historyTab === 'settings' && !hasSettings) historyTab = 'climate';
+        const hasAlerts = canSeeSensorAlerts() && !therm?.hidden;
+        document.querySelector('#history-tabs [data-tab="alerts"]').hidden = !hasAlerts;
+        tabs.hidden = !hasDevice && !hasSettings && !hasAlerts;
+        if (historyTab === 'device' && !hasDevice || historyTab === 'settings' && !hasSettings || historyTab === 'alerts' && !hasAlerts) historyTab = 'climate';
 
         if (hourlyData.length === 0) {
             historyView = null;
             historyTableData = null;
+            setHistoryTab(historyTab);
             clearHistoryGraphs('No readings in this time range.');
             return;
         }

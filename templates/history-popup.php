@@ -23,14 +23,17 @@
                     </div>
                 </div>
                 <div class="period-nav" data-period-nav="sensor" role="group" aria-label="Date"></div>
-                <!-- Temp & Humidity / Battery & Signal / Settings (js/temperature.js setHistoryTab) -->
+                <!-- Temp & Humidity / Battery & Signal / Alerts / Settings (js/temperature.js setHistoryTab) -->
                 <div class="config-tabs history-tabs" id="history-tabs" role="tablist" aria-label="History" hidden>
                     <button type="button" role="tab" data-tab="climate" data-onclick="setHistoryTab('climate')"><i class="fas fa-temperature-half"></i> Temp &amp; Humidity</button>
                     <button type="button" role="tab" data-tab="device" data-onclick="setHistoryTab('device')"><i class="fas fa-battery-three-quarters"></i> Battery &amp; Signal</button>
+                    <button type="button" role="tab" data-tab="alerts" data-onclick="setHistoryTab('alerts')"><i class="fas fa-bell"></i> Alerts</button>
                     <button type="button" role="tab" data-tab="settings" data-onclick="setHistoryTab('settings')"><i class="fas fa-gear"></i> Settings</button>
                 </div>
                 <!-- Settings tab: the sensor's name, rooms and options (js/temperature.js sensorSettingsHtml) -->
                 <div id="history-settings" class="history-settings" hidden></div>
+                <!-- Alerts tab: limits on its readings (js/sensor-alerts.js) -->
+                <div id="history-alerts" class="history-settings sensor-alerts" hidden></div>
                 <!-- The tab's graphs, one per reading (js/temperature.js drawHistoryGraphs) -->
                 <div id="history-graphs"></div>
                 <!-- Shown in a popup by the Table button (js/data-table.js) -->
