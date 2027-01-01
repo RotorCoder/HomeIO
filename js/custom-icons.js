@@ -234,6 +234,26 @@ const CUSTOM_ICONS = {
                 </g>
             </svg>`
     },
+    // A SONOFF MINI-ZBD dry-contact relay seen from the front left: a white box with three screw terminals along the top,
+    // six along the bottom and its round button. On its front, the contact: open when off; on, the arm swings closed and
+    // the light by the button comes on (styles.css .sonoff-relay).
+    'fa-relay': {
+        label: 'relay',
+        fallback: 'fa-toggle-on',
+        terms: 'relay sonoff mini zigbee dry contact switch module',
+        svg: () => `
+            <svg class="custom-icon sonoff-relay" viewBox="0 0 32 32" role="img" aria-label="Relay">
+                <path class="rl-side" d="M9.5 2.5 L4.2 4.3 Q2.5 5 2.5 6.8 V24.8 Q2.5 26.6 4.2 27.3 L9.5 29.5" />
+                <rect class="rl-front" x="6.5" y="2.5" width="23.5" height="27" rx="3" />
+                ${[10.8, 14.6, 18.4].map(x => `<circle class="rl-screw" cx="${x}" cy="6.9" r="1.25" />`).join('')}
+                ${[9.9, 13.24, 16.58, 19.92, 23.26, 26.6].map(x => `<circle class="rl-screw" cx="${x}" cy="25.4" r="1.15" />`).join('')}
+                <circle class="rl-button" cx="25.3" cy="8.2" r="2.2" />
+                <path class="rl-wire" d="M9.6 17.6 H12.6 M23.9 17.6 H26.9" />
+                <path class="rl-arm" d="M12.6 17.6 H23.9" />
+                <circle class="rl-post" cx="12.6" cy="17.6" r="1.3" />
+                <circle class="rl-post" cx="23.9" cy="17.6" r="1.3" />
+            </svg>`
+    },
     // A plant shelf: a wooden frame with three shelves of potted plants, a grow light bar above each shelf. On, the
     // bars glow and light the plants below; off, it's all in the icon color.
     'fa-plant-shelf': {

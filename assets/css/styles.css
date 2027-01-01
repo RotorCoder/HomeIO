@@ -11752,6 +11752,72 @@ html[data-theme="dark"] .battery-charger.on {
 	}
 }
 
+/* The SONOFF relay (js/custom-icons.js): in the icon color with its contact open when off; on, the white box with green
+   terminals, its contact closed and lit */
+.sonoff-relay {
+	display: block;
+	width: 2.2rem;
+	height: 2.2rem;
+	margin: -.1rem 0;
+	overflow: visible;
+}
+
+.sonoff-relay .rl-front,
+.sonoff-relay .rl-side,
+.sonoff-relay .rl-button,
+.sonoff-relay .rl-wire,
+.sonoff-relay .rl-arm {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.4;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.sonoff-relay .rl-button {
+	stroke-width: 1.1;
+}
+
+.sonoff-relay .rl-wire,
+.sonoff-relay .rl-arm {
+	stroke-width: 1.7;
+}
+
+.sonoff-relay .rl-screw,
+.sonoff-relay .rl-post {
+	fill: currentColor;
+}
+
+.sonoff-relay .rl-arm {
+	transform: rotate(-28deg);
+	transform-origin: 12.6px 17.6px;
+	transition: transform .2s ease-out;
+}
+
+.sonoff-relay.on {
+	color: #6b7280;
+}
+
+.sonoff-relay.on .rl-front { fill: #f3f4f6; }
+.sonoff-relay.on .rl-side { fill: #cbd5e1; }
+.sonoff-relay.on .rl-screw { fill: #16a34a; }
+
+.sonoff-relay.on .rl-button {
+	fill: #22c55e;
+	filter: drop-shadow(0 0 2px #22c55e);
+}
+
+.sonoff-relay.on .rl-arm {
+	transform: none;
+	stroke: #16a34a;
+}
+
+.sonoff-relay.on .rl-post { fill: #16a34a; }
+
+@media (max-width: 1023px) {
+	.device-card .sonoff-relay { width: 1.95rem; height: 1.95rem; margin: 0; }
+}
+
 /* A sump pump's runs per day (js/power.js pumpDaysChart) */
 .activity-state.pump-days .activity-state-chart {
 	height: 230px;
