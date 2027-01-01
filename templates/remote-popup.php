@@ -45,13 +45,15 @@
                 <select id="button-target-type" class="room-input" data-onchange="handleTargetTypeChange()">
                     <option value="device">Device</option>
                     <option value="group">Group</option>
+                    <option value="scene">Scene</option>
                 </select>
             </div>
             <div class="form-group">
                 <label>Target:</label>
                 <select id="button-target-id" class="room-input"></select>
             </div>
-            <div class="form-group">
+            <!-- Not for a scene: a button starts it -->
+            <div class="form-group" id="button-command-row">
                 <label>Command Type:</label>
                 <select id="button-command-type" class="room-input" data-onchange="handleCommandTypeChange()">
                     <option value="toggle">Toggle</option>

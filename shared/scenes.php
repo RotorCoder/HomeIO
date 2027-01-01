@@ -1,6 +1,7 @@
 <?php
 // scenes.php - Scenes: one button that sets several devices at once ("Movie night": the lamps low, the TV light on), and
-// the scene cards their buttons sit on, in any rooms (js/scenes.js; Configuration > Scenes). Used by the API only.
+// the scene cards their buttons sit on, in any rooms (js/scenes.js; Configuration > Scenes). Automations (shared/schedules.php)
+// and remote buttons (scripts/ble_remote_monitor.php) start one with requestScene; the rest is used by the API only.
 //
 // A scene's actions, as JSON: [{type, id, do, value?, color?, fan?}, ...], one for each device, group or thermostat.
 //   off, on             anything that switches
@@ -213,7 +214,7 @@ function sceneExists($pdo, $table, $id) {
     if (!$stmt->fetchColumn()) throw new Exception($table === 'scenes' ? 'That scene no longer exists' : 'That card no longer exists');
 }
 
-// kind 'scene' (it also leaves the cards it's on) or 'card' (its scenes stay)
+// kind 'scene' (it also leaves the cards it's on, and its automations and remote button actions go) or 'card' (its scenes stay)
 function deleteScene($pdo, $kind, $id) {
     ensureSceneTables($pdo);
     if ($kind === 'card') {
@@ -221,6 +222,13 @@ function deleteScene($pdo, $kind, $id) {
         return;
     }
     $pdo->prepare("DELETE FROM scenes WHERE id = ?")->execute([(int)$id]);
+    ensureScheduleTable($pdo);
+    $pdo->prepare("DELETE FROM device_schedules WHERE target_type = 'scene' AND target_id = ?")->execute([(string)(int)$id]);
+    ensureRemoteActionSchema($pdo);
+    // (a button's first row stays, as one with nothing set: shared/remote_actions.php)
+    $pdo->prepare("DELETE FROM remote_button_mappings WHERE target_type = 'scene' AND target_id = ? AND position > 0")->execute([(string)(int)$id]);
+    $pdo->prepare("UPDATE remote_button_mappings SET mapped = 0, target_type = NULL, target_id = NULL, command_name = 'toggle', command_value = NULL,
+                   toggle_states = NULL WHERE target_type = 'scene' AND target_id = ?")->execute([(string)(int)$id]);
     foreach (sceneCardList($pdo) as $card) {
         if (in_array((int)$id, $card['scenes'], true)) saveSceneCard($pdo, ['id' => $card['id'], 'scenes' => array_diff($card['scenes'], [(int)$id])]);
     }
@@ -309,12 +317,20 @@ function sceneSteps(array $actions, array $targets) {
 
 // Sets everything in the scene. What can't be done (a locked device, a heater at its limit) doesn't stop the rest.
 // Returns {name, done: how many were set, problems: [what wasn't, and why]}.
-function runScene($pdo, $id, $user, $log = null) {
+// $options, from HomeIO's own scripts (requestScene): source ('Schedule', 'Motion', a remote: what started it, instead of a
+// person), quiet (the press is its own Activity entry), off (turn off what the scene turns on)
+function runScene($pdo, $id, $user, $log = null, array $options = []) {
     $scene = array_column(sceneList($pdo), null, 'id')[(int)$id] ?? null;
     if (!$scene) throw new Exception('That scene no longer exists');
     $targets = sceneTargets($pdo);
     $source = mb_substr("Scene: {$scene['name']}", 0, 50);
-    logActivity($pdo, 'user', $user, 'scene', (string)$scene['id'], $scene['name'], ['name' => 'scene']);
+    $off = !empty($options['off']);
+    if ($off) $scene['actions'] = sceneOffActions($scene['actions']);
+    if (isset($options['source'])) $user = mb_substr((string)$options['source'], 0, 50);
+    if (empty($options['quiet'])) {
+        logActivity($pdo, isset($options['source']) ? 'auto' : 'user', $user, 'scene', (string)$scene['id'], $scene['name'],
+                    ['name' => 'scene'] + ($off ? ['value' => 'off'] : []));
+    }
     $done = 0;
     $problems = [];
     foreach (sceneSteps($scene['actions'], $targets) as [$action, $keys]) {
@@ -343,6 +359,55 @@ function runScene($pdo, $id, $user, $log = null) {
     }
     demoApplyCommands($pdo);  // the demo's fake devices do it at once (shared/demo.php); nothing elsewhere
     return ['name' => $scene['name'], 'done' => $done, 'problems' => $problems];
+}
+
+// "Turn off what it turns on": off, for each device and group the scene turns on (a thermostat stays as it is)
+function sceneOffActions(array $actions) {
+    return array_values(array_map(fn($a) => ['type' => $a['type'], 'id' => $a['id'], 'do' => 'off'],
+        array_filter($actions, fn($a) => $a['type'] !== 'thermostat' && $a['do'] !== 'off')));
+}
+
+// Start a scene from one of HomeIO's scripts: a signed request to the API, which has everything setting a device needs.
+// $options as runScene's. Returns {name, done, problems}; an exception if it couldn't start or set anything.
+function requestScene($id, $source, array $options = []) {
+    global $config;
+    require_once __DIR__ . '/api_sign.php';
+    $url = $config['internal_api_url'] . 'run-scene';
+    $body = json_encode(['scene' => (int)$id, 'source' => $source] + $options);
+    $curl = curl_init($url);
+    curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POSTFIELDS => $body, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_TIMEOUT => 20,
+        CURLOPT_HTTPHEADER => apiSignedHeaders('POST', $url, $body, ['Content-Type: application/json'])]);
+    $reply = curl_exec($curl);
+    $error = curl_error($curl);
+    curl_close($curl);
+    $result = json_decode((string)$reply, true);
+    if (empty($result['success'])) throw new Exception($result['error'] ?? ($error ?: 'HomeIO did not answer'));
+    if (!$result['done'] && $result['problems']) throw new Exception(implode('. ', $result['problems']));
+    return $result;
+}
+
+// For a motion automation: whether everything the scene turns on is on already, at any level (one that only turns things
+// off: whether they're all off). Locked devices don't count, nor do thermostats and thermostat mode.
+function sceneAlreadySet($pdo, $id) {
+    $scene = array_column(sceneList($pdo), null, 'id')[(int)$id] ?? null;
+    if (!$scene) return false;
+    $devices = [];
+    foreach ($pdo->query("SELECT device, power_lock, powerState = 'on' OR preferredPowerState = 'on' AS is_on FROM devices")->fetchAll(PDO::FETCH_ASSOC) as $d) {
+        if ($d['power_lock'] === null) $devices["device:{$d['device']}"] = (bool)$d['is_on'];
+    }
+    $targets = $devices;
+    foreach ($pdo->query("SELECT id, devices FROM device_groups")->fetchAll(PDO::FETCH_ASSOC) as $g) {
+        $targets["group:{$g['id']}"] = ['members' => array_map('strval', json_decode($g['devices'] ?: '[]', true) ?: [])];
+    }
+    $on = $off = [];
+    foreach (sceneSteps($scene['actions'], $targets) as [$action, $keys]) {
+        foreach ($keys as $key) {
+            if (!isset($devices[$key]) || $action['do'] === 'auto') continue;
+            if ($action['do'] === 'off') $off[] = $devices[$key];
+            else $on[] = $devices[$key];
+        }
+    }
+    return $on ? !in_array(false, $on, true) : ($off && !in_array(true, $off, true));
 }
 
 // As pressing its card's buttons (api queue-command)

@@ -6,6 +6,7 @@ require_once __DIR__ . '/../shared/command_wake.php';
 require_once __DIR__ . '/../shared/remote_actions.php';
 require_once __DIR__ . '/../shared/hue_sync.php';
 require_once __DIR__ . '/../shared/mqtt.php';
+require_once __DIR__ . '/../shared/scenes.php';
 
 $log = new logger(basename(__FILE__, '.php')."_", __DIR__);
 $dbConfig = $config['db_config'];
@@ -62,7 +63,7 @@ function resolvePresetBrightness($pdo, $deviceId, $command) {
     return $command;
 }
 
-// The button's actions in order, each ['command' => [...], 'device' or 'group' => id]; null if it has none
+// The button's actions in order, each ['command' => [...], 'device', 'group' or 'scene' => id]; null if it has none
 function getButtonMapping($pdo, $remoteName, $buttonNumber) {
     $stmt = $pdo->prepare("
         SELECT *
@@ -94,6 +95,37 @@ function getButtonMapping($pdo, $remoteName, $buttonNumber) {
         $actions[] = ['command' => $command, $mapping['target_type'] => $mapping['target_id']];
     }
     return $actions ?: null;
+}
+
+// An action's [target_type, target_id]
+function buttonActionTarget($action) {
+    foreach (['scene', 'group'] as $type) if (isset($action[$type])) return [$type, $action[$type]];
+    return ['device', $action['device']];
+}
+
+// Start a scene, outside the press's transaction (which may hold devices the scene sets too: the API would wait for them).
+// Returns what runButtonAction does, or null if it couldn't start.
+function runButtonScene($pdo, $button, $sceneId) {
+    global $log;
+    $pdo->commit();
+    try {
+        $name = $button['remote_name'];
+        try {
+            $stmt = $pdo->prepare("SELECT display_name FROM remote_names WHERE remote_name = ?");
+            $stmt->execute([$name]);
+            $name = $stmt->fetchColumn() ?: $name;
+        } catch (PDOException $e) {
+            // no names yet
+        }
+        $result = requestScene($sceneId, $name, ['quiet' => true]);  // the press is its entry in Activity
+        if ($result['problems']) $log->logInfoMsg("Scene {$result['name']}: not set: " . implode('. ', $result['problems']));
+        return ['scene', $sceneId, ['name' => 'scene']];
+    } catch (Exception $e) {
+        $log->logErrorMsg("Scene $sceneId for {$button['remote_name']} {$button['button_number']} failed: " . $e->getMessage());
+        return null;
+    } finally {
+        $pdo->beginTransaction();
+    }
 }
 
 // Run one action: queue its command for the target (each device of a group) and return
@@ -358,18 +390,14 @@ try {
                             // Run every action in order; each toggle works out its own next state
                             $ran = [];
                             foreach ($mapping as $action) {
-                                $result = runButtonAction($pdo, $action);
+                                $result = isset($action['scene']) ? runButtonScene($pdo, $button, $action['scene']) : runButtonAction($pdo, $action);
                                 if ($result) {
                                     $ran[] = $result;
                                 }
                             }
 
                             // History: the first action in the press's own columns, the rest in extra_actions
-                            [$targetType, $targetId, $command] = $ran[0] ?? [
-                                isset($mapping[0]['group']) ? 'group' : 'device',
-                                $mapping[0]['group'] ?? $mapping[0]['device'],
-                                null
-                            ];
+                            [$targetType, $targetId, $command] = $ran[0] ?? [...buttonActionTarget($mapping[0]), null];
                             markButtonExecuted($pdo, $button['id'], $targetType, $targetId, $command, array_slice($ran, 1));
 
                             $log->logInfoMsg("Button {$button['remote_name']} {$button['button_number']}: ran " . count($ran) .

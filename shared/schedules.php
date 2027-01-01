@@ -1,11 +1,13 @@
 <?php
-// Device schedules: turn a device or group on/off or to a brightness preset at a time of day, or at
+// Device schedules: start a scene, or turn a device or group on/off or to a brightness preset at a time of day, or at
 // sunrise/sunset (with an offset), once or on chosen days of the week. A "keep" schedule instead holds that
 // state for a time window (run_time to end_time, which may cross midnight) and puts it back if it changes. scripts/schedule_runner.php
 // (cron, every minute) runs whatever is due. Sun times use $config['weather_location'].
 
 require_once __DIR__ . '/schema_cache.php';  // ensure*() run once (not every request)
+require_once __DIR__ . '/scenes.php';        // an automation can also start a scene (target_type 'scene')
 const SCHEDULE_ACTIONS = ['on', 'off', 'low', 'medium', 'high', 'auto'];  // auto: thermostat mode (shared/climate.php)
+const SCHEDULE_SCENE_ACTIONS = ['run', 'off'];  // a scene: start it, or turn off what it turns on (shared/scenes.php)
 const SCHEDULE_TRIGGERS = ['time', 'sunrise', 'sunset', 'keep', 'motion', 'reading'];  // motion, reading: below
 // A keep schedule corrects a device at most this often, so a device that won't stay put isn't flooded
 const SCHEDULE_KEEP_RETRY_SECONDS = 120;
@@ -346,6 +348,7 @@ function motionAutomationReady($pdo, $schedule, DateTime $now) {
 // Whether the target is on (a group by its first member): what it last reported, or what HomeIO last told it.
 // Some devices (Govee through its cloud) take a while to report a change, so "told to be on" counts as on.
 function motionTargetOn($pdo, $schedule) {
+    if ($schedule['target_type'] === 'scene') return sceneAlreadySet($pdo, $schedule['target_id']);
     if ($schedule['target_type'] === 'group') {
         $stmt = $pdo->prepare("SELECT devices FROM device_groups WHERE id = ?");
         $stmt->execute([$schedule['target_id']]);
@@ -381,7 +384,8 @@ function runMotionAutomations($pdo, $mac, $log = null) {
             $first = automationSteps($schedule)[0] ?? ['type' => 'set', 'action' => $schedule['action']];
             if (!$restart && ($first['action'] ?? '') !== 'off' && motionTargetOn($pdo, $schedule)) {
                 // on already, set by someone: leave it as it is
-                logAutomation($pdo, $schedule['id'], 'skipped', "Motion on $sensorName: it was already on (set by hand), so it was left alone", 10);
+                logAutomation($pdo, $schedule['id'], 'skipped', "Motion on $sensorName: " . ($schedule['target_type'] === 'scene'
+                    ? 'what the scene sets was already that way, so it was left alone' : 'it was already on (set by hand), so it was left alone'), 10);
                 continue;
             }
             // Steps already running and the light still on: just restart the wait (the actions before it are done and
@@ -477,7 +481,7 @@ function cleanAutomationSteps($steps, $type, $id, $pdo, $keep) {
             $clean[] = ['type' => 'wait', 'minutes' => $minutes];
         } else {
             $action = $step['action'] ?? '';
-            if (!in_array($action, SCHEDULE_ACTIONS, true)) throw new Exception("Step $n: pick what to do");
+            if (!in_array($action, $type === 'scene' ? SCHEDULE_SCENE_ACTIONS : SCHEDULE_ACTIONS, true)) throw new Exception("Step $n: pick what to do");
             if ($action === 'auto' && ($type !== 'device' || !function_exists('plugCanAuto') || !plugCanAuto($pdo, $id))) {
                 throw new Exception('Set up thermostat mode in its settings (General tab) to use Auto');
             }
@@ -492,6 +496,12 @@ function cleanAutomationSteps($steps, $type, $id, $pdo, $keep) {
 
 // Set the automation's target to one action ('on', 'off', 'low' ... or 'auto' for thermostat mode)
 function applyAutomationAction($pdo, $schedule, $action, $source, $log = null) {
+    if ($schedule['target_type'] === 'scene') {
+        $result = requestScene($schedule['target_id'], $source, ['off' => $action === 'off']);
+        logAutomation($pdo, $schedule['id'], 'step', ($action === 'off' ? "Turned off what {$result['name']} turns on" : "Started {$result['name']}")
+            . ($result['problems'] ? '. Not set: ' . implode('. ', $result['problems']) : ''));
+        return;
+    }
     if ($action === 'auto') {
         enterPlugAuto($pdo, $schedule['target_id'], 'auto', $source, $log);
         logAutomation($pdo, $schedule['id'], 'step', 'Set to Auto (thermostat mode)');

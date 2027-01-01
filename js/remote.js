@@ -31,8 +31,10 @@ async function loadRemoteButtonMappings() {
             throw new Error(response.error || 'Failed to load remote mappings');
         }
 
-        // Names for mapped devices and groups
+        // Names for mapped devices, groups and scenes
         remoteTargetNames = new Map();
+        remoteScenes = response.scenes || [];
+        remoteScenes.forEach(s => remoteTargetNames.set('scene:' + s.id, s.name));
         const targets = await apiFetch('all-devices');
         if (targets.success) {
             remoteTargetData = { devices: targets.devices || [], groups: targets.groups || [] };
@@ -163,6 +165,11 @@ async function loadRemoteButtonMappings() {
 }
 
 let remoteTargetNames = new Map();
+let remoteScenes = [];  // scenes a button can start: [{id, name, icon}] (js/scenes.js makes them)
+
+function remoteTargetIcon(type) {
+    return { group: 'fa-object-group', scene: SCENE_ICON }[type] || 'fa-plug';
+}
 
 // List order: remotes with a name you gave them first, by that name (numbers by value, so "Room 2" before
 // "Room 10"), then the rest by their hardware name
@@ -197,6 +204,7 @@ function describeButtonCommand(mapping) {
         if (!states.length) return 'Toggles';
         return states.length === 1 ? `Sets ${cap(states[0])}` : `Cycles ${states.map(cap).join(' → ')}`;
     }
+    if (mapping.command_name === 'scene') return 'Starts the scene';
     if (mapping.command_name === 'turn') return `Turns ${mapping.command_value || 'on/off'}`;
     if (mapping.command_name === 'brightness') {
         const level = mapping.command_value;
@@ -266,6 +274,13 @@ function targetDims(type, id) {
 function updateTargetCommandOptions() {
     const type = document.getElementById('button-target-type').value;
     const id = document.getElementById('button-target-id').value;
+    document.getElementById('button-command-row').style.display = type === 'scene' ? 'none' : '';
+    if (type === 'scene') {  // pressing it starts the scene: nothing else to choose
+        handleCommandTypeChange();
+        return;
+    }
+    const command = document.getElementById('button-command-type');
+    if (!command.value) command.value = 'toggle';  // it was a scene
     const dims = targetDims(type, id);
 
     // Removed from the list rather than hidden: Safari on iPhone ignores hidden <option>s
@@ -438,7 +453,7 @@ function createButtonMappingHtml(mapping) {
         return `
             <div class="button-target-name">
                 ${index === 0 ? holdTag(mapping.button_number) : ''}
-                <i class="fas ${action.target_type === 'group' ? 'fa-object-group' : 'fa-plug'}"></i>
+                <i class="fas ${remoteTargetIcon(action.target_type)}"></i>
                 ${escapeHtml(targetName)}
             </div>
             <div class="button-target-action">${escapeHtml(describeButtonCommand(action))}</div>`;
@@ -523,6 +538,7 @@ let pickerActions = [];
 let pickerEditing = 0;
 
 function defaultRemoteAction(previous) {
+    if (previous?.target_type === 'scene') previous = null;
     return {
         target_type: previous?.target_type || 'device',
         target_id: previous?.target_id || null,
@@ -624,6 +640,10 @@ function readActionForm() {
     if (!action.target_id) {
         error = 'Pick a target';
     }
+    if (action.target_type === 'scene') {
+        action.command_name = 'scene';
+        return { action, error };
+    }
     if (action.command_name === 'toggle') {
         action.toggle_states = [...document.querySelectorAll('.toggle-states-options input:checked')].map(cb => cb.value);
         if (!action.toggle_states.length) error = error || 'Select at least one toggle state';
@@ -681,7 +701,7 @@ function renderPickerActions() {
                 <button type="button" class="button-action-text" data-onclick="editPickerAction(${index})" title="Edit">
                     <span class="button-action-number">${index + 1}</span>
                     <span class="button-action-target">
-                        <i class="fas ${action.target_type === 'group' ? 'fa-object-group' : 'fa-plug'}"></i> ${escapeHtml(target)}
+                        <i class="fas ${remoteTargetIcon(action.target_type)}"></i> ${escapeHtml(target)}
                     </span>
                     <span class="button-action-command">${escapeHtml(describePickerAction(action))}</span>
                 </button>
@@ -757,6 +777,9 @@ async function loadTargets(type, selectedId = null) {
                     option.selected = device.device === selectedId;
                     targetSelect.appendChild(option);
                 });
+        } else if (type === 'scene') {
+            remoteScenes.forEach(scene => targetSelect.add(new Option(scene.name, scene.id, false, String(scene.id) === String(selectedId))));
+            if (!remoteScenes.length) targetSelect.add(new Option('No scenes yet: add them in Configuration > Scenes', ''));
         } else {
             [...remoteTargetData.groups]
                 .sort((a, b) => a.name.localeCompare(b.name))
@@ -785,7 +808,7 @@ function handleTargetTypeChange() {
 }
 
 function handleCommandTypeChange() {
-    const commandType = document.getElementById('button-command-type').value;
+    const commandType = document.getElementById('button-target-type').value === 'scene' ? 'scene' : document.getElementById('button-command-type').value;
     const toggleStatesContainer = document.getElementById('toggle-states-container');
 
     toggleStatesContainer.style.display = commandType === 'toggle' ? 'block' : 'none';
@@ -859,6 +882,7 @@ function describeSentCommand(command) {
     let cmd;
     try { cmd = typeof command === 'string' ? JSON.parse(command) : command; } catch (e) { return null; }
     if (!cmd || !cmd.name) return null;
+    if (cmd.name === 'scene') return 'Started';
     if (cmd.name === 'turn') return cmd.value === 'off' ? 'Turned off' : 'Turned on';
     if (cmd.name === 'brightness') return `Brightness ${cmd.value}%`;
     return cmd.name + (cmd.value !== undefined ? ` ${cmd.value}` : '');
@@ -913,7 +937,7 @@ async function showRemoteHistory(remoteName) {
                     target_name: remoteTargetNames.get(`${extra.target_type}:${extra.target_id}`) || `Unknown ${extra.target_type}`,
                     command: extra.command
                 }))].map(item => `
-                    <span class="remote-history-target"><i class="fas ${item.target_type === 'group' ? 'fa-object-group' : 'fa-plug'}"></i> ${escapeHtml(item.target_name)}</span>
+                    <span class="remote-history-target"><i class="fas ${remoteTargetIcon(item.target_type)}"></i> ${escapeHtml(item.target_name)}</span>
                     <span class="remote-history-action">${escapeHtml(describeSentCommand(item.command) || 'No change')}</span>`).join('<br>');
             } else if (press.status !== 'executed') {
                 detail = `<span class="remote-history-action">${escapeHtml(press.status)}</span>`;

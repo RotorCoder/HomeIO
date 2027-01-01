@@ -24,6 +24,9 @@ function ensureRemoteActionSchema($pdo) {
     $pdo->exec("ALTER TABLE remote_buttons ADD COLUMN IF NOT EXISTS extra_actions TEXT NULL AFTER command");
     // When it was pressed, to the millisecond (Activity shows it)
     $pdo->exec("ALTER TABLE remote_buttons MODIFY `timestamp` DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3)");
+    // A button can also start a scene (shared/scenes.php): target_type and command_name 'scene'
+    $pdo->exec("ALTER TABLE remote_button_mappings MODIFY target_type ENUM('device','group','scene') NULL,
+        MODIFY command_name ENUM('toggle','turn','brightness','scene') NOT NULL");
     $done = true;
     schemaMarkReady(__FUNCTION__, __FILE__);
 }

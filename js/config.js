@@ -409,6 +409,7 @@ function describeConditions(schedule) {
 // ---- Then: the automation's steps in order (shared/schedules.php runAutomationSteps): set an action, or wait.
 // #schedule-action holds the action choices for this target (and is the first action, for older code).
 let scheduleSteps = [];
+let scheduleScenes = [];  // the scenes an automation can start: [{id, name, icon}] (js/scenes.js makes them)
 const STEP_WAITS = [1, 2, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360, 480, 720, 1440];
 
 function formatStepWait(minutes) {
@@ -490,6 +491,7 @@ const SCHEDULE_DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 // keep: worded for a "Keep during" schedule ("Keep off", "Keep at Low (25%)")
 function scheduleActionLabel(action, keep = false) {
     const presets = scheduleState.presets;
+    if (scheduleState.type === 'scene') return { run: 'Start the scene', off: 'Turn off what it turns on' }[action] || action;
     const level = name => `${name} (${presets[name.toLowerCase()] ?? { Low: 25, Medium: 50, High: 100 }[name]}%)`;
     switch (action) {
         case 'on': return keep ? 'Keep on' : 'Turn on';
@@ -583,8 +585,10 @@ function updateScheduleTime(prefix = 'schedule') {
 function scheduleTriggerChanged() {
     const action = document.getElementById('schedule-action');
     collectScheduleSteps();
-    if (document.getElementById('schedule-trigger').value === 'motion' && !scheduleState.editingId
-        && scheduleSteps.length === 1 && scheduleSteps[0].action === 'off' && action.options.length > 1) {
+    const motion = document.getElementById('schedule-trigger').value === 'motion' && !scheduleState.editingId && scheduleSteps.length === 1;
+    if (motion && scheduleSteps[0].action === 'run') {
+        scheduleSteps.push({ type: 'wait', minutes: 5 }, { type: 'set', action: 'off' });
+    } else if (motion && scheduleSteps[0].action === 'off' && action.options.length > 1 && scheduleState.type !== 'scene') {
         // a new motion automation starts as: light it, wait 5 minutes, off
         scheduleSteps = [{ type: 'set', action: action.options[1].value }, { type: 'wait', minutes: 5 }, { type: 'set', action: 'off' }];
     }
@@ -596,6 +600,7 @@ function updateScheduleTriggerFields() {
     const motion = trigger === 'motion';
     const reading = trigger === 'reading';
     const keep = trigger === 'keep';
+    const scene = scheduleState.type === 'scene';
     const sun = trigger === 'sunrise' || trigger === 'sunset';
     document.getElementById('schedule-time-picker').style.display = sun || motion || reading ? 'none' : '';
     document.getElementById('schedule-reading-fields').style.display = reading ? '' : 'none';
@@ -611,7 +616,8 @@ function updateScheduleTriggerFields() {
     document.getElementById('schedule-hint').textContent = reading
         ? 'Works on the highlighted days. Acts as the reading crosses the value, then again only once it has come back.'
         : motion
-        ? 'Works on the highlighted days. Only changes it if it\'s off, and only turns off what it turned on.'
+        ? (scene ? 'Works on the highlighted days. Left alone when everything the scene turns on is already on.'
+            : 'Works on the highlighted days. Only changes it if it\'s off, and only turns off what it turned on.')
         : keep
         ? 'Keeps it that way during the window on the highlighted days: if it\'s changed, it\'s put back within about a minute.'
         : 'Repeats on the highlighted days. Tap a day to skip it; with none highlighted it runs once.';
@@ -641,7 +647,9 @@ function setScheduleTarget(type, id, dimmable, presets) {
     Object.assign(scheduleState, { type, id: String(id), dimmable, presets });
 
     // Same choices as the device's card: Off/Low/Medium/High when it dims, otherwise Off/On
-    const actions = dimmable ? ['off', 'low', 'medium', 'high'] : ['off', 'on'];
+    const actions = type === 'scene' ? ['run', 'off'] : dimmable ? ['off', 'low', 'medium', 'high'] : ['off', 'on'];
+    const keepOption = document.querySelector('#schedule-trigger option[value="keep"]');  // holds one device's state: not for a scene
+    if (keepOption) keepOption.hidden = keepOption.disabled = type === 'scene';
     if (type === 'device' && plugClimates[String(id)]) actions.push('auto');  // thermostat mode set up
     const keep = document.getElementById('schedule-trigger')?.value === 'keep';
     document.getElementById('schedule-action').innerHTML = actions
@@ -924,7 +932,7 @@ async function postSchedule(endpoint, body) {
 
 async function saveConfigSchedule() {
     if (document.getElementById('schedule-target-row').style.display !== 'none' && !scheduleState.id) {
-        showError('Pick the device or group for this automation');
+        showError('Pick the device, group or scene for this automation');
         return;
     }
     const trigger = document.getElementById('schedule-trigger').value;
@@ -1335,6 +1343,7 @@ let scheduleManagerList = [];
 function scheduleTargetInfo(type, id) {
     const devices = window.apiResponse?.devices || [];
     const groups = window.apiResponse?.groups || [];
+    if (type === 'scene') return { name: scheduleScenes.find(s => String(s.id) === String(id))?.name ?? null, dimmable: false, presets: {} };
     let name = null;
     let device = null;
     if (type === 'group') {
@@ -1354,6 +1363,12 @@ function scheduleTargetInfo(type, id) {
         dimmable: commands.includes('brightness'),
         presets: { low: device?.low, medium: device?.medium, high: device?.high }
     };
+}
+
+// A scene's or the target's icon, drawn
+function scheduleTargetIconHtml(type, id, fallbackName) {
+    if (type === 'scene') return sceneIconHtml(scheduleScenes.find(s => String(s.id) === String(id))?.icon);
+    return sceneIconHtml(scheduleTargetIcon(type, id, fallbackName));  // a Font Awesome or a custom icon
 }
 
 // The icon the target's card shows: its own icon setting, else the one its name suggests (a group by its name,
@@ -1405,6 +1420,7 @@ async function loadScheduleManager() {
         const response = await apiFetch('all-schedules');
         if (!response.success) throw new Error(response.error || 'Failed to load automations');
         scheduleManagerList = response.schedules || [];
+        scheduleScenes = response.scenes || [];
         scheduleState.sun = response.sun;
         setMotionSensors(response.motion_sensors);
         conditionSensors = response.condition_sensors || [];
@@ -1421,7 +1437,7 @@ function renderScheduleManager() {
         list.innerHTML = '<div class="schedule-empty">No automations yet. Add one here, or from a device\'s settings.</div>';
         return;
     }
-    // One section per device or group, sorted by name
+    // One section per device, group or scene, sorted by name
     const sections = new Map();
     scheduleManagerList.forEach(schedule => {
         const key = `${schedule.target_type}:${schedule.target_id}`;
@@ -1435,13 +1451,13 @@ function renderScheduleManager() {
             const presets = scheduleTargetInfo(first.target_type, first.target_id).presets;
             return `
             <section class="schedule-manager-section">
-                <h4><i class="fa-solid ${escapeHtml(scheduleTargetIcon(first.target_type, first.target_id, first.target_name))}"></i> ${escapeHtml(name(first))}</h4>
+                <h4>${scheduleTargetIconHtml(first.target_type, first.target_id, first.target_name)} ${escapeHtml(name(first))}</h4>
                 <div class="schedule-list">
                     ${sortSchedulesByTime(items).map(schedule => `
                     <div class="schedule-item ${schedule.enabled ? '' : 'disabled'}">
                         <button type="button" class="schedule-item-text" title="Edit" data-onclick="editScheduleFromManager(${schedule.id})">
                             <span class="schedule-item-time">${formatScheduleWhen(schedule)}</span>
-                            <span class="schedule-item-action">${escapeHtml(scheduleItemAction(schedule, action => scheduleManagerActionLabel(action, presets, schedule.trigger === 'keep')))}</span>
+                            <span class="schedule-item-action">${escapeHtml(scheduleItemAction(schedule, action => scheduleManagerActionLabel(action, presets, schedule.trigger === 'keep', schedule.target_type)))}</span>
                             <span class="schedule-item-days">${formatScheduleDays(schedule)}${escapeHtml(describeConditions(schedule))}${scheduleLockedTag(schedule)}</span>
                         </button>
                         ${scheduleSwitchHtml(schedule)}
@@ -1452,11 +1468,11 @@ function renderScheduleManager() {
 }
 
 // The action label with this target's own preset percentages
-function scheduleManagerActionLabel(action, presets, keep = false) {
-    const saved = scheduleState.presets;
-    scheduleState.presets = presets;
+function scheduleManagerActionLabel(action, presets, keep = false, type = null) {
+    const saved = { presets: scheduleState.presets, type: scheduleState.type };
+    Object.assign(scheduleState, { presets, type });
     const label = scheduleActionLabel(action, keep);
-    scheduleState.presets = saved;
+    Object.assign(scheduleState, saved);
     return label;
 }
 
@@ -1477,16 +1493,17 @@ function editScheduleFromManager(scheduleId) {
 }
 
 
-// New schedule: the popup opens with a "For" list of devices and groups, the first picked
+// New schedule: the popup opens with a "For" list of scenes, groups and devices, the first picked
 function addScheduleFromManager() {
     const devices = (window.apiResponse?.devices || []).filter(d => Number(d.controllable ?? 1) === 1);
     const groups = window.apiResponse?.groups || [];
     const options = [
+        ...scheduleScenes.map(s => ({ value: `scene:${s.id}`, label: s.name, kind: 'Scenes' })),
         ...groups.map(g => ({ value: `group:${g.id}`, label: g.name, kind: 'Groups' })),
         ...devices.map(d => ({ value: `device:${d.device}`, label: d.preferredName || d.device_name, kind: 'Devices' }))
     ];
     const select = document.getElementById('schedule-target');
-    select.innerHTML = ['Groups', 'Devices'].map(kind => {
+    select.innerHTML = ['Scenes', 'Groups', 'Devices'].map(kind => {
         const items = options.filter(o => o.kind === kind).sort((a, b) => a.label.localeCompare(b.label));
         return items.length ? `<optgroup label="${kind}">${items.map(o =>
             `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join('')}</optgroup>` : '';
@@ -1504,11 +1521,16 @@ function addScheduleFromManager() {
 function pickScheduleTarget() {
     const [type, ...rest] = document.getElementById('schedule-target').value.split(':');
     const action = document.getElementById('schedule-action').value;
+    const fresh = (type === 'scene') !== (scheduleState.type === 'scene');  // a scene's actions and a device's aren't the same: start over
     useScheduleTarget(type, rest.join(':'));
+    if (fresh) scheduleSteps = [];
     // Keep the chosen action when the new target offers it
     const select = document.getElementById('schedule-action');
-    select.value = action;
+    select.value = fresh ? '' : action;
     if (select.selectedIndex === -1) select.selectedIndex = 0;
+    const trigger = document.getElementById('schedule-trigger');
+    if (type === 'scene' && trigger.value === 'keep') trigger.value = 'time';
+    updateScheduleTriggerFields();
 }
 
 // Timer (top of the Schedules tab): turn it on now and off after a preset or chosen length; while one runs, the time left and

@@ -90,6 +90,7 @@ function hueButtonsOnBridge($pdo) {
 function hueBridgePlan($pdo, $actions, $hueLights) {
     if (count($actions) !== 1) return null;
     $action = $actions[0];
+    if ($action['target_type'] === 'scene') return null;  // HomeIO's own scenes
     if ($action['target_type'] === 'group') {
         $stmt = $pdo->prepare("SELECT devices FROM device_groups WHERE id = ?");
         $stmt->execute([$action['target_id']]);

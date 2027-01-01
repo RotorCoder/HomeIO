@@ -12722,3 +12722,10 @@ html[data-theme="dark"] .scene-color input {
 html[data-theme="dark"] .scene-delete {
 	color: #fca5a5;
 }
+
+/* A custom icon in the Automations list's headings (js/config.js scheduleTargetIconHtml) */
+.schedule-manager-section h4 svg.custom-icon {
+	width: 1.2em;
+	height: 1.2em;
+	vertical-align: -.2em;
+}

@@ -386,7 +386,7 @@ async function saveSceneDraft(button) {
 }
 
 async function deleteSceneDraft() {
-    if (!confirm(`Delete the scene "${sceneDraft.name}"? It also leaves the cards it's on.`)) return;
+    if (!confirm(`Delete the scene "${sceneDraft.name}"? It also leaves its cards, and its automations and remote button actions are removed.`)) return;
     if (await sendSceneChange('delete-scene', { kind: 'scene', id: sceneDraft.id })) closeScenePopup('scene-edit-popup');
 }
 

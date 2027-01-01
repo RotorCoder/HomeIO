@@ -36,7 +36,7 @@ require __DIR__ . '/../shared/ip_guard.php';
 require __DIR__ . '/../shared/certs.php';
 require __DIR__ . '/../shared/backups.php';
 require __DIR__ . '/../shared/fridge_card.php';
-require __DIR__ . '/../shared/scenes.php';
+require_once __DIR__ . '/../shared/scenes.php';
 require_once __DIR__ . '/../shared/sensor_alerts.php';
 require __DIR__ . '/../shared/device_network.php';
 require __DIR__ . '/../shared/zigbee_map.php';
@@ -1044,7 +1044,9 @@ $app->post('/run-scene', function (Request $request, Response $response) use ($c
     try {
         $data = json_decode($request->getBody()->getContents(), true) ?: [];
         validateRequiredParams($data, ['scene']);
-        return sendSuccessResponse($response, runScene(getDatabaseConnection($config), $data['scene'], requestUser($request), $log));
+        // source, quiet and off are for HomeIO's own scripts (requestScene): a person's request always names them
+        $options = $request->hasHeader('X-HomeIO-User') ? [] : array_intersect_key($data, ['source' => 1, 'quiet' => 1, 'off' => 1]);
+        return sendSuccessResponse($response, runScene(getDatabaseConnection($config), $data['scene'], requestUser($request), $log, $options));
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }
@@ -1573,17 +1575,23 @@ $app->get('/device-schedules', function (Request $request, Response $response) u
 $app->get('/all-schedules', function (Request $request, Response $response) use ($config, $log) {
     try {
         $pdo = getDatabaseConnection($config);
-        return sendSuccessResponse($response, ['schedules' => scheduleRows($pdo), 'sun' => scheduleSunToday($config),
+        return sendSuccessResponse($response, ['schedules' => scheduleRows($pdo), 'sun' => scheduleSunToday($config), 'scenes' => sceneChoices($pdo),
             'motion_sensors' => motionSensorChoices($pdo), 'condition_sensors' => conditionSensorChoices($pdo)]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }
 });
 
+// The scenes an automation or a remote button can start: [{id, name, icon}]
+function sceneChoices($pdo) {
+    return array_map(fn($scene) => ['id' => $scene['id'], 'name' => $scene['name'], 'icon' => $scene['icon']], sceneList($pdo));
+}
+
 // Schedules as the screens show them: one device's or group's, or (without a target) all of them, each then
 // with its target and the target's current name (null if the device or group is gone)
 function scheduleRows($pdo, $type = null, $id = null) {
     ensureScheduleTable($pdo);
+    ensureSceneTables($pdo);
     $where = $type !== null ? 'WHERE s.target_type = ? AND s.target_id = ?' : '';
     $stmt = $pdo->prepare("
         SELECT s.id, s.target_type, s.target_id, s.action, s.trigger_type AS `trigger`,
@@ -1597,6 +1605,7 @@ function scheduleRows($pdo, $type = null, $id = null) {
                (s.target_type = 'device' AND EXISTS (SELECT 1 FROM devices d WHERE d.device = s.target_id AND d.power_lock IS NOT NULL)) AS locked,
                CASE s.target_type
                    WHEN 'device' THEN (SELECT COALESCE(NULLIF(d.preferredName, ''), d.device_name) FROM devices d WHERE d.device = s.target_id)
+                   WHEN 'scene' THEN (SELECT sc.name FROM scenes sc WHERE sc.id = s.target_id)
                    ELSE (SELECT g.name FROM device_groups g WHERE g.id = s.target_id)
                END AS target_name
         FROM device_schedules s $where
@@ -1718,10 +1727,14 @@ $app->post('/save-device-schedule', function (Request $request, Response $respon
             }
         }
 
-        if (!in_array($type, ['device', 'group'], true)) {
+        if (!in_array($type, ['device', 'group', 'scene'], true)) {
             throw new Exception('Invalid device type');
         }
-        if (!in_array($action, SCHEDULE_ACTIONS, true)) {
+        if ($type === 'scene') {
+            sceneExists($pdo, 'scenes', $target);
+            if ($trigger === 'keep') throw new Exception('Keep during holds a device or group, not a scene');
+        }
+        if (!in_array($action, $type === 'scene' ? SCHEDULE_SCENE_ACTIONS : SCHEDULE_ACTIONS, true)) {
             throw new Exception('Invalid action');
         }
         if ($action === 'auto' && ($type !== 'device' || !plugCanAuto($pdo, $target))) {
@@ -3251,6 +3264,7 @@ $app->get('/remote-mappings', function (Request $request, Response $response) us
 
         return sendSuccessResponse($response, [
             'mappings' => $mappings,
+            'scenes' => sceneChoices($pdo),
             'names' => (object)$names,
             'stats' => (object)$stats,
             'hidden' => json_decode(getSetting($pdo, 'remote_hidden') ?? '[]', true) ?: []
@@ -3352,7 +3366,7 @@ $app->get('/activity', function (Request $request, Response $response) use ($con
                    rb.target_type, rb.target_id, NULL, rb.command, rb.extra_actions, rb.id
             FROM remote_buttons rb
             LEFT JOIN remote_names rn ON rn.remote_name = rb.remote_name
-            WHERE rb.timestamp >= ? AND rb.timestamp < ? AND rb.status = 'executed' AND rb.target_type IN ('device', 'group')$remoteWhere
+            WHERE rb.timestamp >= ? AND rb.timestamp < ? AND rb.status = 'executed' AND rb.target_type IN ('device', 'group', 'scene')$remoteWhere
             ORDER BY at DESC, id DESC
             LIMIT 1000
         ");
@@ -3363,6 +3377,7 @@ $app->get('/activity', function (Request $request, Response $response) use ($con
         $names = [
             'device' => $pdo->query("SELECT device, COALESCE(NULLIF(preferredName, ''), device_name) FROM devices")->fetchAll(PDO::FETCH_KEY_PAIR),
             'group' => $pdo->query("SELECT id, name FROM device_groups")->fetchAll(PDO::FETCH_KEY_PAIR),
+            'scene' => array_column(sceneList($pdo), 'name', 'id'),
             'thermostat' => []
         ];
         try {
@@ -3888,8 +3903,12 @@ function validateRemoteAction($action) {
             throw new Exception("Each action needs a $field");
         }
     }
-    if (!in_array($action['target_type'], ['device', 'group'], true)) {
+    if (!in_array($action['target_type'], ['device', 'group', 'scene'], true)) {
         throw new Exception('Invalid target type');
+    }
+    if ($action['target_type'] === 'scene') {  // starting it is all a button does with one
+        return ['target_type' => 'scene', 'target_id' => (string)(int)$action['target_id'], 'command_name' => 'scene',
+                'command_value' => null, 'toggle_states' => null];
     }
     $value = $action['command_value'] ?? null;
     $states = null;
@@ -3944,6 +3963,7 @@ $app->post('/update-remote-mapping', function (Request $request, Response $respo
 
         $pdo = getDatabaseConnection($config);
         ensureRemoteActionSchema($pdo);
+        foreach ($actions as $action) if ($action['target_type'] === 'scene') sceneExists($pdo, 'scenes', $action['target_id']);
         $pdo->beginTransaction();
         try {
             $pdo->prepare("DELETE FROM remote_button_mappings WHERE remote_name = ? AND button_number = ?")

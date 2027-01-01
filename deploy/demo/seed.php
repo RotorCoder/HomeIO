@@ -275,6 +275,7 @@ foreach ([
     ['device', 'demo-porch', 'off', 'time', '23:30', 0, '0,1,2,3,4,5,6'],
     ['device', 'demo-tree', 'on', 'time', '16:00', 0, '0,1,2,3,4,5,6'],
     ['device', 'demo-tree', 'off', 'time', '23:00', 0, '0,1,2,3,4,5,6'],
+    ['scene', '2', 'run', 'time', '22:30', 0, '0,1,2,3,4,5,6'],  // Bedtime (the scenes are below)
 ] as $s) $insertSchedule->execute($s);
 
 // ---- Users (all made up). The demo account is the one visitors use: it sees the admin menus read-only.

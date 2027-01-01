@@ -350,7 +350,7 @@
             <div class="schedule-editor-activity" id="schedule-editor-activity" hidden></div>
             <div class="form-group schedule-setting" id="schedule-editor-form">
                 <div class="schedule-add">
-                    <!-- Only when adding from the Automations screen: which device or group -->
+                    <!-- Only when adding from the Automations screen: which device, group or scene -->
                     <div class="schedule-target-row" id="schedule-target-row" style="display: none;">
                         <label for="schedule-target">For</label>
                         <select id="schedule-target" data-onchange="pickScheduleTarget()"></select>
