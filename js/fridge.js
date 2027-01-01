@@ -19,10 +19,9 @@ function setFridgeCard(data) {
     comfortZonesChanged();  // an open graph takes them up (js/zone-settings.js)
 }
 
-// On the Settings tab of the sensor in the refrigerator or freezer: where its zones start. Saves as it's changed, once
-// every limit is higher than the one before it.
-function fridgeZoneSettingsHtml(mac) {
-    const space = fridgeSpaceOf(mac);
+// Where the refrigerator's or freezer's zones start: in the card's settings, and on the Settings tab of the sensor in it.
+// Saves as it's changed, once every limit is higher than the one before it.
+function fridgeZoneSettingsHtml(space, title = 'Temperature ranges') {
     if (!space) return '';
     const readOnly = window.homeioUser?.view_only ? 'disabled' : '';
     const swatch = rgb => `<i class="zone-swatch" style="background: rgb(${rgb})"></i>`;
@@ -31,32 +30,30 @@ function fridgeZoneSettingsHtml(mac) {
     const row = ([name, word, rgb], i) => `
         <label class="zone-row">${swatch(rgb)}<span>${name}</span><small>${word}</small>
             <input type="number" class="room-input" step="1" value="${fridgeLimits[space][i]}" aria-label="${name} ${word}"
-                   data-onchange="saveFridgeZones()" ${readOnly}><small>°F</small></label>`;
+                   data-onchange="saveFridgeZones(this)" ${readOnly}><small>°F</small></label>`;
     return `
-        <section class="zone-card fridge-zones" id="fridge-zones" data-space="${space}">
-            <h4><i class="fas fa-temperature-half"></i> Temperature ranges</h4>
-            <div class="zone-row">${swatch(red)}<span>Too cold</span><small data-fridge-edge="0"></small></div>
+        <section class="zone-card fridge-zones" data-space="${space}">
+            <h4><i class="fas fa-temperature-half"></i> ${title}</h4>
+            <div class="zone-row">${swatch(red)}<span>Too cold</span><small data-fridge-edge="0">below ${fridgeLimits[space][0]} °F</small></div>
             ${[['Cold', 'from', orange], ['Good', 'from', green], ['Good', 'up to', green], ['Warm', 'up to', orange]].map(row).join('')}
-            <div class="zone-row">${swatch(red)}<span>Too warm</span><small data-fridge-edge="3"></small></div>
+            <div class="zone-row">${swatch(red)}<span>Too warm</span><small data-fridge-edge="3">above ${fridgeLimits[space][3]} °F</small></div>
             <p class="zone-message" role="status"></p>
-            ${readOnly ? '' : '<button type="button" class="config-icon-reset" data-onclick="resetFridgeZones()"><i class="fas fa-rotate-left"></i> Back to the defaults</button>'}
+            ${readOnly ? '' : '<button type="button" class="config-icon-reset" data-onclick="resetFridgeZones(this)"><i class="fas fa-rotate-left"></i> Back to the defaults</button>'}
         </section>`;
 }
 
-function showFridgeZoneEdges() {
-    const section = document.getElementById('fridge-zones');
-    if (!section) return;
+function showFridgeZoneEdges(section) {
     const limits = fridgeLimits[section.dataset.space];
     section.querySelector('[data-fridge-edge="0"]').textContent = `below ${limits[0]} °F`;
     section.querySelector('[data-fridge-edge="3"]').textContent = `above ${limits[3]} °F`;
 }
 
-async function saveFridgeZones() {
-    const section = document.getElementById('fridge-zones');
+async function saveFridgeZones(el) {
+    const section = el.closest('.fridge-zones');
     const message = (text, bad = false) => {
-        const el = section.querySelector('.zone-message');
-        el.textContent = text;
-        el.classList.toggle('bad', bad);
+        const note = section.querySelector('.zone-message');
+        note.textContent = text;
+        note.classList.toggle('bad', bad);
     };
     const inputs = [...section.querySelectorAll('input')];
     const limits = inputs.map(input => (input.value === '' ? null : Number(input.value)));
@@ -73,7 +70,7 @@ async function saveFridgeZones() {
         const response = await apiFetch('fridge-card', { method: 'POST', body: JSON.stringify({ limits: { [section.dataset.space]: limits } }) });
         if (!response.success) throw new Error(response.error || 'Not saved');
         setFridgeCard(response.fridge);
-        showFridgeZoneEdges();
+        showFridgeZoneEdges(section);
         message('Saved');
         setTimeout(() => { if (section.querySelector('.zone-message').textContent === 'Saved') message(''); }, 2000);
         loadInitialData();  // the cards
@@ -82,10 +79,10 @@ async function saveFridgeZones() {
     }
 }
 
-function resetFridgeZones() {
-    const section = document.getElementById('fridge-zones');
+function resetFridgeZones(el) {
+    const section = el.closest('.fridge-zones');
     section.querySelectorAll('input').forEach((input, i) => { input.value = FRIDGE_LIMIT_DEFAULTS[section.dataset.space][i]; });
-    saveFridgeZones();
+    saveFridgeZones(el);
 }
 
 function fridgeReadingStatus({ space }, sensor) {
@@ -110,7 +107,8 @@ function fridgeHalfHtml(half) {
         </div>`;
 }
 
-// The hidden name and icon are what the room's card list shows; the gear (or a long press on a phone) opens the settings
+// The hidden name and icon are what the room's card list shows; the gear opens the settings (on phones too: here a tap
+// on either half opens that sensor)
 function fridgeCardHtml() {
     return `
         <div id="fridge-card" class="device-card laundry-card">
@@ -119,7 +117,7 @@ function fridgeCardHtml() {
                 <div class="device-details"><h3>Refrigerator</h3></div>
             </div>
             <div class="laundry-halves">${FRIDGE_HALVES.map(fridgeHalfHtml).join('')}</div>
-            <button data-onclick="showFridgeEditor()" class="config-btn laundry-config" aria-label="Refrigerator settings">
+            <button data-onclick="showFridgeEditor()" class="config-btn laundry-config fridge-config" aria-label="Refrigerator settings">
                 <i class="fas fa-cog"></i>
             </button>
         </div>`;
@@ -154,7 +152,9 @@ async function showFridgeEditor() {
     popup.addEventListener('click', event => {
         if (event.target === popup) hideFridgeEditor();
     });
-    popup.addEventListener('change', saveFridgeSetup);
+    popup.addEventListener('change', event => {
+        if (!event.target.closest('.fridge-zones')) saveFridgeSetup();  // the ranges save themselves
+    });
     document.body.appendChild(popup);
     popup.style.display = 'block';
 
@@ -177,11 +177,11 @@ async function showFridgeEditor() {
         content.innerHTML = `
             ${field(FRIDGE_HALVES[1], 'fa-temperature-low', '<span class="room-saved" id="fridge-saved" aria-live="polite"></span>')}
             ${field(FRIDGE_HALVES[0], 'fa-snowflake')}
-            <small class="schedule-hint">Good is ${tempText(fridgeLimits.fridge[1])} to ${tempText(fridgeLimits.fridge[2])} in the refrigerator, and
-                ${tempText(fridgeLimits.freezer[1])} to ${tempText(fridgeLimits.freezer[2])} in the freezer. Each sensor's Settings tab changes its ranges.</small>
             <div class="form-group laundry-rooms">
                 ${choiceButtonHtml({ label: 'Rooms', title: 'Rooms that show the card', items: roomChoices(rooms), selected: fridgeCardData.rooms, id: 'fridge-rooms' })}
-            </div>`;
+            </div>
+            ${fridgeZoneSettingsHtml('fridge', 'Refrigerator ranges')}
+            ${fridgeZoneSettingsHtml('freezer', 'Freezer ranges')}`;
     } catch (error) {
         content.innerHTML = `<div class="error-message"><i class="fas fa-exclamation-circle"></i> ${escapeHtml(error.message)}</div>`;
     }

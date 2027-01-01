@@ -338,7 +338,6 @@ async function loadTempHistory() {
         settingsTab.hidden = !hasSettings;
         if (hasSettings) {
             settingsPanel.innerHTML = `<div class="sensor-settings-panel" data-mac="${escapeHtml(therm.mac)}">${sensorSettingsHtml(therm, thermResponse.rooms || [])}</div>`;
-            showFridgeZoneEdges();
             if (typeof renderWindowSensorSetting === 'function') renderWindowSensorSetting();
         } else {
             settingsPanel.innerHTML = '';
@@ -998,7 +997,7 @@ function sensorSettingsHtml(therm, rooms) {
                                    data-onchange="muteSensorAlert('${escapeHtml(therm.mac)}', this.checked)">
                             <i class="fas fa-bell-slash"></i> Mute menu warning
                         </label>
-                        ${fridgeZoneSettingsHtml(therm.mac)}
+                        ${fridgeZoneSettingsHtml(fridgeSpaceOf(therm.mac))}
                         <div class="sensor-details">
                             ${therm.hue ? `<small>Motion: ${therm.hue.motion ? 'now' : therm.hue.motion_at ? `last seen ${escapeHtml(formatAge(minutesSince(therm.hue.motion_at)))} ago` : 'none seen yet'}</small>
                             <small>Light: ${therm.hue.light_lux !== null ? `${therm.hue.light_lux} lux` : 'no reading yet'}</small>` : ''}
