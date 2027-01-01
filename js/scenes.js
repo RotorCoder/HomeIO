@@ -23,7 +23,7 @@ function sceneButtonHtml(scene) {
     const on = scene.active || Date.now() - (scenesStarted.get(scene.id) || 0) < SCENE_START_MS;
     return `
         <button type="button" class="scene-btn${on ? ' active' : ''}${starting ? ' starting' : ''}" data-scene="${scene.id}"
-                data-onclick="startScene(${scene.id})" ${window.homeioUser?.view_only ? 'disabled' : ''}>
+                data-onclick="startScene(${scene.id})" ${window.homeioUser?.view_only && !window.homeioUser.demo ? 'disabled' : ''}>
             <span class="scene-btn-icon">${starting ? '<i class="fas fa-spinner fa-spin"></i>' : sceneIconHtml(scene.icon)}</span>
             <span class="scene-btn-name">${escapeHtml(scene.name)}</span>
         </button>`;
