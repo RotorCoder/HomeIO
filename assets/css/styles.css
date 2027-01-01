@@ -20,7 +20,7 @@ body {
 	/* Room for the fixed room bar along the bottom on phones, so the last items (like Logout) can scroll
 	   clear of it. --tabbar-height is the bar's measured height (ui.js), including the phone's navigation
 	   area; the fallback is close to it. Desktop sets its own padding. */
-	padding-bottom: calc(var(--tabbar-height, calc(4.4rem + env(safe-area-inset-bottom, 0px))) + .75rem);  /* + a gap above the bar */
+	padding-bottom: calc(var(--tabbar-height, calc(6.6rem + env(safe-area-inset-bottom, 0px))) + .75rem);  /* + a gap above the bar */
 }
 
 /* The room bar's height above already covers the phone's navigation area */
@@ -10517,43 +10517,24 @@ html:not([data-theme="dark"]) .camera-activity-auto:not(.active) {
 	font-size: .85em;
 }
 
-/* Phones: with more rooms than fit, the room bar scrolls sideways (each tab keeps a tappable width) and the
-   Configuration gear stays pinned at the right end, so it's never pushed off the screen */
+/* Phones: the room bar is two rows (--tab-cols: half the tabs, js/ui.js createTabs), each filled edge to edge, so every
+   room is in view without scrolling and the Configuration gear is always the bottom right corner. Held sideways there's
+   width for one row, and little height to spare */
 .tabs {
-	overflow-x: auto;
-	overflow-y: hidden;
-	scrollbar-width: none;
-	-webkit-overflow-scrolling: touch;
-	overscroll-behavior-x: contain;
-}
-
-.tabs::-webkit-scrollbar {
-	display: none;
+	flex-wrap: wrap;
 }
 
 .tabs .tab {
 	flex: 1 0 auto;
 	min-width: 3rem;
+	height: 3.3rem;
+	padding: 0 .3rem;
 }
 
-.tabs .tab[data-room="config"] {
-	position: sticky;
-	right: 0;
-	z-index: 1;
-	box-shadow: -6px 0 8px -4px rgba(0, 0, 0, .55);
-}
-
-.tabs .tab[data-room="config"]:not(.active) {
-	background-color: #333;  /* opaque, so tabs scrolling under it don't show through */
-}
-
-/* the same color as the other tabs in the dark theme (dark.css .tab) */
-html[data-theme="dark"] .tabs .tab[data-room="config"]:not(.active) {
-	background-color: var(--d-surface);
-}
-
-html[data-theme="dark"] .tabs .tab[data-room="config"]:not(.active):hover {
-	background-color: var(--d-hover);
+@media (max-width: 599px) {
+	.tabs .tab {
+		flex-basis: calc(100% / var(--tab-cols, 5) - .5px);
+	}
 }
 
 /* Users > a user > Room order */

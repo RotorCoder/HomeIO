@@ -131,6 +131,9 @@ async function createTabs() {
     contentsHtml += generateConfigContent(!selectedTab);  // no saved tab (a new browser): the config tab, shown as well as highlighted
     
     tabsContainer.innerHTML = tabsHtml;
+    // Phones: two rows (styles.css .tabs), the longer one on top; a few tabs stay on one
+    const tabCount = tabsContainer.children.length;
+    tabsContainer.style.setProperty('--tab-cols', tabCount > 5 ? Math.ceil(tabCount / 2) : tabCount);
     tabContents.innerHTML = contentsHtml;
 
     let sidebar = document.getElementById('desktop-sidebar');
@@ -156,7 +159,6 @@ async function createTabs() {
     let savedPage = null;
     try { savedPage = localStorage.getItem('selectedPage'); } catch (e) { /* storage blocked */ }
     if (savedPage && userPageHidden(savedPage)) savedPage = null;
-    requestAnimationFrame(scrollActiveTabIntoView);  // a reload on a room far along a scrolling bar
     if (savedPage && TAB_PAGES[savedPage] && getComputedStyle(tabsContainer).display !== 'none') openTabPage(savedPage);  // (fixed: offsetParent is always null)
 }
 
@@ -216,15 +218,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
-// A scrolling room bar (phones, many rooms): bring the open tab into view
-function scrollActiveTabIntoView() {
-    const tab = document.querySelector('#tabs .tab.active');
-    const bar = document.getElementById('tabs');
-    if (!tab || !bar || bar.scrollWidth <= bar.clientWidth) return;
-    const left = tab.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2;
-    bar.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
-}
-
 function switchTab(roomId) {
     closeTabPage(false);  // a room or config tab replaces the House Map / Cameras tab page
     // Remembered for a reload, the config tab too (phones; desktop shows every room and the sidebar either way)
@@ -236,7 +229,6 @@ function switchTab(roomId) {
     document.querySelectorAll('.tab-content').forEach(content => {
         content.classList.toggle('active', content.dataset.room === roomId);
     });
-    scrollActiveTabIntoView();
 }
 
 // Configuration > Devices: every device, as cards (the controls, as in the rooms) or as a table with more of each
