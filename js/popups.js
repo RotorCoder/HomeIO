@@ -63,6 +63,7 @@
         if (pushed > 0) pushed--;
         const top = open[open.length - 1];
         if (top) close(top);
+        queueScan();  // still open (it saves first, or asked): it gets its entry back
     });
 
     // Re-check when anything that could be a popup appears, disappears or changes its display

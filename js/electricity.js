@@ -45,7 +45,7 @@ function showElectricitySettings(tab) {
                         <div class="room-input-group electricity-rate-group">
                             <span class="electricity-currency">$</span>
                             <input type="number" id="electricity-rate" class="room-input" min="0" max="5" step="0.001" inputmode="decimal"
-                                   data-onkeydown="if (event.key === 'Enter') saveElectricityRate()" data-oninput="electricityRateChanged()">
+                                   data-onchange="saveElectricityRate()">
                             <span class="room-saved" id="electricity-saved" aria-live="polite"></span>
                         </div>
                         <small class="schedule-hint">Used for the costs in each plug's Power view, on washer and dryer loads and for the furnace's blower.
@@ -55,7 +55,6 @@ function showElectricitySettings(tab) {
             </div>
             <div class="device-picker-buttons">
                 <button type="button" class="cancel-btn" data-onclick="this.closest('.popup-overlay').remove()">Close</button>
-                <button type="button" class="save-btn" id="electricity-save" data-onclick="saveElectricityRate()" hidden>Save</button>
             </div>
         </div>`;
     popup.addEventListener('click', event => {
@@ -91,7 +90,6 @@ function setElectricityTab(tab) {
     if (tab === 'house') loadHouseLine(houseLineHours);
     else if (tab === 'config') loadElectricityConfig();
     else loadPowerStatus();
-    electricityRateChanged();
 }
 
 // Config: the alerts and the rate, as they are now
@@ -119,7 +117,6 @@ async function loadElectricityConfig() {
         const input = document.getElementById('electricity-rate');
         input.value = rate;
         input.dataset.saved = String(rate);
-        electricityRateChanged();
     });
 }
 
@@ -372,19 +369,12 @@ async function saveHouseLineAlerts(box) {
     }
 }
 
-// Save shows only while the cost differs from the saved one (alerts above save as they change)
-function electricityRateChanged() {
-    const input = document.getElementById('electricity-rate');
-    const button = document.getElementById('electricity-save');
-    if (!input || !button) return;
-    button.hidden = electricityTab !== 'config' || input.dataset.saved === undefined || input.value === '' || Number(input.value) === Number(input.dataset.saved);
-}
-
 async function saveElectricityRate() {
     const input = document.getElementById('electricity-rate');
     const rate = Number(input.value);
     if (input.value === '' || !isFinite(rate) || rate < 0 || rate > 5) {
-        showError('Enter a cost like 0.25 (dollars per kWh)');
+        showPageNote('Enter a cost like 0.25 (dollars per kWh)');
+        if (input.dataset.saved !== undefined) input.value = input.dataset.saved;
         return;
     }
     try {
@@ -392,7 +382,6 @@ async function saveElectricityRate() {
         if (!response.success) throw new Error(response.error || 'Failed to save the rate');
         input.value = response.rate;
         input.dataset.saved = String(response.rate);
-        electricityRateChanged();
         const saved = document.getElementById('electricity-saved');
         saved.textContent = 'Saved';
         setTimeout(() => { saved.textContent = ''; }, 1500);

@@ -109,11 +109,11 @@ curl_close($curl);
         <script src="js/units.js?v=20261217a"></script>
         <script src="js/chart-phone.js?v=202612290800"></script>
         <script src="js/api-secure.js?v=202701010200"></script>
-        <script src="js/ui.js?v=202701010200"></script>
+        <script src="js/ui.js?v=202701011430"></script>
         <script src="js/custom-icons.js?v=202612312330"></script>
         <script src="js/devices.js?v=202701010200"></script>
-        <script src="js/groups.js?v=202612301730"></script>
-        <script src="js/config.js?v=202701011300"></script>
+        <script src="js/groups.js?v=202701011430"></script>
+        <script src="js/config.js?v=202701011430"></script>
         <script src="js/timer-popup.js?v=202612240140"></script>
         <script src="js/comfort-zones.js?v=202612250030"></script>
         <script src="js/data-table.js?v=202612281945"></script>
@@ -133,28 +133,28 @@ curl_close($curl);
         <script src="js/efficiency.js?v=202612311300"></script>
         <script src="js/plug-thermostat.js?v=202612260045"></script>
         <script src="js/main.js?v=202701010200"></script>
-        <script src="js/rooms.js?v=202701010200"></script>
+        <script src="js/rooms.js?v=202701011430"></script>
         <script src="js/icon-picker.js?v=20261215a"></script>
-        <script src="js/remote.js?v=202701010900"></script>
+        <script src="js/remote.js?v=202701011430"></script>
         <script src="js/users.js?v=202612301530"></script>
         <script src="js/webauthn.js?v=202612191306"></script>
         <script src="js/account.js?v=202612210200"></script>
         <script src="js/sessions.js?v=202612210200"></script>
         <script src="js/demo-visitors.js?v=202612221110"></script>
         <script src="js/reauth.js?v=202612212100"></script>
-        <script src="js/fuel.js?v=202612202100"></script>
+        <script src="js/fuel.js?v=202701011430"></script>
         <script src="js/activity.js?v=202612311200"></script>
         <script src="js/power.js?v=202612301530"></script>
-        <script src="js/electricity.js?v=202612310500"></script>
+        <script src="js/electricity.js?v=202701011430"></script>
         <script src="js/network.js?v=202612301530"></script>
         <script src="js/threats.js?v=202612301530"></script>
         <script src="js/zigbee-map.js?v=202612240800"></script>
         <script src="js/laundry.js?v=202612312330"></script>
         <script src="js/fridge.js?v=202701010060"></script>
-        <script src="js/scenes.js?v=202701011310"></script>
+        <script src="js/scenes.js?v=202701011430"></script>
         <script src="js/notifications.js?v=202612301530"></script>
         <script src="js/server.js?v=202612311600"></script>
-        <script src="js/popups.js?v=20261127a"></script>
+        <script src="js/popups.js?v=202701011430"></script>
         <script src="js/app-build.js?v=202612222140"></script>
     </body>
 </html>

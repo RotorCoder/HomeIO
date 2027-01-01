@@ -536,6 +536,12 @@ function toggleRemoteCard(remoteName) {
 // The button picker edits a list of actions, run in order on each press; the form below the list shows one
 let pickerActions = [];
 let pickerEditing = 0;
+let pickerSaved = null;  // the actions as saved (pickerState), or null for a button with none yet
+
+// The actions with the form's own as it stands
+function pickerState() {
+    return JSON.stringify(pickerActions.map((action, index) => index === pickerEditing ? readActionForm().action : action));
+}
 
 function defaultRemoteAction(previous) {
     if (previous?.target_type === 'scene') previous = null;
@@ -586,6 +592,13 @@ async function showButtonTargetPicker(remoteName, buttonNumber) {
         await ensureRemoteTargetData();
         await writeActionForm(pickerActions[0]);
         renderPickerActions();
+
+        // One with actions saves as it closes; a button's first ones are added with the button at the bottom
+        const mapped = rows.some(row => row.target_id);
+        pickerSaved = mapped ? pickerState() : null;
+        document.getElementById('button-clear-btn').style.display = mapped ? '' : 'none';
+        document.getElementById('button-cancel-btn').style.display = mapped ? 'none' : '';
+        document.getElementById('button-save-btn').textContent = mapped ? 'Done' : 'Add';
 
         // Show the popup
         document.getElementById('button-target-popup').style.display = 'block';
@@ -816,7 +829,29 @@ function handleCommandTypeChange() {
     document.getElementById('brightness-value-container').style.display = commandType === 'brightness' ? 'block' : 'none';
 }
 
+// Saved when it closes rather than at each change: a half-edited button must never act, and each save goes to the Hue Bridge
+async function closeButtonTargetPicker() {
+    if (pickerSaved === null || pickerState() === pickerSaved) {
+        hideButtonTargetPicker();
+        return;
+    }
+    const problem = await saveButtonMapping();
+    if (problem && closeUnsaved(problem)) hideButtonTargetPicker();
+}
+
+// The button at the bottom: Done, or Add for a button's first actions
+async function finishButtonTargetPicker() {
+    if (pickerSaved !== null) return closeButtonTargetPicker();
+    const problem = await saveButtonMapping();
+    if (problem) showPageNote(problem);
+}
+
+// Saves and closes. Returns what went wrong (the picker stays open), or null.
 async function saveButtonMapping() {
+    const button = document.getElementById('button-save-btn');
+    if (button.disabled) return null;  // already on its way
+    const remoteName = currentRemoteName;
+    button.disabled = true;
     try {
         commitActionForm();
         // Check every action, and open the first one that isn't ready
@@ -831,7 +866,7 @@ async function saveButtonMapping() {
         const response = await apiFetch('update-remote-mapping', {
             method: 'POST',
             body: JSON.stringify({
-                remote_name: currentRemoteName,
+                remote_name: remoteName,
                 button_number: currentButtonNumber,
                 actions: pickerActions
             })
@@ -842,28 +877,32 @@ async function saveButtonMapping() {
         }
 
         hideButtonTargetPicker();
-        await reloadKeepingRemoteOpen(currentRemoteName);
+        await reloadKeepingRemoteOpen(remoteName);
         if (response.hue_sync_error) showError('Saved, but the Hue Bridge couldn\'t be updated: ' + response.hue_sync_error);
+        return null;
 
     } catch (error) {
         console.error('Error saving button mapping:', error);
-        showError('Failed to save button mapping: ' + error.message);
+        return error.message;
+    } finally {
+        button.disabled = false;
     }
 }
 
 // Clear the button: it does nothing until set up again
 async function clearButtonMapping() {
     if (!confirm(`Remove all actions from ${buttonLabel(currentButtonNumber).toLowerCase()}?`)) return;
+    const remoteName = currentRemoteName;
     try {
         const response = await apiFetch('delete-remote-mapping', {
             method: 'POST',
-            body: JSON.stringify({ remote_name: currentRemoteName, button_number: currentButtonNumber })
+            body: JSON.stringify({ remote_name: remoteName, button_number: currentButtonNumber })
         });
         if (!response.success) {
             throw new Error(response.error || 'Failed to clear the button');
         }
         hideButtonTargetPicker();
-        await reloadKeepingRemoteOpen(currentRemoteName);
+        await reloadKeepingRemoteOpen(remoteName);
     } catch (error) {
         showError('Failed to clear the button: ' + error.message);
     }

@@ -6,6 +6,11 @@ function showError(message) {
     errorElement.style.display = 'block';
 }
 
+// A menu that saves as it closes couldn't: close it without its changes, or go back to it
+function closeUnsaved(message) {
+    return confirm(`Not saved: ${message}\n\nClose anyway and lose the change?`);
+}
+
 // One clickable reading per sensor in a room header; used on load and by the auto-update. Every reading takes the
 // comfort colors (js/comfort-zones.js: temperature by comfort zone, humidity by how near ideal), the temperature
 // large and the humidity smaller beside it like the thermostat card.

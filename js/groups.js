@@ -329,6 +329,7 @@ async function loadGroupDeviceList(groupId) {
         if (!response.success) {
             throw new Error('Failed to load devices');
         }
+        if (currentGroupId !== groupId) return;  // closed, or another group's opened meanwhile
 
         currentGroupDevices.clear();
         (response.groups || []).forEach(group => groupsById.set(String(group.id), group));
@@ -387,9 +388,22 @@ function filterGroupPicker() {
     );
 }
 
-// A device ticked here moves out of any other group it was in
+// Whether any box in a device picker was ticked or unticked since it opened (or none is there yet: still loading)
+function devicePickerChanged(listId) {
+    return [...document.querySelectorAll(`#${listId} input[type="checkbox"]`)].some(box => box.checked !== box.defaultChecked);
+}
+
+let groupPickerSaving = false;
+
+// Saved as it closes. A device ticked here moves out of any other group it was in.
 async function saveGroupDeviceSelection() {
+    if (groupPickerSaving) return;
+    if (!devicePickerChanged('group-device-picker-list')) {
+        hideGroupDevicePicker();
+        return;
+    }
     const groupId = currentGroupId;
+    groupPickerSaving = true;
     try {
         const group = groupsById.get(String(groupId));
         if (!group) {
@@ -425,7 +439,9 @@ async function saveGroupDeviceSelection() {
 
     } catch (error) {
         console.error('Error saving device selection:', error);
-        showError('Failed to save device selection: ' + error.message);
+        if (closeUnsaved(error.message)) hideGroupDevicePicker();
+    } finally {
+        groupPickerSaving = false;
     }
 }
 

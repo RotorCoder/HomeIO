@@ -49,7 +49,7 @@
     <div class="popup-container">
         <div class="popup-header">
             <h3><i class="fas fa-list-check"></i> Devices &amp; Groups in <span id="device-picker-room-name"></span></h3>
-            <button data-onclick="hideRoomDevicePicker()" class="close-popup-btn">
+            <button data-onclick="saveRoomDeviceSelection()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>
         </div>
@@ -68,8 +68,7 @@
             </div>
         </div>
         <div class="device-picker-buttons">
-                <button data-onclick="hideRoomDevicePicker()" class="cancel-btn">Cancel</button>
-                <button data-onclick="saveRoomDeviceSelection()" class="save-btn">Save Changes</button>
+                <button data-onclick="saveRoomDeviceSelection()" class="save-btn">Done</button>
             </div>
     </div>
 </div>

@@ -209,6 +209,7 @@ async function loadRoomDeviceList(roomId) {
         if (!response.success) {
             throw new Error(response.error || 'Failed to load devices');
         }
+        if (currentRoomId !== roomId) return;  // closed, or another room's opened meanwhile
 
         currentRoomDevices.clear();
         currentRoomGroups.clear();
@@ -358,8 +359,16 @@ function filterDevicePicker(list, query, unplacedOnly) {
     }
 }
 
-// Saves only what changed: each device, group or thermostat keeps its other rooms
+let roomPickerSaving = false;
+
+// Saved as it closes, and only what changed: each device, group or thermostat keeps its other rooms
 async function saveRoomDeviceSelection() {
+    if (roomPickerSaving) return;
+    if (!devicePickerChanged('room-device-picker-list')) {
+        hideRoomDevicePicker();
+        return;
+    }
+    roomPickerSaving = true;
     const roomId = Number(currentRoomId);
     const checkboxes = Array.from(document.querySelectorAll('#room-device-picker-list input[type="checkbox"]'));
     const toggleRoom = (ids, checked) => {
@@ -451,7 +460,9 @@ async function saveRoomDeviceSelection() {
 
     } catch (error) {
         console.error('Error saving room selection:', error);
-        showError('Failed to save: ' + error.message);
+        if (closeUnsaved(error.message)) hideRoomDevicePicker();
+    } finally {
+        roomPickerSaving = false;
     }
 }
 

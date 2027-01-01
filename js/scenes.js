@@ -84,9 +84,9 @@ async function loadScenes() {
     sceneData = { scenes: response.scenes, cards: response.cards, targets: new Map(response.targets.map(t => [`${t.type}:${t.id}`, t])) };
 }
 
-// A popup of its own; buttons: html for the bar at the bottom
-function openScenePopup(id, icon, title, buttons = '') {
-    document.getElementById(id)?.remove();
+// A popup of its own; buttons: html for the bar at the bottom; close: what its ✕ (and Back) calls
+function openScenePopup(id, icon, title, buttons = '', close = `closeScenePopup('${id}')`) {
+    closeScenePopup(id);
     const popup = document.createElement('div');
     popup.className = 'popup-overlay scene-popup';
     popup.id = id;
@@ -94,7 +94,8 @@ function openScenePopup(id, icon, title, buttons = '') {
         <div class="popup-container">
             <div class="popup-header">
                 <h3><i class="fas ${icon}"></i> ${escapeHtml(title)}</h3>
-                <button data-onclick="closeScenePopup('${id}')" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
+                <span class="choice-saved" aria-live="polite"></span>
+                <button data-onclick="${close}" class="close-popup-btn" aria-label="Close"><i class="fas fa-times"></i></button>
             </div>
             <div class="popup-content"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>
             ${buttons ? `<div class="device-picker-buttons">${buttons}</div>` : ''}
@@ -105,6 +106,8 @@ function openScenePopup(id, icon, title, buttons = '') {
 }
 
 function closeScenePopup(id) {
+    sceneSavers.get(id)?.stop();
+    sceneSavers.delete(id);
     document.getElementById(id)?.remove();
 }
 
@@ -164,15 +167,15 @@ async function moveSceneItem(kind, index, step) {
     if (!response.success) showError(response.error);
 }
 
-// Save or delete, then everything that shows scenes again. Returns the response, or null (said why).
-async function sendSceneChange(route, body) {
+// Save or delete, then everything that shows scenes again (quiet: the dashboard later). Returns the response, or null (said why).
+async function sendSceneChange(route, body, quiet = false) {
     try {
         const response = await apiFetch(route, { method: 'POST', body: JSON.stringify(body) });
         if (!response.success) throw new Error(response.error || 'Not saved');
         sceneData.scenes = response.scenes;
         sceneData.cards = response.cards;
         drawScenes();
-        loadInitialData();
+        if (!quiet) loadInitialData();
         return response;
     } catch (error) {
         showPageNote(error.message);
@@ -180,10 +183,70 @@ async function sendSceneChange(route, body) {
     }
 }
 
-function sceneEditorButtons(save, remove) {
-    return `${remove ? `<button type="button" class="scene-delete" data-onclick="${remove}()"><i class="fas fa-trash"></i> Delete</button>` : ''}
-        <button type="button" class="cancel-btn" data-onclick="closeScenePopup(this.closest('.scene-popup').id)">Cancel</button>
-        <button type="button" class="save-btn" data-onclick="${save}(this)">Save</button>`;
+// A new one: Cancel and Add. One that exists saves as it changes: Delete and Done.
+function openSceneEditor(popupId, icon, title, isNew, add, remove) {
+    return openScenePopup(popupId, icon, title, isNew ? `
+        <button type="button" class="cancel-btn" data-onclick="closeScenePopup('${popupId}')">Cancel</button>
+        <button type="button" class="save-btn" data-onclick="${add}(this)">Add</button>` : `
+        <button type="button" class="scene-delete" data-onclick="${remove}()"><i class="fas fa-trash"></i> Delete</button>
+        <button type="button" class="save-btn" data-onclick="finishSceneEditor('${popupId}')">Done</button>`,
+        isNew ? undefined : `finishSceneEditor('${popupId}')`);
+}
+
+const sceneSavers = new Map();  // popup id -> its saver, while one that exists is open
+const SCENE_SAVE_MS = 500;      // after the last change
+
+// Saves an open editor as it changes, one save at a time. read() gives what to send, problem(body) why it can't be yet.
+function startSceneSaver(popupId, route, read, problem) {
+    const popup = document.getElementById(popupId);
+    const note = popup.querySelector('.choice-saved');
+    let saved = JSON.stringify(read());
+    let timer = null, noteTimer = null, stopped = false, queue = Promise.resolve();
+    const say = text => {
+        note.textContent = text;
+        clearTimeout(noteTimer);
+        if (text) noteTimer = setTimeout(() => { note.textContent = ''; }, 1500);
+    };
+    const save = async () => {
+        if (stopped) return null;
+        const now = JSON.stringify(read());
+        if (now === saved) return null;
+        const missing = problem(JSON.parse(now));
+        if (missing) return missing;
+        if (!await sendSceneChange(route, JSON.parse(now), true)) return 'HomeIO didn\'t take it';  // (the note says why)
+        saved = now;
+        saver.saved = true;
+        say('Saved');
+        return null;
+    };
+    const saver = {
+        saved: false,  // whether anything was
+        changed() {
+            clearTimeout(timer);
+            timer = setTimeout(() => saver.finish(), SCENE_SAVE_MS);
+        },
+        finish() {  // now; gives what's wrong, or null
+            clearTimeout(timer);
+            return queue = queue.then(save);
+        },
+        stop() {
+            stopped = true;
+            clearTimeout(timer);
+        }
+    };
+    ['click', 'input', 'change'].forEach(type => popup.addEventListener(type, saver.changed));
+    sceneSavers.set(popupId, saver);
+}
+
+async function finishSceneEditor(popupId) {
+    const saver = sceneSavers.get(popupId);
+    const problem = await saver?.finish();
+    if (!document.getElementById(popupId) || sceneSavers.get(popupId) !== saver) return;  // closed meanwhile
+    if (problem && !closeUnsaved(problem)) return;
+    closeScenePopup(popupId);
+    if (!saver?.saved) return;
+    loadInitialData();
+    if (popupId === 'scene-edit-popup' && document.getElementById('scene-card-list')) drawSceneCardList();  // its name and icon there
 }
 
 // ---- One scene
@@ -191,7 +254,7 @@ function sceneEditorButtons(save, remove) {
 let sceneDraft = null;  // {id, name, icon, actions}
 
 async function editScene(id = null) {
-    const content = openScenePopup('scene-edit-popup', SCENE_ICON, id ? 'Scene' : 'New scene', sceneEditorButtons('saveSceneDraft', id ? 'deleteSceneDraft' : ''));
+    const content = openSceneEditor('scene-edit-popup', SCENE_ICON, id ? 'Scene' : 'New scene', !id, 'addSceneDraft', 'deleteSceneDraft');
     try {
         await loadScenes();
         const scene = sceneData.scenes.find(s => s.id === id);
@@ -208,9 +271,19 @@ async function editScene(id = null) {
             <div id="scene-devices"></div>`;
         setIconPreview(content.querySelector('.icon-preview i'), sceneDraft.icon || SCENE_ICON);
         drawSceneDevices();
+        if (sceneDraft.id) startSceneSaver('scene-edit-popup', 'save-scene', readSceneDraft, sceneDraftProblem);
     } catch (error) {
         sceneFailed(content, error);
     }
+}
+
+function readSceneDraft() {
+    return { id: sceneDraft.id, name: document.getElementById('scene-name').value.trim(),
+        icon: document.getElementById('scene-icon').value, actions: sceneDraft.actions };
+}
+
+function sceneDraftProblem(body) {
+    return !body.name ? 'A scene needs a name' : !body.actions.length ? 'A scene needs at least one device' : null;
 }
 
 function drawSceneDevices() {
@@ -359,8 +432,7 @@ function removeSceneDevice(index) {
 
 function pickSceneDevices() {
     const content = openScenePopup('scene-devices-popup', 'fa-list-check', 'Devices in this scene', `
-        <button type="button" class="cancel-btn" data-onclick="closeScenePopup('scene-devices-popup')">Cancel</button>
-        <button type="button" class="save-btn" data-onclick="savePickedSceneDevices()">Done</button>`);
+        <button type="button" class="save-btn" data-onclick="savePickedSceneDevices()">Done</button>`, 'savePickedSceneDevices()');
     const chosen = new Set(sceneDraft.actions.map(a => `${a.type}:${a.id}`));
     const sections = { Groups: [], Thermostat: [], Lights: [], 'Air conditioners': [], 'Plugs & switches': [] };
     const byKind = { group: 'Groups', thermostat: 'Thermostat', light: 'Lights', ac: 'Air conditioners', switch: 'Plugs & switches' };
@@ -388,20 +460,21 @@ function savePickedSceneDevices() {
     sceneDraft.actions = [...kept, ...picked.filter(key => !have.has(key)).map(key => sceneActionNow(sceneData.targets.get(key)))];
     closeScenePopup('scene-devices-popup');
     drawSceneDevices();
+    sceneSavers.get('scene-edit-popup')?.changed();
 }
 
-async function saveSceneDraft(button) {
-    if (!sceneDraft) return;
+async function addSceneDraft(button) {
+    if (!document.getElementById('scene-name')) return;  // still loading
     button.disabled = true;
-    const response = await sendSceneChange('save-scene', { id: sceneDraft.id, name: document.getElementById('scene-name').value,
-        icon: document.getElementById('scene-icon').value, actions: sceneDraft.actions });
+    const response = await sendSceneChange('save-scene', readSceneDraft());
     button.disabled = false;
     if (!response) return;
     closeScenePopup('scene-edit-popup');
-    // Made from a card's settings: on that card (once it's saved)
+    // Made from a card's settings: on that card
     if (sceneCardDraft && document.getElementById('scene-card-popup')) {
         if (!sceneCardDraft.list.some(item => item.id === response.id)) sceneCardDraft.list.push({ id: response.id, on: true });
         drawSceneCardList();
+        sceneSavers.get('scene-card-popup')?.changed();
     }
 }
 
@@ -420,7 +493,7 @@ async function deleteSceneDraft() {
 let sceneCardDraft = null;  // {id, name, list: [{id, on}], the ones on it first}
 
 async function editSceneCard(id = null) {
-    const content = openScenePopup('scene-card-popup', 'fa-table-cells-large', id ? 'Scene card' : 'New scene card', sceneEditorButtons('saveSceneCardDraft', id ? 'deleteSceneCardDraft' : ''));
+    const content = openSceneEditor('scene-card-popup', 'fa-table-cells-large', id ? 'Scene card' : 'New scene card', !id, 'addSceneCardDraft', 'deleteSceneCardDraft');
     try {
         await loadScenes();
         const card = sceneData.cards.find(c => c.id === id) || { id: null, name: '', rooms: [], scenes: [] };
@@ -435,6 +508,7 @@ async function editSceneCard(id = null) {
                 <button type="button" class="popup-add-btn" data-onclick="editScene()"><i class="fas fa-plus"></i> New scene</button></div>
             <div class="room-order-list" id="scene-card-list"></div>`;
         drawSceneCardList();
+        if (sceneCardDraft.id) startSceneSaver('scene-card-popup', 'save-scene-card', readSceneCardDraft, body => body.name ? null : 'A scene card needs a name');
     } catch (error) {
         sceneFailed(content, error);
     }
@@ -465,13 +539,17 @@ function moveSceneOnCard(index, step) {
     drawSceneCardList();
 }
 
-async function saveSceneCardDraft(button) {
-    if (!sceneCardDraft) return;
-    button.disabled = true;
-    const response = await sendSceneChange('save-scene-card', { id: sceneCardDraft.id, name: document.getElementById('scene-card-name').value,
+function readSceneCardDraft() {
+    return { id: sceneCardDraft.id, name: document.getElementById('scene-card-name').value.trim(),
         hide_name: document.getElementById('scene-card-hide-name').checked,
         rooms: [...document.querySelectorAll('#scene-card-rooms input:checked')].map(input => Number(input.value)),
-        scenes: sceneCardDraft.list.filter(item => item.on).map(item => item.id) });
+        scenes: sceneCardDraft.list.filter(item => item.on).map(item => item.id) };
+}
+
+async function addSceneCardDraft(button) {
+    if (!document.getElementById('scene-card-name')) return;  // still loading
+    button.disabled = true;
+    const response = await sendSceneChange('save-scene-card', readSceneCardDraft());
     button.disabled = false;
     if (response) closeScenePopup('scene-card-popup');
 }

@@ -857,6 +857,10 @@ function openScheduleEditor(scheduleId = null, pickTarget = false) {
     setScheduleEditorTab('settings');
     document.getElementById('schedule-delete-btn').style.display = scheduleId ? '' : 'none';
     applyScheduleLock();
+    // One that exists saves as it closes; a new one is added with its button
+    document.getElementById('schedule-cancel-btn').style.display = scheduleId ? 'none' : '';
+    document.getElementById('schedule-save-btn').textContent = scheduleId ? 'Done' : 'Add';
+    scheduleState.savedForm = scheduleId ? JSON.stringify(scheduleFormBody()) : null;
     document.getElementById('schedule-popup').style.display = 'block';
 }
 
@@ -903,7 +907,17 @@ async function loadScheduleEditorActivity() {
     }
 }
 
-function closeScheduleEditor() {
+// Saved when it closes rather than at each change: a half-edited automation must never run
+async function closeScheduleEditor() {
+    if (!scheduleState.editingId || JSON.stringify(scheduleFormBody()) === scheduleState.savedForm) {
+        hideScheduleEditor();
+        return;
+    }
+    const problem = await storeSchedule();
+    if (problem && closeUnsaved(problem)) hideScheduleEditor();
+}
+
+function hideScheduleEditor() {
     document.getElementById('schedule-popup').style.display = 'none';
     resetScheduleForm();
 }
@@ -968,29 +982,19 @@ async function postSchedule(endpoint, body) {
     return response;
 }
 
-async function saveConfigSchedule() {
-    if (document.getElementById('schedule-target-row').style.display !== 'none' && !scheduleState.id) {
-        showError('Pick the device, group or scene for this automation');
-        return;
-    }
+// The button at the bottom: Done, or Add for a new one
+async function finishScheduleEditor() {
+    if (scheduleState.editingId) return closeScheduleEditor();
+    const problem = await storeSchedule();
+    if (problem) showPageNote(problem);
+}
+
+// The form as save-device-schedule takes it
+function scheduleFormBody() {
     const trigger = document.getElementById('schedule-trigger').value;
     const time = document.getElementById('schedule-time').value;
     const endTime = document.getElementById('schedule-end-time').value;
-    if ((trigger === 'time' || trigger === 'keep') && !time) {
-        showError('Pick a time for the automation');
-        return;
-    }
     const days = [...document.querySelectorAll('#schedule-days button.selected')].map(button => Number(button.dataset.day));
-    if (trigger === 'keep') {
-        if (time === endTime) {
-            showError('The start and end times must differ');
-            return;
-        }
-    }
-    if (['keep', 'motion', 'reading'].includes(trigger) && !days.length) {
-        showError(trigger === 'keep' ? 'Pick the days to keep it' : 'Pick the days it works on');
-        return;
-    }
     const body = {
         trigger,
         time: trigger === 'time' || trigger === 'keep' ? time : undefined,
@@ -1013,20 +1017,41 @@ async function saveConfigSchedule() {
     } else {
         Object.assign(body, { type: scheduleState.type, target: scheduleState.id });
     }
+    return body;
+}
 
+// Why the form can't be saved yet, or null
+function scheduleFormProblem(body) {
+    const timed = body.trigger === 'time' || body.trigger === 'keep';
+    if (!body.id && !body.target) return 'Pick the device, group or scene for this automation';
+    if (timed && !body.time) return 'Pick a time for the automation';
+    if (body.trigger === 'keep' && body.time === body.end_time) return 'The start and end times must differ';
+    if (['keep', 'motion', 'reading'].includes(body.trigger) && !body.days.length) {
+        return body.trigger === 'keep' ? 'Pick the days to keep it' : 'Pick the days it works on';
+    }
+    return null;
+}
+
+// Saves the form and closes the editor. Returns what went wrong (the editor stays open), or null.
+async function storeSchedule() {
     const button = document.getElementById('schedule-save-btn');
+    if (button.disabled) return null;  // already on its way
+    const body = scheduleFormBody();
+    const problem = scheduleFormProblem(body);
+    if (problem) return problem;
     button.disabled = true;
     try {
         await postSchedule('save-device-schedule', body);
-        closeScheduleEditor();
+        hideScheduleEditor();
         await afterScheduleChange();
         const status = document.getElementById('schedule-status');
         status.textContent = 'Saved';
         clearTimeout(status.hideTimer);
         status.hideTimer = setTimeout(() => { status.textContent = ''; }, 1500);
+        return null;
     } catch (error) {
-        showError('Failed to save automation: ' + error.message);
         console.error('Schedule error:', error);
+        return error.message;
     } finally {
         button.disabled = false;
     }
@@ -1049,7 +1074,7 @@ async function deleteConfigSchedule(scheduleId) {
     }
     try {
         await postSchedule('delete-device-schedule', { id: scheduleId });
-        if (scheduleState.editingId === scheduleId) closeScheduleEditor();
+        if (scheduleState.editingId === scheduleId) hideScheduleEditor();
     } catch (error) {
         showError('Failed to delete automation: ' + error.message);
         console.error('Schedule error:', error);

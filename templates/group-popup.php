@@ -45,7 +45,7 @@
     <div class="popup-container">
         <div class="popup-header">
             <h3><i class="fas fa-list-check"></i> Devices in <span id="device-picker-group-name"></span></h3>
-            <button data-onclick="hideGroupDevicePicker()" class="close-popup-btn">
+            <button data-onclick="saveGroupDeviceSelection()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>
         </div>
@@ -64,8 +64,7 @@
             </div>
         </div>
         <div class="device-picker-buttons">
-            <button data-onclick="hideGroupDevicePicker()" class="cancel-btn">Cancel</button>
-            <button data-onclick="saveGroupDeviceSelection()" class="save-btn">Save Changes</button>
+            <button data-onclick="saveGroupDeviceSelection()" class="save-btn">Done</button>
         </div>
     </div>
 </div>

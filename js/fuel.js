@@ -110,8 +110,8 @@ function renderFuelTab(data) {
                 <button type="button" class="room-delete-btn" data-onclick="deleteFuelFill(${f.id})" title="Remove this fill-up" aria-label="Remove"><i class="fas fa-trash"></i></button>
             </li>`).join('')}</ul>` : '<p class="camera-settings-note">No fill-ups yet.</p>'}
 
-        <details class="fuel-settings">
-            <summary><i class="fas fa-gear"></i> Fuel settings</summary>
+        <details class="fuel-settings" id="fuel-settings">
+            <summary><i class="fas fa-gear"></i> Fuel settings <span class="room-saved" id="fuel-saved" aria-live="polite"></span></summary>
             <div class="fuel-form-row">
                 <label>Fuel<input type="text" class="room-input" id="fuel-name" maxlength="30" value="${escapeHtml(set.fuel)}"></label>
                 <label>Unit<select class="room-input" id="fuel-unit"><option value="gal" ${unit === 'gal' ? 'selected' : ''}>gallons</option>
@@ -123,8 +123,12 @@ function renderFuelTab(data) {
             </div>
             <p class="camera-settings-note">It counts as burning while its plug draws more than this (the Power tab shows what it
                 draws running). The tank size gives an estimate of what's left after a full fill.</p>
-            <button type="button" class="save-btn" data-onclick="saveFuelSettings()">Save settings</button>
         </details>`;
+    const settings = document.getElementById('fuel-settings');
+    settings.addEventListener('change', saveFuelSettings);
+    settings.addEventListener('toggle', () => {  // closed again: the figures above with the new settings
+        if (!settings.open && fuelData !== data) renderFuelTab(fuelData);
+    });
 }
 
 // The price per unit, as the amount and total cost are typed
@@ -168,6 +172,7 @@ async function deleteFuelFill(id) {
     }
 }
 
+// Saved as each one changes. The tab is redrawn once they're closed, so the next field keeps what's being typed.
 async function saveFuelSettings() {
     const body = {
         device: fuelDevice, enabled: true,
@@ -179,8 +184,12 @@ async function saveFuelSettings() {
     try {
         const response = await apiFetch('fuel-settings', { method: 'POST', body: JSON.stringify(body) });
         if (!response.success) throw new Error(response.error || 'Failed');
-        renderFuelTab(response);
+        fuelData = response;
+        const saved = document.getElementById('fuel-saved');
+        if (!saved) return;
+        saved.textContent = 'Saved';
+        setTimeout(() => { saved.textContent = ''; }, 1500);
     } catch (error) {
-        showError(error.message);
+        showPageNote('Not saved: ' + error.message);
     }
 }

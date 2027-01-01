@@ -330,7 +330,7 @@
         <div class="popup-header">
             <h3><i class="fas fa-clock"></i> <span id="schedule-popup-title">New automation</span></h3>
             <div class="schedule-popup-header-right">
-                <!-- On or off for this automation, at the top so it's the first thing seen; saved with Save -->
+                <!-- On or off for this automation, at the top so it's the first thing seen -->
                 <label class="schedule-switch" title="Enabled when green">
                     <input type="checkbox" id="schedule-enabled" checked>
                     <span class="schedule-switch-track" aria-hidden="true"></span>
@@ -485,8 +485,8 @@
         </div>
         <div class="device-picker-buttons">
             <button type="button" id="schedule-delete-btn" class="cancel-btn schedule-delete-btn" data-onclick="deleteEditedSchedule()">Delete</button>
-            <button type="button" class="cancel-btn" data-onclick="closeScheduleEditor()">Cancel</button>
-            <button type="button" id="schedule-save-btn" class="save-btn" data-onclick="saveConfigSchedule()">Save</button>
+            <button type="button" id="schedule-cancel-btn" class="cancel-btn" data-onclick="closeScheduleEditor()">Cancel</button>
+            <button type="button" id="schedule-save-btn" class="save-btn" data-onclick="finishScheduleEditor()">Done</button>
         </div>
     </div>
 </div>

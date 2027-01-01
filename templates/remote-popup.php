@@ -25,7 +25,7 @@
     <div class="popup-container">
         <div class="popup-header">
             <h3><i class="fas fa-gamepad"></i> <span id="button-target-remote-name"></span> &middot; <span id="button-target-number"></span></h3>
-            <button data-onclick="hideButtonTargetPicker()" class="close-popup-btn">
+            <button data-onclick="closeButtonTargetPicker()" class="close-popup-btn">
                 <i class="fas fa-times"></i>
             </button>
         </div>
@@ -94,9 +94,9 @@
           </div>
         </div>
         <div class="device-picker-buttons">
-            <button data-onclick="clearButtonMapping()" class="cancel-btn" title="Remove every action from this button">Clear button</button>
-            <button data-onclick="hideButtonTargetPicker()" class="cancel-btn">Cancel</button>
-            <button data-onclick="saveButtonMapping()" class="save-btn">Save Changes</button>
+            <button id="button-clear-btn" data-onclick="clearButtonMapping()" class="cancel-btn" title="Remove every action from this button">Clear button</button>
+            <button id="button-cancel-btn" data-onclick="hideButtonTargetPicker()" class="cancel-btn">Cancel</button>
+            <button id="button-save-btn" data-onclick="finishButtonTargetPicker()" class="save-btn">Done</button>
         </div>
     </div>
 </div>
