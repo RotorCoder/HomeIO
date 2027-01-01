@@ -234,7 +234,7 @@ const CUSTOM_ICONS = {
                 </g>
             </svg>`
     },
-    // A SONOFF MINI-ZBD dry-contact relay seen from the front left: a white box with three screw terminals along the top,
+    // A SONOFF MINI-ZBD dry-contact relay at the angle of the washer and dryer: a white box with three screw terminals along the top,
     // six along the bottom and its round button. On its front, the contact: open when off; on, the arm swings closed and
     // the light by the button comes on (styles.css .sonoff-relay).
     'fa-relay': {
@@ -243,15 +243,16 @@ const CUSTOM_ICONS = {
         terms: 'relay sonoff mini zigbee dry contact switch module',
         svg: () => `
             <svg class="custom-icon sonoff-relay" viewBox="0 0 32 32" role="img" aria-label="Relay">
-                <path class="rl-side" d="M9.5 2.5 L4.2 4.3 Q2.5 5 2.5 6.8 V24.8 Q2.5 26.6 4.2 27.3 L9.5 29.5" />
-                <rect class="rl-front" x="6.5" y="2.5" width="23.5" height="27" rx="3" />
-                ${[10.8, 14.6, 18.4].map(x => `<circle class="rl-screw" cx="${x}" cy="6.9" r="1.25" />`).join('')}
-                ${[9.9, 13.24, 16.58, 19.92, 23.26, 26.6].map(x => `<circle class="rl-screw" cx="${x}" cy="25.4" r="1.15" />`).join('')}
-                <circle class="rl-button" cx="25.3" cy="8.2" r="2.2" />
-                <path class="rl-wire" d="M9.6 17.6 H12.6 M23.9 17.6 H26.9" />
-                <path class="rl-arm" d="M12.6 17.6 H23.9" />
-                <circle class="rl-post" cx="12.6" cy="17.6" r="1.3" />
-                <circle class="rl-post" cx="23.9" cy="17.6" r="1.3" />
+                <path class="rl-side" d="M2.8 9.6 L8 4.2 Q8.9 3.2 10.3 3.2 H27.3 Q29.8 3.2 29.8 5.7 V22.4 Q29.8 23.7 28.9 24.6 L22.6 30" />
+                <path class="rl-edge" d="M22.6 9.6 L29 3.9" />
+                <rect class="rl-front" x="2" y="9" width="21.5" height="21.5" rx="2.6" />
+                ${[5.7, 9, 12.3].map(x => `<circle class="rl-screw" cx="${x}" cy="13" r="1.15" />`).join('')}
+                ${[4.9, 8.04, 11.18, 14.32, 17.46, 20.6].map(x => `<circle class="rl-screw" cx="${x}" cy="27" r="1.05" />`).join('')}
+                <circle class="rl-button" cx="19.1" cy="13.6" r="1.9" />
+                <path class="rl-wire" d="M5 21 H7.6 M17.9 21 H20.5" />
+                <path class="rl-arm" d="M7.6 21 H17.9" />
+                <circle class="rl-post" cx="7.6" cy="21" r="1.25" />
+                <circle class="rl-post" cx="17.9" cy="21" r="1.25" />
             </svg>`
     },
     // A plant shelf: a wooden frame with three shelves of potted plants, a grow light bar above each shelf. On, the

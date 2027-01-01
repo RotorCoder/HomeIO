@@ -11764,6 +11764,7 @@ html[data-theme="dark"] .battery-charger.on {
 
 .sonoff-relay .rl-front,
 .sonoff-relay .rl-side,
+.sonoff-relay .rl-edge,
 .sonoff-relay .rl-button,
 .sonoff-relay .rl-wire,
 .sonoff-relay .rl-arm {
@@ -11789,8 +11790,8 @@ html[data-theme="dark"] .battery-charger.on {
 }
 
 .sonoff-relay .rl-arm {
-	transform: rotate(-28deg);
-	transform-origin: 12.6px 17.6px;
+	transform: rotate(-22deg);
+	transform-origin: 7.6px 21px;
 	transition: transform .2s ease-out;
 }
 
