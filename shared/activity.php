@@ -47,11 +47,12 @@ function logActivity($pdo, $sourceType, $sourceName, $targetType, $targetId, $ta
 function describeActivityCommand($command) {
     $name = $command['name'] ?? '';
     $value = $command['value'] ?? null;
+    $over = !empty($command['fade']) ? ' over ' . describeFade((int)$command['fade']) : '';  // a light changing slowly
     switch ($name) {
         case 'turn':
-            return $value === 'on' ? 'turned on' : 'turned off';
+            return ($value === 'on' ? 'turned on' : 'turned off') . $over;
         case 'brightness':
-            return "set to {$value}%";
+            return "set to {$value}%$over";
         case 'setpoint':
             return "set to {$value}" . ($command['unit'] ?? '°');  // a humidifier plug's is %
         case 'mode':

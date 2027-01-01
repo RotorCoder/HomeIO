@@ -9,6 +9,7 @@
 //   auto                a plug with thermostat mode: value is the temperature (or humidity) it's set to, or none to leave it
 //   cool                an air conditioner: value is its temperature, fan LOW, MID, HIGH or AUTO (each optional)
 //   heat, cool          a thermostat: value is its temperature (optional)
+// off and brightness can have fade: the seconds the lights that can take over it (shared/light_fade.php)
 
 require_once __DIR__ . '/schema_cache.php';  // ensure*() run once (not every request)
 
@@ -66,6 +67,7 @@ function sceneTargets($pdo) {
                                      'unit' => $mode['measure'] === 'temp' ? '°' : '%'];
     }
     $acs = null;
+    $fades = lightsThatFade($pdo);
     $targets = [];
     foreach ($pdo->query("SELECT * FROM devices ORDER BY COALESCE(NULLIF(preferredName, ''), device_name)")->fetchAll(PDO::FETCH_ASSOC) as $d) {
         $can = json_decode($d['supportCmds'] ?: '[]', true) ?: [];
@@ -80,6 +82,7 @@ function sceneTargets($pdo) {
             'kind' => $ac ? 'ac' : (in_array('brightness', $can, true) ? 'light' : 'switch'),
             'dimmable' => !$ac && in_array('brightness', $can, true),
             'color' => $d['brand'] === 'govee' && in_array('color', $can, true),  // Hue's commands don't take one (api/hue.php)
+            'fade' => isset($fades[(string)$d['device']]),
             'presets' => [(int)($d['low'] ?? 25), (int)($d['medium'] ?? 50), (int)($d['high'] ?? 100)],
             'auto' => $climate ? ['value' => $climate['value'], 'unit' => $climate['unit']] : null,
             'fans' => $ac ? ($d['brand'] === 'lg' ? ['LOW', 'MID', 'HIGH'] : SCENE_AC_FANS) : null,
@@ -105,6 +108,7 @@ function sceneTargets($pdo) {
         if (!$color) unset($state['color']);
         $targets['group:' . $g['id']] = ['type' => 'group', 'id' => (string)$g['id'], 'name' => $g['name'], 'icon' => $g['icon'] ?: $first['icon'],
             'kind' => 'group', 'dimmable' => $first['dimmable'], 'color' => $color, 'presets' => $first['presets'],
+            'fade' => (bool)array_filter($members, fn($id) => $targets["device:$id"]['fade']),
             'auto' => null, 'fans' => null, 'locked' => null, 'online' => (bool)array_filter($members, fn($id) => $targets["device:$id"]['online']),
             'members' => $members, 'state' => $state];
     }
@@ -139,6 +143,7 @@ function cleanSceneAction(array $action, array $target) {
     if (!in_array($do, $allowed, true)) throw new Exception("Choose what {$target['name']} should do");
 
     if ($do === 'brightness') $clean['value'] = $between(1, 100, '%');
+    if (!empty($target['fade']) && in_array($do, ['off', 'brightness'], true) && ($fade = cleanFade($action['fade'] ?? 0))) $clean['fade'] = $fade;
     if ($do === 'auto' && $value !== null) $clean['value'] = $target['auto']['unit'] === '%' ? $between(5, 95, '%') : $between(32, 100);
     if (in_array($do, ['heat', 'cool'], true) && $value !== null) {
         $clean['value'] = $between(...($target['kind'] === 'ac' ? SCENE_AC_TEMPS : SENSI_SETPOINT_RANGES[$do]));
@@ -321,14 +326,14 @@ function sceneSteps(array $actions, array $targets) {
 // Sets everything in the scene. What can't be done (a locked device, a heater at its limit) doesn't stop the rest.
 // Returns {name, done: how many were set, problems: [what wasn't, and why]}.
 // $options, from HomeIO's own scripts (requestScene): source ('Schedule', 'Motion', a remote: what started it, instead of a
-// person), quiet (the press is its own Activity entry), off (turn off what the scene turns on)
+// person), quiet (the press is its own Activity entry), off (turn off what the scene turns on; fade: over that many seconds)
 function runScene($pdo, $id, $user, $log = null, array $options = []) {
     $scene = array_column(sceneList($pdo), null, 'id')[(int)$id] ?? null;
     if (!$scene) throw new Exception('That scene no longer exists');
     $targets = sceneTargets($pdo);
     $source = mb_substr("Scene: {$scene['name']}", 0, 50);
     $off = !empty($options['off']);
-    if ($off) $scene['actions'] = sceneOffActions($scene['actions']);
+    if ($off) $scene['actions'] = sceneOffActions($scene['actions'], cleanFade($options['fade'] ?? 0));
     if (isset($options['source'])) $user = mb_substr((string)$options['source'], 0, 50);
     if (empty($options['quiet'])) {
         logActivity($pdo, isset($options['source']) ? 'auto' : 'user', $user, 'scene', (string)$scene['id'], $scene['name'],
@@ -365,8 +370,8 @@ function runScene($pdo, $id, $user, $log = null, array $options = []) {
 }
 
 // "Turn off what it turns on": off, for each device and group the scene turns on (a thermostat stays as it is)
-function sceneOffActions(array $actions) {
-    return array_values(array_map(fn($a) => ['type' => $a['type'], 'id' => $a['id'], 'do' => 'off'],
+function sceneOffActions(array $actions, $fade = 0) {
+    return array_values(array_map(fn($a) => ['type' => $a['type'], 'id' => $a['id'], 'do' => 'off'] + ($fade ? ['fade' => $fade] : []),
         array_filter($actions, fn($a) => $a['type'] !== 'thermostat' && $a['do'] !== 'off')));
 }
 
@@ -398,6 +403,7 @@ function sceneAlreadySet($pdo, $id) {
     foreach ($pdo->query("SELECT device, power_lock, powerState = 'on' OR preferredPowerState = 'on' AS is_on FROM devices")->fetchAll(PDO::FETCH_ASSOC) as $d) {
         if ($d['power_lock'] === null) $devices["device:{$d['device']}"] = (bool)$d['is_on'];
     }
+    foreach (array_keys(lightsFadingOff($pdo)) as $id) if (isset($devices["device:$id"])) $devices["device:$id"] = false;  // on its way off
     $targets = $devices;
     foreach ($pdo->query("SELECT id, devices FROM device_groups")->fetchAll(PDO::FETCH_ASSOC) as $g) {
         $targets["group:{$g['id']}"] = ['members' => array_map('strval', json_decode($g['devices'] ?: '[]', true) ?: [])];
@@ -432,8 +438,9 @@ function sceneSetDevice($pdo, array $target, array $action, $source, $user, $log
         default => ['turn', $do]
     };
     leavePlugAuto($pdo, 'device', $id);
-    queueDeviceCommand($pdo, 'device', $id, $name, $value, true);
-    logActivity($pdo, 'auto', $source, 'device', $id, $target['name'], ['name' => $name, 'value' => $value]);
+    $fade = !empty($target['fade']) && $name !== 'ac' && $value !== 'on' ? (int)($action['fade'] ?? 0) : 0;
+    queueDeviceCommand($pdo, 'device', $id, $name, $value, true, $fade);
+    logActivity($pdo, 'auto', $source, 'device', $id, $target['name'], ['name' => $name, 'value' => $value] + ($fade ? ['fade' => $fade] : []));
     if ($do === 'off') cancelTimer($pdo, 'device', $id);
     if (isset($action['color']) && $target['color'] && $do !== 'off') {
         $pdo->prepare("INSERT INTO command_queue (device, model, command, brand) SELECT device, model, ?, brand FROM devices WHERE device = ?")

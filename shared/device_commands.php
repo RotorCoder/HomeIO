@@ -14,6 +14,7 @@
 // remotes), and the state synchronizer then shows it as it really is. Any lock also stops its schedules, timer and Auto.
 require_once __DIR__ . '/schema_cache.php';  // ensure*() run once (not every request)
 require_once __DIR__ . '/device_resume.php';
+require_once __DIR__ . '/light_fade.php';     // a brightness or an off spread over some time
 require_once __DIR__ . '/heater_limit.php';  // a heater can't be switched on at its limit
 const POWER_LOCKS = ['locked', 'keep_on', 'lock_off'];
 const KEEP_ON_RETRY_SECONDS = 120;
@@ -155,7 +156,13 @@ function runLockOffDevices($pdo, $log) {
 // $type is 'device' or 'group'; $name is 'turn' (value 'on'/'off') or 'brightness' (value in %).
 // Returns the target's display name.
 // $remember: a person's own change, kept for a device that's offline until it's back (shared/device_resume.php)
-function queueDeviceCommand($pdo, $type, $id, $name, $value, $remember = false) {
+// $fade: seconds a brightness or an off takes, for the lights that can (shared/light_fade.php); the others do it at once
+function queueDeviceCommand($pdo, $type, $id, $name, $value, $remember = false, $fade = 0) {
+    $fades = [];
+    if ($fade > 0 && ($name === 'brightness' || ($name === 'turn' && $value === 'off'))) {
+        ensureLightFades($pdo);
+        $fades = lightsThatFade($pdo);
+    }
     switch ($type) {
         case 'group':
             $stmt = $pdo->prepare("SELECT devices FROM device_groups WHERE id = ?");
@@ -215,7 +222,7 @@ function queueDeviceCommand($pdo, $type, $id, $name, $value, $remember = false) 
             INSERT INTO command_queue (device, model, command, brand)
             SELECT device, model, :command, brand FROM devices WHERE device = :device
         ")->execute([
-            'command' => json_encode(['name' => $name, 'value' => $value]),
+            'command' => json_encode(['name' => $name, 'value' => $value] + (isset($fades[(string)$deviceId]) ? ['fade' => (int)$fade] : [])),
             'device' => $deviceId
         ]);
     }

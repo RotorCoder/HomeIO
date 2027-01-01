@@ -61,7 +61,7 @@ function ensureScheduleTable($pdo) {
     $pdo->exec("ALTER TABLE device_schedules
         ADD COLUMN IF NOT EXISTS conditions TEXT NULL,
         ADD COLUMN IF NOT EXISTS condition_match VARCHAR(3) NOT NULL DEFAULT 'all'");
-    // "Then" as a sequence (runAutomationSteps below): [{type: 'set', action}, {type: 'wait', minutes}, ...];
+    // "Then" as a sequence (runAutomationSteps below): [{type: 'set', action, fade?: seconds}, {type: 'wait', minutes}, ...];
     // null means just `action`. A run waiting between steps is kept in automation_runs.
     $pdo->exec("ALTER TABLE device_schedules ADD COLUMN IF NOT EXISTS steps TEXT NULL");
     // Each automation's own history (its editor's Activity tab): what set it off, each step, and why it didn't act
@@ -356,6 +356,7 @@ function motionTargetOn($pdo, $schedule) {
     } else {
         $device = $schedule['target_id'];
     }
+    if (isset(lightsFadingOff($pdo)[(string)$device])) return false;  // still lit, but on its way off
     $stmt = $pdo->prepare("SELECT powerState = 'on' OR preferredPowerState = 'on' FROM devices WHERE device = ?");
     $stmt->execute([$device]);
     return (bool)$stmt->fetchColumn();
@@ -485,20 +486,34 @@ function cleanAutomationSteps($steps, $type, $id, $pdo, $keep) {
             if ($action === 'auto' && ($type !== 'device' || !function_exists('plugCanAuto') || !plugCanAuto($pdo, $id))) {
                 throw new Exception('Set up thermostat mode in its settings (General tab) to use Auto');
             }
-            $clean[] = ['type' => 'set', 'action' => $action];
+            // A light can take its time: on or off slowly (shared/light_fade.php). A scene has its own for starting it.
+            $fade = $keep || in_array($action, ['run', 'on', 'auto'], true) ? 0 : cleanFade($step['fade'] ?? 0);
+            if ($fade && !automationTargetFades($pdo, $type, $id)) $fade = 0;
+            $clean[] = ['type' => 'set', 'action' => $action] + ($fade ? ['fade' => $fade] : []);
         }
     }
     $sets = array_values(array_filter($clean, fn($s) => $s['type'] === 'set'));
     if (!$sets) throw new Exception('Add something for it to do');
     if ($keep && count($clean) > 1) throw new Exception('Keep during holds one state: it has no waits or further steps');
-    return [count($clean) === 1 ? null : json_encode($clean), $sets[0]['action']];
+    return [count($clean) === 1 && empty($clean[0]['fade']) ? null : json_encode($clean), $sets[0]['action']];
+}
+
+// Whether an automation's target has a light that can fade
+function automationTargetFades($pdo, $type, $id) {
+    $fades = lightsThatFade($pdo);
+    if ($type === 'device') return isset($fades[(string)$id]);
+    if ($type === 'scene') return (bool)$fades;  // (its lights that can't just switch off)
+    $stmt = $pdo->prepare("SELECT devices FROM device_groups WHERE id = ?");
+    $stmt->execute([$id]);
+    return (bool)array_intersect_key(array_flip(array_map('strval', json_decode($stmt->fetchColumn() ?: '[]', true) ?: [])), $fades);
 }
 
 // Set the automation's target to one action ('on', 'off', 'low' ... or 'auto' for thermostat mode)
-function applyAutomationAction($pdo, $schedule, $action, $source, $log = null) {
+function applyAutomationAction($pdo, $schedule, $action, $source, $log = null, $fade = 0) {
+    $over = $fade ? ['fade' => $fade] : [];
     if ($schedule['target_type'] === 'scene') {
-        $result = requestScene($schedule['target_id'], $source, ['off' => $action === 'off']);
-        logAutomation($pdo, $schedule['id'], 'step', ($action === 'off' ? "Turned off what {$result['name']} turns on" : "Started {$result['name']}")
+        $result = requestScene($schedule['target_id'], $source, ['off' => $action === 'off'] + $over);
+        logAutomation($pdo, $schedule['id'], 'step', ($action === 'off' ? "Turned off what {$result['name']} turns on" . ($fade ? ' over ' . describeFade($fade) : '') : "Started {$result['name']}")
             . ($result['problems'] ? '. Not set: ' . implode('. ', $result['problems']) : ''));
         return;
     }
@@ -509,9 +524,9 @@ function applyAutomationAction($pdo, $schedule, $action, $source, $log = null) {
     }
     leavePlugAuto($pdo, $schedule['target_type'], $schedule['target_id']);  // On or Off leaves Auto
     [$name, $value] = scheduleCommand($pdo, $schedule['target_type'], $schedule['target_id'], $action);
-    $targetName = queueDeviceCommand($pdo, $schedule['target_type'], $schedule['target_id'], $name, $value);
-    logActivity($pdo, 'auto', $source, $schedule['target_type'], $schedule['target_id'], $targetName, ['name' => $name, 'value' => $value]);
-    logAutomation($pdo, $schedule['id'], 'step', ucfirst(describeActivityCommand(['name' => $name, 'value' => $value])));
+    $targetName = queueDeviceCommand($pdo, $schedule['target_type'], $schedule['target_id'], $name, $value, false, $fade);
+    logActivity($pdo, 'auto', $source, $schedule['target_type'], $schedule['target_id'], $targetName, ['name' => $name, 'value' => $value] + $over);
+    logAutomation($pdo, $schedule['id'], 'step', ucfirst(describeActivityCommand(['name' => $name, 'value' => $value] + $over)));
 }
 
 // One line of an automation's history. dedupeMinutes: skip it if the same line was noted that recently (a busy
@@ -557,7 +572,7 @@ function runAutomationSteps($pdo, $schedule, $from, $source, $log = null) {
             logAutomation($pdo, $schedule['id'], 'wait', 'Waiting ' . ($minutes < 60 ? "$minutes min" : ($minutes / 60) . ' h'));
             return;
         }
-        applyAutomationAction($pdo, $schedule, $step['action'], $source, $log);
+        applyAutomationAction($pdo, $schedule, $step['action'], $source, $log, (int)($step['fade'] ?? 0));
     }
 }
 

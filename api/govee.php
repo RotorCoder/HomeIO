@@ -909,6 +909,12 @@ class GoveeRoutes {
     // Fills $done with their results and returns the commands still to send by the cloud.
     private function sendLanCommands(array $commands, array &$done) {
         $lan = goveeLanDevices($this->pdo);
+        // A fade only works on the LAN: one that would go by the cloud is done at once instead
+        foreach ($commands as $command) {
+            if (!isset($lan[$command['device']]) && !empty(json_decode($command['command'], true)['fade'])) {
+                $this->pdo->prepare("DELETE FROM light_fades WHERE device = ? AND command_id = ?")->execute([$command['device'], $command['id']]);
+            }
+        }
         if (!$lan) return $commands;
         $isOn = $this->pdo->prepare("SELECT powerState = 'on' FROM devices WHERE device = ?");
         $rest = [];
@@ -917,6 +923,12 @@ class GoveeRoutes {
             $cmd = json_decode($command['command'], true);
             $name = $cmd['name'] ?? '';
             if (!$ip || !in_array($name, ['turn', 'brightness', 'colorTem', 'color'], true)) { $rest[] = $command; continue; }
+            if (!empty($cmd['fade'])) {
+                // The command processor fades it from here (shared/light_fade.php goveeFadeTick)
+                $this->markCommandComplete($command['id'], true);
+                $done[] = ['command_id' => $command['id'], 'result' => ['success' => true, 'message' => 'Fading on the LAN'], 'success' => true];
+                continue;
+            }
             $send = [$cmd];
             // Brightness on a light that's off: switch it on first
             if ($name === 'brightness') {

@@ -12550,6 +12550,13 @@ body > #signal-popup ~ .data-table-popup {
 		transform: translateY(-50%);
 	}
 }
+.scene-more > .scene-fade {
+	width: auto;
+	margin: 0;
+}
+.schedule-steps .condition-fields select[hidden] {
+	display: none;
+}
 .scene-popup .scene-hide-name {
 	margin-top: .75rem;
 	margin-bottom: .75rem;

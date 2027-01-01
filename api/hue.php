@@ -426,6 +426,8 @@ class HueRoutes {
         if (!empty($hueCmd['on']['on']) && ($kelvin = $this->preferredColorTemp($device))) {
             $hueCmd['color_temperature'] = ['mirek' => self::kelvinToMirek($kelvin)];
         }
+        // A slow change (shared/light_fade.php): the bridge and the bulb do it, in milliseconds
+        if (!empty($cmd['fade'])) $hueCmd['dynamics'] = ['duration' => (int)$cmd['fade'] * 1000];
     
 
         if (empty($this->bridgeIP) || empty($this->apiKey)) {

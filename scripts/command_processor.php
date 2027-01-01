@@ -10,6 +10,8 @@
 require_once __DIR__ . '/../shared/command_wake.php';
 require_once __DIR__ . '/../shared/mqtt.php';
 require_once __DIR__ . '/../shared/api_sign.php';  // signed API requests
+require_once __DIR__ . '/../shared/govee_lan.php';
+require_once __DIR__ . '/../shared/light_fade.php';
 
 const COMMAND_CHECK_SECONDS = 1.0;
 const COMMAND_HOUSEKEEPING_SECONDS = 60;
@@ -75,12 +77,20 @@ function runCommandProcessor($config, $log, $brand, $label) {
                 }
             }
 
+            // Govee lights changing slowly: their next steps are sent from here (shared/light_fade.php)
+            $check = COMMAND_CHECK_SECONDS;
+            if ($brand === 'govee') {
+                $next = goveeFadeTick($pdo, $log);
+                if ($next !== null) $check = min($check, $next);
+                if ($next === 0) continue;  // one couldn't: its plain command is waiting
+            }
+
             // Sleep until a wake-up arrives or the next check is due
             if ($wake) {
                 $read = [$wake];
                 $write = $except = null;
-                $seconds = (int)COMMAND_CHECK_SECONDS;  // whole seconds and the rest: microseconds must stay under a million
-                if (@stream_select($read, $write, $except, $seconds, (int)((COMMAND_CHECK_SECONDS - $seconds) * 1000000))) {
+                $seconds = (int)$check;  // whole seconds and the rest: microseconds must stay under a million
+                if (@stream_select($read, $write, $except, $seconds, (int)(($check - $seconds) * 1000000))) {
                     // Drain every queued wake-up; one queue check covers them all
                     do {
                         $data = @stream_socket_recvfrom($wake, 16);

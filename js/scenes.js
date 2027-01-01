@@ -250,7 +250,10 @@ function sceneTempIn(target, mode, value) {
 }
 
 function captureScene() {
-    sceneDraft.actions = sceneDraft.actions.map(a => sceneActionNow(sceneData.targets.get(`${a.type}:${a.id}`)));
+    sceneDraft.actions = sceneDraft.actions.map(a => {
+        const now = sceneActionNow(sceneData.targets.get(`${a.type}:${a.id}`));
+        return a.fade && ['off', 'brightness'].includes(now.do) ? { ...now, fade: a.fade } : now;  // its fade isn't a state
+    });
     drawSceneDevices();
 }
 
@@ -284,6 +287,8 @@ function sceneDeviceHtml(action, index) {
         <div class="scene-color"><label><input type="color" value="${escapeHtml(action.color)}" data-onchange="setSceneColor(${index}, this.value)"> Color</label>
             <button type="button" class="config-icon-reset" data-onclick="setSceneColor(${index}, '')">Leave its color alone</button></div>` : `
         <button type="button" class="config-icon-reset" data-onclick="setSceneColor(${index}, '#ff9d3b')"><i class="fas fa-palette"></i> Set a color</button>`;
+    if (target.fade && ['off', 'brightness'].includes(action.do)) more += `
+        <select class="room-input scene-fade" aria-label="Fade" data-onchange="setSceneFade(${index}, this.value)">${fadeOptions(action.fade || 0)}</select>`;
     const note = target.locked === 'lock_off' ? 'Locked off in its settings: scenes can\'t turn it on'
         : target.locked ? 'Set to stay on in its settings: scenes can\'t turn it off' : target.kind === 'group' ? 'Group' : '';
     return `
@@ -309,6 +314,7 @@ function setSceneDo(index, what, value) {
     if (what === 'heat' || what === 'cool') next.value = sceneTempIn(target, what, action.do === what ? action.value : target.state.do === what ? target.state.value : null);
     if (what !== 'off' && action.color) next.color = action.color;
     if (what === 'cool' && action.fan) next.fan = action.fan;
+    if (['off', 'brightness'].includes(what) && action.fade) next.fade = action.fade;
     sceneDraft.actions[index] = next;
     drawSceneDevices();
 }
@@ -327,6 +333,11 @@ function stepSceneValue(index, step) {
 function setSceneFan(index, fan) {
     sceneDraft.actions[index].fan = fan;
     drawSceneDevices();
+}
+
+// Seconds the light takes (js/config.js fadeOptions); 0: at once
+function setSceneFade(index, seconds) {
+    if (Number(seconds)) sceneDraft.actions[index].fade = Number(seconds); else delete sceneDraft.actions[index].fade;
 }
 
 function setSceneColor(index, color) {

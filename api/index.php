@@ -1044,8 +1044,8 @@ $app->post('/run-scene', function (Request $request, Response $response) use ($c
     try {
         $data = json_decode($request->getBody()->getContents(), true) ?: [];
         validateRequiredParams($data, ['scene']);
-        // source, quiet and off are for HomeIO's own scripts (requestScene): a person's request always names them
-        $options = $request->hasHeader('X-HomeIO-User') ? [] : array_intersect_key($data, ['source' => 1, 'quiet' => 1, 'off' => 1]);
+        // source, quiet, off and fade are for HomeIO's own scripts (requestScene): a person's request always names them
+        $options = $request->hasHeader('X-HomeIO-User') ? [] : array_intersect_key($data, ['source' => 1, 'quiet' => 1, 'off' => 1, 'fade' => 1]);
         return sendSuccessResponse($response, runScene(getDatabaseConnection($config), $data['scene'], requestUser($request), $log, $options));
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
@@ -1563,6 +1563,7 @@ $app->get('/device-schedules', function (Request $request, Response $response) u
         return sendSuccessResponse($response, [
             'schedules' => scheduleRows($pdo, $params['type'], $params['id']),
             'sun' => scheduleSunToday($config),
+            'fades' => array_map('strval', array_keys(lightsThatFade($pdo))),
             'motion_sensors' => motionSensorChoices($pdo),
             'condition_sensors' => conditionSensorChoices($pdo)
         ]);
@@ -1576,6 +1577,7 @@ $app->get('/all-schedules', function (Request $request, Response $response) use 
     try {
         $pdo = getDatabaseConnection($config);
         return sendSuccessResponse($response, ['schedules' => scheduleRows($pdo), 'sun' => scheduleSunToday($config), 'scenes' => sceneChoices($pdo),
+            'fades' => array_map('strval', array_keys(lightsThatFade($pdo))),  // the lights that can change slowly (shared/light_fade.php)
             'motion_sensors' => motionSensorChoices($pdo), 'condition_sensors' => conditionSensorChoices($pdo)]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);

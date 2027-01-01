@@ -417,23 +417,56 @@ function formatStepWait(minutes) {
     return `${minutes / 60} h`.replace('.5 h', '½ h');
 }
 
+// Lights that can change slowly (Hue, and Govee on the LAN: shared/light_fade.php), and the times offered, in seconds
+let fadingLights = [];
+const FADE_TIMES = [1, 2, 5, 10, 30, 60, 120, 300, 600, 900, 1200, 1800, 2700, 3600];
+
+function fadeText(seconds) {
+    return seconds < 60 ? `${seconds} sec` : formatStepWait(seconds / 60);
+}
+
+// A Fade choice: the select's options
+function fadeOptions(current) {
+    const times = current && !FADE_TIMES.includes(current) ? [...FADE_TIMES, current].sort((a, b) => a - b) : FADE_TIMES;
+    return `<option value="0">No fade</option>${times.map(s => `<option value="${s}" ${s === current ? 'selected' : ''}>Fade over ${fadeText(s)}</option>`).join('')}`;
+}
+
+// Whether the automation's target has a light that fades (a scene's own fades are in its settings: here, only turning it off)
+function scheduleTargetFades() {
+    const { type, id } = scheduleState;
+    if (type === 'scene') return fadingLights.length > 0;
+    if (type !== 'group') return fadingLights.includes(id);
+    const group = (window.apiResponse?.groups || []).find(g => String(g.id) === id);
+    let members = [];
+    try { members = JSON.parse(group?.devices || '[]') || []; } catch (e) { /* none */ }
+    return members.some(member => fadingLights.includes(String(member)));
+}
+
+// A step's Fade choice shows for what can fade: off or a brightness
+function showStepFade(actionSelect) {
+    const fade = actionSelect.parentElement.querySelector('[data-f="fade"]');
+    if (fade) fade.hidden = ['run', 'on', 'auto'].includes(actionSelect.value);
+}
+
 function renderScheduleSteps() {
     const keep = document.getElementById('schedule-trigger').value === 'keep';
     if (keep) scheduleSteps = scheduleSteps.filter(step => step.type === 'set').slice(0, 1);  // keep holds one state
     if (!scheduleSteps.length) scheduleSteps = [{ type: 'set', action: document.getElementById('schedule-action').value }];
     const choices = document.getElementById('schedule-action').innerHTML;
+    const fades = !keep && scheduleTargetFades();
     document.getElementById('schedule-steps').innerHTML = scheduleSteps.map((step, i) => `
         ${i ? '<span class="step-arrow"><i class="fas fa-arrow-down"></i></span>' : ''}
         <div class="condition-fields schedule-step" data-i="${i}">
             ${step.type === 'wait'
                 ? `<span>Wait</span><select data-f="minutes">${STEP_WAITS.map(m => `<option value="${m}" ${m === Number(step.minutes) ? 'selected' : ''}>${formatStepWait(m)}</option>`).join('')}</select>`
-                : `<select data-f="action">${choices}</select>`}
+                : `<select data-f="action" data-onchange="showStepFade(this)">${choices}</select>${fades ? `<select data-f="fade" aria-label="Fade">${fadeOptions(Number(step.fade) || 0)}</select>` : ''}`}
             ${scheduleSteps.length > 1 ? `<button type="button" class="condition-remove" data-onclick="removeScheduleStep(${i})" aria-label="Remove step"><i class="fas fa-times"></i></button>` : ''}
         </div>`).join('');
     document.querySelectorAll('#schedule-steps [data-f="action"]').forEach((select, i) => {
         const step = scheduleSteps.filter(s => s.type === 'set')[i];
         select.value = step.action;
         if (select.selectedIndex === -1) select.selectedIndex = 0;
+        showStepFade(select);
     });
     document.getElementById('schedule-step-add').hidden = keep;
 }
@@ -441,8 +474,12 @@ function renderScheduleSteps() {
 function collectScheduleSteps() {
     document.querySelectorAll('#schedule-steps .schedule-step').forEach(row => {
         const step = scheduleSteps[Number(row.dataset.i)];
-        const field = row.querySelector('[data-f]');
-        if (step && field) step[field.dataset.f] = field.dataset.f === 'minutes' ? Number(field.value) : field.value;
+        if (!step) return;
+        delete step.fade;
+        row.querySelectorAll('[data-f]').forEach(field => {
+            if (field.dataset.f !== 'fade') step[field.dataset.f] = field.dataset.f === 'minutes' ? Number(field.value) : field.value;
+            else if (!field.hidden && Number(field.value)) step.fade = Number(field.value);
+        });
     });
     return scheduleSteps;
 }
@@ -462,7 +499,7 @@ function removeScheduleStep(index) {
 // "High (100%) → wait 15 min → Turn off", for the lists
 function describeSteps(schedule, label = action => scheduleActionLabel(action, schedule.trigger === 'keep')) {
     const steps = schedule.steps || [{ type: 'set', action: schedule.action }];
-    return steps.map(step => step.type === 'wait' ? `wait ${formatStepWait(step.minutes)}` : label(step.action)).join(' → ');
+    return steps.map(step => step.type === 'wait' ? `wait ${formatStepWait(step.minutes)}` : label(step.action) + (step.fade ? ` over ${fadeText(step.fade)}` : '')).join(' → ');
 }
 
 // The reading trigger's sensor list: those with the chosen reading; and its unit
@@ -693,6 +730,7 @@ async function loadConfigSchedules() {
         }
         if (scheduleState.type !== type || scheduleState.id !== id) return;  // another device was opened meanwhile
         scheduleState.schedules = response.schedules;
+        fadingLights = response.fades || [];
         scheduleState.sun = response.sun;
         setMotionSensors(response.motion_sensors);
         conditionSensors = response.condition_sensors || [];
@@ -1421,6 +1459,7 @@ async function loadScheduleManager() {
         if (!response.success) throw new Error(response.error || 'Failed to load automations');
         scheduleManagerList = response.schedules || [];
         scheduleScenes = response.scenes || [];
+        fadingLights = response.fades || [];
         scheduleState.sun = response.sun;
         setMotionSensors(response.motion_sensors);
         conditionSensors = response.condition_sensors || [];
