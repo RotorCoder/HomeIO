@@ -43,6 +43,10 @@ function roomAccessScope(PDO $pdo, array $rooms) {
     if ($in($laundry['rooms'] ?? [])) {
         foreach (['washer', 'dryer'] as $which) if (!empty($laundry[$which])) $scope['devices'][(string)$laundry[$which]] = true;
     }
+    $fridge = fridgeCard($pdo);
+    if ($in($fridge['rooms'])) {
+        foreach (FRIDGE_SPACES as $space) if ($fridge[$space]) $scope['macs'][(string)$fridge[$space]['mac']] = true;
+    }
     foreach (queryRoomTemperatures($pdo) as $roomId => $sensors) {
         if (!in_array((int)$roomId, $rooms, true)) continue;
         foreach ($sensors as $sensor) $scope['macs'][(string)$sensor['mac']] = true;
@@ -116,6 +120,10 @@ function roomAccessFilter(array $data, array $scope) {
     if (isset($data['laundry']) && is_array($data['laundry'])) {
         $data['laundry']['rooms'] = $inRooms($data['laundry']['rooms'] ?? []);
         if (!$data['laundry']['rooms']) $data['laundry'] = ['washer' => null, 'dryer' => null, 'rooms' => []];
+    }
+    if (isset($data['fridge']) && is_array($data['fridge'])) {
+        $data['fridge']['rooms'] = $inRooms($data['fridge']['rooms'] ?? []);
+        if (!$data['fridge']['rooms']) $data['fridge'] = ['fridge' => null, 'freezer' => null, 'rooms' => []];
     }
     foreach (['room_temperatures'] as $key) {
         if (isset($data[$key]) && is_array($data[$key])) {

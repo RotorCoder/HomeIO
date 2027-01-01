@@ -35,6 +35,7 @@ require __DIR__ . '/../shared/threats.php';
 require __DIR__ . '/../shared/ip_guard.php';
 require __DIR__ . '/../shared/certs.php';
 require __DIR__ . '/../shared/backups.php';
+require __DIR__ . '/../shared/fridge_card.php';
 require __DIR__ . '/../shared/device_network.php';
 require __DIR__ . '/../shared/zigbee_map.php';
 require_once __DIR__ . '/../shared/comfort_zones.php';
@@ -998,6 +999,16 @@ function laundryCard($pdo) {
         'rooms' => array_values(array_map('intval', $saved['rooms'] ?? []))
     ];
 }
+
+// The Refrigerator card's sensors and rooms (shared/fridge_card.php): POST {fridge, freezer, rooms}, any of them
+$app->post('/fridge-card', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        return sendSuccessResponse($response, ['fridge' => saveFridgeCard(getDatabaseConnection($config), $data)]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
 
 // Change the card: washer / dryer (a plug that measures power, or '' for none) and/or rooms. A chosen plug watches
 // that machine; one taken off the card goes back to being a normal plug.
@@ -2181,6 +2192,7 @@ function dashboardData($pdo) {
         'comfort_zones' => comfortZones($pdo),
         'cameras' => cameraList($pdo),
         'laundry' => laundryCard($pdo),
+        'fridge' => fridgeCard($pdo),
         'devices' => queryAllDevices($pdo),
         'rooms' => $pdo->query("SELECT id, room_name, tab_order, icon, card_order FROM rooms ORDER BY tab_order")->fetchAll(PDO::FETCH_ASSOC),
         'room_temperatures' => (object)queryRoomTemperatures($pdo),
@@ -2901,6 +2913,7 @@ function allDevicesData($pdo) {
         'rooms' => $rooms,
         'cameras' => cameraList($pdo),
         'laundry' => laundryCard($pdo),
+        'fridge' => fridgeCard($pdo),
         'thermostats' => queryThermostats($pdo),
         'timers' => (object)activeTimers($pdo),
         'climates' => (object)activePlugClimates($pdo),

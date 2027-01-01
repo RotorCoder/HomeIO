@@ -39,7 +39,7 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=202612312300">
+        <link rel="stylesheet" href="assets/css/styles.css?v=202612312340">
         <link rel="stylesheet" href="assets/css/dark.css?v=202612282200">
         <!-- First: binds data-on* handlers (no inline JavaScript is allowed: Content-Security-Policy) -->
         <script src="js/actions.js?v=202612202330"></script>
@@ -108,10 +108,10 @@ curl_close($curl);
         <?php if (!empty($config['demo'])): ?><script src="js/demo-visit.js?v=202612221000"></script><?php endif; ?>
         <script src="js/units.js?v=20261217a"></script>
         <script src="js/chart-phone.js?v=202612290800"></script>
-        <script src="js/api-secure.js?v=202612241400"></script>
+        <script src="js/api-secure.js?v=202612312330"></script>
         <script src="js/ui.js?v=202612251145"></script>
-        <script src="js/custom-icons.js?v=202612312300"></script>
-        <script src="js/devices.js?v=202612260100"></script>
+        <script src="js/custom-icons.js?v=202612312330"></script>
+        <script src="js/devices.js?v=202612312330"></script>
         <script src="js/groups.js?v=202612301730"></script>
         <script src="js/config.js?v=202612301930"></script>
         <script src="js/timer-popup.js?v=202612240140"></script>
@@ -131,8 +131,8 @@ curl_close($curl);
         <script src="js/thermostat.js?v=202612310700"></script>
         <script src="js/efficiency.js?v=202612311300"></script>
         <script src="js/plug-thermostat.js?v=202612260045"></script>
-        <script src="js/main.js?v=202612232230"></script>
-        <script src="js/rooms.js?v=202612202100"></script>
+        <script src="js/main.js?v=202612312330"></script>
+        <script src="js/rooms.js?v=202612312330"></script>
         <script src="js/icon-picker.js?v=20261215a"></script>
         <script src="js/remote.js?v=202612252215"></script>
         <script src="js/users.js?v=202612301530"></script>
@@ -148,7 +148,8 @@ curl_close($curl);
         <script src="js/network.js?v=202612301530"></script>
         <script src="js/threats.js?v=202612301530"></script>
         <script src="js/zigbee-map.js?v=202612240800"></script>
-        <script src="js/laundry.js?v=202612301730"></script>
+        <script src="js/laundry.js?v=202612312330"></script>
+        <script src="js/fridge.js?v=202612312330"></script>
         <script src="js/notifications.js?v=202612301530"></script>
         <script src="js/server.js?v=202612311600"></script>
         <script src="js/popups.js?v=20261127a"></script>

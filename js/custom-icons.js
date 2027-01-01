@@ -236,6 +236,24 @@ const CUSTOM_ICONS = {
                 </g>
             </svg>`
     },
+    // The kitchen's side-by-side refrigerator (a stainless Whirlpool) at the angle of the washer and dryer: the freezer
+    // door on the left with its ice and water dispenser, the wider refrigerator door, and their long handles. On the
+    // Refrigerator card (js/fridge.js) each half lights its own door by its state (styles.css .side-fridge).
+    'fa-refrigerator': {
+        label: 'refrigerator',
+        fallback: 'fa-temperature-low',
+        terms: 'refrigerator fridge freezer side by side kitchen stainless ice water dispenser whirlpool',
+        svg: () => `
+            <svg class="custom-icon side-fridge" viewBox="0 0 30 34" role="img" aria-label="Side-by-side refrigerator">
+                <path class="sf-line sf-side" d="M21.6 7.4 L26.8 2.8 V26.4 L21.6 31 Z" />
+                <path class="sf-line sf-top" d="M3 7.4 L8.2 2.8 H26.8 L21.6 7.4 Z" />
+                <path class="sf-line sf-door sf-freezer" d="M3 7.4 H10.8 V31 H3 Z" />
+                <path class="sf-line sf-door sf-fridge" d="M10.8 7.4 H21.6 V31 H10.8 Z" />
+                <path class="sf-line sf-handle" d="M9 12 V24 M12.6 12 V24" />
+                <rect class="sf-dispenser" x="4.4" y="15" width="3" height="5.6" rx=".4" />
+                <path class="sf-line sf-foot" d="M4.6 32.4 H6.6 M18 32.4 H20" />
+            </svg>`
+    },
     // A SONOFF MINI-ZBD dry-contact relay at the angle of the washer and dryer: a white box with three screw terminals along the top,
     // six along the bottom and its round button. On its front, the contact: open when off; on, the arm swings closed and
     // the light by the button comes on (styles.css .sonoff-relay).

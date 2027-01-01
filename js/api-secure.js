@@ -406,6 +406,7 @@ function applyDashboardUpdate(update) {
         setThermostats(update.thermostats);
         setCameras(update.cameras);
         if (typeof setLaundry === 'function') setLaundry(update.laundry);
+        if (typeof setFridgeCard === 'function') setFridgeCard(update.fridge);
         setDeviceTimers(update.timers, update.climates, update.card_sensors);
         handleDevicesUpdate(update.devices);
         renderAllDevices(update.devices);

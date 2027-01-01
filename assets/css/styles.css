@@ -11756,6 +11756,94 @@ html[data-theme="dark"] .battery-charger.on {
 	}
 }
 
+/* The side-by-side refrigerator (js/custom-icons.js): in the icon color when off; on, stainless with its black dispenser.
+   On the Refrigerator card (js/fridge.js) the half's own door is lit: blue cold enough, orange too warm, violet freezing */
+.side-fridge {
+	display: block;
+	width: 2rem;
+	height: 2.25rem;
+	margin: -.12rem 0;
+	overflow: visible;
+}
+
+.side-fridge .sf-line {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.3;
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+
+.side-fridge .sf-handle { stroke-width: 1.1; }
+
+.side-fridge .sf-dispenser {
+	fill: currentColor;
+	opacity: .7;
+}
+
+.side-fridge.on {
+	color: #4b5563;
+	--sf-steel: #d1d5db;
+	--sf-shade: #b6bcc6;
+}
+
+html[data-theme="dark"] .side-fridge.on {
+	color: #d1d5db;
+	--sf-steel: #5b6470;
+	--sf-shade: #434a54;
+}
+
+.side-fridge.on .sf-door { fill: var(--sf-steel); }
+.side-fridge.on .sf-side,
+.side-fridge.on .sf-top { fill: var(--sf-shade); }
+
+.side-fridge.on .sf-dispenser {
+	fill: #15171b;
+	opacity: 1;
+}
+
+#fridge-popup .form-group + .form-group,
+#fridge-popup .schedule-hint {
+	margin-top: .6rem;
+}
+
+.fridge-half .side-fridge,
+.device-card .fridge-half .side-fridge {
+	width: 2.6rem;
+	height: 2.95rem;
+	margin: 0;
+}
+
+.fridge-half { --fridge-color: #3b82f6; }
+.fridge-half.fridge-warm { --fridge-color: #f97316; }
+.fridge-half.fridge-freezing { --fridge-color: #8b5cf6; }
+.fridge-half.fridge-unset .appliance-icon { color: var(--icon-offline); }
+
+.fridge-half[data-space="freezer"] .side-fridge.on .sf-freezer,
+.fridge-half[data-space="fridge"] .side-fridge.on .sf-fridge {
+	fill: var(--fridge-color);
+}
+
+.fridge-temp {
+	font-size: 1.25rem;
+	font-weight: 700;
+	color: var(--fridge-color);
+}
+
+.fridge-unset .fridge-temp { color: #9ca3af; }
+
+.fridge-warm .laundry-detail,
+.fridge-freezing .laundry-detail,
+html[data-theme="dark"] .fridge-warm .laundry-detail,
+html[data-theme="dark"] .fridge-freezing .laundry-detail {
+	font-weight: 700;
+	color: var(--fridge-color);
+}
+
+html[data-theme="dark"] .fridge-half { --fridge-color: #60a5fa; }
+html[data-theme="dark"] .fridge-half.fridge-warm { --fridge-color: #fb923c; }
+html[data-theme="dark"] .fridge-half.fridge-freezing { --fridge-color: #a78bfa; }
+
 /* The SONOFF relay (js/custom-icons.js): in the icon color with its contact open when off; on, the white box with green
    terminals, its contact closed and lit */
 .sonoff-relay {
