@@ -421,7 +421,7 @@ class GoveeRoutes {
                 FROM command_queue
                 WHERE status = 'pending'
                 AND brand = 'govee'
-                ORDER BY created_at ASC
+                ORDER BY created_at ASC, id ASC
                 LIMIT :limit
             ");
             $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
@@ -588,7 +588,7 @@ class GoveeRoutes {
                 FROM command_queue cq
                 WHERE cq.status = 'pending'
                 AND cq.brand = 'govee'
-                ORDER BY cq.created_at ASC
+                ORDER BY cq.created_at ASC, cq.id ASC
             ");
             $stmt->execute();
             $allCommands = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -614,7 +614,7 @@ class GoveeRoutes {
                     
                     // For each command type, keep track of the latest command
                     if (!isset($latestByType[$cmdType]) || 
-                        strtotime($command['created_at']) > strtotime($latestByType[$cmdType]['created_at'])) {
+                        strtotime($command['created_at']) >= strtotime($latestByType[$cmdType]['created_at'])) {
                         $latestByType[$cmdType] = $command;
                     }
                 }

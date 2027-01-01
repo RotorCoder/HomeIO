@@ -291,6 +291,8 @@ function sceneDeviceHtml(action, index) {
             <div class="scene-device-head">
                 <span class="room-order-icon">${sceneIconHtml(target.icon || getDefaultDeviceIcon(target.name))}</span>
                 <span class="scene-row-text"><strong>${escapeHtml(target.name)}</strong>${note ? `<small>${note}</small>` : ''}</span>
+                <button type="button" class="order-btn" data-onclick="moveSceneDevice(${index}, -1)" ${index ? '' : 'disabled'} aria-label="Move ${escapeHtml(target.name)} up"><i class="fas fa-arrow-up"></i></button>
+                <button type="button" class="order-btn" data-onclick="moveSceneDevice(${index}, 1)" ${index < sceneDraft.actions.length - 1 ? '' : 'disabled'} aria-label="Move ${escapeHtml(target.name)} down"><i class="fas fa-arrow-down"></i></button>
                 <button type="button" class="order-btn" data-onclick="removeSceneDevice(${index})" aria-label="Remove ${escapeHtml(target.name)}"><i class="fas fa-times"></i></button>
             </div>
             <div class="device-controls">${buttons}</div>
@@ -329,6 +331,13 @@ function setSceneFan(index, fan) {
 
 function setSceneColor(index, color) {
     if (color) sceneDraft.actions[index].color = color; else delete sceneDraft.actions[index].color;
+    drawSceneDevices();
+}
+
+// They're set in this order when the scene starts
+function moveSceneDevice(index, step) {
+    const { actions } = sceneDraft;
+    [actions[index], actions[index + step]] = [actions[index + step], actions[index]];
     drawSceneDevices();
 }
 
