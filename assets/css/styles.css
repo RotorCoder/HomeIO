@@ -11355,7 +11355,8 @@ html[data-theme="dark"] .zone-card {
 	opacity: .7;
 }
 
-.zone-row [data-zone-edge] {
+.zone-row [data-zone-edge],
+.zone-row [data-fridge-edge] {
 	grid-column: 3 / -1;
 	text-align: right;
 }

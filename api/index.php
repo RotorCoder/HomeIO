@@ -1052,11 +1052,13 @@ $app->post('/run-scene', function (Request $request, Response $response) use ($c
     }
 });
 
-// The Refrigerator card's sensors and rooms (shared/fridge_card.php): POST {fridge, freezer, rooms}, any of them
+// The Refrigerator card's sensors and rooms (shared/fridge_card.php): POST {fridge, freezer, rooms, limits}, any of them
 $app->post('/fridge-card', function (Request $request, Response $response) use ($config, $log) {
     try {
         $data = json_decode($request->getBody()->getContents(), true) ?: [];
-        return sendSuccessResponse($response, ['fridge' => saveFridgeCard(getDatabaseConnection($config), $data)]);
+        $card = saveFridgeCard(getDatabaseConnection($config), $data);
+        homeioNudge('fridge-card');
+        return sendSuccessResponse($response, ['fridge' => $card]);
     } catch (Exception $e) {
         return sendErrorResponse($response, $e, $log);
     }

@@ -61,7 +61,7 @@ let historyWifiSignal = false;  // the sensor's signal is Wi-Fi (an air conditio
 // sensor gets the ones it reports. For the scale (historyScale), around: at least how far past
 // the readings, out to the next 5; or limits: where its zones start, and open: how much of a zone without an end is shown; ends: what the reading can't go beyond. Signal: Bluetooth or Wi-Fi strength in dBm; Link quality: a Zigbee sensor's (0-255).
 const HISTORY_GRAPHS = [
-    { tab: 'climate', field: 'temperature', title: () => `Temperature <span>${tempUnitLabel()}</span>`, zones: chart => drawComfortZones(chart, 'y', isFridgeSensor(document.getElementById('history-popup').dataset.mac) ? { zones: FRIDGE_ZONES } : {}),
+    { tab: 'climate', field: 'temperature', title: () => `Temperature <span>${tempUnitLabel()}</span>`, zones: chart => drawComfortZones(chart, 'y', { zones: sensorOwnZones(document.getElementById('history-popup').dataset.mac) }),
       around: () => (tempUnitC() ? 3 : 5), text: v => `${v.toFixed(1)}${tempUnitLabel()}` },
     { tab: 'climate', field: 'humidity', title: () => 'Humidity <span>%</span>', zones: chart => drawHumidityZones(chart),
       around: () => 5, ends: [0, 100], text: v => `${v.toFixed(1)}%` },
@@ -338,6 +338,7 @@ async function loadTempHistory() {
         settingsTab.hidden = !hasSettings;
         if (hasSettings) {
             settingsPanel.innerHTML = `<div class="sensor-settings-panel" data-mac="${escapeHtml(therm.mac)}">${sensorSettingsHtml(therm, thermResponse.rooms || [])}</div>`;
+            showFridgeZoneEdges();
             if (typeof renderWindowSensorSetting === 'function') renderWindowSensorSetting();
         } else {
             settingsPanel.innerHTML = '';
@@ -997,6 +998,7 @@ function sensorSettingsHtml(therm, rooms) {
                                    data-onchange="muteSensorAlert('${escapeHtml(therm.mac)}', this.checked)">
                             <i class="fas fa-bell-slash"></i> Mute menu warning
                         </label>
+                        ${fridgeZoneSettingsHtml(therm.mac)}
                         <div class="sensor-details">
                             ${therm.hue ? `<small>Motion: ${therm.hue.motion ? 'now' : therm.hue.motion_at ? `last seen ${escapeHtml(formatAge(minutesSince(therm.hue.motion_at)))} ago` : 'none seen yet'}</small>
                             <small>Light: ${therm.hue.light_lux !== null ? `${therm.hue.light_lux} lux` : 'no reading yet'}</small>` : ''}
