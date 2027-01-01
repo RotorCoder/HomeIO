@@ -12478,11 +12478,12 @@ body > #signal-popup ~ .data-table-popup {
 	justify-content: center;
 	gap: .3rem;
 	min-width: 0;
-	min-height: 4.2rem;
+	min-height: 3rem;
 	margin-right: -1px;
 	padding: .45rem .25rem;
 	border: solid #e5e7eb;
 	border-width: 1px 1px 0 0;
+	position: relative;
 	border-radius: 0;
 	background: none;
 	color: #374151;
@@ -12498,16 +12499,14 @@ body > #signal-popup ~ .data-table-popup {
 	background: #dcfce7;
 	color: #15803d;
 }
+.scene-btn .fa-spinner {  /* starting: over its name, so nothing moves */
+	position: absolute;
+}
+.scene-btn.starting .scene-btn-name {
+	opacity: .25;
+}
 .scene-btn:disabled {
 	cursor: default;
-}
-.scene-btn-icon {
-	font-size: 1.25rem;
-	line-height: 1;
-}
-.scene-btn-icon svg.custom-icon {
-	width: auto;
-	height: 1.6rem;
 }
 .scene-popup .room-order-icon {
 	width: 2rem;
@@ -12536,6 +12535,20 @@ body > #signal-popup ~ .data-table-popup {
 }
 .scene-card-unnamed .scene-none {
 	padding: .75rem;
+}
+@media (min-width: 1024px) {  /* the gear (phones hide it) beside the scenes, not over the last one */
+	.scene-card-unnamed:has(.config-btn) .scene-buttons {
+		margin-right: 2.2rem;
+		border-right: 1px solid #e5e7eb;
+		border-radius: .5rem 0 0 .5rem;
+	}
+	html[data-theme="dark"] .scene-card-unnamed .scene-buttons {
+		border-right-color: var(--d-border);
+	}
+	.scene-card.scene-card-unnamed .config-btn {
+		top: 50%;
+		transform: translateY(-50%);
+	}
 }
 .scene-popup .scene-hide-name {
 	margin-top: .75rem;
