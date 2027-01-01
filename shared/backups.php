@@ -42,7 +42,6 @@ function backupStatus() {
         'backups' => [
             $backup('database', 'HomeIO database', 'homeio-db-backup', false, null),
             $backup('offsite', 'HomeIO off-site', 'homeio-offsite-backup', true, $json('/var/lib/homeio-security/offsite.json')),
-            $backup('suite', 'Heron Suite', 'business-suite-backup', true, $json('/var/lib/business-suite/backup.json')),
         ],
         'contents' => $contents,
     ];

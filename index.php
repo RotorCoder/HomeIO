@@ -153,7 +153,7 @@ curl_close($curl);
         <script src="js/fridge.js?v=202701010060"></script>
         <script src="js/scenes.js?v=202701011430"></script>
         <script src="js/notifications.js?v=202612301530"></script>
-        <script src="js/server.js?v=202612311600"></script>
+        <script src="js/server.js?v=202701011500"></script>
         <script src="js/popups.js?v=202701011430"></script>
         <script src="js/app-build.js?v=202612222140"></script>
     </body>

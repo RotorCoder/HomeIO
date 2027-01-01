@@ -242,7 +242,6 @@ function serverBackupsHtml(data) {
     const about = {
         database: ['fa-database', 'Everything HomeIO has recorded: devices, history, users and settings.'],
         offsite: ['fa-cloud-arrow-up', 'The newest database copy plus the server\'s settings, encrypted here, then sent to Backblaze B2.'],
-        suite: ['fa-briefcase', 'Heron Suite and Heron Watch: databases, settings and uploaded files, encrypted, then sent to Backblaze B2.'],
     };
     const states = { ok: ['good', 'OK'], late: ['bad', 'Late'], failed: ['bad', 'Failed'] };
     const expiry = 'Each is kept about 31 days, then stays recoverable for 30 more. This server\'s key can\'t delete them.';

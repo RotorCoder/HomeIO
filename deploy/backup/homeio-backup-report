@@ -92,10 +92,9 @@ def main():
         old = {}
     report = {'at': int(time.time()), 'local': {
         'database': local('/var/backups/homeio/homeio-*.sql.gz'),
-        'suite': local('/var/backups/business-suite/suite-*.db'),
         'offsite': local(OFFSITE_LOCAL),
     }, 'remote': {}, 'remote_error': None}
-    for name, folder in (('offsite', 'daily'), ('suite', 'suite')):
+    for name, folder in (('offsite', 'daily'),):
         files, error = remote(folder)
         if error:
             report['remote_error'] = error

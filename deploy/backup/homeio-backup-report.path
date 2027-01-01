@@ -4,7 +4,6 @@ Description=Refresh the HomeIO backup report when a backup finishes or fails
 [Path]
 PathChanged=/var/backups/homeio
 PathChanged=/var/lib/homeio-security/offsite.json
-PathChanged=/var/lib/business-suite/backup.json
 
 [Install]
 WantedBy=multi-user.target
