@@ -9,7 +9,7 @@
 const ROOM_ACCESS_ROUTES = ['page-start', 'rooms', 'dashboard-update', 'dashboard-version', 'all-devices', 'cameras',
     'room-temperature', 'queue-command', 'refresh-device', 'update-device-state', 'timer', 'device-config',
     'device-schedules', 'device-state-history', 'power-history', 'thermometer-history', 'thermostat-history', 'thermostat-timeline', 'thermostat-efficiency',
-    'thermostat-command', 'plug-climate', 'weather', 'outside-temperature', 'rain-history', 'window-advice', 'thermometer-list', 'house-map-layout'];
+    'thermostat-command', 'run-scene', 'plug-climate', 'weather', 'outside-temperature', 'rain-history', 'window-advice', 'thermometer-list', 'house-map-layout'];
 // Of those, the ones that only read (plug-climate and timer also save on POST: only for their own devices, below)
 const ROOM_ACCESS_FILTERED = ['page-start', 'rooms', 'dashboard-update', 'all-devices', 'cameras', 'thermometer-list'];
 
@@ -19,7 +19,7 @@ function roomAccessScope(PDO $pdo, array $rooms) {
     $rooms = array_map('intval', $rooms);
     $in = fn($list) => (bool)array_intersect(array_map('intval', (array)$list), $rooms);
     $scope = ['rooms' => array_fill_keys($rooms, true), 'devices' => [], 'groups' => [], 'cameras' => [],
-              'thermostats' => [], 'macs' => []];
+              'thermostats' => [], 'macs' => [], 'scenes' => []];
     foreach ($pdo->query("SELECT id, devices FROM rooms") as $row) {
         if (!in_array((int)$row['id'], $rooms, true)) continue;
         foreach (json_decode($row['devices'] ?? '', true) ?: [] as $id) $scope['devices'][(string)$id] = true;
@@ -42,6 +42,10 @@ function roomAccessScope(PDO $pdo, array $rooms) {
     $laundry = laundryCard($pdo);
     if ($in($laundry['rooms'] ?? [])) {
         foreach (['washer', 'dryer'] as $which) if (!empty($laundry[$which])) $scope['devices'][(string)$laundry[$which]] = true;
+    }
+    // The scenes on a card in their rooms: what those set may be elsewhere (putting the card there allows it)
+    foreach (sceneCardList($pdo) as $card) {
+        if ($in($card['rooms'])) foreach ($card['scenes'] as $id) $scope['scenes'][(string)$id] = true;
     }
     $fridge = fridgeCard($pdo);
     if ($in($fridge['rooms'])) {
@@ -73,6 +77,7 @@ function roomAccessAllows(array $scope, string $key, $value, $type = null) {
         case 'mac':    return isset($scope['macs'][$value]);
         case 'device': return isset($scope['devices'][$value]);
         case 'group':  return isset($scope['groups'][$value]);
+        case 'scene':  return isset($scope['scenes'][$value]);
         case 'id':
             if ($type === 'group') return isset($scope['groups'][$value]);
             if ($type === 'device') return isset($scope['devices'][$value]);
@@ -124,6 +129,10 @@ function roomAccessFilter(array $data, array $scope) {
     if (isset($data['fridge']) && is_array($data['fridge'])) {
         $data['fridge']['rooms'] = $inRooms($data['fridge']['rooms'] ?? []);
         if (!$data['fridge']['rooms']) $data['fridge'] = ['fridge' => null, 'freezer' => null, 'rooms' => []];
+    }
+    if (isset($data['scene_cards']) && is_array($data['scene_cards'])) {
+        $cards = array_map(fn($card) => ['rooms' => $inRooms($card['rooms'] ?? [])] + $card, $data['scene_cards']);
+        $data['scene_cards'] = array_values(array_filter($cards, fn($card) => $card['rooms']));
     }
     foreach (['room_temperatures'] as $key) {
         if (isset($data[$key]) && is_array($data[$key])) {

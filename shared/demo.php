@@ -22,10 +22,10 @@ const DEMO_API_READS = [
     'house-map-layout', 'laundry-card', 'login-history', 'page-start', 'plug-climate', 'power-history', 'power-now',
     'remote-history', 'remote-mapping', 'remote-mappings', 'room-tab', 'room-temperature', 'rooms',
     'thermometer-history', 'thermometer-list', 'thermostat-history', 'thermostat-timeline', 'thermostat-efficiency', 'thermostat-settings', 'thermostats', 'timer',
-    'sensor-alerts', 'users', 'weather', 'outside-temperature', 'window-advice', 'window-settings',
+    'scenes', 'sensor-alerts', 'users', 'weather', 'outside-temperature', 'window-advice', 'window-settings',
 ];
-// ...and the changes it accepts: switching devices and groups (applied at once, demoApplyCommands)
-const DEMO_API_WRITES = ['queue-command'];
+// ...and the changes it accepts: switching devices and groups, and scenes that do (applied at once, demoApplyCommands)
+const DEMO_API_WRITES = ['queue-command', 'run-scene'];
 
 // For api-proxy.php: null if the demo answers this call, else why not
 function demoRefusal($endpoint, $method) {

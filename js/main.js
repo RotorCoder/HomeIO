@@ -15,6 +15,7 @@ async function loadInitialData() {
         setCameras(response.cameras);
         if (typeof setLaundry === 'function') setLaundry(response.laundry);
         if (typeof setFridgeCard === 'function') setFridgeCard(response.fridge);
+        if (typeof setSceneCards === 'function') setSceneCards(response.scene_cards);
         setDeviceTimers(response.timers, response.climates, response.card_sensors);
         handleDevicesUpdate(response.devices);
         document.getElementById('error-message').style.display = 'none';

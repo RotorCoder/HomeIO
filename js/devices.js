@@ -212,6 +212,7 @@ function handleDevicesUpdate(devices) {
     if (typeof renderCameraRoomCards === 'function') renderCameraRoomCards();
     if (typeof renderLaundryCards === 'function') renderLaundryCards(devices);
     if (typeof renderFridgeCards === 'function') renderFridgeCards();
+    if (typeof renderSceneCards === 'function') renderSceneCards();
 
     updatedRooms.forEach(roomId => applyRoomCardOrder(roomId));
 }

@@ -66,6 +66,8 @@ function describeActivityCommand($command) {
             return $command['label'] ?? 'changed';
         case 'color':  // value {r, g, b}; label says why (shared/laundry_light.php)
             return $command['label'] ?? 'color changed';
+        case 'scene':  // a scene's button (shared/scenes.php); what it set follows as "Scene: <name>"
+            return 'scene started';
         case 'toggle':
             return 'toggled';
         case 'ac':  // an air conditioner (shared/lg.php): {mode?, target?, fan?}

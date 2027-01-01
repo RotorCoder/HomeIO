@@ -36,6 +36,7 @@ require __DIR__ . '/../shared/ip_guard.php';
 require __DIR__ . '/../shared/certs.php';
 require __DIR__ . '/../shared/backups.php';
 require __DIR__ . '/../shared/fridge_card.php';
+require __DIR__ . '/../shared/scenes.php';
 require_once __DIR__ . '/../shared/sensor_alerts.php';
 require __DIR__ . '/../shared/device_network.php';
 require __DIR__ . '/../shared/zigbee_map.php';
@@ -250,7 +251,7 @@ $app->add(function (Request $request, $handler) use ($config) {
     $request->getBody()->rewind();
     foreach ([$request->getQueryParams(), json_decode($body, true) ?: []] as $params) {
         if (!is_array($params)) continue;
-        foreach (['device', 'group', 'id', 'mac', 'room'] as $key) {
+        foreach (['device', 'group', 'id', 'mac', 'room', 'scene'] as $key) {
             if (isset($params[$key]) && $params[$key] !== '' && !roomAccessAllows($scope, $key, $params[$key], $params['type'] ?? null)) {
                 return $refuse('That isn\'t in your rooms');
             }
@@ -1011,6 +1012,43 @@ function laundryCard($pdo) {
         'rooms' => array_values(array_map('intval', $saved['rooms'] ?? []))
     ];
 }
+
+// Scenes and the cards their buttons are on (shared/scenes.php, js/scenes.js). GET -> {scenes, cards, targets: what a
+// scene can set, each with how it is now}. POST save-scene {id?, name, icon, actions}, save-scene-card {id?, name, rooms,
+// scenes}, delete-scene and order-scenes {kind: 'scene' or 'card', id / ids}; run-scene {scene} sets everything in it.
+$app->get('/scenes', function (Request $request, Response $response) use ($config) {
+    try {
+        $pdo = getDatabaseConnection($config);
+        return sendSuccessResponse($response, ['scenes' => sceneList($pdo), 'cards' => sceneCardList($pdo), 'targets' => array_values(sceneTargets($pdo))]);
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e);
+    }
+});
+
+foreach (['save-scene' => fn($pdo, $data) => ['id' => saveScene($pdo, $data)],
+          'save-scene-card' => fn($pdo, $data) => ['id' => saveSceneCard($pdo, $data)],
+          'delete-scene' => function ($pdo, $data) { deleteScene($pdo, $data['kind'] ?? '', $data['id'] ?? 0); return []; },
+          'order-scenes' => function ($pdo, $data) { orderScenes($pdo, $data['kind'] ?? '', (array)($data['ids'] ?? [])); return []; }] as $route => $change) {
+    $app->post("/$route", function (Request $request, Response $response) use ($config, $log, $change) {
+        try {
+            $data = json_decode($request->getBody()->getContents(), true) ?: [];
+            $pdo = getDatabaseConnection($config);
+            return sendSuccessResponse($response, $change($pdo, $data) + ['scenes' => sceneList($pdo), 'cards' => sceneCardList($pdo)]);
+        } catch (Exception $e) {
+            return sendErrorResponse($response, $e, $log);
+        }
+    });
+}
+
+$app->post('/run-scene', function (Request $request, Response $response) use ($config, $log) {
+    try {
+        $data = json_decode($request->getBody()->getContents(), true) ?: [];
+        validateRequiredParams($data, ['scene']);
+        return sendSuccessResponse($response, runScene(getDatabaseConnection($config), $data['scene'], requestUser($request), $log));
+    } catch (Exception $e) {
+        return sendErrorResponse($response, $e, $log);
+    }
+});
 
 // The Refrigerator card's sensors and rooms (shared/fridge_card.php): POST {fridge, freezer, rooms}, any of them
 $app->post('/fridge-card', function (Request $request, Response $response) use ($config, $log) {
@@ -2205,6 +2243,7 @@ function dashboardData($pdo) {
         'cameras' => cameraList($pdo),
         'laundry' => laundryCard($pdo),
         'fridge' => fridgeCard($pdo),
+        'scene_cards' => sceneCards($pdo),
         'devices' => queryAllDevices($pdo),
         'rooms' => $pdo->query("SELECT id, room_name, tab_order, icon, card_order FROM rooms ORDER BY tab_order")->fetchAll(PDO::FETCH_ASSOC),
         'room_temperatures' => (object)queryRoomTemperatures($pdo),
@@ -2975,6 +3014,7 @@ function allDevicesData($pdo) {
         'cameras' => cameraList($pdo),
         'laundry' => laundryCard($pdo),
         'fridge' => fridgeCard($pdo),
+        'scene_cards' => sceneCards($pdo),
         'thermostats' => queryThermostats($pdo),
         'timers' => (object)activeTimers($pdo),
         'climates' => (object)activePlugClimates($pdo),

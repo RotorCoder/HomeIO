@@ -50,6 +50,83 @@ function queryThermostats($pdo) {
     return $rows;
 }
 
+// One change to a thermostat: 'setpoint' (the temperature, for the mode it's in), 'mode', 'fan' or 'resume' (end a hold).
+// Used by its card and by scenes (shared/scenes.php). sourceType/sourceName: who, for Activity. delay: seconds to hold it back.
+function sensiCommand($pdo, $id, $action, $value, $sourceType, $sourceName, $delay = 0) {
+    ensureSensiTable($pdo);
+    $stmt = $pdo->prepare("SELECT * FROM sensi_thermostats WHERE id = ?");
+    $stmt->execute([$id]);
+    $thermostat = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$thermostat) {
+        throw new Exception('Thermostat not found');
+    }
+
+    switch ($action) {
+        case 'setpoint':
+            $mode = $thermostat['mode'] === 'aux' ? 'heat' : $thermostat['mode'];
+            if (!in_array($mode, ['heat', 'cool'], true)) {
+                throw new Exception('Switch to Heat or Cool to change the temperature');
+            }
+            $value = (int)$value;
+            [$low, $high] = SENSI_SETPOINT_RANGES[$mode];
+            if ($value < $low || $value > $high) {
+                throw new Exception(ucfirst($mode) . " temperature must be between $low and $high");
+            }
+            $event = ['set_temperature', ['target_temp' => $value, 'mode' => $mode, 'scale' => $thermostat['scale'] ?: 'f']];
+            $column = $mode === 'heat' ? 'heat_set' : 'cool_set';
+            break;
+        case 'mode':
+            if (!in_array($value, SENSI_MODES, true)) {
+                throw new Exception('Invalid mode');
+            }
+            $event = ['set_operating_mode', ['value' => $value]];
+            $column = 'mode';
+            break;
+        case 'fan':
+            if (!in_array($value, SENSI_FAN_MODES, true)) {
+                throw new Exception('Invalid fan mode');
+            }
+            $event = ['set_fan_mode', ['value' => $value]];
+            $column = 'fan';
+            break;
+        case 'resume':
+            // Sensi has no known "resume schedule" command, but switching the mode to Off and back
+            // ends a hold. The second command waits a few seconds so the thermostat takes the first.
+            $mode = $thermostat['mode'];
+            if (!in_array($mode, ['heat', 'cool', 'aux'], true)) {
+                throw new Exception('Only a Heat or Cool hold can be ended');
+            }
+            $queue = $pdo->prepare("
+                INSERT INTO command_queue (device, model, command, brand, not_before)
+                VALUES (?, 'sensi', ?, 'sensi', UNIX_TIMESTAMP() + ?)
+            ");
+            foreach ([['off', 0], [$mode, SENSI_RESUME_DELAY]] as [$step, $delay]) {
+                $queue->execute([$thermostat['id'], json_encode(['set_operating_mode', ['value' => $step, 'icd_id' => $thermostat['id']]]), $delay]);
+            }
+            $pdo->prepare("UPDATE sensi_thermostats SET state = JSON_SET(COALESCE(state, '{}'), '$.hold_mode', 'off') WHERE id = ?")
+                ->execute([$thermostat['id']]);
+            wakeCommandProcessor('sensi');
+            logActivity($pdo, $sourceType, $sourceName, 'thermostat', $thermostat['id'], $thermostat['name'], ['name' => 'resume']);
+            return;
+        default:
+            throw new Exception('Invalid action');
+    }
+    $event[1]['icd_id'] = $thermostat['id'];
+
+    $pdo->prepare("INSERT INTO command_queue (device, model, command, brand, not_before)
+                   VALUES (?, 'sensi', ?, 'sensi', IF(? > 0, UNIX_TIMESTAMP() + ?, NULL))")
+        ->execute([$thermostat['id'], json_encode($event), $delay, $delay]);
+    $pdo->prepare("UPDATE sensi_thermostats SET $column = ? WHERE id = ?")->execute([$value, $thermostat['id']]);
+    if ($column === 'fan') {
+        // Fan On runs for its timer (the thermostat's settings), then sensi-monitor puts it back to Auto
+        $pdo->prepare("UPDATE sensi_thermostats SET fan_off_at = IF(? = 'on', " . SENSI_FAN_OFF_AT_SQL . ", NULL) WHERE id = ?")
+            ->execute([$value, $thermostat['id']]);
+    }
+    wakeCommandProcessor('sensi');
+    logActivity($pdo, $sourceType, $sourceName, 'thermostat', $thermostat['id'], $thermostat['name'],
+        ['name' => $action, 'value' => $value]);
+}
+
 class SensiRoutes {
     private $app;
     private $config;
@@ -80,78 +157,7 @@ class SensiRoutes {
                 $pdo = getDatabaseConnection($config);
                 ensureSensiTable($pdo);
 
-                $stmt = $pdo->prepare("SELECT * FROM sensi_thermostats WHERE id = ?");
-                $stmt->execute([$data['id']]);
-                $thermostat = $stmt->fetch(PDO::FETCH_ASSOC);
-                if (!$thermostat) {
-                    throw new Exception('Thermostat not found');
-                }
-
-                $value = $data['value'];
-                switch ($data['action']) {
-                    case 'setpoint':
-                        $mode = $thermostat['mode'] === 'aux' ? 'heat' : $thermostat['mode'];
-                        if (!in_array($mode, ['heat', 'cool'], true)) {
-                            throw new Exception('Switch to Heat or Cool to change the temperature');
-                        }
-                        $value = (int)$value;
-                        [$low, $high] = SENSI_SETPOINT_RANGES[$mode];
-                        if ($value < $low || $value > $high) {
-                            throw new Exception(ucfirst($mode) . " temperature must be between $low and $high");
-                        }
-                        $event = ['set_temperature', ['target_temp' => $value, 'mode' => $mode, 'scale' => $thermostat['scale'] ?: 'f']];
-                        $column = $mode === 'heat' ? 'heat_set' : 'cool_set';
-                        break;
-                    case 'mode':
-                        if (!in_array($value, SENSI_MODES, true)) {
-                            throw new Exception('Invalid mode');
-                        }
-                        $event = ['set_operating_mode', ['value' => $value]];
-                        $column = 'mode';
-                        break;
-                    case 'fan':
-                        if (!in_array($value, SENSI_FAN_MODES, true)) {
-                            throw new Exception('Invalid fan mode');
-                        }
-                        $event = ['set_fan_mode', ['value' => $value]];
-                        $column = 'fan';
-                        break;
-                    case 'resume':
-                        // Sensi has no known "resume schedule" command, but switching the mode to Off and back
-                        // ends a hold. The second command waits a few seconds so the thermostat takes the first.
-                        $mode = $thermostat['mode'];
-                        if (!in_array($mode, ['heat', 'cool', 'aux'], true)) {
-                            throw new Exception('Only a Heat or Cool hold can be ended');
-                        }
-                        $queue = $pdo->prepare("
-                            INSERT INTO command_queue (device, model, command, brand, not_before)
-                            VALUES (?, 'sensi', ?, 'sensi', UNIX_TIMESTAMP() + ?)
-                        ");
-                        foreach ([['off', 0], [$mode, SENSI_RESUME_DELAY]] as [$step, $delay]) {
-                            $queue->execute([$thermostat['id'], json_encode(['set_operating_mode', ['value' => $step, 'icd_id' => $thermostat['id']]]), $delay]);
-                        }
-                        $pdo->prepare("UPDATE sensi_thermostats SET state = JSON_SET(COALESCE(state, '{}'), '$.hold_mode', 'off') WHERE id = ?")
-                            ->execute([$thermostat['id']]);
-                        wakeCommandProcessor('sensi');
-                        logActivity($pdo, 'user', requestUser($request), 'thermostat', $thermostat['id'], $thermostat['name'], ['name' => 'resume']);
-                        return sendSuccessResponse($response, ['message' => 'Resuming the schedule']);
-                    default:
-                        throw new Exception('Invalid action');
-                }
-                $event[1]['icd_id'] = $thermostat['id'];
-
-                $pdo->prepare("INSERT INTO command_queue (device, model, command, brand) VALUES (?, 'sensi', ?, 'sensi')")
-                    ->execute([$thermostat['id'], json_encode($event)]);
-                $pdo->prepare("UPDATE sensi_thermostats SET $column = ? WHERE id = ?")->execute([$value, $thermostat['id']]);
-                if ($column === 'fan') {
-                    // Fan On runs for its timer (the thermostat's settings), then sensi-monitor puts it back to Auto
-                    $pdo->prepare("UPDATE sensi_thermostats SET fan_off_at = IF(? = 'on', " . SENSI_FAN_OFF_AT_SQL . ", NULL) WHERE id = ?")
-                        ->execute([$value, $thermostat['id']]);
-                }
-                wakeCommandProcessor('sensi');
-                logActivity($pdo, 'user', requestUser($request), 'thermostat', $thermostat['id'], $thermostat['name'],
-                    ['name' => $data['action'], 'value' => $value]);
-
+                sensiCommand($pdo, $data['id'], $data['action'], $data['value'], 'user', requestUser($request));
                 return sendSuccessResponse($response, ['message' => 'Thermostat command queued']);
             } catch (Exception $e) {
                 return sendErrorResponse($response, $e);

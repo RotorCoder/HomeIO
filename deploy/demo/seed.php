@@ -204,7 +204,7 @@ $pdo->prepare("UPDATE sensi_thermostats SET temp = ?, humidity = ?, heat_set = ?
 
 // ---- Rooms, with what's on each tab (Favorites: a few of everything)
 // Favorites' cards in this order: the thermostat on top, the washer & dryer below it, then its devices
-$cardOrder = [2 => ['d:thermostat-demo-thermostat', 'd:laundry-card', 'd:camera-backyard', 'd:demo-lr-backlight', 'd:demo-tree']];
+$cardOrder = [2 => ['d:thermostat-demo-thermostat', 'd:scene-card-1', 'd:laundry-card', 'd:camera-backyard', 'd:demo-lr-backlight', 'd:demo-tree']];
 $insertRoom = $pdo->prepare("INSERT INTO rooms (id, room_name, tab_order, icon, devices, card_order, tab_icon) VALUES (?, ?, ?, ?, ?, ?, 1)");
 foreach ($rooms as $id => [$name, $icon, $order]) {
     $insertRoom->execute([$id, $name, $order, $icon, $json(array_values(array_unique($roomDevices[$id]))),
@@ -341,5 +341,20 @@ $settings = [
 ];
 $insertSetting = $pdo->prepare("REPLACE INTO settings (name, value) VALUES (?, ?)");  // --tick may have just written one
 foreach ($settings as $name => $value) $insertSetting->execute([$name, $json($value)]);
+
+// ---- Scenes (shared/scenes.php) and the card with their buttons, on Favorites
+require_once __DIR__ . '/../../shared/scenes.php';
+ensureSceneTables($pdo);
+$insertScene = $pdo->prepare("INSERT INTO scenes (id, name, icon, actions, sort_order) VALUES (?, ?, ?, ?, ?)");
+foreach ([
+    ['Movie night', 'fa-film', [['type' => 'group', 'id' => '1', 'do' => 'brightness', 'value' => 10],
+        ['type' => 'device', 'id' => 'demo-lr-backlight', 'do' => 'brightness', 'value' => 30], ['type' => 'device', 'id' => 'demo-soundbar', 'do' => 'on']]],
+    ['Bedtime', 'fa-moon', [['type' => 'group', 'id' => '1', 'do' => 'off'], ['type' => 'device', 'id' => 'demo-lr-backlight', 'do' => 'off'],
+        ['type' => 'device', 'id' => 'demo-tree', 'do' => 'off'], ['type' => 'device', 'id' => 'demo-fireplace', 'do' => 'off'],
+        ['type' => 'device', 'id' => 'demo-bed-lamp', 'do' => 'brightness', 'value' => 10]]],
+    ['Good morning', 'fa-sun', [['type' => 'group', 'id' => '1', 'do' => 'brightness', 'value' => 100],
+        ['type' => 'device', 'id' => 'demo-tree', 'do' => 'on'], ['type' => 'device', 'id' => 'demo-bed-lamp', 'do' => 'brightness', 'value' => 60]]],
+] as $i => [$name, $icon, $actions]) $insertScene->execute([$i + 1, $name, $icon, $json($actions), $i + 1]);
+$pdo->prepare("INSERT INTO scene_cards (id, name, rooms, scenes, sort_order) VALUES (1, 'Scenes', ?, ?, 1)")->execute([$json([2]), $json([1, 2, 3])]);
 
 echo "Demo seeded: " . count($devices) . " devices, " . count($sensors) . " sensors, " . count($rooms) . " rooms\n";

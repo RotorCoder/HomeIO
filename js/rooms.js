@@ -277,7 +277,8 @@ async function loadRoomDeviceList(roomId) {
             section('Thermostats', thermostats.map(t => item('thermostat', t.id, t.name, t.rooms || []))) +
             section('Cards', [item('laundry', 'laundry-card', 'Washer & Dryer', laundryCardData.rooms || [],
                 'Shows when each is running or done'),
-                item('fridge', 'fridge-card', 'Refrigerator', fridgeCardData.rooms || [], 'The refrigerator and freezer temperatures')]) +
+                item('fridge', 'fridge-card', 'Refrigerator', fridgeCardData.rooms || [], 'The refrigerator and freezer temperatures'),
+                ...sceneCardData.map(card => item('scene-card', card.id, card.name, card.rooms, `Scenes: ${card.scenes.map(s => s.name).join(', ') || 'none yet'}`))]) +
             cameraPickerSection(cameraList.map(c => item('camera', c.id, c.name, c.rooms || []).replace('device-picker-item"', `device-picker-item" data-camera-id="${escapeHtml(c.id)}"`)), here);
         filterRoomPicker();
 
@@ -421,6 +422,10 @@ async function saveRoomDeviceSelection() {
                 const current = (fridgeCardData.rooms || []).map(Number);
                 if (cb.checked === current.includes(roomId)) continue;
                 requests.push(await saveFridgeCard({ rooms: toggleRoom(current, cb.checked) }));
+            } else if (cb.dataset.kind === 'scene-card') {
+                const card = sceneCardData.find(c => c.id === Number(cb.value));
+                if (!card || cb.checked === card.rooms.includes(roomId)) continue;
+                requests.push(await saveSceneCardRooms(card.id, toggleRoom(card.rooms, cb.checked)));
             } else if (cb.dataset.kind === 'camera') {
                 const camera = cameraList.find(c => c.id === cb.value);
                 if (!camera || cb.checked === (camera.rooms || []).map(Number).includes(roomId)) continue;
@@ -937,6 +942,10 @@ async function removeFromRoom(roomId, index) {
             response = await saveLaundryCard({ rooms: without(laundryCardData.rooms) });
         } else if (item.key === 'd:fridge-card') {
             response = await saveFridgeCard({ rooms: without(fridgeCardData.rooms) });
+        } else if (item.key.startsWith('d:scene-card-')) {
+            const card = sceneCardData.find(c => c.id === Number(item.key.slice('d:scene-card-'.length)));
+            if (!card) throw new Error('Card not found');
+            response = await saveSceneCardRooms(card.id, without(card.rooms));
         } else if (item.key.startsWith('d:camera-')) {
             const camera = cameraList.find(c => c.id === item.key.slice('d:camera-'.length));
             if (!camera) throw new Error('Camera not found');

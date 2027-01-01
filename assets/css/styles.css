@@ -2089,8 +2089,8 @@ body {
 
 .tab-content .config-content .config-button {
     background-color: white;
-    /* The whole menu above the room bar without scrolling: its six rows share what the headings and gaps leave */
-    height: clamp(3.4rem, calc((100svh - 222px - var(--tabbar-height, 6.5rem)) / 6), 4.75rem);
+    /* The whole menu above the room bar without scrolling: its seven rows share what the headings and gaps leave */
+    height: clamp(2.8rem, calc((100svh - 230px - var(--tabbar-height, 6.5rem)) / 7), 4.75rem);
     padding: 0 .25rem;
     justify-content: center;
     border: none;
@@ -12430,4 +12430,295 @@ body > #signal-popup ~ .data-table-popup {
 	box-sizing: border-box;
 	width: 100%;
 	margin-top: .25rem;
+}
+
+/* ---- Scenes (js/scenes.js) */
+
+/* A scene card: its name, then a button for each scene, as many to a row as fit */
+.device-card.scene-card {
+	height: auto;
+	min-height: 99px;
+	padding: .5rem .6rem .6rem;
+	box-sizing: border-box;
+}
+.scene-card > .device-icon {
+	display: none;  /* only for the room's card list */
+}
+.scene-card .device-details {
+	flex: none;
+	padding-right: 2rem;
+}
+.scene-card .device-details h3 {
+	margin: 0 0 .4rem .15rem;
+}
+.scene-card .config-btn {
+	top: .2rem;
+	right: .4rem;
+	transform: none;
+}
+.scene-buttons {
+	display: grid;
+	flex: 1;
+	grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+	gap: .4rem;
+}
+.scene-btn {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: .3rem;
+	min-width: 0;
+	min-height: 3.6rem;
+	padding: .4rem .3rem;
+	border: 1px solid #e5e7eb;
+	border-radius: 8px;
+	background: #f9fafb;
+	color: #374151;
+	font: inherit;
+	font-size: .85rem;
+	cursor: pointer;
+	transition: background-color .2s, border-color .2s;
+}
+.scene-btn:active {
+	background: #e5e7eb;
+}
+.scene-btn.active {
+	border-color: #16a34a;
+	background: #dcfce7;
+	color: #15803d;
+}
+.scene-btn:disabled {
+	cursor: default;
+}
+.scene-btn-icon {
+	font-size: 1.25rem;
+	line-height: 1;
+}
+.scene-btn-icon svg.custom-icon {
+	width: auto;
+	height: 1.6rem;
+}
+.scene-popup .room-order-icon {
+	width: 2rem;
+}
+.scene-popup .room-order-icon svg.custom-icon {
+	width: 2rem;
+	height: auto;
+}
+.scene-btn-name {
+	max-width: 100%;
+	overflow-wrap: anywhere;
+	line-height: 1.15;
+}
+.scene-none {
+	margin: 0;
+	color: #6b7280;
+	font-size: .85rem;
+}
+
+/* Configuration > Scenes and its editors */
+.scene-popup .popup-content {
+	padding: 1rem .75rem;
+}
+.scene-popup .popup-content > * {
+	max-width: 600px;
+	margin-right: auto;
+	margin-left: auto;
+}
+.scene-popup .popup-content > .room-input {
+	display: block;
+	box-sizing: border-box;
+}
+#scene-edit-popup {
+	z-index: 1003;  /* over a card's settings, under the icon picker */
+}
+#scene-devices-popup {
+	z-index: 1004;
+}
+#scene-card-popup {
+	z-index: 1002;
+}
+.scene-section + .scene-section {
+	margin-top: 1.5rem;
+}
+.scene-section-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin: 1rem auto .5rem;
+}
+.scene-section > .scene-section-head {
+	margin-top: 0;
+}
+.scene-section-head h4 {
+	margin: 0;
+	color: #374151;
+}
+.scene-row {
+	gap: .25rem;
+	padding-left: .5rem;
+}
+.scene-row-open {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: .6rem;
+	min-width: 0;
+	min-height: 2.75rem;
+	padding: 0 .25rem;
+	border: none;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+.scene-row-open input {
+	flex: none;
+	width: 22px;
+	height: 22px;
+	margin: 0;
+}
+.scene-row-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+}
+.scene-row-text strong,
+.scene-row-text small {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.scene-row-text strong {
+	font-weight: 500;
+}
+.scene-row-text small {
+	color: #6b7280;
+}
+.scene-device {
+	margin-bottom: .6rem;
+	padding: .5rem .6rem .6rem;
+	border-radius: 8px;
+	background: white;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, .1);
+}
+.scene-device-head {
+	display: flex;
+	align-items: center;
+	gap: .6rem;
+	margin-bottom: .4rem;
+}
+.scene-device-head .scene-row-text small {
+	white-space: normal;
+}
+.scene-device .device-controls {
+	height: 2.6rem;
+}
+.scene-device .device-controls .btn:first-child {
+	border-radius: 8px 0 0 8px;
+}
+.scene-device .device-controls .btn:last-child {
+	border-radius: 0 8px 8px 0;
+}
+.scene-more {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .6rem;
+	margin-top: .6rem;
+}
+.scene-more > .config-icon-reset,
+.scene-color .config-icon-reset {
+	margin: 0;
+}
+.scene-level {
+	display: flex;
+	flex: 1 1 100%;
+	align-items: center;
+	gap: .75rem;
+}
+.scene-level input {
+	flex: 1;
+	min-width: 0;
+	accent-color: #16a34a;
+}
+.scene-level span {
+	width: 3rem;
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+.scene-temp {
+	display: flex;
+	align-items: center;
+	gap: .75rem;
+}
+.scene-temp strong {
+	min-width: 3rem;
+	text-align: center;
+	font-size: 1.15rem;
+}
+.scene-fans {
+	flex: 1 1 12rem;
+}
+.scene-color {
+	display: flex;
+	flex: 1 1 100%;
+	align-items: center;
+	justify-content: space-between;
+}
+.scene-color label {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+}
+.scene-color input {
+	width: 3rem;
+	height: 2.25rem;
+	padding: 2px;
+	border: 1px solid #d1d5db;
+	border-radius: 6px;
+	background: none;
+}
+.scene-capture {
+	margin-top: .25rem;
+}
+.scene-delete {
+	margin-right: auto;
+	padding: .5rem .75rem;
+	border: none;
+	background: none;
+	color: #dc2626;
+	font: inherit;
+	cursor: pointer;
+}
+html[data-theme="dark"] .scene-btn {
+	border-color: var(--d-border);
+	background: rgba(255, 255, 255, .04);
+	color: var(--d-text);
+}
+html[data-theme="dark"] .scene-btn.active {
+	border-color: #16a34a;
+	background: rgba(22, 163, 74, .2);
+	color: #86efac;
+}
+html[data-theme="dark"] .scene-device {
+	background: var(--d-surface);
+	color: var(--d-text);
+	box-shadow: none;
+}
+html[data-theme="dark"] .scene-section-head h4 {
+	color: var(--d-text);
+}
+html[data-theme="dark"] .scene-row-text small,
+html[data-theme="dark"] .scene-none {
+	color: var(--d-muted);
+}
+html[data-theme="dark"] .scene-color input {
+	border-color: var(--d-border);
+}
+html[data-theme="dark"] .scene-delete {
+	color: #fca5a5;
 }

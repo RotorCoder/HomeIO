@@ -921,6 +921,7 @@ const SETTINGS_ITEMS = [
     { group: 'home', icon: 'fa-list', label: 'Devices', action: 'showDefaultRoomDevices()' },
     { group: 'home', icon: 'fa-home', label: 'Rooms', action: 'showRoomManagement()' },
     { group: 'home', icon: 'fa-layer-group', label: 'Groups', action: 'showGroupManagement()' },
+    { group: 'home', icon: 'fa-wand-magic-sparkles', label: 'Scenes', action: 'showScenes()' },  // js/scenes.js
     { group: 'home', icon: 'fa-gamepad', label: 'Remotes', action: 'showRemoteManagement()' },
     { group: 'home', icon: 'fa-video', label: 'Cameras', action: 'showCameras()', tabBar: true, rooms: true, page: 'cameras' },
     { group: 'home', icon: 'fa-clock', label: 'Automations', action: 'showScheduleManager()' },
