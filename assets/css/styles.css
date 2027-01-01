@@ -11573,7 +11573,7 @@ html[data-theme="dark"] .history-graph {
 	stroke-width: 1.1;
 	stroke-linecap: round;
 	stroke-linejoin: round;
-	transform-origin: 15px 22.6px;
+	transform-origin: 12px 23.2px;
 }
 
 .compact-fridge.on {
@@ -11582,6 +11582,10 @@ html[data-theme="dark"] .history-graph {
 
 .compact-fridge.on .fr-door {
 	fill: #15171b;
+}
+
+.compact-fridge.on .fr-side {
+	fill: #1f2227;
 }
 
 .compact-fridge.on .fr-top {

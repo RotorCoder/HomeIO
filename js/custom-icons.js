@@ -51,7 +51,7 @@ const CUSTOM_ICONS = {
         terms: 'shelf floor lamp etagere tower column standing light',
         svg: () => `
             <svg class="custom-icon shelf-lamps" viewBox="0 0 16 34" role="img" aria-label="Shelf lamp">
-                ${shelfLampSvg(4, 1, 8, 32)}
+                ${shelfLampSvg(2, 4, 7.6, 29, 4.4)}
             </svg>`
     },
     // Two of them either side of a TV on a low, long TV stand
@@ -203,20 +203,19 @@ const CUSTOM_ICONS = {
         terms: 'car battery charger trickle maintainer tender jumper clamps automotive 12v',
         svg: () => `
             <svg class="custom-icon battery-charger" viewBox="0 0 34 34" role="img" aria-label="Car battery charger">
-                <path class="bc-case" d="M3 15.5 H31 V31 Q31 32.2 29.8 32.2 H4.2 Q3 32.2 3 31 Z" />
-                <rect class="bc-level" x="4.2" y="19.6" width="25.6" height="11.6" />
-                <path class="bc-line" d="M3 15.5 H31 V31 Q31 32.2 29.8 32.2 H4.2 Q3 32.2 3 31 Z M3 18.9 H31" />
-                <path class="bc-line thin" d="M7 15.3 V13.2 H11.6 V15.3 M22.4 15.3 V13.2 H27 V15.3" />
-                <path class="bc-cable bc-red" d="M9.3 8.6 C9.3 3.6 15.6 6 15.6 1.4" />
-                <path class="bc-cable bc-black" d="M24.7 8.6 C24.7 3.6 18.4 6 18.4 1.4" />
-                <path class="bc-clamp bc-red" d="M7.6 8.2 H11 L12 13 H6.6 Z" />
-                <path class="bc-clamp bc-black" d="M23 8.2 H26.4 L27.4 13 H22 Z" />
-                <path class="bc-mark" d="M6.6 25.4 H11 M8.8 23.2 V27.6 M23 25.4 H27.4" />
-                <path class="bc-bolt" d="M18.2 20.4 L13.6 26.2 H16.6 L15.6 30.4 L20.4 24.4 H17.4 Z" />
+                <path class="bc-case" d="M2 17 L8 12.4 H31.6 V27 L25.6 32.2 H3.2 Q2 32.2 2 31 Z" />
+                <rect class="bc-level" x="3.2" y="20.9" width="21.4" height="10.3" />
+                <path class="bc-line" d="M2 17 H25.6 V32.2 H3.2 Q2 32.2 2 31 Z M2 17 L8 12.4 H31.6 L25.6 17 M31.6 12.4 V27 L25.6 32.2 M2 20.3 H25.6 L31.6 15.7" />
+                <path class="bc-cable bc-red" d="M9.6 8 C9.6 3 15.6 5.4 15.6 .8" />
+                <path class="bc-cable bc-black" d="M24.4 8 C24.4 3 18.4 5.4 18.4 .8" />
+                <path class="bc-clamp bc-red" d="M7.9 7.6 H11.3 L12.3 14.6 H6.9 Z" />
+                <path class="bc-clamp bc-black" d="M22.7 7.6 H26.1 L27.1 14.6 H21.7 Z" />
+                <path class="bc-mark" d="M4.8 26 H9.2 M7 23.8 V28.2 M18.4 26 H22.8" />
+                <path class="bc-bolt" d="M15 21 L10.4 26.6 H13.4 L12.4 30.8 L17.2 24.8 H14.2 Z" />
             </svg>`
     },
     // The shop's compact refrigerator (a black Danby): its bowed door with the grip along the top, the oval badge, the top
-    // hinge and the blue sticker, its top seen from above. Its compressor running, a snowflake turns on the door; its
+    // hinge and the blue sticker, turned like the washer and dryer. Its compressor running, a snowflake turns on the door; its
     // heating pad on, warmth rises there instead (styles.css .appliance-cooling / -heating, js/devices.js applianceIconClass).
     'fa-refrigerator-compact': {
         label: 'compact refrigerator',
@@ -224,15 +223,16 @@ const CUSTOM_ICONS = {
         terms: 'refrigerator fridge mini compact bar beer drinks cooler freezer shop garage',
         svg: () => `
             <svg class="custom-icon compact-fridge" viewBox="0 0 30 34" role="img" aria-label="Refrigerator">
-                <path class="fr-line fr-top" d="M5 7.4 L8.2 3 H22.6 L25 7.4 Q15 9.6 5 7.4 Z" />
-                <path class="fr-line fr-door" d="M5 7.4 Q15 9.6 25 7.4 V30.4 Q15 32.6 5 30.4 Z" />
-                <path class="fr-line thin" d="M5.6 12.2 Q15 14.4 24.4 12.2 M7.7 16.2 V27.4" />
-                <path class="fr-line fr-hinge" d="M21.3 5.6 L23.2 6.3" />
-                <ellipse class="fr-badge" cx="15" cy="10.9" rx="2.8" ry="1" />
-                <rect class="fr-sticker" x="20.6" y="15" width="2.2" height="2.2" rx=".3" />
-                <path class="fr-heat" d="M11.4 26.4 q-1.7 -1.9 0 -3.8 t0 -3.8 M15 26.4 q-1.7 -1.9 0 -3.8 t0 -3.8 M18.6 26.4 q-1.7 -1.9 0 -3.8 t0 -3.8" />
+                <path class="fr-line fr-side" d="M21 8.8 L26.6 3.6 V25.2 L21 30.6 Z" />
+                <path class="fr-line fr-top" d="M3 8.8 L8.6 3.6 H26.6 L21 8.8 Q12 10.8 3 8.8 Z" />
+                <path class="fr-line fr-door" d="M3 8.8 Q12 10.8 21 8.8 V30.6 Q12 32.6 3 30.6 Z" />
+                <path class="fr-line thin" d="M3.6 13.5 Q12 15.5 20.4 13.5 M5.7 17.4 V28" />
+                <path class="fr-line fr-hinge" d="M19.4 6.2 L21.2 6.6" />
+                <ellipse class="fr-badge" cx="12" cy="12.2" rx="2.7" ry="1" />
+                <rect class="fr-sticker" x="16.9" y="16.2" width="2.2" height="2.2" rx=".3" />
+                <path class="fr-heat" d="M8.4 27 q-1.7 -1.9 0 -3.8 t0 -3.8 M12 27 q-1.7 -1.9 0 -3.8 t0 -3.8 M15.6 27 q-1.7 -1.9 0 -3.8 t0 -3.8" />
                 <g class="fr-snow">
-                    ${[0, 60, 120, 180, 240, 300].map(a => `<path transform="rotate(${a} 15 22.6)" d="M15 22.6 V18 M13.6 18.8 L15 20.2 L16.4 18.8" />`).join('')}
+                    ${[0, 60, 120, 180, 240, 300].map(a => `<path transform="rotate(${a} 12 23.2)" d="M12 23.2 V18.6 M10.6 19.4 L12 20.8 L13.4 19.4" />`).join('')}
                 </g>
             </svg>`
     },
@@ -265,11 +265,12 @@ const CUSTOM_ICONS = {
         terms: 'plant shelf grow lights plants shelves rack garden',
         svg: () => `
             <svg class="custom-icon plant-shelf" viewBox="0 0 32 32" role="img" aria-label="Plant shelf">
-                ${[[3.6, 10.6], [12.6, 19.6], [21.6, 28.6]].map(([bar, shelf]) =>
-                    `<path class="shelf-glow" d="M7 ${bar + 1.2} H25 L27 ${shelf} H5 Z" />`).join('')}
-                <path class="shelf-frame" d="M4 2 V30.5 M28 2 V30.5 M4 2.5 H28 M4 11 H28 M4 20 H28 M4 29 H28" />
-                ${[3.6, 12.6, 21.6].map(y => `<rect class="shelf-bar" x="7" y="${y}" width="18" height="1.3" rx=".6" />`).join('')}
-                ${[[10, 11], [21, 11], [15.5, 20], [9, 29], [22.5, 29]].map(([x, y]) => plantSvg(x, y)).join('')}
+                ${[[6.6, 13.6], [14.8, 21.8], [23, 30]].map(([bar, shelf]) =>
+                    `<path class="shelf-glow" d="M6 ${bar + 1.2} H20 L22.5 ${shelf} H3.5 Z" />`).join('')}
+                <path class="shelf-frame" d="M3 5.4 V30.6 M23 5.4 V30.6 M28.8 1.6 V26.6 M3 5.4 L8.8 1.6 H28.8 M3 5.4 H23 L28.8 1.6
+                    ${[13.6, 21.8, 30].map(y => `M3 ${y} H23 L28.8 ${+(y - 3.8).toFixed(1)}`).join(' ')}" />
+                ${[6.6, 14.8, 23].map(y => `<rect class="shelf-bar" x="6" y="${y}" width="14" height="1.2" rx=".6" />`).join('')}
+                ${[[8, 13.6], [17.6, 13.6], [13, 21.8], [7.6, 30], [18.4, 30]].map(([x, y]) => plantSvg(x, y)).join('')}
             </svg>`
     },
     // The house (a low ranch with a porch gable and chimney) with a string of coloured bulbs along its roofline,
@@ -299,15 +300,20 @@ function tableLampSvg(x, y, scale = 1) {
         <path class="lamp-base" d="M${x - k(4.5)} ${neck + k(2.5)} H${x + k(4.5)} Q${x + k(4)} ${neck} ${x} ${neck} Q${x - k(4)} ${neck} ${x - k(4.5)} ${neck + k(2.5)} Z" />`;
 }
 
-// One shelf lamp, its frame w wide and h tall with its top left at x, y: a glow around the box shade, the shade
-// (the top third), and the frame with its shelves
-function shelfLampSvg(x, y, w, h) {
-    const shade = y + h * .34, r = x + w, b = y + h;
-    const shelves = [.58, .8].map(f => +(y + h * f).toFixed(2));
+// One shelf lamp, its front w wide and h tall with its top left at x, y: a glow around the box shade, the shade (the top
+// third), and the frame with its shelves. With a depth it's turned like the washer and dryer, its top and right side
+// showing; without, it's seen straight on.
+function shelfLampSvg(x, y, w, h, depth = 0) {
+    const n = v => +v.toFixed(2);
+    const shade = n(y + h * .34), r = n(x + w), b = y + h;
+    const back = n(r + depth), up = n(depth * .68);
+    const shelves = [.58, .8].map(f => n(y + h * f));
+    const sides = !depth ? '' : ` M${x} ${y} L${n(x + depth)} ${n(y - up)} H${back} V${n(b - up)} L${r} ${b} M${r} ${y} L${back} ${n(y - up)}
+        ${[shade, ...shelves].map(s => `M${r} ${s} L${back} ${n(s - up)}`).join(' ')}`;
     return `
-        <rect class="lamp-glow" x="${x - 2}" y="${y - 2}" width="${w + 4}" height="${+(shade - y + 4).toFixed(2)}" rx="2" />
-        <rect class="lamp-shade" x="${x}" y="${y}" width="${w}" height="${+(shade - y).toFixed(2)}" />
-        <path class="lamp-frame" d="M${x} ${y} H${r} V${b} H${x} Z M${x} ${shade} H${r} ${shelves.map(s => `M${x} ${s} H${r}`).join(' ')}" />`;
+        <rect class="lamp-glow" x="${x - 2}" y="${n(y - up - 2)}" width="${n(w + depth + 4)}" height="${n(shade - y + up + 4)}" rx="2" />
+        <path class="lamp-shade" d="M${x} ${y} L${n(x + depth)} ${n(y - up)} H${back} V${n(shade - up)} L${r} ${shade} H${x} Z" />
+        <path class="lamp-frame" d="M${x} ${y} H${r} V${b} H${x} Z M${x} ${shade} H${r} ${shelves.map(s => `M${x} ${s} H${r}`).join(' ')}${sides}" />`;
 }
 
 // A small potted plant standing on a shelf at y (centred on x): a pot and three leaves
