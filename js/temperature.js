@@ -326,6 +326,8 @@ async function loadTempHistory() {
         const deviceTab = document.querySelector('#history-tabs [data-tab="device"]');
         if (deviceTab) deviceTab.innerHTML = acSensor || !has('battery') ? '<i class="fas fa-wifi"></i> Signal'
             : '<i class="fas fa-battery-three-quarters"></i> Battery &amp; Signal';
+        const climateTab = document.querySelector('#history-tabs [data-tab="climate"]');
+        if (climateTab) climateTab.innerHTML = `<i class="fas fa-temperature-half"></i> ${has('humidity') || !hourlyData.length ? 'Temp &amp; Humidity' : 'Temperature'}`;
         // Settings for any sensor (not the thermostat: its settings are on its own card)
         const settingsPanel = document.getElementById('history-settings');
         const settingsTab = document.querySelector('#history-tabs [data-tab="settings"]');
@@ -978,6 +980,12 @@ function sensorSettingsHtml(therm, rooms) {
                             <input type="checkbox" class="window-inside-check" data-mac="${escapeHtml(therm.mac)}" data-onchange="toggleWindowSensor(this)">
                             <i class="fas fa-wind"></i> Use for window indicator
                         </label>`}
+                        ${therm.has_humidity ? `
+                        <label class="window-inside-toggle" title="Leaves its humidity out of its readings, graphs and tables. It's still recorded.">
+                            <input type="checkbox" class="sensor-humidity-check" ${therm.humidity_hidden ? 'checked' : ''}
+                                   data-onchange="setHumidityHidden('${escapeHtml(therm.mac)}', this)">
+                            <i class="fas fa-droplet-slash"></i> Hide humidity
+                        </label>` : ''}
                         <label class="window-inside-toggle" title="Stops this sensor turning on the warning on the Sensors menu. The warning on this card stays.">
                             <input type="checkbox" class="sensor-mute-check" ${therm.alert_muted ? 'checked' : ''}
                                    data-onchange="muteSensorAlert('${escapeHtml(therm.mac)}', this.checked)">
@@ -1186,6 +1194,24 @@ async function setSensorHidden(mac, hidden) {
         loadInitialData();      // room headers
         loadWindowAdvice();     // window indicator
     } catch (error) {
+        showError('Failed to change the sensor: ' + error.message);
+    }
+}
+
+// Leave a sensor's humidity out of its readings, graphs and tables (one in the refrigerator, say), or show it again
+async function setHumidityHidden(mac, box) {
+    const hidden = box.checked;
+    try {
+        const response = await apiFetch('update-thermometer', {
+            method: 'POST',
+            body: JSON.stringify({ mac, humidity_hidden: hidden })
+        });
+        if (!response.success) throw new Error(response.error || 'Failed to save');
+        if (document.getElementById('thermometer-list')) await loadThermometerList();
+        if (document.getElementById('history-popup')?.style.display === 'block') loadTempHistory();
+        loadInitialData();  // room headers
+    } catch (error) {
+        box.checked = !hidden;
         showError('Failed to change the sensor: ' + error.message);
     }
 }

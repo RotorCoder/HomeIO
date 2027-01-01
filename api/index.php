@@ -136,6 +136,17 @@ function hiddenSensorMacs($pdo) {
     return json_decode(getSetting($pdo, 'sensor_hidden') ?? '[]', true) ?: [];
 }
 
+// Sensors whose humidity is hidden (their settings; e.g. one in the refrigerator): it's still recorded, but left out of
+// the readings, graphs and tables the site shows. Conditions and plugs that read it still can.
+function hiddenHumidityMacs($pdo) {
+    return json_decode(getSetting($pdo, 'sensor_humidity_hidden') ?? '[]', true) ?: [];
+}
+
+// A sensor's history rows without their humidity
+function withoutHumidity(array $rows) {
+    return array_map(fn($row) => array_merge($row, ['humidity' => null]), $rows);
+}
+
 // Who made a request, for the Activity log: the logged-in user api-proxy passes along, else "API"
 function requestUser(Request $request) {
     return substr($request->getHeaderLine('X-HomeIO-User'), 0, 50) ?: 'API';
@@ -2349,6 +2360,7 @@ $app->get('/thermometer-list', function (Request $request, Response $response) u
         // Bluetooth receivers write the thermometers table)
         $muted = json_decode(getSetting($pdo, 'sensor_alert_muted') ?? '[]', true) ?: [];
         $hidden = hiddenSensorMacs($pdo);
+        $humidityHidden = hiddenHumidityMacs($pdo);
         $hueExtras = hueSensorExtras($pdo);  // Hue motion sensors: motion and light level too
         // Air conditioners' sensors (shared/lg.php): the unit's Wi-Fi MAC as their address
         $acAddresses = [];
@@ -2362,6 +2374,9 @@ $app->get('/thermometer-list', function (Request $request, Response $response) u
             if ($thermometer['lqi_via']) $thermometer['lqi_via'] = $zigbeeNames[$thermometer['lqi_via']] ?? 'the dongle';
             $thermometer['alert_muted'] = in_array($thermometer['mac'], $muted, true);
             $thermometer['hidden'] = in_array($thermometer['mac'], $hidden, true);
+            $thermometer['has_humidity'] = $thermometer['humidity'] !== null;
+            $thermometer['humidity_hidden'] = in_array($thermometer['mac'], $humidityHidden, true);
+            if ($thermometer['humidity_hidden']) $thermometer['humidity'] = null;
             $thermometer['outside'] = $outside[$thermometer['mac']] ?? null;  // null: not said (the page goes by its name)
             $thermometer['rooms'] = sensorRoomList($thermometer['rooms']);  // every room showing its reading
         }
@@ -2403,6 +2418,13 @@ $app->post('/update-thermometer', function (Request $request, Response $response
                 $hidden[] = $data['mac'];
             }
             setSetting($pdo, 'sensor_hidden', json_encode($hidden));
+        }
+
+        // humidity_hidden alone leaves its humidity out of what the site shows (hiddenHumidityMacs), or shows it again
+        if (array_key_exists('humidity_hidden', $data)) {
+            $hidden = array_values(array_diff(hiddenHumidityMacs($pdo), [$data['mac']]));
+            if ($data['humidity_hidden']) $hidden[] = $data['mac'];
+            setSetting($pdo, 'sensor_humidity_hidden', json_encode($hidden));
         }
 
         // Inside the house or outside it (Sensors, in two sections): settings sensor_outside, mac => true / false
@@ -2526,6 +2548,7 @@ $app->get('/thermometer-history', function (Request $request, Response $response
         $device = $stmt->fetch(PDO::FETCH_ASSOC);
         
         $name = $device ? ($device['display_name'] ?: $device['name']) : 'Unknown Device';
+        $noHumidity = in_array($mac, hiddenHumidityMacs($pdo), true);
 
         // 7, 30 and 90 days: averaged here from the 15-minute summary (shared/sensor_history.php), in the buckets the chart
         // draws (sensorHistoryBucket), instead of sending every reading (30 days was 40,000 of them, 3.8 MB).
@@ -2566,6 +2589,10 @@ $app->get('/thermometer-history', function (Request $request, Response $response
                     if ($row = $exact->fetch(PDO::FETCH_ASSOC)) $stats[$field][$which] = ['value' => (float)$row['value'], 'timestamp' => $row['timestamp']];
                 }
             }
+            if ($noHumidity) {
+                $history = withoutHumidity($history);
+                unset($stats['humidity']);
+            }
             return sendSuccessResponse($response, ['history' => $history, 'stats' => (object)$stats,
                 'averaged_minutes' => $hours >= 8760 ? 1440 : ($hours >= 2160 ? 720 : ($hours >= 720 ? 240 : 60)), 'device_name' => $name]);
         }
@@ -2603,9 +2630,10 @@ $app->get('/thermometer-history', function (Request $request, Response $response
         }
         
         $stmt->execute([$mac, $period['from'], $period['to']]);
+        $history = $stmt->fetchAll(PDO::FETCH_ASSOC);
         
         return sendSuccessResponse($response, [
-            'history' => $stmt->fetchAll(PDO::FETCH_ASSOC),
+            'history' => $noHumidity ? withoutHumidity($history) : $history,
             'device_name' => $name
         ]);
     } catch (Exception $e) {
@@ -2676,7 +2704,11 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
         // the time of an extreme is the start of its bucket
         $history = [];
         $stats = [];
+        $humidityHidden = hiddenHumidityMacs($pdo);
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $record) {
+            if (in_array($record['mac'], $humidityHidden, true)) {
+                $record = array_merge($record, ['humidity' => null, 'humidity_min' => null, 'humidity_max' => null, 'humidity_sum' => 0, 'humidity_n' => 0]);
+            }
             $history[] = [
                 'device_name' => $record['device_name'],
                 'mac' => $record['mac'],
@@ -2715,6 +2747,8 @@ $app->get('/all-thermometer-history', function (Request $request, Response $resp
                    DATE_FORMAT(updated, '%Y-%m-%d %H:%i') as updated
             FROM thermometers
         ")->fetchAll(PDO::FETCH_ASSOC), fn($sensor) => !in_array($sensor['mac'], $hiddenSensors, true)));
+        foreach ($sensors as &$sensor) if (in_array($sensor['mac'], $humidityHidden, true)) $sensor['humidity'] = null;
+        unset($sensor);
 
         // Change over the last hour: the last 15 minutes against an hour before that
         $stmt = $pdo->prepare("
@@ -2866,6 +2900,7 @@ function queryRoomTemperatures($pdo, $room = null) {
     $stmt->execute();
     $byRoom = [];
     $hidden = hiddenSensorMacs($pdo);
+    $humidityHidden = hiddenHumidityMacs($pdo);
     $add = function ($row) use (&$byRoom, $room) {
         $rooms = sensorRoomList($row['rooms']);
         unset($row['rooms']);
@@ -2874,6 +2909,7 @@ function queryRoomTemperatures($pdo, $room = null) {
         }
     };
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        if (in_array($row['mac'], $humidityHidden, true)) $row['humidity'] = null;
         if (!in_array($row['mac'], $hidden, true)) $add($row);
     }
     // The thermostat reads in its rooms too, after their thermometers; "thermostat:<id>" tells the page to open the

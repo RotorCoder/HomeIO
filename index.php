@@ -118,7 +118,7 @@ curl_close($curl);
         <script src="js/comfort-zones.js?v=202612250030"></script>
         <script src="js/data-table.js?v=202612281945"></script>
         <script src="js/choice-popup.js?v=202612301730"></script>
-        <script src="js/temperature.js?v=202612301730"></script>
+        <script src="js/temperature.js?v=202612312355"></script>
         <script src="js/signal-history.js?v=202612301930"></script>
         <script src="js/all-temps.js?v=202612301530"></script>
         <script src="js/zone-settings.js?v=202612250000"></script>
