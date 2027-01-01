@@ -107,8 +107,8 @@ function fridgeHalfHtml(half) {
         </div>`;
 }
 
-// The hidden name and icon are what the room's card list shows; the gear opens the settings (on phones too: here a tap
-// on either half opens that sensor)
+// The hidden name and icon are what the room's card list shows; the gear opens the settings; on a phone, press and hold
+// (js/devices.js setupHoldToConfig): a tap on either half opens that sensor
 function fridgeCardHtml() {
     return `
         <div id="fridge-card" class="device-card laundry-card">
@@ -117,7 +117,7 @@ function fridgeCardHtml() {
                 <div class="device-details"><h3>Refrigerator</h3></div>
             </div>
             <div class="laundry-halves">${FRIDGE_HALVES.map(fridgeHalfHtml).join('')}</div>
-            <button data-onclick="showFridgeEditor()" class="config-btn laundry-config fridge-config" aria-label="Refrigerator settings">
+            <button data-onclick="showFridgeEditor()" class="config-btn laundry-config" aria-label="Refrigerator settings">
                 <i class="fas fa-cog"></i>
             </button>
         </div>`;

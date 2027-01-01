@@ -1041,6 +1041,49 @@ function updateDeviceUI(deviceId, state, targetElement = null) {
     });
 })();
 
+// Press and hold on a card whose halves take the tap themselves (Washer & Dryer, Refrigerator) opens its settings on a
+// touch screen, where its gear is hidden. Scrolling cancels it, and the tap that ends it doesn't also open anything.
+(function setupHoldToConfig() {
+    const HOLD_MS = 500;
+    const heldCard = event => event.target.closest?.('.laundry-card');
+    let hold = null;
+    let skipClick = false;
+    const cancel = () => {
+        clearTimeout(hold?.timer);
+        hold = null;
+    };
+    document.addEventListener('pointerdown', event => {
+        cancel();
+        skipClick = false;  // a new press: nothing left over from the last hold
+        const card = heldCard(event);
+        if (!card || event.pointerType === 'mouse' || !event.isPrimary) return;
+        const id = card.id;
+        hold = { x: event.clientX, y: event.clientY, timer: setTimeout(() => {
+            hold = null;
+            skipClick = true;
+            navigator.vibrate?.(30);
+            document.querySelector(`#${id} .config-btn`)?.click();  // (the card may have been redrawn meanwhile)
+        }, HOLD_MS) };
+    });
+    document.addEventListener('pointermove', event => {
+        if (hold && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 10) cancel();
+    });
+    ['pointerup', 'pointercancel'].forEach(type => document.addEventListener(type, () => {
+        cancel();
+        if (skipClick) setTimeout(() => { skipClick = false; }, 400);  // that tap may never come
+    }));
+    // A phone's own menu for a hold
+    document.addEventListener('contextmenu', event => {
+        if ((hold || skipClick) && event.pointerType !== 'mouse') event.preventDefault();
+    });
+    window.addEventListener('click', event => {
+        if (!skipClick || !event.isTrusted) return;  // (the gear's own click above isn't a person's)
+        skipClick = false;
+        event.stopPropagation();
+        event.preventDefault();
+    }, true);
+})();
+
 // A device locked off (Unlock on its card): back to Normal. The server wants a code or passkey proven just now
 // (api-proxy.php), so this asks "Confirm it's you" (js/reauth.js via apiFetch) and then unlocks.
 async function unlockDevice(deviceId, button) {

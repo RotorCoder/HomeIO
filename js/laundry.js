@@ -57,7 +57,7 @@ function laundryHalfKey(event, half) {
 }
 
 // Same size as a device card, washer on the left and dryer on the right. The hidden name and icon are what the
-// room's card list shows; the gear (or a long press on a phone) opens the settings.
+// room's card list shows; the gear (or press and hold on a phone) opens the settings.
 function laundryCardHtml() {
     return `
         <div id="laundry-card" class="device-card laundry-card">

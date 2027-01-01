@@ -674,8 +674,15 @@ body {
 		margin-left: auto;
 	}
 
-	/* Phones open a card's settings with a tap on it (js/devices.js setupTapToConfig); the Refrigerator card keeps its gear */
-	.device-card .config-btn:not(.fridge-config) {
+	/* Phones open a card's settings with a tap on it, or press and hold where the tap does something else
+	   (js/devices.js setupTapToConfig, setupHoldToConfig) */
+	.laundry-card {
+		-webkit-touch-callout: none;
+		-webkit-user-select: none;
+		user-select: none;
+	}
+
+	.device-card .config-btn {
 		display: none;
 	}
 
@@ -11900,13 +11907,6 @@ html[data-theme="dark"] .side-fridge.on {
 #fridge-popup .form-group + .form-group,
 #fridge-popup .schedule-hint {
 	margin-top: .6rem;
-}
-
-.laundry-card .fridge-config {
-	top: 0;
-	right: 0;
-	padding: .6rem;
-	font-size: 1rem;
 }
 
 .fridge-half .side-fridge,
