@@ -32,6 +32,7 @@ function ensureSceneTables($pdo) {
         scenes TEXT NOT NULL,
         sort_order INT NOT NULL DEFAULT 0
     )");
+    $pdo->exec("ALTER TABLE scene_cards ADD COLUMN IF NOT EXISTS hide_name TINYINT(1) NOT NULL DEFAULT 0");  // just its buttons
     schemaMarkReady(__FUNCTION__, __FILE__);
 }
 
@@ -47,8 +48,9 @@ function sceneCardList($pdo) {
     ensureSceneTables($pdo);
     return array_map(fn($row) => ['id' => (int)$row['id'], 'name' => $row['name'],
                                   'rooms' => array_map('intval', json_decode($row['rooms'], true) ?: []),
-                                  'scenes' => array_map('intval', json_decode($row['scenes'], true) ?: [])],
-        $pdo->query("SELECT id, name, rooms, scenes FROM scene_cards ORDER BY sort_order, id")->fetchAll(PDO::FETCH_ASSOC));
+                                  'scenes' => array_map('intval', json_decode($row['scenes'], true) ?: []),
+                                  'hide_name' => (bool)$row['hide_name']],
+        $pdo->query("SELECT id, name, rooms, scenes, hide_name FROM scene_cards ORDER BY sort_order, id")->fetchAll(PDO::FETCH_ASSOC));
 }
 
 // What a scene can set, as "type:id" => {type, id, name, icon, kind, ...what it can do, state: how it is now, as an action}.
@@ -184,10 +186,10 @@ function saveScene($pdo, array $data) {
     return (int)$pdo->lastInsertId();
 }
 
-// Add a scene card (no id) or change one: {id?, name, rooms, scenes}, any of them for one that exists. Returns its id.
+// Add a scene card (no id) or change one: {id?, name, rooms, scenes, hide_name}, any of them for one that exists. Returns its id.
 function saveSceneCard($pdo, array $data) {
     ensureSceneTables($pdo);
-    $card = ['name' => '', 'rooms' => [], 'scenes' => []];
+    $card = ['name' => '', 'rooms' => [], 'scenes' => [], 'hide_name' => false];
     if (!empty($data['id'])) {
         sceneExists($pdo, 'scene_cards', $data['id']);
         foreach (sceneCardList($pdo) as $saved) if ($saved['id'] === (int)$data['id']) $card = $saved;
@@ -199,12 +201,13 @@ function saveSceneCard($pdo, array $data) {
         $card[$list] = array_values(array_unique(array_map('intval', $data[$list])));
     }
     $known = array_column(sceneList($pdo), 'id');
-    $values = [$name, json_encode($card['rooms']), json_encode(array_values(array_intersect($card['scenes'], $known)))];
+    $values = [$name, json_encode($card['rooms']), json_encode(array_values(array_intersect($card['scenes'], $known))),
+               !empty($data['hide_name'] ?? $card['hide_name']) ? 1 : 0];
     if (!empty($data['id'])) {
-        $pdo->prepare("UPDATE scene_cards SET name = ?, rooms = ?, scenes = ? WHERE id = ?")->execute([...$values, (int)$data['id']]);
+        $pdo->prepare("UPDATE scene_cards SET name = ?, rooms = ?, scenes = ?, hide_name = ? WHERE id = ?")->execute([...$values, (int)$data['id']]);
         return (int)$data['id'];
     }
-    $pdo->prepare("INSERT INTO scene_cards (name, rooms, scenes, sort_order) SELECT ?, ?, ?, COALESCE(MAX(sort_order), 0) + 1 FROM scene_cards")->execute($values);
+    $pdo->prepare("INSERT INTO scene_cards (name, rooms, scenes, hide_name, sort_order) SELECT ?, ?, ?, ?, COALESCE(MAX(sort_order), 0) + 1 FROM scene_cards")->execute($values);
     return (int)$pdo->lastInsertId();
 }
 

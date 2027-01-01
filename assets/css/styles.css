@@ -12434,11 +12434,11 @@ body > #signal-popup ~ .data-table-popup {
 
 /* ---- Scenes (js/scenes.js) */
 
-/* A scene card: its name, then a button for each scene, as many to a row as fit */
+/* A scene card: its name, then its scenes up to 4 to a row, with dividers between them as on the other cards */
 .device-card.scene-card {
 	height: auto;
 	min-height: 99px;
-	padding: .5rem .6rem .6rem;
+	padding: 0;
 	box-sizing: border-box;
 }
 .scene-card > .device-icon {
@@ -12446,10 +12446,10 @@ body > #signal-popup ~ .data-table-popup {
 }
 .scene-card .device-details {
 	flex: none;
-	padding-right: 2rem;
+	padding: .5rem 2.6rem .4rem .75rem;
 }
 .scene-card .device-details h3 {
-	margin: 0 0 .4rem .15rem;
+	margin: 0;
 }
 .scene-card .config-btn {
 	top: .2rem;
@@ -12459,8 +12459,17 @@ body > #signal-popup ~ .data-table-popup {
 .scene-buttons {
 	display: grid;
 	flex: 1;
-	grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
-	gap: .4rem;
+	overflow: hidden;  /* the last column's own divider falls outside */
+	border-radius: 0 0 .5rem .5rem;
+}
+.scene-buttons[data-columns="2"] {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.scene-buttons[data-columns="3"] {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.scene-buttons[data-columns="4"] {
+	grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .scene-btn {
 	display: flex;
@@ -12469,22 +12478,23 @@ body > #signal-popup ~ .data-table-popup {
 	justify-content: center;
 	gap: .3rem;
 	min-width: 0;
-	min-height: 3.6rem;
-	padding: .4rem .3rem;
-	border: 1px solid #e5e7eb;
-	border-radius: 8px;
-	background: #f9fafb;
+	min-height: 4.2rem;
+	margin-right: -1px;
+	padding: .45rem .25rem;
+	border: solid #e5e7eb;
+	border-width: 1px 1px 0 0;
+	border-radius: 0;
+	background: none;
 	color: #374151;
 	font: inherit;
-	font-size: .85rem;
+	font-size: .8rem;
 	cursor: pointer;
-	transition: background-color .2s, border-color .2s;
+	transition: background-color .2s;
 }
 .scene-btn:active {
 	background: #e5e7eb;
 }
 .scene-btn.active {
-	border-color: #16a34a;
 	background: #dcfce7;
 	color: #15803d;
 }
@@ -12511,8 +12521,37 @@ body > #signal-popup ~ .data-table-popup {
 	overflow-wrap: anywhere;
 	line-height: 1.15;
 }
+/* Its name hidden: just the scenes, from edge to edge */
+.device-card.scene-card.scene-card-unnamed {
+	min-height: 0;
+}
+.scene-card-unnamed .device-details {
+	display: none;
+}
+.scene-card-unnamed .scene-buttons {
+	border-radius: .5rem;
+}
+.scene-card-unnamed .scene-btn:nth-child(-n+4) {
+	border-top-width: 0;
+}
+.scene-card-unnamed .scene-none {
+	padding: .75rem;
+}
+.scene-popup .scene-hide-name {
+	margin-top: .75rem;
+	margin-bottom: .75rem;
+}
+.scene-hide-name small {
+	display: block;
+	color: #6b7280;
+	font-size: .78rem;
+}
+html[data-theme="dark"] .scene-hide-name small {
+	color: #9ca3af;
+}
 .scene-none {
 	margin: 0;
+	padding: 0 .75rem .6rem;
 	color: #6b7280;
 	font-size: .85rem;
 }
@@ -12696,11 +12735,9 @@ body > #signal-popup ~ .data-table-popup {
 }
 html[data-theme="dark"] .scene-btn {
 	border-color: var(--d-border);
-	background: rgba(255, 255, 255, .04);
 	color: var(--d-text);
 }
 html[data-theme="dark"] .scene-btn.active {
-	border-color: #16a34a;
 	background: rgba(22, 163, 74, .2);
 	color: #86efac;
 }

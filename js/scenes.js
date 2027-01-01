@@ -32,11 +32,11 @@ function sceneButtonHtml(scene) {
 // The hidden icon is for the room's card list
 function sceneCardHtml(card) {
     return `
-        <div id="scene-card-${card.id}" class="device-card scene-card">
+        <div id="scene-card-${card.id}" class="device-card scene-card${card.hide_name ? ' scene-card-unnamed' : ''}">
             <div class="device-icon" hidden><i class="fa-solid ${SCENE_ICON}"></i></div>
             <div class="device-details"><h3>${escapeHtml(card.name)}</h3></div>
             ${userRoomsLimited() ? '' : `<button data-onclick="editSceneCard(${card.id})" class="config-btn" aria-label="Scene card settings"><i class="fas fa-cog"></i></button>`}
-            <div class="scene-buttons">${card.scenes.map(sceneButtonHtml).join('') || '<p class="scene-none">No scenes on this card yet.</p>'}</div>
+            <div class="scene-buttons" data-columns="${Math.min(card.scenes.length, 4)}">${card.scenes.map(sceneButtonHtml).join('') || '<p class="scene-none">No scenes on this card yet.</p>'}</div>
         </div>`;
 }
 
@@ -408,6 +408,8 @@ async function editSceneCard(id = null) {
             ...sceneData.scenes.filter(s => !card.scenes.includes(s.id)).map(s => ({ id: s.id, on: false }))] };
         content.innerHTML = `
             <input type="text" id="scene-card-name" class="room-input" maxlength="40" placeholder="Name, like Evening" value="${escapeHtml(card.name)}" aria-label="Name">
+            <label class="config-checkbox scene-hide-name"><input type="checkbox" id="scene-card-hide-name" ${card.hide_name ? 'checked' : ''}>
+                <span>Hide the name on the card<small>On a phone, these settings are then only in Configuration &gt; Scenes</small></span></label>
             ${choiceButtonHtml({ label: 'Rooms', title: 'Rooms that show this card', items: roomChoices(rooms), selected: card.rooms, id: 'scene-card-rooms' })}
             <div class="scene-section-head"><h4>Scenes on this card</h4>
                 <button type="button" class="popup-add-btn" data-onclick="editScene()"><i class="fas fa-plus"></i> New scene</button></div>
@@ -447,6 +449,7 @@ async function saveSceneCardDraft(button) {
     if (!sceneCardDraft) return;
     button.disabled = true;
     const response = await sendSceneChange('save-scene-card', { id: sceneCardDraft.id, name: document.getElementById('scene-card-name').value,
+        hide_name: document.getElementById('scene-card-hide-name').checked,
         rooms: [...document.querySelectorAll('#scene-card-rooms input:checked')].map(input => Number(input.value)),
         scenes: sceneCardDraft.list.filter(item => item.on).map(item => item.id) });
     button.disabled = false;
