@@ -52,14 +52,14 @@ function comfortZoneFor(temp) {
     return COMFORT_ZONES.find(zone => (zone.min === undefined || t >= zone.min) && (zone.max === undefined || t < zone.max));
 }
 
-// The refrigerator's own zones: 32 to 40 is good, 5 degrees outside that orange, beyond red. They replace the comfort
+// The refrigerator's own zones: 32 to 40 is good, 3 degrees outside that orange, beyond red. They replace the comfort
 // zones for the sensor picked as the refrigerator on its card (js/fridge.js).
 const FRIDGE_ZONES = [
-    { name: 'Too cold', state: 'freezing', rgb: '239, 68, 68', max: 27 },
-    { name: 'Cold', state: 'cold', rgb: '249, 115, 22', min: 27, max: 32 },
+    { name: 'Too cold', state: 'freezing', rgb: '239, 68, 68', max: 29 },
+    { name: 'Cold', state: 'cold', rgb: '249, 115, 22', min: 29, max: 32 },
     { name: 'Good', state: 'ok', rgb: '34, 197, 94', min: 32, max: 40 },
-    { name: 'Warm', state: 'warm', rgb: '249, 115, 22', min: 40, max: 45 },
-    { name: 'Too warm', state: 'hot', rgb: '239, 68, 68', min: 45 }
+    { name: 'Warm', state: 'warm', rgb: '249, 115, 22', min: 40, max: 43 },
+    { name: 'Too warm', state: 'hot', rgb: '239, 68, 68', min: 43 }
 ];
 
 // (The rooms are first drawn before js/fridge.js has loaded)
@@ -67,7 +67,7 @@ function isFridgeSensor(mac) {
     return Boolean(mac) && typeof fridgeCardData !== 'undefined' && fridgeCardData.fridge?.mac === mac;
 }
 
-// The zone a refrigerator reading falls in, as whole degrees like it's shown: 40 is still good and 45 still orange
+// The zone a refrigerator reading falls in, as whole degrees like it's shown: 40 is still good and 43 still orange
 function fridgeZoneFor(temp) {
     const t = Math.round(Number(temp));
     return FRIDGE_ZONES.find(zone => zone.max === undefined || t < zone.max || (zone.min >= 32 && t === zone.max));

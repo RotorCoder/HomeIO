@@ -115,7 +115,7 @@ curl_close($curl);
         <script src="js/groups.js?v=202701011430"></script>
         <script src="js/config.js?v=202701011430"></script>
         <script src="js/timer-popup.js?v=202612240140"></script>
-        <script src="js/comfort-zones.js?v=202701011610"></script>
+        <script src="js/comfort-zones.js?v=202701011620"></script>
         <script src="js/data-table.js?v=202612281945"></script>
         <script src="js/choice-popup.js?v=202612301730"></script>
         <script src="js/temperature.js?v=202701011600"></script>
