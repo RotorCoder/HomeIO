@@ -168,7 +168,7 @@ const CUSTOM_ICONS = {
                 <path class="sp-line thin sp-grate" d="M13.5 26.8 H18.5" />
             </svg>`
     },
-    // A Pelonis-style dehumidifier seen from the front left: a tall cabinet rounded over the top front, a honeycomb
+    // A Pelonis-style dehumidifier, turned like the washer and dryer: a tall cabinet rounded over the top front, a honeycomb
     // grille down its side, the water tank across the bottom with a level window. Its fan running, air rises from the
     // top; drying (the compressor on), water drips into the tank too (styles.css .appliance-fan / .appliance-drying).
     'fa-dehumidifier': {
@@ -177,6 +177,7 @@ const CUSTOM_ICONS = {
         terms: 'dehumidifier humidity damp basement water tank dry',
         svg: () => `
             <svg class="custom-icon dehumidifier" viewBox="0 0 30 34" role="img" aria-label="Dehumidifier">
+                <g transform="translate(30 0) scale(-1 1)">  <!-- drawn facing right; turned like the washer and dryer -->
                 <path class="dh-air" d="M12 4 Q10.5 2.5 12 1 M17 4 Q15.5 2.5 17 1 M22 4 Q20.5 2.5 22 1" />
                 <path class="dh-water" d="M10.2 28.6 V25.8 Q14.5 25 18 25.8 T25.8 25.8 V28.6 Z" />
                 <g class="dh-drops">
@@ -189,6 +190,7 @@ const CUSTOM_ICONS = {
                 <g class="dh-grille">
                     ${[0, 1, 2, 3, 4].map(row => [0, 1].map(col =>
                         `<circle cx="${5.6 + col * 2.1 + (row % 2) * 1}" cy="${8.6 + row * 1.9 + col * .4}" r=".55" />`).join('')).join('')}
+                </g>
                 </g>
             </svg>`
     },

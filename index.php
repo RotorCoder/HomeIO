@@ -110,7 +110,7 @@ curl_close($curl);
         <script src="js/chart-phone.js?v=202612290800"></script>
         <script src="js/api-secure.js?v=202612241400"></script>
         <script src="js/ui.js?v=202612251145"></script>
-        <script src="js/custom-icons.js?v=202612312230"></script>
+        <script src="js/custom-icons.js?v=202612312240"></script>
         <script src="js/devices.js?v=202612260100"></script>
         <script src="js/groups.js?v=202612301730"></script>
         <script src="js/config.js?v=202612301930"></script>
