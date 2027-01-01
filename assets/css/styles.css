@@ -2089,7 +2089,10 @@ body {
 
 .tab-content .config-content .config-button {
     background-color: white;
-    aspect-ratio: 3 / 2;  /* shorter than wide, so more of the menu fits on screen */
+    /* The whole menu above the room bar without scrolling: its six rows share what the headings and gaps leave */
+    height: clamp(3.4rem, calc((100svh - 222px - var(--tabbar-height, 6.5rem)) / 6), 4.75rem);
+    padding: 0 .25rem;
+    justify-content: center;
     border: none;
     border-radius: 8px;
     cursor: pointer;
@@ -2113,8 +2116,8 @@ body {
     align-items: center;
 }
 
-.tab-content .config-content .config-button i {
-	padding: .3rem;
+.tab-content .config-content .config-button > i {
+	line-height: 1;  /* its real height (fa-xl has next to none), so icon and label sit in the middle */
 }
 
 .config-device-card {
@@ -7939,15 +7942,45 @@ html[data-theme="dark"] .timer-active {
 /* Phones: the House Map and Cameras opened from the tab bar as tabs (js/ui.js openTabPage): their page fills the
    room area, ending at the tab bar (which stays in front), with no Close bar or ✕ */
 @media (max-width: 1023px) {
+	/* The room underneath stays still: a swipe on a page with nothing to scroll would move it instead */
+	html:has(.popup-overlay.as-tab) {
+		overflow: hidden;
+	}
+
 	.popup-overlay.as-tab {
 		z-index: 999;
-		bottom: var(--tab-bar-height, 0);
+		bottom: calc(var(--tab-bar-height, 1px) - 1px);  /* a pixel under the bar, so the room behind never shows between them */
 		background: none;
 	}
 
 	.popup-overlay.as-tab > .popup-container {
 		z-index: 999;
-		bottom: var(--tab-bar-height, 0);
+		bottom: calc(var(--tab-bar-height, 1px) - 1px);
+	}
+
+	/* The House Map fits its page without scrolling: less space between its parts, the time updated on the Main floor
+	   heading's line, and the plans a little narrower if they need to be (--map-fit, js/house-map.js fitHouseMap) */
+	.as-tab .house-map-floors {
+		gap: .5rem;
+		width: calc(100% * var(--map-fit, 1));
+	}
+
+	.as-tab .house-map-floor h4 {
+		margin-bottom: .25rem;
+	}
+
+	.as-tab .house-map-missing {
+		margin-top: .5rem;
+	}
+
+	.as-tab .house-map-toolbar:has(#house-map-layers[style*="none"]):has(#house-map-edit-hint[hidden]) {
+		justify-content: flex-end;
+		height: 1rem;
+		margin-bottom: -1rem;
+	}
+
+	.as-tab .house-map-toolbar:has(#house-map-layers[style*="none"]) .house-map-actions {
+		margin-left: 0;
 	}
 
 	.popup-overlay.as-tab > .popup-container > .popup-close-bar,
@@ -10527,7 +10560,7 @@ html:not([data-theme="dark"]) .camera-activity-auto:not(.active) {
 .tabs .tab {
 	flex: 1 0 auto;
 	min-width: 3rem;
-	height: 3.3rem;
+	height: 3.25rem;
 	padding: 0 .3rem;
 }
 

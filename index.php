@@ -39,7 +39,7 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=202701010010">
+        <link rel="stylesheet" href="assets/css/styles.css?v=202701010060">
         <link rel="stylesheet" href="assets/css/dark.css?v=202612282200">
         <!-- First: binds data-on* handlers (no inline JavaScript is allowed: Content-Security-Policy) -->
         <script src="js/actions.js?v=202612202330"></script>
@@ -123,7 +123,7 @@ curl_close($curl);
         <script src="js/signal-history.js?v=202612301930"></script>
         <script src="js/all-temps.js?v=202612301530"></script>
         <script src="js/zone-settings.js?v=202612250000"></script>
-        <script src="js/house-map.js?v=202612290840"></script>
+        <script src="js/house-map.js?v=202701010040"></script>
         <script src="js/live-video.js?v=20261216a"></script>
         <script src="js/cameras.js?v=202612301530"></script>
         <script src="js/frigate.js?v=202612202100"></script>
@@ -150,7 +150,7 @@ curl_close($curl);
         <script src="js/threats.js?v=202612301530"></script>
         <script src="js/zigbee-map.js?v=202612240800"></script>
         <script src="js/laundry.js?v=202612312330"></script>
-        <script src="js/fridge.js?v=202612312330"></script>
+        <script src="js/fridge.js?v=202701010060"></script>
         <script src="js/notifications.js?v=202612301530"></script>
         <script src="js/server.js?v=202612311600"></script>
         <script src="js/popups.js?v=20261127a"></script>

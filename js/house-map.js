@@ -73,6 +73,38 @@ function hideHouseMap() {
     document.getElementById('house-map-detail').replaceChildren();  // a camera card stops loading once detached
 }
 
+// Phones, as a tab (js/ui.js openTabPage): both plans and the list under them on one screen. The plans' share of the
+// width (styles.css --map-fit) is what the rest of the page leaves room for, down to HOUSE_MAP_MIN_FIT (the readings keep
+// their size, so much smaller and they'd cover each other); past that, or with a card open under the plans, it scrolls.
+const HOUSE_MAP_MIN_FIT = .8;
+function fitHouseMap() {
+    const popup = document.getElementById('house-map-popup');
+    const content = popup.querySelector('.popup-content');
+    const fit = () => Number(popup.style.getPropertyValue('--map-fit')) || 1;
+    if (!popup.classList.contains('as-tab') || houseMapEditing || document.getElementById('house-map-detail').children.length) {
+        popup.style.removeProperty('--map-fit');
+        return;
+    }
+    if (!content.clientHeight) return;
+    const plans = [...popup.querySelectorAll('.house-map')].reduce((sum, map) => sum + map.offsetHeight, 0) / fit();
+    if (!plans) return;
+    const style = getComputedStyle(content);
+    const inner = content.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    const parts = [...content.children].filter(el => el.offsetHeight);
+    const used = parts.length ? parts[parts.length - 1].getBoundingClientRect().bottom - parts[0].getBoundingClientRect().top : 0;
+    const room = inner - (used - plans * fit()) - 1;
+    const next = Math.floor(Math.max(HOUSE_MAP_MIN_FIT, Math.min(1, room / plans)) * 1000) / 1000;
+    if (Math.abs(next - fit()) > .002) popup.style.setProperty('--map-fit', next);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const content = document.querySelector('#house-map-popup .popup-content');
+    if (!content || !window.ResizeObserver) return;
+    // The page's size (the phone turned), the plans arriving, the list changing
+    const observer = new ResizeObserver(() => requestAnimationFrame(fitHouseMap));
+    [content, ...content.children].forEach(el => observer.observe(el));
+});
+
 function houseMapOpen() {
     return document.getElementById('house-map-popup')?.style.display === 'block';
 }
@@ -373,6 +405,7 @@ function setHouseMapEditControls(editing) {
     document.getElementById('house-map-save-btn').hidden = !editing;
     document.getElementById('house-map-edit-hint').hidden = !editing;
     document.getElementById('house-map-updated').hidden = editing;
+    fitHouseMap();
 }
 
 // Long press (hold still for HOUSE_MAP_HOLD_MS) on either plan starts Arrange for the current layer. Moving more

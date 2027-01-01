@@ -15,7 +15,7 @@ function setFridgeCard(data) {
     if (data) fridgeCardData = data;
 }
 
-function fridgeStatus({ warm, freezing }, sensor) {
+function fridgeReadingStatus({ warm, freezing }, sensor) {
     if (!sensor) return { state: 'unset', detail: 'No sensor yet' };
     if (sensor.temp === null || sensor.stale) return { state: 'unset', detail: 'Not updating' };
     if (sensor.temp > warm) return { state: 'warm', detail: 'Too warm' };
@@ -25,7 +25,7 @@ function fridgeStatus({ warm, freezing }, sensor) {
 
 function fridgeHalfHtml(half) {
     const sensor = fridgeCardData[half.space];
-    const status = fridgeStatus(half, sensor);
+    const status = fridgeReadingStatus(half, sensor);
     return `
         <div class="laundry-half fridge-half fridge-${status.state}" role="button" tabindex="0" data-space="${half.space}"
              data-onclick="openFridgeHalf('${half.space}')" data-onkeydown="laundryHalfKey(event, this)" title="${half.label}">
