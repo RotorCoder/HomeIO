@@ -316,7 +316,7 @@ function refreshTimerButtons() {
 }
 
 // A plug with thermostat mode shows its sensor's reading on the right of its card, the one it switches on large and
-// the other (humidity beside a temperature, or the reverse) smaller next to it; a temperature takes its comfort zone's
+// (one run by humidity: the temperature smaller next to it); a temperature takes its comfort zone's
 // color and humidity its distance from ideal (js/comfort-zones.js); tapping it opens that sensor's history
 // (the same popup as a room's reading)
 function climateReadingHtml(id) {
@@ -325,9 +325,9 @@ function climateReadingHtml(id) {
     if (climate.value === null || climate.value === undefined) return '';
     const name = climate.sensor_name || 'Sensor';
     const valueText = climate.measure === 'humidity' ? `${Math.round(climate.value)}%` : tempText(climate.value);  // js/units.js
-    const otherValue = climate.measure === 'humidity' ? climate.temp : climate.humidity;
+    const otherValue = climate.measure === 'humidity' ? climate.temp : null;
     const other = otherValue === null || otherValue === undefined ? ''
-        : `<small class="card-climate-other"${climate.measure === 'humidity' ? comfortColorStyle(otherValue) : humidityColorStyle(otherValue)}>${climate.measure === 'humidity' ? tempText(otherValue) : `${Math.round(otherValue)}%`}</small>`;
+        : `<small class="card-climate-other"${comfortColorStyle(otherValue)}>${tempText(otherValue)}</small>`;
     return `<button type="button" class="card-climate-reading${climate.stale ? ' stale' : ''}" data-mac="${escapeHtml(climate.sensor)}"
                 data-name="${escapeHtml(name)}" title="${escapeHtml(climate.stale ? `${name} isn't updating: Auto keeps it off` : `${name} history`)}"
                 data-onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"><span${climate.measure === 'humidity' ? humidityColorStyle(climate.value) : comfortColorStyle(climate.value)}>${climate.stale ? '<i class="fas fa-triangle-exclamation"></i>' : ''}${valueText}</span>${other}</button>`;
