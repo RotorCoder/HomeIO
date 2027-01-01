@@ -52,9 +52,32 @@ function comfortZoneFor(temp) {
     return COMFORT_ZONES.find(zone => (zone.min === undefined || t >= zone.min) && (zone.max === undefined || t < zone.max));
 }
 
-// An inline color style for a temperature shown as whole degrees (the cards' readings), or '' without a reading
-function comfortColorStyle(temp) {
-    const zone = comfortZoneFor(temp === null || temp === undefined || temp === '' ? temp : Math.round(Number(temp)));
+// The refrigerator's own zones: 32 to 40 is good, 5 degrees outside that orange, beyond red. They replace the comfort
+// zones for the sensor picked as the refrigerator on its card (js/fridge.js).
+const FRIDGE_ZONES = [
+    { name: 'Too cold', state: 'freezing', rgb: '239, 68, 68', max: 27 },
+    { name: 'Cold', state: 'cold', rgb: '249, 115, 22', min: 27, max: 32 },
+    { name: 'Good', state: 'ok', rgb: '34, 197, 94', min: 32, max: 40 },
+    { name: 'Warm', state: 'warm', rgb: '249, 115, 22', min: 40, max: 45 },
+    { name: 'Too warm', state: 'hot', rgb: '239, 68, 68', min: 45 }
+];
+
+// (The rooms are first drawn before js/fridge.js has loaded)
+function isFridgeSensor(mac) {
+    return Boolean(mac) && typeof fridgeCardData !== 'undefined' && fridgeCardData.fridge?.mac === mac;
+}
+
+// The zone a refrigerator reading falls in, as whole degrees like it's shown: 40 is still good and 45 still orange
+function fridgeZoneFor(temp) {
+    const t = Math.round(Number(temp));
+    return FRIDGE_ZONES.find(zone => zone.max === undefined || t < zone.max || (zone.min >= 32 && t === zone.max));
+}
+
+// An inline color style for a temperature shown as whole degrees (the cards' readings), or '' without a reading. mac: the
+// sensor's, where it may be the refrigerator's
+function comfortColorStyle(temp, mac = null) {
+    const none = temp === null || temp === undefined || temp === '' || isNaN(Number(temp));
+    const zone = none ? null : isFridgeSensor(mac) ? fridgeZoneFor(temp) : comfortZoneFor(Math.round(Number(temp)));
     return zone ? ` style="color: rgb(${zone.rgb}); opacity: 1"` : '';
 }
 
@@ -111,11 +134,11 @@ function drawZones(chart, zones, at, options = {}) {
     ctx.restore();
 }
 
-// The temperature zones. A chart drawn in °C (chart.$tempC: a °C person's history, js/units.js) has them moved to match
+// The temperature zones (options.zones: others than the comfort zones). A chart drawn in °C (chart.$tempC: a °C person's history, js/units.js) has them moved to match
 function drawComfortZones(chart, scaleId = 'y', options = {}) {
     const y = chart.scales[scaleId];
     if (!chart.chartArea || !y) return;
-    drawZones(chart, COMFORT_ZONES, f => y.getPixelForValue(chart.$tempC ? tempValue(f) : f), options);
+    drawZones(chart, options.zones || COMFORT_ZONES, f => y.getPixelForValue(chart.$tempC ? tempValue(f) : f), options);
 }
 
 // The humidity zones, in the colors of the readings (humidityLevel), on humidity charts

@@ -35,7 +35,7 @@ function renderHistoryNow(mac, therm) {
         el.innerHTML = '';
         return;
     }
-    el.innerHTML = `<span class="room-reading-temp"${comfortColorStyle(temp)}>${tempText(temp)}</span>`
+    el.innerHTML = `<span class="room-reading-temp"${comfortColorStyle(temp, mac)}>${tempText(temp)}</span>`
         + (humidity !== null && humidity !== undefined
             ? `<span class="room-reading-humidity"${humidityColorStyle(humidity)}>${Math.round(humidity)}%</span>` : '');
 }
@@ -61,7 +61,7 @@ let historyWifiSignal = false;  // the sensor's signal is Wi-Fi (an air conditio
 // sensor gets the ones it reports. For the scale (historyScale), around: at least how far past
 // the readings, out to the next 5; or limits: where its zones start, and open: how much of a zone without an end is shown; ends: what the reading can't go beyond. Signal: Bluetooth or Wi-Fi strength in dBm; Link quality: a Zigbee sensor's (0-255).
 const HISTORY_GRAPHS = [
-    { tab: 'climate', field: 'temperature', title: () => `Temperature <span>${tempUnitLabel()}</span>`, zones: chart => drawComfortZones(chart),
+    { tab: 'climate', field: 'temperature', title: () => `Temperature <span>${tempUnitLabel()}</span>`, zones: chart => drawComfortZones(chart, 'y', isFridgeSensor(document.getElementById('history-popup').dataset.mac) ? { zones: FRIDGE_ZONES } : {}),
       around: () => (tempUnitC() ? 3 : 5), text: v => `${v.toFixed(1)}${tempUnitLabel()}` },
     { tab: 'climate', field: 'humidity', title: () => 'Humidity <span>%</span>', zones: chart => drawHumidityZones(chart),
       around: () => 5, ends: [0, 100], text: v => `${v.toFixed(1)}%` },
@@ -612,7 +612,7 @@ function renderSensorTable() {
                     data-onclick="showRoomReadingHistory(this.dataset.mac, this.dataset.name)"
                     data-onkeydown="if (event.key === 'Enter') showRoomReadingHistory(this.dataset.mac, this.dataset.name)">
                     <td class="devices-name"><span>${escapeHtml(r.name)}</span>${r.hidden ? ' <small class="sensor-hidden-tag">Hidden</small>' : ''}</td>
-                    <td><span${r.temp !== null ? comfortColorStyle(r.temp) : ''}>${r.temp !== null ? `${Math.round(tempValue(r.temp))}${tempUnitLabel()}` : muted('—')}</span></td>
+                    <td><span${r.temp !== null ? comfortColorStyle(r.temp, r.mac) : ''}>${r.temp !== null ? `${Math.round(tempValue(r.temp))}${tempUnitLabel()}` : muted('—')}</span></td>
                     <td>${r.humidity !== null ? `<span${humidityColorStyle(r.humidity)}>${Math.round(r.humidity)}%</span>` : muted('—')}</td>
                     <td>${r.battery !== null ? `<span style="color: ${getBatteryColor(r.battery)}">${r.battery}% <i class="fas ${getBatteryIcon(r.battery)}"></i></span>` : muted('<i class="fas fa-plug"></i>')}</td>
                     <td>${r.rssi !== null ? `<span class="signal-level ${signalLevel(r.rssi, r.wifi)}"${r.wifi ? ' title="Wi-Fi"' : ''}>${r.wifi ? '<i class="fas fa-wifi"></i> ' : ''}${r.rssi} dBm</span>`
@@ -737,7 +737,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // A sensor card's readings: temperature, humidity, what a Hue motion sensor sees, battery
 function sensorReadingsHtml(therm) {
-    return `<span class="temperature"${comfortColorStyle(therm.temp)}>${Math.round(tempValue(therm.temp))}${tempUnitLabel()}</span>
+    return `<span class="temperature"${comfortColorStyle(therm.temp, therm.mac)}>${Math.round(tempValue(therm.temp))}${tempUnitLabel()}</span>
         ${therm.humidity !== null ? `<span class="humidity"${humidityColorStyle(therm.humidity)}>${therm.humidity}%</span>` : ''}
         ${therm.hue ? hueSensorReadingsHtml(therm.hue) : ''}
         ${/^AC/.test(therm.mac) && / AC$/.test(therm.model || '') ? '<span class="battery thermostat-wired" title="An air conditioner\'s own sensor: no battery"><i class="fas fa-plug"></i></span>'

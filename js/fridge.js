@@ -4,22 +4,25 @@
 
 let fridgeCardData = { fridge: null, freezer: null, rooms: [] };
 
-// Above "warm" food isn't kept safely cold (the FDA: 40 °F and 0 °F; a freezer swings above that as it defrosts);
-// at "freezing" the refrigerator's food starts to freeze
+// The refrigerator goes by its own zones (FRIDGE_ZONES in js/comfort-zones.js), the same as its history graph. Above "warm"
+// the freezer's food isn't kept safely cold (the FDA: 0 °F, but a freezer swings above that as it defrosts)
 const FRIDGE_HALVES = [
     { space: 'freezer', label: 'Freezer', warm: 10 },
-    { space: 'fridge', label: 'Refrigerator', warm: 40, freezing: 32 }
+    { space: 'fridge', label: 'Refrigerator', warm: 40, zones: true }
 ];
 
 function setFridgeCard(data) {
     if (data) fridgeCardData = data;
 }
 
-function fridgeReadingStatus({ warm, freezing }, sensor) {
+function fridgeReadingStatus({ warm, zones }, sensor) {
     if (!sensor) return { state: 'unset', detail: 'No sensor yet' };
     if (sensor.temp === null || sensor.stale) return { state: 'unset', detail: 'Not updating' };
+    if (zones) {
+        const zone = fridgeZoneFor(sensor.temp);
+        return { state: zone.state, detail: zone.name };
+    }
     if (sensor.temp > warm) return { state: 'warm', detail: 'Too warm' };
-    if (freezing !== undefined && sensor.temp <= freezing) return { state: 'freezing', detail: 'Freezing' };
     return { state: 'ok', detail: 'Good' };
 }
 
@@ -105,8 +108,7 @@ async function showFridgeEditor() {
         content.innerHTML = `
             ${field(FRIDGE_HALVES[1], 'fa-temperature-low', '<span class="room-saved" id="fridge-saved" aria-live="polite"></span>')}
             ${field(FRIDGE_HALVES[0], 'fa-snowflake')}
-            <small class="schedule-hint">The card says Too warm above ${tempText(FRIDGE_HALVES[1].warm)} in the refrigerator or
-                ${tempText(FRIDGE_HALVES[0].warm)} in the freezer.</small>
+            <small class="schedule-hint">Good is ${tempText(32)} to ${tempText(40)} in the refrigerator, and up to ${tempText(FRIDGE_HALVES[0].warm)} in the freezer.</small>
             <div class="form-group laundry-rooms">
                 ${choiceButtonHtml({ label: 'Rooms', title: 'Rooms that show the card', items: roomChoices(rooms), selected: fridgeCardData.rooms, id: 'fridge-rooms' })}
             </div>`;

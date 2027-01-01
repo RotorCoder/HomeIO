@@ -11851,7 +11851,7 @@ html[data-theme="dark"] .battery-charger.on {
 }
 
 /* The side-by-side refrigerator (js/custom-icons.js): in the icon color when off; on, stainless with its black dispenser.
-   On the Refrigerator card (js/fridge.js) the half's own door is lit: blue cold enough, orange too warm, violet freezing */
+   On the Refrigerator card (js/fridge.js) the half's own door is lit: blue when good, orange a little outside that, red beyond */
 .side-fridge {
 	display: block;
 	width: 2rem;
@@ -11909,8 +11909,10 @@ html[data-theme="dark"] .side-fridge.on {
 }
 
 .fridge-half { --fridge-color: #3b82f6; }
-.fridge-half.fridge-warm { --fridge-color: #f97316; }
-.fridge-half.fridge-freezing { --fridge-color: #8b5cf6; }
+.fridge-half.fridge-warm,
+.fridge-half.fridge-cold { --fridge-color: #f97316; }
+.fridge-half.fridge-hot,
+.fridge-half.fridge-freezing { --fridge-color: #ef4444; }
 .fridge-half.fridge-unset .appliance-icon { color: var(--icon-offline); }
 
 .fridge-half[data-space="freezer"] .side-fridge.on .sf-freezer,
@@ -11926,17 +11928,17 @@ html[data-theme="dark"] .side-fridge.on {
 
 .fridge-unset .fridge-temp { color: #9ca3af; }
 
-.fridge-warm .laundry-detail,
-.fridge-freezing .laundry-detail,
-html[data-theme="dark"] .fridge-warm .laundry-detail,
-html[data-theme="dark"] .fridge-freezing .laundry-detail {
+.fridge-half:is(.fridge-warm, .fridge-cold, .fridge-hot, .fridge-freezing) .laundry-detail,
+html[data-theme="dark"] .fridge-half:is(.fridge-warm, .fridge-cold, .fridge-hot, .fridge-freezing) .laundry-detail {
 	font-weight: 700;
 	color: var(--fridge-color);
 }
 
 html[data-theme="dark"] .fridge-half { --fridge-color: #60a5fa; }
-html[data-theme="dark"] .fridge-half.fridge-warm { --fridge-color: #fb923c; }
-html[data-theme="dark"] .fridge-half.fridge-freezing { --fridge-color: #a78bfa; }
+html[data-theme="dark"] .fridge-half.fridge-warm,
+html[data-theme="dark"] .fridge-half.fridge-cold { --fridge-color: #fb923c; }
+html[data-theme="dark"] .fridge-half.fridge-hot,
+html[data-theme="dark"] .fridge-half.fridge-freezing { --fridge-color: #f87171; }
 
 /* The SONOFF relay (js/custom-icons.js): in the icon color with its contact open when off; on, the white box with green
    terminals, its contact closed and lit */
