@@ -387,7 +387,12 @@ async function saveSceneDraft(button) {
 
 async function deleteSceneDraft() {
     if (!confirm(`Delete the scene "${sceneDraft.name}"? It also leaves its cards, and its automations and remote button actions are removed.`)) return;
-    if (await sendSceneChange('delete-scene', { kind: 'scene', id: sceneDraft.id })) closeScenePopup('scene-edit-popup');
+    if (!await sendSceneChange('delete-scene', { kind: 'scene', id: sceneDraft.id })) return;
+    closeScenePopup('scene-edit-popup');
+    if (sceneCardDraft && document.getElementById('scene-card-popup')) {  // opened from a card's settings: off its list
+        sceneCardDraft.list = sceneCardDraft.list.filter(item => item.id !== sceneDraft.id);
+        drawSceneCardList();
+    }
 }
 
 // ---- One scene card
@@ -421,6 +426,7 @@ function drawSceneCardList() {
             <div class="room-order-item scene-row">
                 <label class="scene-row-open"><input type="checkbox" ${item.on ? 'checked' : ''} data-onchange="tickSceneOnCard(${i}, this.checked)">
                     <span class="room-order-icon">${sceneIconHtml(scene.icon)}</span><span class="scene-row-text"><strong>${escapeHtml(scene.name)}</strong></span></label>
+                <button type="button" class="order-btn" data-onclick="editScene(${scene.id})" aria-label="Edit ${escapeHtml(scene.name)}"><i class="fas fa-pen"></i></button>
                 <button type="button" class="order-btn" data-onclick="moveSceneOnCard(${i}, -1)" ${i ? '' : 'disabled'} aria-label="Move up"><i class="fas fa-arrow-up"></i></button>
                 <button type="button" class="order-btn" data-onclick="moveSceneOnCard(${i}, 1)" ${i < list.length - 1 ? '' : 'disabled'} aria-label="Move down"><i class="fas fa-arrow-down"></i></button>
             </div>` : '';
