@@ -12,12 +12,24 @@
 }
 
 html.sidebar-expanded {
-	--side: 260px;
+	--side: 200px;
 }
 
 /* ---- The sidebar */
 .desktop-sidebar {
 	scrollbar-width: none;
+}
+
+html.sidebar-expanded .desktop-sidebar {
+	width: var(--side);
+}
+
+html.sidebar-expanded .container {
+	margin-left: var(--side);
+}
+
+html.sidebar-expanded .desktop-sidebar-item {
+	gap: .7rem;
 }
 
 .desktop-sidebar::-webkit-scrollbar {
@@ -37,15 +49,15 @@ html.sidebar-expanded {
 /* A short window: smaller rows, so the whole list fits without scrolling */
 @media (max-height: 1200px) {
 	.desktop-sidebar-item {
-		padding-top: .4rem;
-		padding-bottom: .4rem;
-		font-size: .95rem;
+		padding-top: .2rem;
+		padding-bottom: .2rem;
+		font-size: .9rem;
 	}
 
 	.desktop-sidebar-toggle {
-		padding-top: .8rem;
-		padding-bottom: .6rem;
-		font-size: 1.25rem;
+		padding-top: .6rem;
+		padding-bottom: .4rem;
+		font-size: 1.15rem;
 	}
 
 	.desktop-sidebar-group {
