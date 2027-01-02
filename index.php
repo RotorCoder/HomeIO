@@ -39,9 +39,9 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
-        <link rel="stylesheet" href="assets/css/styles.css?v=202701011900">
+        <link rel="stylesheet" href="assets/css/styles.css?v=202701012110">
         <link rel="stylesheet" href="assets/css/dark.css?v=202612282200">
-        <link rel="stylesheet" href="assets/css/desktop.css?v=202701011935" media="(min-width: 1024px)">
+        <link rel="stylesheet" href="assets/css/desktop.css?v=202701012115" media="(min-width: 1024px)">
         <!-- First: binds data-on* handlers (no inline JavaScript is allowed: Content-Security-Policy) -->
         <script src="js/actions.js?v=202612202330"></script>
         <script src="js/date-range.js?v=202612301530"></script>
@@ -110,10 +110,10 @@ curl_close($curl);
         <script src="js/units.js?v=20261217a"></script>
         <script src="js/chart-phone.js?v=202612290800"></script>
         <script src="js/api-secure.js?v=202701010200"></script>
-        <script src="js/ui.js?v=202701011900"></script>
+        <script src="js/ui.js?v=202701012100"></script>
         <script src="js/custom-icons.js?v=202612312330"></script>
         <script src="js/devices.js?v=202701011830"></script>
-        <script src="js/groups.js?v=202701011430"></script>
+        <script src="js/groups.js?v=202701012100"></script>
         <script src="js/config.js?v=202701011430"></script>
         <script src="js/timer-popup.js?v=202612240140"></script>
         <script src="js/comfort-zones.js?v=202701011730"></script>
@@ -156,7 +156,7 @@ curl_close($curl);
         <script src="js/notifications.js?v=202701011900"></script>
         <script src="js/server.js?v=202701011500"></script>
         <script src="js/popups.js?v=202701011900"></script>
-        <script src="js/desktop.js?v=202701011930"></script>
+        <script src="js/desktop.js?v=202701012115"></script>
         <script src="js/app-build.js?v=202612222140"></script>
     </body>
 </html>

@@ -9771,6 +9771,10 @@ html[data-theme="dark"] .footage-stretch {
 }
 
 /* Configuration > Devices: Cards / Table switch, and the table view (js/ui.js renderDevicesTable) */
+.devices-search {
+	display: none;
+}
+
 .devices-view-toggle {
 	display: inline-flex;
 	border: 1px solid #3a3a3a;
@@ -12536,6 +12540,16 @@ body > #signal-popup ~ .data-table-popup {
 }
 .scene-popup .room-order-icon {
 	width: 2rem;
+}
+.group-members-list .room-order-icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+.group-members-list .room-order-icon svg.custom-icon {
+	width: 1.6rem;
+	height: auto;
+	margin: -.3rem 0;
 }
 .scene-popup .room-order-icon svg.custom-icon {
 	width: 2rem;

@@ -245,7 +245,27 @@ let deviceDetails = {};      // device-details: {device: {connection, watts}}
 let deviceDetailsTimer = null;
 let devicesSort = { key: 'name', dir: 1 };
 
+// The search box: every word has to be somewhere in the device's name, rooms, brand or model
+let devicesQuery = '';
+function searchDevices(text) {
+    devicesQuery = text.trim().toLowerCase();
+    renderAllDevices(devicesShown);
+}
+
+function deviceMatchesSearch(...texts) {
+    const text = texts.join(' ').toLowerCase();
+    return devicesQuery.split(/\s+/).every(word => text.includes(word));
+}
+
+function deviceFound(device) {
+    return deviceMatchesSearch(device.preferredName, device.device_name, device.room_names, DEVICE_BRAND_NAMES[device.brand], device.brand,
+        device.model, Number(device.online) ? '' : 'offline');
+}
+
+const NO_DEVICES_FOUND = '<div class="schedule-empty">No devices match.</div>';
+
 function showDefaultRoomDevices() {
+    devicesQuery = '';
     const popup = document.createElement('div');
     popup.className = 'popup-overlay';
     popup.id = 'all-devices-popup';
@@ -254,6 +274,9 @@ function showDefaultRoomDevices() {
             <div class="popup-header">
                 <h3><i class="fas fa-list"></i> Devices</h3>
                 <div class="popup-header-actions">
+                    <!-- Wide screens only (desktop.css) -->
+                    <input type="search" class="room-input devices-search" placeholder="Search devices, rooms or brands" aria-label="Search devices"
+                           autocomplete="off" data-oninput="searchDevices(this.value)">
                     <div class="devices-view-toggle" role="group" aria-label="View">
                         <button type="button" data-view="cards" data-onclick="setDevicesView('cards')" title="Cards"><i class="fas fa-grip"></i> <span>Cards</span></button>
                         <button type="button" data-view="table" data-onclick="setDevicesView('table')" title="Table"><i class="fas fa-table-list"></i> <span>Table</span></button>
@@ -346,7 +369,7 @@ function renderDevicesTable() {
         box.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div>';
         return;
     }
-    const rows = devicesShown.map(device => {
+    const rows = devicesShown.filter(deviceFound).map(device => {
         const name = (device.preferredName || device.device_name || '').trim();
         const state = deviceStateText(device);
         const details = deviceDetails[device.device] || {};
@@ -366,6 +389,10 @@ function renderDevicesTable() {
         state: r => r.state.text, watts: r => r.watts ?? -1, connection: r => r.connection.sort, ip: r => r.ip.split('.').map(n => n.padStart(3, '0')).join('.'),
         added: r => r.added
     };
+    if (!rows.length) {
+        box.innerHTML = NO_DEVICES_FOUND;
+        return;
+    }
     const key = keys[devicesSort.key] || keys.name;
     rows.sort((a, b) => (key(a) > key(b) ? 1 : key(a) < key(b) ? -1 : 0) * devicesSort.dir);
     const head = [['name', 'Device'], ['rooms', 'Room'], ['brand', 'Brand · model'], ['state', 'State'], ['watts', 'Power'],
@@ -399,10 +426,11 @@ function renderAllDevices(devices) {
     devicesShown = devices;
     if (devicesView === 'table') return renderDevicesTable();
     const shownName = device => (device.preferredName || device.device_name || '').trim();
-    deviceGrid.innerHTML = [...devices]
+    deviceGrid.innerHTML = [...devices].filter(deviceFound)
         .sort((a, b) => shownName(a).localeCompare(shownName(b), undefined, { numeric: true, sensitivity: 'base' }))
         .map(device => createDeviceCard(device)).join('')
-        + window.thermostats.map(thermostatCardHtml).join('');
+        + window.thermostats.filter(t => deviceMatchesSearch(t.name || 'Thermostat', 'thermostat')).map(thermostatCardHtml).join('')
+        || NO_DEVICES_FOUND;
 }
 
 async function loadAllDevices() {

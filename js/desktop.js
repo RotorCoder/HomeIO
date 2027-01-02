@@ -2,7 +2,8 @@
 //   * the sidebar stays in reach beside an open page: another item switches to its page, Dashboard goes back to the rooms,
 //     and the one you're on is marked
 //   * a click beside a window closes it, as its ✕ would
-//   * the dashboard's rooms pack upward instead of leaving gaps under the short ones
+//   * the dashboard's rooms, and the cards on the Devices page, pack upward instead of leaving gaps under the short ones
+//   * Rooms, Groups, Remotes and Users: one card is picked, and its settings show beside the list
 
 const DESKTOP = window.matchMedia('(min-width: 1024px)');
 
@@ -148,5 +149,78 @@ function showDashboard() {
         DESKTOP.addEventListener('change', packRooms);
         watch();
     }
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+
+    // ---- Devices: the air conditioners' cards are taller than the rest. The list is redrawn whole, in place.
+    const DEVICE_GAP = 8;  // as styles.css and desktop.css: #all-devices-list
+    const DEVICE_WIDTH = 400;
+    function packDevices(box) {
+        const cards = [...box.children];
+        const pack = DESKTOP.matches && cards.length > 1;
+        box.classList.toggle('packed', pack);
+        if (!pack) {
+            cards.forEach(card => { card.style.gridColumn = card.style.gridRowEnd = ''; });
+            return;
+        }
+        if (!box.clientWidth) return;
+        const count = Math.max(1, Math.floor((box.clientWidth + DEVICE_GAP) / (DEVICE_WIDTH + DEVICE_GAP)));
+        const sizes = cards.map((card, i) => [i, Math.ceil(card.getBoundingClientRect().height) + DEVICE_GAP]);
+        const { placed } = arrange(sizes, count);
+        cards.forEach((card, i) => {
+            card.style.gridColumn = String(placed.get(i) + 1);
+            card.style.gridRowEnd = `span ${sizes[i][1]}`;
+        });
+    }
+    document.addEventListener('homeio-popups', () => {
+        const box = document.getElementById('all-devices-list');
+        if (!box || box.dataset.packing) return;
+        box.dataset.packing = '1';
+        new MutationObserver(() => packDevices(box)).observe(box, { childList: true });
+        new ResizeObserver(() => packDevices(box)).observe(box.parentElement);
+        packDevices(box);
+    });
+
+    // ---- Rooms, Groups, Remotes, Users: which card's settings show. A new card's form goes first; then one the page opened
+    // itself (.expanded: a room just added, a remote just changed) or the one clicked; else the one from before, or the first.
+    const cardKey = card => card.dataset.roomId ?? card.dataset.groupsGroupId ?? card.dataset.userId ?? card.dataset.remote;
+    function splitList(list) {
+        let picked = null, expanded = null, scrolled = 0;
+        const pick = () => {
+            const cards = [...list.children].filter(card => card.classList.contains('room-card'));
+            const keyed = cards.filter(card => cardKey(card) !== undefined);
+            const open = keyed.find(card => card.classList.contains('expanded'));
+            const openKey = open ? cardKey(open) : null;
+            if (openKey !== null && openKey !== expanded && openKey !== picked) {
+                picked = openKey;
+                scrolled = 0;
+            }
+            expanded = openKey;
+            const form = cards.find(card => card.id.startsWith('new-') && card.style.display !== 'none');
+            const current = form || keyed.find(card => cardKey(card) === picked) || keyed[0];
+            if (!current) return;
+            if (!form) picked = cardKey(current);
+            const redrawn = !current.classList.contains('picked');
+            cards.forEach(card => card.classList.toggle('picked', card === current));
+            if (redrawn && !form) current.querySelector('.room-card-content').scrollTop = scrolled;
+        };
+        list.addEventListener('click', event => {
+            const header = event.target.closest('.room-card-header');
+            const key = header && !event.target.closest('button') ? cardKey(header.parentElement) : undefined;
+            if (key === undefined || key === picked) return;
+            picked = key;
+            scrolled = 0;
+            list.parentElement.scrollTop = 0;  // Users: the panel scrolls
+            pick();
+        }, true);
+        list.addEventListener('scroll', event => {
+            if (event.target.matches?.('.picked > .room-card-content')) scrolled = event.target.scrollTop;
+        }, true);
+        new MutationObserver(pick).observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+        pick();
+    }
+
+    function startAll() {
+        start();
+        ['room-list', 'group-list', 'remote-list', 'user-list'].map(id => document.getElementById(id)).filter(Boolean).forEach(splitList);
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startAll); else startAll();
 })();

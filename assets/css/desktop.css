@@ -4,6 +4,7 @@
      * settings and everything else open as a window in the middle, with the page behind it in view
      * the dashboard's rooms pack upward (js/desktop.js packRooms), a fourth column where there's room
      * tabs at their own width, and a view's time buttons and date bar on one row
+     * Rooms, Groups, Remotes and Users as a list with the picked one's settings beside it
    A new page goes in the lists below (--side, and the windows' :not) and in DESKTOP_PAGES in js/desktop.js. */
 
 :root {
@@ -217,4 +218,210 @@ html.popup-open body {
 
 .camera-activity-head + .period-nav {
 	margin-top: .6rem;
+}
+
+/* ---- Rooms, Groups, Remotes and Users: the list on the left, the picked one's settings beside it (js/desktop.js keeps
+   .picked on one card). A card's settings lie over the right side; the list and the settings scroll separately. */
+:is(#room-popup:not(.one-room), #group-popup, #remote-popup, #user-popup) .popup-content {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	padding: 0;
+	overflow: hidden;
+}
+
+#user-popup .config-tabs {
+	flex: none;
+	margin: 0;
+	padding: .6rem .75rem;
+}
+
+#user-popup :is(#user-logins-panel, #user-demo-panel) {
+	flex: 1;
+	min-height: 0;
+	padding: .25rem .75rem .75rem;
+	overflow-y: auto;
+}
+
+#user-popup #user-users-panel:not([hidden]) {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+	border-top: 1px solid #333;
+}
+
+:is(#room-popup:not(.one-room), #group-popup, #remote-popup, #user-popup) .room-cards-container:is(#room-list, #group-list, #remote-list, #user-list) {
+	display: block;
+	width: 20rem;
+	max-width: none;
+	height: 100%;
+	margin: 0;
+	padding: .6rem;
+	border-right: 1px solid #333;
+	overflow-y: auto;
+}
+
+:is(#room-popup:not(.one-room), #group-popup, #remote-popup, #user-popup) .room-cards-container .room-card {
+	position: static;
+	display: block;
+	margin-bottom: .25rem;
+	background: none;
+	box-shadow: none;
+	transform: none;
+}
+
+:is(#room-popup:not(.one-room), #group-popup, #remote-popup, #user-popup) .room-cards-container .room-card .room-card-header {
+	min-height: 3rem;
+	padding: .35rem .75rem;
+	border: 0;
+	border-radius: 8px;
+	background: none;
+	cursor: pointer;
+}
+
+:is(#room-popup:not(.one-room), #group-popup, #remote-popup, #user-popup) .room-cards-container .room-card .room-card-header:hover {
+	background: #2c2c2c;
+}
+
+:is(#room-popup:not(.one-room), #group-popup, #remote-popup, #user-popup) .room-cards-container .room-card.picked .room-card-header {
+	background: rgba(37, 99, 235, .28);
+	box-shadow: inset 3px 0 0 #3b82f6;
+}
+
+:is(#room-popup:not(.one-room), #group-popup, #remote-popup, #user-popup) .room-cards-container .room-card .room-card-content {
+	display: none !important;
+}
+
+:is(#room-popup:not(.one-room), #group-popup, #remote-popup, #user-popup) .room-cards-container .room-card.picked .room-card-content {
+	position: absolute;
+	inset: 0 0 0 20rem;
+	display: block !important;
+	padding: 1.25rem 1.5rem;
+	border: 0;
+	overflow-y: auto;
+}
+
+:is(#room-popup:not(.one-room), #group-popup, #remote-popup) .room-cards-container .room-card-content > * {
+	max-width: 46rem;
+}
+
+:is(#room-popup:not(.one-room), #group-popup, #remote-popup, #user-popup) .room-cards-container .room-card-content > .room-actions:last-child {
+	margin-top: 1rem;
+}
+
+/* A remote's buttons side by side: presses on the left, holds on the right */
+#remote-popup .room-cards-container .room-card-content > .button-mappings {
+	display: block;
+	max-width: 66rem;
+	columns: 2;
+	column-gap: .75rem;
+}
+
+#remote-popup .button-mappings > * {
+	margin: 0 0 .5rem;
+	break-inside: avoid;
+}
+
+/* A user's settings in two columns where there's room. Columns need a box as tall as they like, so here the whole panel
+   scrolls, not the settings by themselves. */
+#user-popup #user-users-panel:not([hidden]) {
+	overflow-y: auto;
+}
+
+#user-popup #user-list.room-cards-container {
+	border: 0;
+}
+
+#user-popup #user-list.room-cards-container .room-card.picked .room-card-content {
+	bottom: auto;
+	min-height: 100%;
+	box-sizing: border-box;
+	border-left: 1px solid #333;
+	overflow: visible;
+}
+
+@media (min-width: 1200px) {
+	#user-popup .room-cards-container .room-card.picked .room-card-content {
+		columns: 2;
+		column-gap: 2.5rem;
+		column-fill: balance;
+	}
+}
+
+#user-popup .room-cards-container .room-card-content > * {
+	break-inside: avoid;
+}
+
+/* ---- Automations in columns, a device's together */
+.schedule-manager-list {
+	display: block;
+	columns: 26rem;
+	column-gap: 1.25rem;
+}
+
+.schedule-manager-section {
+	margin-bottom: 1.1rem;
+	break-inside: avoid;
+}
+
+/* ---- Server: the specs beside the certificates */
+#server-server-panel:not([hidden]) {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: .75rem;
+	align-items: start;
+}
+
+#server-server-panel > .server-section {
+	margin: 0;
+}
+
+#server-server-panel > .server-section:first-child {
+	grid-column: 1 / -1;
+}
+
+/* ---- Devices: a search box, and short cards pack up beside tall ones (js/desktop.js) */
+#all-devices-popup .devices-search {
+	display: block;
+	width: 18rem;
+}
+
+#all-devices-list.packed {
+	grid-auto-flow: row dense;
+	grid-auto-rows: 1px;
+	row-gap: 0;
+}
+
+/* ---- House Map: readings that grow with the plan (both floors are drawn at one scale: the basement is 437 wide to the
+   main floor's 549), in colors bright enough for the dark badges */
+.house-map {
+	container-type: inline-size;
+	--hm: clamp(1.35rem, 3.1cqw, 2.4rem);
+}
+
+.house-map-floor-basement .house-map {
+	--hm: clamp(1.35rem, 3.9cqw, 2.4rem);
+}
+
+.house-map-badge:not(.hm-marker) .hm-temp {
+	font-size: var(--hm);
+}
+
+.house-map-badge:not(.hm-marker) :is(.hm-name, .hm-humidity) {
+	font-size: calc(var(--hm) * .56);
+}
+
+.hm-freezing { --hm-color: #c4b5fd; }
+.hm-cold { --hm-color: #60a5fa; }
+.hm-cool { --hm-color: #22d3ee; }
+.hm-comfy { --hm-color: #4ade80; }
+.hm-warm { --hm-color: #fb923c; }
+.hm-hot { --hm-color: #f87171; }
+
+:is(.hm-freezing, .hm-cold, .hm-cool, .hm-comfy, .hm-warm, .hm-hot):is(.house-map-badge, .house-map-missing-item):not(.hm-stale) {
+	border-color: var(--hm-color);
+}
+
+:is(.hm-freezing, .hm-cold, .hm-cool, .hm-comfy, .hm-warm, .hm-hot):is(.house-map-badge, .house-map-missing-item):not(.hm-stale) :is(.hm-temp, strong:not([class])) {
+	color: var(--hm-color);
 }

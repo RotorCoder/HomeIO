@@ -225,7 +225,7 @@ function groupMembersHtml(group) {
         const info = groupDeviceInfo.get(id) || { name: id, icon: 'fa-plug' };
         return `
             <div class="room-order-item ${i === 0 ? 'group-main-device' : ''}">
-                <i class="fas ${escapeHtml(info.icon)} room-order-icon"></i>
+                <span class="room-order-icon">${sceneIconHtml(info.icon)}</span>
                 <span class="room-order-name">${escapeHtml(info.name)}${i === 0 && devices.length > 1 ? ' <small>main</small>' : ''}</span>
                 ${devices.length > 1 ? `
                 <button class="order-btn group-main-btn" data-onclick="makeGroupMain(${group.id}, '${escapeHtml(id)}')" ${i === 0 ? 'disabled' : ''}
