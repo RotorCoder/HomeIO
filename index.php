@@ -41,7 +41,7 @@ curl_close($curl);
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
         <link rel="stylesheet" href="assets/css/styles.css?v=202701012110">
         <link rel="stylesheet" href="assets/css/dark.css?v=202701012200">
-        <link rel="stylesheet" href="assets/css/desktop.css?v=202701012200" media="(min-width: 1024px)">
+        <link rel="stylesheet" href="assets/css/desktop.css?v=202701012250" media="(min-width: 1024px)">
         <!-- First: binds data-on* handlers (no inline JavaScript is allowed: Content-Security-Policy) -->
         <script src="js/actions.js?v=202612202330"></script>
         <script src="js/date-range.js?v=202612301530"></script>
@@ -156,7 +156,7 @@ curl_close($curl);
         <script src="js/notifications.js?v=202701011900"></script>
         <script src="js/server.js?v=202701011500"></script>
         <script src="js/popups.js?v=202701011900"></script>
-        <script src="js/desktop.js?v=202701012115"></script>
+        <script src="js/desktop.js?v=202701012255"></script>
         <script src="js/app-build.js?v=202612222140"></script>
     </body>
 </html>

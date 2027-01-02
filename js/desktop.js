@@ -88,13 +88,17 @@ function showDashboard() {
         if (window.homeioPopups.isOpen(popup)) window.homeioPopups.close(popup);  // unless its own code just did
     });
 
-    // ---- The dashboard: each room goes under the shortest column, in order. A room keeps its column while it's open (cards
-    // change height all day: rooms shouldn't trade places) unless moving them would save a good deal of height.
-    const GAP = 20;          // as desktop.css: the grid's gap and its narrowest column
-    const ROOM_WIDTH = 350;
+    // ---- The dashboard: rooms in columns, arranged to fit the window without scrolling when they can. Each goes under the
+    // shortest column, in order; if that's too tall, other arrangements are tried, then one more column (narrower ones).
+    // Rooms then stay where they are (cards change height all day) unless moving them makes it fit or saves a lot of height.
+    const GAP = 12;          // as desktop.css: the grid's gap
+    const ROOM_WIDTH = 350;  // a comfortable column, and the narrowest one worth having to fit everything
+    const TIGHT_WIDTH = 380; // below this a status line wraps, so the cards use smaller text
+    const ROOM_MIN_WIDTH = 290;
     const WORTH_MOVING = 300;
+    const MAX_TRIES = 20000;
     let columns = new Map();  // room → its column
-    let packedFor = '';       // the rooms and the number of columns that was worked out for
+    let packed = { rooms: '', width: 0, height: 0, count: 0 };  // what that was worked out for
 
     function arrange(rooms, count) {
         const heights = Array(count).fill(0);
@@ -107,27 +111,89 @@ function showDashboard() {
         return { placed, tallest: Math.max(...heights) };
     }
 
+    // As arrange(), but when that's taller than the room there is, look for one that fits (or the shortest found)
+    function arrangeToFit(rooms, count, available) {
+        let best = arrange(rooms, count);
+        const heights = Array(count).fill(0);
+        const at = [];
+        let tries = 0;
+        const place = i => {
+            if (best.tallest <= available || ++tries > MAX_TRIES) return;
+            if (i === rooms.length) {
+                best = { placed: new Map(rooms.map(([key], n) => [key, at[n]])), tallest: Math.max(...heights) };
+                return;
+            }
+            const order = heights.map((_, column) => column).sort((a, b) => heights[a] - heights[b] || a - b);
+            let triedEmpty = false;  // empty columns are all alike
+            for (const column of order) {
+                if (!heights[column]) {
+                    if (triedEmpty) continue;
+                    triedEmpty = true;
+                }
+                if (heights[column] + rooms[i][1] >= best.tallest) continue;
+                heights[column] += rooms[i][1];
+                at[i] = column;
+                place(i + 1);
+                heights[column] -= rooms[i][1];
+            }
+        };
+        place(0);
+        return best;
+    }
+
     function packRooms() {
         const box = document.getElementById('tab-contents');
         if (!box) return;
         const panels = [...box.children];
         if (!DESKTOP.matches) {
-            box.classList.remove('packed');
+            box.classList.remove('packed', 'tight');
+            box.style.gridTemplateColumns = '';
             panels.forEach(panel => { panel.style.gridColumn = panel.style.gridRowEnd = ''; });
+            packed.count = 0;
             return;
         }
-        const count = Math.max(1, Math.floor((box.clientWidth + GAP) / (ROOM_WIDTH + GAP)));  // as the grid's auto-fill does
         const shown = panels.filter(panel => panel.offsetHeight > 0);
-        const rooms = shown.map(panel => [panel.dataset.room, Math.ceil(panel.getBoundingClientRect().height) + GAP]);
-        const now = `${count}:${rooms.map(([key]) => key)}`;
-        const best = arrange(rooms, count);
-        const heights = Array(count).fill(0);
-        rooms.forEach(([key, height]) => { heights[columns.get(key) ?? 0] += height; });
-        if (now !== packedFor || Math.max(...heights) - best.tallest > WORTH_MOVING) {
-            columns = best.placed;
-            packedFor = now;
-        }
+        if (!shown.length) return;
+        const setCount = count => {
+            box.style.gridTemplateColumns = `repeat(${count}, minmax(0, 1fr))`;
+            box.classList.toggle('tight', (box.clientWidth + GAP) / count - GAP < TIGHT_WIDTH);  // desktop.css: smaller cards
+        };
+        const measure = () => shown.map(panel => [panel.dataset.room, Math.ceil(panel.getBoundingClientRect().height) + GAP]);
+        const width = box.clientWidth;
+        const available = window.innerHeight - (box.getBoundingClientRect().top + window.scrollY);
+        const names = String(shown.map(panel => panel.dataset.room));
         box.classList.add('packed');
+
+        let rooms = null;
+        // (the page's scrollbar coming or going, about 15px, isn't a new width)
+        let again = !packed.count || names !== packed.rooms || Math.abs(width - packed.width) > 20 || Math.abs(available - packed.height) > 20;
+        if (!again) {
+            setCount(packed.count);
+            rooms = measure();
+            const heights = Array(packed.count).fill(0);
+            rooms.forEach(([key, height]) => { heights[columns.get(key)] += height; });
+            const tallest = Math.max(...heights);
+            if (tallest > available) {
+                const best = arrangeToFit(rooms, packed.count, available - GAP);
+                again = best.tallest <= available - GAP || tallest - best.tallest > WORTH_MOVING;
+            }
+        }
+        if (again) {
+            const fitting = each => Math.max(1, Math.floor((width + GAP) / (each + GAP)));
+            const most = Math.min(shown.length, fitting(ROOM_MIN_WIDTH));
+            let chosen = null;
+            for (let count = Math.min(most, fitting(ROOM_WIDTH)); count <= most; count++) {
+                setCount(count);  // narrower columns change the cards' heights
+                const sizes = measure();
+                const best = arrangeToFit(sizes, count, available - GAP);
+                if (!chosen || best.tallest < chosen.tallest) chosen = { ...best, count };
+                if (best.tallest <= available - GAP) break;
+            }
+            setCount(chosen.count);
+            columns = chosen.placed;
+            packed = { rooms: names, width, height: available, count: chosen.count };
+            rooms = measure();
+        }
         shown.forEach((panel, i) => {
             panel.style.gridColumn = String(columns.get(rooms[i][0]) + 1);
             panel.style.gridRowEnd = `span ${rooms[i][1]}`;
@@ -147,6 +213,7 @@ function showDashboard() {
         };
         new MutationObserver(watch).observe(box, { childList: true });
         DESKTOP.addEventListener('change', packRooms);
+        window.addEventListener('resize', packRooms);  // its height
         watch();
     }
 
