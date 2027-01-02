@@ -393,7 +393,7 @@ html.popup-open body {
 }
 
 /* ---- House Map: readings that grow with the plan (both floors are drawn at one scale: the basement is 437 wide to the
-   main floor's 549), in colors bright enough for the dark badges */
+   main floor's 549) */
 .house-map {
 	container-type: inline-size;
 	--hm: clamp(1.35rem, 3.1cqw, 2.4rem);
@@ -409,19 +409,4 @@ html.popup-open body {
 
 .house-map-badge:not(.hm-marker) :is(.hm-name, .hm-humidity) {
 	font-size: calc(var(--hm) * .56);
-}
-
-.hm-freezing { --hm-color: #c4b5fd; }
-.hm-cold { --hm-color: #60a5fa; }
-.hm-cool { --hm-color: #22d3ee; }
-.hm-comfy { --hm-color: #4ade80; }
-.hm-warm { --hm-color: #fb923c; }
-.hm-hot { --hm-color: #f87171; }
-
-:is(.hm-freezing, .hm-cold, .hm-cool, .hm-comfy, .hm-warm, .hm-hot):is(.house-map-badge, .house-map-missing-item):not(.hm-stale) {
-	border-color: var(--hm-color);
-}
-
-:is(.hm-freezing, .hm-cold, .hm-cool, .hm-comfy, .hm-warm, .hm-hot):is(.house-map-badge, .house-map-missing-item):not(.hm-stale) :is(.hm-temp, strong:not([class])) {
-	color: var(--hm-color);
 }

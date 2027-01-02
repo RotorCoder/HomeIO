@@ -836,6 +836,22 @@ html[data-theme="dark"] .house-map-badge {
 	background: rgba(36, 36, 36, .94);
 }
 
+/* Temperatures, bright enough to read on the dark badge */
+.hm-freezing { --hm-color: #c4b5fd; }
+.hm-cold { --hm-color: #60a5fa; }
+.hm-cool { --hm-color: #22d3ee; }
+.hm-comfy { --hm-color: #4ade80; }
+.hm-warm { --hm-color: #fb923c; }
+.hm-hot { --hm-color: #f87171; }
+
+html[data-theme="dark"] :is(.hm-freezing, .hm-cold, .hm-cool, .hm-comfy, .hm-warm, .hm-hot):is(.house-map-badge, .house-map-missing-item):not(.hm-stale) {
+	border-color: var(--hm-color);
+}
+
+html[data-theme="dark"] :is(.hm-freezing, .hm-cold, .hm-cool, .hm-comfy, .hm-warm, .hm-hot):is(.house-map-badge, .house-map-missing-item):not(.hm-stale) :is(.hm-temp, strong:not([class])) {
+	color: var(--hm-color);
+}
+
 /* Humidity by how near ideal it is, brighter on the dark badge */
 html[data-theme="dark"] .hm-humidity.hm-hum-ok { color: #22c55e; }
 html[data-theme="dark"] .hm-humidity.hm-hum-fair { color: #eab308; }

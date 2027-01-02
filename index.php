@@ -40,8 +40,8 @@ curl_close($curl);
         <link rel="icon" type="image/png" sizes="16x16" href="assets/images/favicon-16x16.png">
         <link rel="manifest" href="assets/images/site.webmanifest?v=20261027b">
         <link rel="stylesheet" href="assets/css/styles.css?v=202701012110">
-        <link rel="stylesheet" href="assets/css/dark.css?v=202612282200">
-        <link rel="stylesheet" href="assets/css/desktop.css?v=202701012115" media="(min-width: 1024px)">
+        <link rel="stylesheet" href="assets/css/dark.css?v=202701012200">
+        <link rel="stylesheet" href="assets/css/desktop.css?v=202701012200" media="(min-width: 1024px)">
         <!-- First: binds data-on* handlers (no inline JavaScript is allowed: Content-Security-Policy) -->
         <script src="js/actions.js?v=202612202330"></script>
         <script src="js/date-range.js?v=202612301530"></script>
