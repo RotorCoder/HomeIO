@@ -32,18 +32,20 @@
                 <div id="sensor-table" class="devices-table-wrap" hidden></div>
             </div>
             <div class="at-wrap" id="sensors-data-panel">
-                <div class="at-toolbar">
-                    <div class="at-range" id="all-temps-history-range" role="group" aria-label="Time range">
-                        <button type="button" data-hours="today" aria-pressed="false">Today</button>
-                        <button type="button" data-hours="24" class="active" aria-pressed="true">24 hours</button>
-                        <button type="button" data-hours="48" aria-pressed="false">48 hours</button>
-                        <button type="button" data-hours="168" aria-pressed="false">7 days</button>
-                        <button type="button" data-hours="720" aria-pressed="false">30 days</button>
-                        <button type="button" data-hours="2160" aria-pressed="false">90 days</button>
-                        <button type="button" data-hours="8760" aria-pressed="false">1 year</button>
+                <div class="time-row">
+                    <div class="at-toolbar">
+                        <div class="at-range" id="all-temps-history-range" role="group" aria-label="Time range">
+                            <button type="button" data-hours="today" aria-pressed="false">Today</button>
+                            <button type="button" data-hours="24" class="active" aria-pressed="true">24 hours</button>
+                            <button type="button" data-hours="48" aria-pressed="false">48 hours</button>
+                            <button type="button" data-hours="168" aria-pressed="false">7 days</button>
+                            <button type="button" data-hours="720" aria-pressed="false">30 days</button>
+                            <button type="button" data-hours="2160" aria-pressed="false">90 days</button>
+                            <button type="button" data-hours="8760" aria-pressed="false">1 year</button>
+                        </div>
                     </div>
+                    <div class="period-nav" data-period-nav="sensors" role="group" aria-label="Date"></div>
                 </div>
-                <div class="period-nav" data-period-nav="sensors" role="group" aria-label="Date"></div>
 
                 <!-- The charts' key: a chip per sensor, tapped to hide or show it; the Table button shows the readings -->
                 <div class="at-sensor-row">

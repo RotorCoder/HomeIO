@@ -91,14 +91,16 @@ function activityViewHtml() {
             <div class="data-table-source" id="activity-events">${filter}<div id="activity-list"></div></div>` : '<div id="activity-list"></div>';
     return `
         <div class="activity-wrap">
-            <div class="history-controls">
-                <div class="at-range" id="activity-range" role="group" aria-label="Time range">
-                    ${[[ACTIVITY_HOUR, '60 min'], [1, '24 hours'], [7, '7 days'], [30, '30 days'], [90, '90 days'], ...(activityTarget?.loads || activityTarget?.runs ? [[365, '1 year']] : [])].map(([days, label]) => `
-                        <button type="button" data-days="${days}" data-onclick="loadActivity(${days})">${label}</button>`).join('')}
+            <div class="time-row">
+                <div class="history-controls">
+                    <div class="at-range" id="activity-range" role="group" aria-label="Time range">
+                        ${[[ACTIVITY_HOUR, '60 min'], [1, '24 hours'], [7, '7 days'], [30, '30 days'], [90, '90 days'], ...(activityTarget?.loads || activityTarget?.runs ? [[365, '1 year']] : [])].map(([days, label]) => `
+                            <button type="button" data-days="${days}" data-onclick="loadActivity(${days})">${label}</button>`).join('')}
+                    </div>
+                    ${graph ? '' : filter}
                 </div>
-                ${graph ? '' : filter}
+                ${periodNavHtml('activity')}
             </div>
-            ${periodNavHtml('activity')}
             ${activityTarget?.loads || activityTarget?.runs || activityPlugKind() ? '<div id="activity-loads"></div>' : ''}
             ${graph ? `
                 <div class="activity-state${activityPlugKind() ? ' plug-activity' : ''}" id="activity-state">

@@ -24,11 +24,13 @@ function showElectricitySettings(tab) {
                         <button type="button" role="tab" data-tab="${key}" data-onclick="setElectricityTab('${key}')"><i class="fas ${icon}"></i> ${label}</button>`).join('')}
                 </div>
                 <div id="electricity-house-panel" class="house-line" hidden>
-                    <div class="at-range house-line-range" role="group" aria-label="Time range">
-                        ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days'], [2160, '90 days'], [8760, '1 year']].map(([hours, label]) => `
-                            <button type="button" data-hours="${hours}" data-onclick="loadHouseLine(${hours})">${label}</button>`).join('')}
+                    <div class="time-row">
+                        <div class="at-range house-line-range" role="group" aria-label="Time range">
+                            ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days'], [2160, '90 days'], [8760, '1 year']].map(([hours, label]) => `
+                                <button type="button" data-hours="${hours}" data-onclick="loadHouseLine(${hours})">${label}</button>`).join('')}
+                        </div>
+                        ${periodNavHtml('house')}
                     </div>
-                    ${periodNavHtml('house')}
                     <div class="house-line-source">${powerSourceLine(houseLineSource)}</div>
                     <div class="history-stats house-line-stats stats-loading">${houseLineStatsHtml(null, [], houseLineHours)}</div>
                     <div class="tstat-history-chart house-line-chart"><canvas id="house-line-canvas"></canvas></div>

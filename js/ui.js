@@ -1044,6 +1044,10 @@ function generateDesktopSidebar() {
             <i class="fas fa-bars"></i>
             <span>HomeIO</span>
         </button>
+        <button class="desktop-sidebar-item" data-onclick="showDashboard()" title="Dashboard">
+            <i class="fas fa-table-cells-large"></i>
+            <span>Dashboard</span>
+        </button>
         ${settingsByGroup((items, key, title) => `
         ${key !== 'account' ? `<div class="desktop-sidebar-group">${title}</div>` : ''}
         ${items.map(item => `

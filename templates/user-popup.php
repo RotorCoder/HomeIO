@@ -26,14 +26,16 @@
                 </div>
             </div>
             <div id="user-logins-panel" hidden>
-                <div class="history-controls">
-                    <div class="at-range" role="group" aria-label="Time range">
-                        <?php foreach ([1, 7, 30, 90] as $d): ?>
-                        <button type="button" class="login-range-btn" data-days="<?= $d ?>" data-onclick="loadLoginHistory(<?= $d ?>)"><?= $d === 1 ? '24 hours' : "$d days" ?></button>
-                        <?php endforeach; ?>
+                <div class="time-row">
+                    <div class="history-controls">
+                        <div class="at-range" role="group" aria-label="Time range">
+                            <?php foreach ([1, 7, 30, 90] as $d): ?>
+                            <button type="button" class="login-range-btn" data-days="<?= $d ?>" data-onclick="loadLoginHistory(<?= $d ?>)"><?= $d === 1 ? '24 hours' : "$d days" ?></button>
+                            <?php endforeach; ?>
+                        </div>
                     </div>
+                    <div class="period-nav" data-period-nav="logins" role="group" aria-label="Date"></div>
                 </div>
-                <div class="period-nav" data-period-nav="logins" role="group" aria-label="Date"></div>
                 <div id="login-history-body"></div>
             </div>
             <!-- Who used the public demo (js/demo-visitors.js) -->

@@ -12,17 +12,19 @@
         </div>
         <div class="popup-content">
             <div class="tstat-history">
-                <div class="history-controls">
-                    <div class="at-range" id="history-range" role="group" aria-label="Time range">
-                        <button type="button" class="login-range-btn" data-hours="1" data-onclick="setTempHistoryRange(1)">60 min</button>
-                        <button type="button" class="login-range-btn active" data-hours="24" data-onclick="setTempHistoryRange(24)">24 hours</button>
-                        <button type="button" class="login-range-btn" data-hours="168" data-onclick="setTempHistoryRange(168)">7 days</button>
-                        <button type="button" class="login-range-btn" data-hours="720" data-onclick="setTempHistoryRange(720)">30 days</button>
-                        <button type="button" class="login-range-btn" data-hours="2160" data-onclick="setTempHistoryRange(2160)">90 days</button>
-                        <button type="button" class="login-range-btn" data-hours="8760" data-onclick="setTempHistoryRange(8760)">1 year</button>
+                <div class="time-row">
+                    <div class="history-controls">
+                        <div class="at-range" id="history-range" role="group" aria-label="Time range">
+                            <button type="button" class="login-range-btn" data-hours="1" data-onclick="setTempHistoryRange(1)">60 min</button>
+                            <button type="button" class="login-range-btn active" data-hours="24" data-onclick="setTempHistoryRange(24)">24 hours</button>
+                            <button type="button" class="login-range-btn" data-hours="168" data-onclick="setTempHistoryRange(168)">7 days</button>
+                            <button type="button" class="login-range-btn" data-hours="720" data-onclick="setTempHistoryRange(720)">30 days</button>
+                            <button type="button" class="login-range-btn" data-hours="2160" data-onclick="setTempHistoryRange(2160)">90 days</button>
+                            <button type="button" class="login-range-btn" data-hours="8760" data-onclick="setTempHistoryRange(8760)">1 year</button>
+                        </div>
                     </div>
+                    <div class="period-nav" data-period-nav="sensor" role="group" aria-label="Date"></div>
                 </div>
-                <div class="period-nav" data-period-nav="sensor" role="group" aria-label="Date"></div>
                 <!-- Temp & Humidity / Battery & Signal / Alerts / Settings (js/temperature.js setHistoryTab) -->
                 <div class="config-tabs history-tabs" id="history-tabs" role="tablist" aria-label="History" hidden>
                     <button type="button" role="tab" data-tab="climate" data-onclick="setHistoryTab('climate')"><i class="fas fa-temperature-half"></i> Temp &amp; Humidity</button>

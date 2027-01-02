@@ -40,6 +40,7 @@
     // Keep one history entry per open popup: add one as a popup opens, take one back as it closes
     function scan() {
         const now = [...document.querySelectorAll(POPUPS)].filter(isOpen);
+        const before = open.length;
         const kept = open.filter(el => now.includes(el));
         const added = now.filter(el => !kept.includes(el));
         added.forEach(addCloseBar);
@@ -52,7 +53,18 @@
             ownBacks++;
             history.back();
         }
+        if (added.length || kept.length !== before) document.dispatchEvent(new Event('homeio-popups'));
     }
+
+    // For js/desktop.js. close() says whether it did: a popup can stay open to ask about a change that wasn't saved
+    window.homeioPopups = {
+        isOpen,
+        open: () => open.filter(isOpen),
+        close: popup => {
+            close(popup);
+            return !isOpen(popup);
+        }
+    };
 
     window.addEventListener('popstate', () => {
         if (ownBacks > 0) {

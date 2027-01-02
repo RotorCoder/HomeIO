@@ -431,14 +431,16 @@ function thermostatSummaryHtml(s) {
 function thermostatHistoryHtml(id) {
     return `
         <div class="tstat-history tsv-compact">
-            <div class="history-controls">
-                <div class="at-range" role="group" aria-label="Time range">
-                    ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days'], [2160, '90 days'], [8760, '1 year']].map(([hours, label]) => `
-                        <button type="button" class="login-range-btn" data-hours="${hours}" data-onclick="loadThermostatHistory('${escapeHtml(id)}', ${hours})">${label}</button>
-                    `).join('')}
+            <div class="time-row">
+                <div class="history-controls">
+                    <div class="at-range" role="group" aria-label="Time range">
+                        ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days'], [2160, '90 days'], [8760, '1 year']].map(([hours, label]) => `
+                            <button type="button" class="login-range-btn" data-hours="${hours}" data-onclick="loadThermostatHistory('${escapeHtml(id)}', ${hours})">${label}</button>
+                        `).join('')}
+                    </div>
                 </div>
+                ${periodNavHtml('thermostat')}
             </div>
-            ${periodNavHtml('thermostat')}
             <div class="login-summary tsv-summary stats-loading">${thermostatSummaryHtml({ heat_seconds: 0, cool_seconds: 0, fan_seconds: 0, avg_temp: null })}</div>
             <div class="tstat-history-chart"><canvas class="tsv-canvas"></canvas></div>
             <div class="tstat-history-legend">

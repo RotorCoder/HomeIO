@@ -12,13 +12,15 @@ Object.defineProperty(window, 'powerHistoryHours', { get: () => powerView?.hours
 function powerViewHtml() {
     return `
         <div class="tstat-history power-view">
-            <div class="history-controls">
-                <div class="at-range pv-range" role="group" aria-label="Time range">
-                    ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days'], [2160, '90 days'], [8760, '1 year']].map(([hours, label]) => `
-                        <button type="button" data-hours="${hours}" data-onclick="loadPowerHistory(${hours})">${label}</button>`).join('')}
+            <div class="time-row">
+                <div class="history-controls">
+                    <div class="at-range pv-range" role="group" aria-label="Time range">
+                        ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days'], [2160, '90 days'], [8760, '1 year']].map(([hours, label]) => `
+                            <button type="button" data-hours="${hours}" data-onclick="loadPowerHistory(${hours})">${label}</button>`).join('')}
+                    </div>
                 </div>
+                ${periodNavHtml('power')}
             </div>
-            ${periodNavHtml('power')}
             <div class="history-stats pv-stats"></div>
             <div class="tstat-history-chart">
                 <canvas class="pv-canvas"></canvas>

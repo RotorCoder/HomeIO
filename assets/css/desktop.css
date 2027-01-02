@@ -1,0 +1,220 @@
+/* desktop.css - Wide screens only (index.php loads it with media="(min-width: 1024px)", after the other two): nothing here
+   touches the phone layout.
+     * pages (Devices, Sensors, Server...) open beside the sidebar, which stays in reach (js/desktop.js switches them)
+     * settings and everything else open as a window in the middle, with the page behind it in view
+     * the dashboard's rooms pack upward (js/desktop.js packRooms), a fourth column where there's room
+     * tabs at their own width, and a view's time buttons and date bar on one row
+   A new page goes in the lists below (--side, and the windows' :not) and in DESKTOP_PAGES in js/desktop.js. */
+
+:root {
+	--side: 64px;
+}
+
+html.sidebar-expanded {
+	--side: 260px;
+}
+
+/* ---- The sidebar */
+.desktop-sidebar {
+	scrollbar-width: none;
+}
+
+.desktop-sidebar::-webkit-scrollbar {
+	display: none;
+}
+
+.desktop-sidebar-item.current {
+	background: #1d4ed8;
+	box-shadow: inset 4px 0 0 #93c5fd;
+}
+
+.desktop-sidebar-item:focus-visible {
+	outline: 2px solid #93c5fd;
+	outline-offset: -2px;
+}
+
+/* A short window: smaller rows, so the whole list fits without scrolling */
+@media (max-height: 1200px) {
+	.desktop-sidebar-item {
+		padding-top: .4rem;
+		padding-bottom: .4rem;
+		font-size: .95rem;
+	}
+
+	.desktop-sidebar-toggle {
+		padding-top: .8rem;
+		padding-bottom: .6rem;
+		font-size: 1.25rem;
+	}
+
+	.desktop-sidebar-group {
+		padding-top: .5rem;
+		padding-bottom: .1rem;
+	}
+
+	html:not(.sidebar-expanded) .desktop-sidebar-group {
+		margin: .25rem .9rem;
+	}
+}
+
+@media (max-height: 800px) {
+	.desktop-sidebar-item {
+		padding-top: .15rem;
+		padding-bottom: .15rem;
+	}
+
+	.desktop-sidebar-item i,
+	.desktop-sidebar-item span {
+		line-height: 25px;
+	}
+
+	.desktop-sidebar {
+		padding-bottom: .25rem;
+	}
+
+	.desktop-sidebar-toggle {
+		padding-top: .5rem;
+	}
+}
+
+/* ---- Pages: beside the sidebar */
+:is(#all-devices-popup, #room-popup:not(.one-room), #group-popup, #scenes-popup, #remote-popup, #cameras-popup, #schedule-manager,
+	#electricity-popup, #house-map-popup, #weather-popup, #all-temps-popup, #activity-popup:not(.activity-target-popup), #server-popup,
+	#network-popup, #notifications-popup, #user-popup, #account-popup, #footage-popup),
+:is(#all-devices-popup, #room-popup:not(.one-room), #group-popup, #scenes-popup, #remote-popup, #cameras-popup, #schedule-manager,
+	#electricity-popup, #house-map-popup, #weather-popup, #all-temps-popup, #activity-popup:not(.activity-target-popup), #server-popup,
+	#network-popup, #notifications-popup, #user-popup, #account-popup, #footage-popup) > .popup-container {
+	left: var(--side);
+	transition: left .2s ease;
+}
+
+/* ---- Windows: everything else. Anchored near the top, so the tabs stay put when what's under them changes height */
+.popup-overlay {
+	--win-width: 900px;
+	--win-height: fit-content;
+}
+
+.choice-popup {
+	--win-width: 560px;
+}
+
+#signal-popup,
+#data-table-popup,
+#camera-snap-popup {
+	--win-width: 1000px;
+}
+
+#timer-popup {
+	--win-width: 460px;
+}
+
+#history-popup {
+	--win-width: 1000px;
+	--win-height: 88vh;  /* its graphs share the height */
+}
+
+.popup-overlay:not(:is(#all-devices-popup, #room-popup:not(.one-room), #group-popup, #scenes-popup, #remote-popup, #cameras-popup,
+	#schedule-manager, #electricity-popup, #house-map-popup, #weather-popup, #all-temps-popup,
+	#activity-popup:not(.activity-target-popup), #server-popup, #network-popup, #notifications-popup, #user-popup, #account-popup,
+	#footage-popup, #demo-camera-viewer, .schedule-popup)) > .popup-container {
+	inset: 6vh 0 auto;
+	width: min(var(--win-width), calc(100vw - 4rem));
+	max-width: none;
+	height: var(--win-height);
+	max-height: 88vh;
+	margin: 0 auto;
+	border-radius: 12px;
+	overflow: hidden;
+	box-shadow: 0 16px 48px rgba(0, 0, 0, .45);
+}
+
+#thermostat-settings #thermostat-config-form {
+	max-width: none;
+}
+
+#camera-settings-popup .popup-container > .popup-content {
+	width: auto;
+	margin: 0;
+}
+
+/* A room's settings from its header: that room only, not the whole list */
+#room-popup.one-room .room-card:not(.one-room-card),
+#room-popup.one-room .popup-add-btn {
+	display: none;
+}
+
+#room-popup.one-room .room-cards-container {
+	grid-template-columns: 1fr;
+}
+
+/* ---- One scrollbar: the dashboard holds still under a page or a window, without jumping sideways as its own goes away */
+html.popup-open {
+	overflow: hidden;
+}
+
+html.popup-open body {
+	padding-right: var(--scrollbar, 0);
+}
+
+/* ---- The dashboard: js/desktop.js gives each room its column and its height in 1px rows */
+#tab-contents {
+	grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+	column-gap: 20px;
+}
+
+#tab-contents.packed {
+	grid-auto-flow: row dense;
+	grid-auto-rows: 1px;
+	row-gap: 0;
+}
+
+/* ---- Tabs at their own width, on the left */
+.config-tabs {
+	justify-content: flex-start;
+	gap: .4rem;
+}
+
+.config-tabs button {
+	flex: 0 0 auto;
+	padding-left: 1rem;
+	padding-right: 1rem;
+}
+
+/* ---- Time buttons and date bar on one row; the date bar goes under them only when they don't fit */
+.time-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem 1.25rem;
+	margin: 0 0 .75rem;
+}
+
+.time-row > :is(.history-controls, .at-range, .at-toolbar, .period-nav) {
+	flex: 0 1 auto;
+	margin: 0 !important;
+}
+
+.time-row .period-nav {
+	min-width: 20rem;
+}
+
+.time-row .period-nav button,
+.time-row .period-date {
+	height: 2.4rem;
+}
+
+.time-row #all-temps-history-range {
+	flex: 0 1 auto;
+	width: auto;
+	gap: .4rem;
+}
+
+.time-row #all-temps-history-range button {
+	flex: none;
+	padding-left: .75rem;
+	padding-right: .75rem;
+}
+
+.camera-activity-head + .period-nav {
+	margin-top: .6rem;
+}

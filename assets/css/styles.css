@@ -12170,6 +12170,10 @@ html[data-theme="dark"] .fridge-half.fridge-freezing { --fridge-color: #f87171; 
 #thermostat-config-form .config-tab-panel .tsv-compact {
 	padding-top: 0;
 }
+/* A view's time buttons and its date bar: no box of its own on a phone, one row on a desktop (desktop.css) */
+.time-row {
+	display: contents;
+}
 .period-nav {
 	display: flex;
 	align-items: center;

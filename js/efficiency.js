@@ -10,13 +10,15 @@ function mountEfficiency(container, id) {
     resetPeriod('efficiency');
     container.innerHTML = `
         <div class="tstat-history tsv-compact efficiency">
-            <div class="history-controls">
-                <div class="at-range" role="group" aria-label="Time range">
-                    ${[[168, '7 days'], [720, '30 days'], [2160, '90 days'], [8760, '1 year']].map(([hours, label]) =>
-                        `<button type="button" class="login-range-btn" data-hours="${hours}" data-onclick="loadEfficiency(${hours})">${label}</button>`).join('')}
+            <div class="time-row">
+                <div class="history-controls">
+                    <div class="at-range" role="group" aria-label="Time range">
+                        ${[[168, '7 days'], [720, '30 days'], [2160, '90 days'], [8760, '1 year']].map(([hours, label]) =>
+                            `<button type="button" class="login-range-btn" data-hours="${hours}" data-onclick="loadEfficiency(${hours})">${label}</button>`).join('')}
+                    </div>
                 </div>
+                ${periodNavHtml('efficiency')}
             </div>
-            ${periodNavHtml('efficiency')}
             <div class="efficiency-head">
             <div class="at-range efficiency-modes" role="group" aria-label="Heating or cooling">
                 <button type="button" class="login-range-btn" data-mode="heat" data-onclick="setEfficiencyMode('heat')"><i class="fas fa-fire"></i> Heating</button>

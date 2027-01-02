@@ -23,13 +23,15 @@ function showSignalHistory(deviceId, name) {
             </div>
             <div class="popup-content">
                 <div class="tstat-history power-view">
-                    <div class="history-controls">
-                        <div class="at-range pv-range" role="group" aria-label="Time range">
-                            ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days'], [2160, '90 days'], [8760, '1 year']].map(([hours, label]) => `
-                                <button type="button" data-hours="${hours}" data-onclick="loadSignalHistory(${hours})">${label}</button>`).join('')}
+                    <div class="time-row">
+                        <div class="history-controls">
+                            <div class="at-range pv-range" role="group" aria-label="Time range">
+                                ${[[1, '60 min'], [24, '24 hours'], [168, '7 days'], [720, '30 days'], [2160, '90 days'], [8760, '1 year']].map(([hours, label]) => `
+                                    <button type="button" data-hours="${hours}" data-onclick="loadSignalHistory(${hours})">${label}</button>`).join('')}
+                            </div>
                         </div>
+                        ${periodNavHtml('signal')}
                     </div>
-                    ${periodNavHtml('signal')}
                     <div class="history-stats signal-stats"></div>
                     <div class="history-graph-head"><h4 class="signal-title"></h4>
                         ${dataTableButton(`${name} signal`, 'signal-table')}

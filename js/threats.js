@@ -15,14 +15,16 @@ let threatTimer = null;
 // The Threats tab of Configuration > Network (js/network.js showNetwork)
 function threatsPanelHtml() {
     return `
-                <div class="history-controls">
-                    <div class="at-range" role="group" aria-label="Time range">
-                        ${Object.entries(THREAT_PERIODS).map(([key, [label]]) => `
-                            <button type="button" class="login-range-btn${key === threatPeriod ? ' active' : ''}" data-period="${key}"
-                                data-onclick="setThreatPeriod('${key}')">${label}</button>`).join('')}
+                <div class="time-row">
+                    <div class="history-controls">
+                        <div class="at-range" role="group" aria-label="Time range">
+                            ${Object.entries(THREAT_PERIODS).map(([key, [label]]) => `
+                                <button type="button" class="login-range-btn${key === threatPeriod ? ' active' : ''}" data-period="${key}"
+                                    data-onclick="setThreatPeriod('${key}')">${label}</button>`).join('')}
+                        </div>
                     </div>
+                    ${periodNavHtml('threats')}
                 </div>
-                ${periodNavHtml('threats')}
                 <div id="threats-body"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>`;
 }
 

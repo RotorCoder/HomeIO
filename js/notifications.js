@@ -334,14 +334,16 @@ function showNotifications(tab = 'recent') {
                     <button type="button" role="tab" data-tab="settings" data-onclick="setNotifyTab('settings')"><i class="fas fa-gear"></i> Settings</button>
                 </div>
                 <div id="notify-recent-panel" class="activity-wrap" hidden>
-                    <div class="history-controls">
-                        <div class="at-range" id="notify-log-range" role="group" aria-label="Time range">
-                            ${[[1, '24 hours'], [7, '7 days'], [30, '30 days'], [90, '90 days']].map(([days, label]) =>
-                                `<button type="button" data-days="${days}" data-onclick="setNotifyLog('days', ${days})">${label}</button>`).join('')}
+                    <div class="time-row">
+                        <div class="history-controls">
+                            <div class="at-range" id="notify-log-range" role="group" aria-label="Time range">
+                                ${[[1, '24 hours'], [7, '7 days'], [30, '30 days'], [90, '90 days']].map(([days, label]) =>
+                                    `<button type="button" data-days="${days}" data-onclick="setNotifyLog('days', ${days})">${label}</button>`).join('')}
+                            </div>
+                            <select id="notify-log-category" class="room-input" aria-label="Kind" data-onchange="setNotifyLog('category', this.value)"><option value="">All kinds</option></select>
                         </div>
-                        <select id="notify-log-category" class="room-input" aria-label="Kind" data-onchange="setNotifyLog('category', this.value)"><option value="">All kinds</option></select>
+                        ${periodNavHtml('notify')}
                     </div>
-                    ${periodNavHtml('notify')}
                     <div id="notify-log-list"></div>
                 </div>
                 <div id="notify-settings-panel" class="notify-panel" hidden></div>

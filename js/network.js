@@ -129,14 +129,16 @@ function showInternetThreats() { showNetwork('threats'); }
 
 function networkClientsHtml() {
     return `
-                <div class="history-controls">
-                    <div class="at-range" role="group" aria-label="Time range">
-                        ${Object.entries(NETWORK_PERIODS).map(([key, label]) => `
-                            <button type="button" class="login-range-btn${key === networkPeriod ? ' active' : ''}" data-period="${key}"
-                                data-onclick="setNetworkPeriod('${key}')">${label}</button>`).join('')}
+                <div class="time-row">
+                    <div class="history-controls">
+                        <div class="at-range" role="group" aria-label="Time range">
+                            ${Object.entries(NETWORK_PERIODS).map(([key, label]) => `
+                                <button type="button" class="login-range-btn${key === networkPeriod ? ' active' : ''}" data-period="${key}"
+                                    data-onclick="setNetworkPeriod('${key}')">${label}</button>`).join('')}
+                        </div>
                     </div>
+                    ${periodNavHtml('network')}
                 </div>
-                ${periodNavHtml('network')}
                 <div id="network-summary" class="network-summary"></div>
                 <div id="network-list"><div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading...</div></div>`;
 }

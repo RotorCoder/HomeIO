@@ -12,6 +12,7 @@ function showRoomManagement() {
         console.error('Room popup template not found');
         return;
     }
+    popup.classList.remove('one-room');
     popup.style.display = 'block';
     loadRoomList();
 }
@@ -524,7 +525,7 @@ async function loadRoomList() {
             }
             
             return `
-                <div class="room-card" data-room-id="${room.id}" data-tab-order="${room.tab_order}">
+                <div class="room-card${document.getElementById('room-popup').dataset.oneRoom === String(room.id) ? ' one-room-card' : ''}" data-room-id="${room.id}" data-tab-order="${room.tab_order}">
                     <div class="room-card-header" data-onclick="toggleRoomCard(${room.id})">
                         <div class="room-card-header-content">
                             <i class="fa-solid ${room.icon}"></i>
@@ -1008,6 +1009,9 @@ async function openRoomSettings(roomId) {
     if (Date.now() - roomSettingsOpenedAt < 1000) return;  // a double tap opens it once
     roomSettingsOpenedAt = Date.now();
     showRoomManagement();
+    const popup = document.getElementById('room-popup');
+    popup.dataset.oneRoom = roomId;
+    popup.classList.add('one-room');  // a desktop shows this room alone, in a window (desktop.css)
     await loadRoomList();
     toggleRoomCard(Number(roomId));
     document.querySelector(`div[data-room-id="${roomId}"]`)?.scrollIntoView({ block: 'nearest' });
