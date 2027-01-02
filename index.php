@@ -113,7 +113,7 @@ curl_close($curl);
         <script src="js/ui.js?v=202701012100"></script>
         <script src="js/custom-icons.js?v=202612312330"></script>
         <script src="js/devices.js?v=202701011830"></script>
-        <script src="js/groups.js?v=202701012100"></script>
+        <script src="js/groups.js?v=202701012330"></script>
         <script src="js/config.js?v=202701011430"></script>
         <script src="js/timer-popup.js?v=202612240140"></script>
         <script src="js/comfort-zones.js?v=202701011730"></script>
@@ -134,7 +134,7 @@ curl_close($curl);
         <script src="js/efficiency.js?v=202701011900"></script>
         <script src="js/plug-thermostat.js?v=202612260045"></script>
         <script src="js/main.js?v=202701010200"></script>
-        <script src="js/rooms.js?v=202701011900"></script>
+        <script src="js/rooms.js?v=202701012330"></script>
         <script src="js/icon-picker.js?v=20261215a"></script>
         <script src="js/remote.js?v=202701011430"></script>
         <script src="js/users.js?v=202612301530"></script>

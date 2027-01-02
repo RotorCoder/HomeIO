@@ -204,6 +204,11 @@ function devicePickerCategory(device) {
     return 'Plugs & switches';
 }
 
+// The name a device goes by in HomeIO (its preferred name), else its own. Shared by the room and group pickers.
+function devicePickerName(device) {
+    return device.preferredName || device.device_name;
+}
+
 async function loadRoomDeviceList(roomId) {
     try {
         const response = await apiFetch('all-devices');
@@ -217,16 +222,16 @@ async function loadRoomDeviceList(roomId) {
         deviceRoomIds.clear();
         roomPickerGroups = response.groups || [];
         const devices = response.devices || [];
-        const deviceNames = new Map(devices.map(d => [d.device, d.device_name]));
+        const deviceNames = new Map(devices.map(d => [d.device, devicePickerName(d)]));
         const roomNames = new Map((response.rooms || rooms || []).map(r => [Number(r.id), r.room_name]));
         const here = Number(roomId);
 
         // One row: checkbox, name, then the other rooms it's in and any extra detail
-        const item = (kind, value, name, roomIds, detail = '') => {
+        const item = (kind, value, name, roomIds, detail = '', alsoFind = '') => {
             const ids = roomIds.map(Number);
             const others = ids.filter(id => id !== here && id !== 1 && roomNames.has(id)).map(id => roomNames.get(id));
             return `
-                <div class="device-picker-item" data-search="${escapeHtml((name + ' ' + others.join(' ')).toLowerCase())}"
+                <div class="device-picker-item" data-search="${escapeHtml([name, alsoFind, ...others].join(' ').toLowerCase())}"
                      data-elsewhere="${others.length ? 1 : 0}">
                     <label>
                         <input type="checkbox" data-kind="${kind}" value="${escapeHtml(String(value))}" ${ids.includes(here) ? 'checked' : ''}>
@@ -260,14 +265,14 @@ async function loadRoomDeviceList(roomId) {
         const categories = { 'Lights': [], 'Fans': [], 'Plugs & switches': [], 'Appliances': [] };
         devices
             .slice()
-            .sort((a, b) => a.device_name.localeCompare(b.device_name))
+            .sort((a, b) => devicePickerName(a).localeCompare(devicePickerName(b)))
             .forEach(device => {
                 const roomIds = device.room_ids ? device.room_ids.split(',').map(Number) : [];
                 deviceRoomIds.set(device.device, roomIds);
                 if (roomIds.includes(here)) {
                     currentRoomDevices.add(device.device);
                 }
-                categories[devicePickerCategory(device)].push(item('device', device.device, device.device_name, roomIds));
+                categories[devicePickerCategory(device)].push(item('device', device.device, devicePickerName(device), roomIds, '', device.device_name));
             });
 
         const thermostats = window.thermostats || [];

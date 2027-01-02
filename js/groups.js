@@ -346,16 +346,16 @@ async function loadGroupDeviceList(groupId) {
         const categories = { 'Lights': [], 'Fans': [], 'Plugs & switches': [], 'Appliances': [] };
         response.devices
             .slice()
-            .sort((a, b) => a.device_name.localeCompare(b.device_name))
+            .sort((a, b) => devicePickerName(a).localeCompare(devicePickerName(b)))
             .forEach(device => {
                 const others = otherGroups.get(device.device) || [];
                 categories[devicePickerCategory(device)].push(`
-                    <div class="device-picker-item" data-search="${escapeHtml((device.device_name + ' ' + others.join(' ')).toLowerCase())}"
+                    <div class="device-picker-item" data-search="${escapeHtml([devicePickerName(device), device.device_name, ...others].join(' ').toLowerCase())}"
                          data-elsewhere="${others.length ? 1 : 0}">
                         <label>
                             <input type="checkbox" value="${escapeHtml(device.device)}" ${currentGroupDevices.has(device.device) ? 'checked' : ''}>
                             <span class="picker-text">
-                                <span>${escapeHtml(device.device_name)}</span>
+                                <span>${escapeHtml(devicePickerName(device))}</span>
                                 ${others.length ? `<small class="picker-sub picker-rooms"><i class="fas fa-layer-group"></i> In ${escapeHtml(others.join(', '))}</small>` : ''}
                             </span>
                         </label>
